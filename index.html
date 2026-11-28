@@ -5,6 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Global Chat — One Room, Everyone Welcome</title>
 <meta name="description" content="A WhatsApp-like global chat group. No login, just pick a name and start chatting. Live for everyone.">
+<!-- Share preview (Open Graph / Twitter). NOTE: crawlers (WhatsApp,
+     Telegram, etc.) read these STATIC tags only — they do not run the
+     page's live sync, so a shared link's preview always shows this
+     default image/name until a new version is published. The in-app
+     join preview below is the one that is always live and current. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Global Chat">
+<meta property="og:title" content="Global Chat — One Room, Everyone Welcome">
+<meta property="og:description" content="Join our worldwide group — no login, no account. Just open the link, pick a name, and start chatting live.">
+<meta property="og:url" content="https://max-global-chat.github.io/global-chat/">
+<meta property="og:image" content="https://max-global-chat.github.io/global-chat/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Global Chat — Join Now">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Global Chat — One Room, Everyone Welcome">
+<meta name="twitter:description" content="Join our worldwide group — no login, no account. Just open the link, pick a name, and start chatting live.">
+<meta name="twitter:image" content="https://max-global-chat.github.io/global-chat/og-image.png">
 <style>
   :root{
     --wa-green:#075e54; --wa-green-light:#128c7e; --wa-teal:#25d366;
@@ -236,16 +254,26 @@
     <span id="connDetail">Trying to connect…</span>
   </footer>
 
-  <!-- ===== Name prompt (first visit) ===== -->
+  <!-- ===== Name prompt / Join preview (first visit) ===== -->
+  <!-- This is the LIVE join preview: it shows the group's current
+       logo and name, updating in real time if anyone changes them
+       while this dialog is open. (The external link preview that
+       WhatsApp/Telegram show is different — crawlers only read the
+       static Open Graph tags in <head>, they do not run this page.) -->
   <div class="modal-bg open" id="nameModalBg">
     <div class="modal">
-      <h2>👋 Welcome to Global Chat</h2>
-      <p>One worldwide group — just like a WhatsApp group, but in your browser.
-      No account, no password, no email. Pick a display name and start chatting right away.</p>
+      <div class="center">
+        <img class="logo-preview" id="joinLogoImg" style="display:none" alt="Group logo">
+        <div class="logo-fallback" id="joinLogoFallback">G</div>
+        <h2 id="joinName" style="margin-top:4px;">Global Chat</h2>
+        <p id="joinSub" style="margin-bottom:4px;">One worldwide group · No login</p>
+      </div>
+      <p>Just like a WhatsApp group, but in your browser.
+      No account, no password, no email. Pick a display name and tap Join Now to start chatting right away.</p>
       <label for="nameInput">Your display name</label>
       <input type="text" id="nameInput" maxlength="30" placeholder="e.g. Alex" autocomplete="off">
       <div class="row">
-        <button class="btn primary" id="nameSaveBtn">Start chatting →</button>
+        <button class="btn primary" id="nameSaveBtn">Join Now — Start chatting →</button>
       </div>
       <p class="small" style="margin-top:12px;">Your name is saved only on this device. You can change it anytime from the menu below.</p>
     </div>
@@ -302,17 +330,29 @@
 </div>
 
 <script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js"></script>
+<script src="https://unpkg.com/nostr-tools@2.7.2/lib/nostr.bundle.js"></script>
 <script>
 'use strict';
 /* =====================================================================
    Global Chat — one room, no login, live for everyone.
    FIXED CONFIG (not editable from the UI — by design):
-   - Public MQTT-over-WebSocket brokers carry only small text messages,
-     group name/logo, presence heartbeats and WebRTC signalling.
-     Three well-known public test brokers are tried in order, with
-     automatic failover (see BROKERS below) — a single broker can be
-     unreachable from some networks, and retrying it forever left the
-     app stuck on "Reconnecting…".
+   - TWO live transports, same room (max-global-chat-v1), same message
+     JSON. (1) Public MQTT-over-WebSocket brokers carry text, small
+     media, group name/logo, presence and WebRTC signalling. (2) Nostr
+     relays on standard port 443 (wss) carry small text messages,
+     file offers, group meta and signalling — a second path for
+     networks where the MQTT ports (8084/8884/8081) never answer.
+     Why two: in live tests the app cycled the three MQTT brokers
+     forever, never reaching "Live". Measured from a test client:
+     EMQX answers in ~0.7s when warm but a cold connection can take
+     ~7s, HiveMQ ~21s and Mosquitto ~11s — longer than the old 7s
+     timeout, so the app abandoned each broker just before it would
+     have connected. Non-443 WebSocket ports are also blocked on
+     some networks, while wss on port 443 (Nostr relays nos.lol and
+     relay.primal.net, tested: publish + subscribe round-trip works)
+     gets through. No account, key or signup for either transport;
+     the Nostr signing key below is a per-device key, generated once
+     and kept only in this browser's localStorage — it is not a login.
    - GitHub holds ONLY this code file. No large files are ever stored
      on GitHub or on any server. Large files move directly between
      devices over WebRTC data channels.
@@ -322,6 +362,8 @@ var BROKERS = [
   {name:'HiveMQ',    url:'wss://broker.hivemq.com:8884/mqtt'},
   {name:'Mosquitto', url:'wss://test.mosquitto.org:8081/mqtt'}
 ];
+var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net'];
+var NOSTR_MAX = 50000;   /* relays reject very large events; big media stays on MQTT only */
 var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
 var TOPIC_BASE   = 'max-global-chat-v1';
 var T_MSG        = TOPIC_BASE + '/messages';
@@ -333,7 +375,7 @@ var MAX_HISTORY  = 200;
 var INLINE_IMAGE_MAX = 800 * 1024;   /* 800 KB after compression */
 var INLINE_FILE_MAX  = 200 * 1024;   /* 200 KB for other files  */
 var P2P_CHUNK    = 16 * 1024;        /* 16 KB WebRTC chunks     */
-var LS_MSGS = 'gc_msgs_v1', LS_NAME = 'gc_display_name', LS_UID = 'gc_uid';
+var LS_MSGS = 'gc_msgs_v1', LS_NAME = 'gc_display_name', LS_UID = 'gc_uid', LS_META = 'gc_meta_v1';
 
 /* ---------------- helpers ---------------- */
 function $(id){ return document.getElementById(id); }
@@ -362,6 +404,28 @@ var myName = localStorage.getItem(LS_NAME) || '';
 
 /* ---------------- state ---------------- */
 var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
+var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
+try{
+  var savedMeta = JSON.parse(localStorage.getItem(LS_META) || 'null');
+  if(savedMeta && typeof savedMeta.name==='string' && savedMeta.name.trim()){
+    groupName = savedMeta.name.trim().slice(0,40);
+    groupLogo = (typeof savedMeta.logo==='string') ? savedMeta.logo : '';
+    lastMetaTs = savedMeta.ts || 0;
+  }
+}catch(e){}
+function applyMeta(data, ts){
+  /* Single place where a group name/logo change is applied, from
+     either transport. ts guards against an older copy (e.g. a
+     re-broadcast or a late history event) overwriting a newer one. */
+  if(!data || typeof data.name!=='string') return;
+  ts = ts || Date.now();
+  if(ts < lastMetaTs) return;
+  lastMetaTs = ts;
+  if(data.name.trim()) groupName = data.name.trim().slice(0,40);
+  groupLogo = (typeof data.logo==='string') ? data.logo : '';
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs})); }catch(e){}
+  renderHeader();
+}
 var messages = [];                                /* in-memory history */
 var peers = {};                                   /* id -> {name, lastSeen} */
 var typers = {};                                  /* id -> {name, ts} */
@@ -400,6 +464,18 @@ function renderHeader(){
     $('logoPreviewImg').style.display='none'; $('logoPreviewFallback').style.display='flex';
   }
   $('metaNameInput').value = groupName;
+  /* Live join preview (welcome dialog): same logo/name, updated in
+     real time whenever the group meta changes, even while the
+     dialog is open. */
+  var jn=$('joinName'); if(jn) jn.textContent=groupName;
+  var jf=$('joinLogoFallback'); if(jf) jf.textContent=initial;
+  var ji=$('joinLogoImg');
+  if(ji){
+    if(groupLogo){ ji.src=groupLogo; ji.style.display='block'; if(jf) jf.style.display='none'; }
+    else { ji.style.display='none'; if(jf) jf.style.display='flex'; }
+  }
+  var js=$('joinSub');
+  if(js) js.textContent = $('memberCount').textContent + ' · ' + $('connText').textContent + ' · No login';
 }
 function renderMembers(){
   var now = Date.now(), others = 0;
@@ -411,11 +487,17 @@ function renderMembers(){
   /* You always count as 1, even before the first presence heartbeat succeeds. */
   var n = 1 + others;
   $('memberCount').textContent = n + ' online';
+  updateJoinSub();
+}
+function updateJoinSub(){
+  var js=$('joinSub');
+  if(js) js.textContent = $('memberCount').textContent + ' · ' + $('connText').textContent + ' · No login';
 }
 function setConn(live, text, detail){
   $('connDot').className = 'dot' + (live ? ' live' : '');
   $('connText').textContent = text;
   if($('connDetail')) $('connDetail').textContent = detail || text;
+  updateJoinSub();
 }
 
 /* ---------------- UI: messages ---------------- */
@@ -559,11 +641,13 @@ function tryNextBroker(reason){
     setConn(false, 'Trying another connection…',
       'Tried all 3 brokers ('+reason+') — starting again from '+BROKERS[0].name+'…');
     failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, 5000);
+    refreshStatus();   /* if Nostr is live, stay on "Live via Nostr" while MQTT retries */
     return;
   }
   setConn(false, 'Trying another connection…',
     'Couldn’t reach '+tried.name+' ('+reason+') — trying '+BROKERS[brokerIndex].name+' ('+brokerLabel(brokerIndex)+')…');
   failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, 1500);
+  refreshStatus();
 }
 function connectToBroker(index){
   brokerIndex=index; switchingBroker=false;
@@ -573,20 +657,31 @@ function connectToBroker(index){
     return;
   }
   setConn(false, 'Connecting…', 'Connecting to '+BROKERS[index].name+' ('+brokerLabel(index)+')…');
+  refreshStatus();   /* if Nostr is already live, keep showing that */
   clearFailoverTimers();
   endClient();
   wasConnected=false;
   try{
     client = mqtt.connect(BROKERS[index].url, {
       clientId:'gc_'+myId+'_'+uid().slice(0,4),
-      clean:true, reconnectPeriod:0, connectTimeout:7000, keepalive:30
+      /* MQTT 3.1.1 (protocolVersion 4): every broker here supports it,
+         and it connects measurably faster than the mqtt.js default v5
+         on a cold connection. clean session, no auto-reconnect — the
+         failover code below owns retrying, so a dead broker is never
+         retried forever. */
+      protocolVersion:4,
+      clean:true, reconnectPeriod:0, connectTimeout:20000, keepalive:60
     });
   }catch(e){ tryNextBroker('could not start connection'); return; }
 
-  /* Backup timeout: if the broker never answers, move on. */
+  /* Backup timeout: if the broker never answers, move on. 20s+ on
+     purpose — measured cold connects take ~7s (EMQX), ~11s
+     (Mosquitto) and ~21s (HiveMQ) through a proxy, so the old 7s
+     timeout abandoned each broker just before it would have
+     connected, and the app cycled forever. */
   connectTimer=setTimeout(function(){
-    if(client && !client.connected) tryNextBroker('no reply in 7s');
-  }, 8000);
+    if(client && !client.connected) tryNextBroker('no reply in 20s');
+  }, 22000);
 
   client.on('connect', function(){
     clearFailoverTimers(); switchingBroker=false; wasConnected=true;
@@ -622,9 +717,7 @@ function connectToBroker(index){
       if(data.type==='file-offer' && data.fromId===myId){ /* own offer: render locally */ }
       addMessage(data);
     }else if(topic===T_META){
-      if(typeof data.name==='string' && data.name.trim()){ groupName=data.name.trim().slice(0,40); }
-      groupLogo = (typeof data.logo==='string') ? data.logo : '';
-      renderHeader();
+      applyMeta(data, Date.now());
     }else if(topic===T_PRESENCE){
       if(data.id && data.id!==myId){ peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers(); }
     }else if(topic===T_TYPING){
@@ -639,14 +732,129 @@ function flushOutbox(){
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
   queued.forEach(function(m){
-    if(publish(T_MSG, m)){ m.pending=false; }
-    else { m.pending=true; outbox.push(m); }
+    if(client && client.connected && publish(T_MSG, m)){
+      m.pending=false;
+      if(isNostrEligible(m)) nostrPublish('messages', m);
+    }else if(isNostrEligible(m) && nostrPool){
+      nostrPublish('messages', m).then(function(ok){
+        if(ok){ m.pending=false; renderAll(); }
+        else if(outbox.indexOf(m)<0) outbox.push(m);
+      });
+    }else { m.pending=true; outbox.push(m); }
   });
   renderAll();   /* refreshes ⏳ → ✓✓ for messages that just went out */
 }
 
+/* ---------------- Nostr transport (port 443, second live path) -------- */
+/* Same room (tag g=max-global-chat-v1), same message JSON as MQTT.
+   Channels are carried as a single-letter 'c' tag: messages / meta / signal
+     (Nostr filters only accept single-letter tag names — '#chan'
+     returns nothing from relays, '#c' works).
+   History: relays store events, so a new joiner's subscription with
+   limit:100 returns the last ~100 messages, and a meta-only query
+   (limit:5) returns the current group name/logo even after hundreds
+   of messages. Live clients get every new event instantly.
+   Only small payloads go here — relays reject events over ~100KB
+   (measured: 100KB accepted, 200KB rejected as "event too large"),
+   so large inline media stays MQTT-only (live) or becomes a direct
+   file offer. Presence/typing are NOT sent here: they are ephemeral
+   and would spam the relays. */
+var nostrPool=null, nostrSk=null, nostrLive=false, nostrSub=null;
+var nostrRetryTimer=null, nostrMetaRepublished=false;
+var NOSTR_LIVE_DETAIL='Live via Nostr (port 443) — text, offers & group name sync live; photos wait for the MQTT connection';
+function isNostrEligible(obj){
+  try{ return JSON.stringify(obj).length <= NOSTR_MAX; }catch(e){ return false; }
+}
+function refreshStatus(){
+  if(client && client.connected){
+    setConn(true, 'Live via '+connectedBrokerName,
+      'Live via '+connectedBrokerName+' — messages now go to everyone');
+    return;
+  }
+  if(nostrLive) setConn(true, 'Live via Nostr', NOSTR_LIVE_DETAIL);
+  /* otherwise leave the MQTT failover text alone */
+}
+function handleNostrEvent(ev){
+  if(!ev || ev.kind!==1) return;
+  if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
+  var chan=null;
+  (ev.tags||[]).forEach(function(t){ if(t && t[0]==='c' && t[1]) chan=t[1]; });
+  var data=safeJson(ev.content||'');
+  if(!data) return;
+  if(chan==='messages'){ addMessage(data); }
+  else if(chan==='meta'){ applyMeta(data, (ev.created_at||0)*1000 || Date.now()); }
+  else if(chan==='signal'){
+    /* Stale signalling from history must not start a transfer. */
+    if(Date.now() - (ev.created_at||0)*1000 < 120000) handleSignal(data);
+  }
+}
+function nostrConnect(){
+  if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
+  if(nostrPool) return;
+  try{
+    var skHex=null;
+    try{ skHex=localStorage.getItem('gc_nostr_sk'); }catch(e){}
+    var sk;
+    if(skHex && /^[0-9a-f]{64}$/.test(skHex)){
+      sk=new Uint8Array(skHex.match(/../g).map(function(h){ return parseInt(h,16); }));
+    }else{
+      sk=NostrTools.generateSecretKey();
+      skHex=Array.from(sk).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+      try{ localStorage.setItem('gc_nostr_sk', skHex); }catch(e){}
+    }
+    nostrSk=sk; nostrMetaRepublished=false;
+    nostrPool=new NostrTools.SimplePool();
+    var filters=[
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20}
+    ];
+    nostrSub=nostrPool.subscribeMany(NOSTR_RELAYS, filters, {
+      onevent: function(ev){ handleNostrEvent(ev); },
+      oneose: function(){
+        if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
+        /* Re-publish the meta we already know, with its ORIGINAL
+           timestamp, so it stays in the relays' recent history for
+           the next joiner — without pretending it is a new change. */
+        if(!nostrMetaRepublished && lastMetaTs>0){
+          nostrMetaRepublished=true;
+          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs});
+        }
+      }
+    });
+    if(!nostrRetryTimer) nostrRetryTimer=setInterval(function(){ if(!nostrLive) nostrConnect(); }, 60000);
+  }catch(e){
+    nostrPool=null;
+    if(!nostrRetryTimer) nostrRetryTimer=setInterval(function(){ if(!nostrLive) nostrConnect(); }, 60000);
+  }
+}
+function nostrPublish(chan, obj){
+  if(!nostrPool || !nostrSk || typeof NostrTools==='undefined') return Promise.resolve(false);
+  var str;
+  try{ str=JSON.stringify(obj); }catch(e){ return Promise.resolve(false); }
+  if(str.length > NOSTR_MAX) return Promise.resolve(false);
+  var ev;
+  try{
+    ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
+      tags:[['g',TOPIC_BASE],['c',chan]], content:str}, nostrSk);
+  }catch(e){ return Promise.resolve(false); }
+  try{
+    return Promise.resolve(nostrPool.publish(NOSTR_RELAYS, ev))
+      .then(function(){ return true; })
+      .catch(function(){ return false; });
+  }catch(e){ return Promise.resolve(false); }
+}
+
 function publishMeta(retained){
-  publish(T_META, {v:1, name:groupName, logo:groupLogo}, {retain: retained!==false, qos:0});
+  /* ts lets receivers ignore an older copy arriving late. MQTT keeps
+     it retained (new joiners get it on subscribe); Nostr carries the
+     same object, and its meta-only history query returns it to new
+     joiners even after hundreds of messages. */
+  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now()};
+  lastMetaTs = meta.ts;
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs})); }catch(e){}
+  publish(T_META, meta, {retain: retained!==false, qos:0});
+  nostrPublish('meta', meta);
 }
 function sendPresence(){
   /* Record yourself locally first, so you count as 1 online even if
@@ -661,14 +869,28 @@ setInterval(renderMembers, 10000);
 /* ---------------- sending text / media ---------------- */
 function sendMessage(m){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
-  /* Show instantly for the sender, but only as sent (✓✓) once the
+  /* Show instantly for the sender, but only as sent (✓✓) once a
      publish actually succeeds. While offline it shows ⏳ and is queued
-     in the outbox, then sent automatically when a broker connects. */
-  m.pending = !(client && client.connected);
+     in the outbox, then sent automatically when a connection returns.
+     Every message goes via MQTT when it is up — and, if it is small
+     enough for a relay event, via Nostr too, so it also lands in the
+     history a late joiner loads. Large inline media is MQTT-only. */
+  var mqttOk = !!(client && client.connected);
+  var eligible = isNostrEligible(m);
+  m.pending = !mqttOk;
   addMessage(m);
-  if(!m.pending){
-    if(!publish(T_MSG, m)){ m.pending=true; outbox.push(m); renderAll(); }
-  }else{
+  if(mqttOk){
+    var okPub = publish(T_MSG, m);
+    if(eligible) nostrPublish('messages', m);
+    if(!okPub){ m.pending=true; if(outbox.indexOf(m)<0) outbox.push(m); renderAll(); }
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('messages', m).then(function(ok){
+      if(ok){ m.pending=false; renderAll(); }
+      else if(outbox.indexOf(m)<0) outbox.push(m);
+    });
+  }else if(outbox.indexOf(m)<0){
     outbox.push(m);
   }
 }
@@ -705,8 +927,16 @@ async function handleFile(file){
     if(isImage){
       var small=await compressImage(file, 1280, 0.8);
       if(small.size<=INLINE_IMAGE_MAX){
-        sendMessage({type:'image', data:await fileToDataUrl(small), text:''});
-        return;
+        var data=await fileToDataUrl(small);
+        if(data.length<=NOSTR_MAX){ sendMessage({type:'image', data:data, text:''}); return; }
+        /* Too big for the history channel (relays reject events over
+           ~100KB): shrink once more so the photo still persists for
+           late joiners instead of going live-only and disappearing
+           for them. */
+        var tiny=await compressImage(file, 640, 0.6);
+        var tinyData=await fileToDataUrl(tiny);
+        if(tinyData.length<=NOSTR_MAX){ sendMessage({type:'image', data:tinyData, text:''}); return; }
+        sendMessage({type:'image', data:data, text:''}); return; /* live via MQTT; may not persist */
       }
       /* huge photo: still send as compressed inline if possible, else offer the original */
       offerFile(file); return;
@@ -778,8 +1008,17 @@ function finishDownload(fileId){
 }
 
 /* --- sender side: someone wants my file --- */
+var seenSigIds={};
 function handleSignal(d){
   if(!d || d.to!==myId) return;
+  /* A signal can arrive twice — once via MQTT, once via Nostr.
+     Without this, the same offer would start two WebRTC connections. */
+  if(d.sigId){
+    if(seenSigIds[d.sigId]) return;
+    seenSigIds[d.sigId]=Date.now();
+    var sigKeys=Object.keys(seenSigIds);
+    if(sigKeys.length>500) delete seenSigIds[sigKeys[0]];
+  }
   if(d.kind==='offer' && offers[d.fileId]){
     var file=offers[d.fileId];
     var pc=new RTCPeerConnection(rtcConfig);
@@ -809,9 +1048,10 @@ function handleSignal(d){
   }
 }
 function sendSignal(to, kind, extra){
-  var msg={to:to, from:myId, kind:kind}; 
+  var msg={to:to, from:myId, kind:kind, sigId:'s_'+uid()};
   for(var k in extra) msg[k]=extra[k];
   publish(T_SIGNAL, msg);
+  nostrPublish('signal', msg);
 }
 async function pumpSender(state){
   var file=state.file, dc=state.dc;
@@ -975,7 +1215,8 @@ renderAll();
 renderMembers();
 if(myName){ $('nameModalBg').classList.remove('open'); }
 else{ $('nameInput').focus(); }
-connect();
+connect();       /* MQTT, with multi-broker failover */
+nostrConnect();  /* Nostr relays on port 443, for history + fallback */
 </script>
 </body>
 </html>

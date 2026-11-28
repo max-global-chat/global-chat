@@ -22,7 +22,7 @@ Mobile-first layout with a dark mode ("night vision") toggle in the header.
 | **Presence / member count** | Each browser publishes a presence heartbeat every 20 s; the header counts unique IDs seen in the last 60 s. You always count as 1 yourself, even before the first heartbeat succeeds, and stale peers expire after 60 s without a heartbeat. Presence is MQTT-only, so when MQTT is down the count stays at 1 even if others are online via Nostr. |
 | **Typing indicator** | Typing events are published (throttled) and shown under the messages. |
 | **Small files** | Photos are compressed progressively (see history row) and sent inline as data URLs when they fit a Nostr event (~100 KB). Other files ≤ 200 KB are sent inline if they fit too; otherwise they become a file offer with a preview where possible. Last ~200 messages are kept in memory + `localStorage`. |
-| **Large files (1 GB – 1000 GB+)** | **Never uploaded anywhere.** The sender posts a *file offer* (name, size, type, plus a small thumbnail for photos/videos) — the offer itself is a persistent Nostr event, so it appears immediately for everyone and stays in history. A receiver taps **Download** (or the thumbnail), and the file streams **directly device-to-device** over a WebRTC data channel in 16 KB chunks, with signalling over MQTT **or** Nostr (offer/answer/ICE, de-duplicated by ID). Progress is shown live. Once a video (or audio) download finishes, it plays **inline in the same chat bubble** (tap ▶) and the **Download** button stays in that same bubble to save it to the device; the sender can also play their own video offer straight away from the local file. Tiny videos that fit the relay limit play inline immediately and also carry a Download button. The sender must stay online during the transfer, and after a reload a video must be fetched again to play — nothing is stored permanently. For a permanent link, paste a Google Drive / Dropbox link in the chat instead. |
+| **Large files (1 GB – 1000 GB+)** | **Never uploaded anywhere.** The sender posts a *file offer* (name, size, type, plus a small thumbnail for photos/videos) — the offer itself is a persistent Nostr event, so it appears immediately for everyone and stays in history. A receiver taps **Download** (or the thumbnail): **files up to ~2 MB are fetched in ~60 KB chunks over Nostr** (each chunk its own small relay event, reassembled in order — this works even when WebRTC cannot connect at all, e.g. both devices behind proxies/NATs with STUN-only servers); **larger files stream directly device-to-device** over a WebRTC data channel in 16 KB chunks, with signalling over MQTT **or** Nostr (offer/answer/ICE, de-duplicated by ID, and ICE candidates that arrive before the remote description is set are held and added afterwards instead of being dropped). If a download gets no answer / no data within ~30 s, the bubble now says so plainly ("Couldn't reach the sender — check they are still online, then tap Download again") instead of silently reverting the button. Progress is shown live. Once a video (or audio) download finishes, it plays **inline in the same chat bubble** (tap ▶) and the **Download** button stays in that same bubble to save it to the device; the sender can also play their own video offer straight away from the local file. Tiny videos that fit the relay limit play inline immediately and also carry a Download button. The sender must stay online during the transfer, and after a reload a video must be fetched again to play — nothing is stored permanently. For a permanent link, paste a Google Drive / Dropbox link in the chat instead. |
 | **Voice notes** | Recorded with `MediaRecorder`, sent inline if small, otherwise as a direct-transfer offer. |
 | **Sharing** | The **Invite** button copies the page URL and gives ready-to-paste share text. No member limit. |
 
@@ -54,12 +54,17 @@ GitHub Pages). No build step, no API keys, no backend.
 > secrets in the group. Nostr relays reject events over ~100 KB (measured:
 > 100 KB accepted, 200 KB rejected), so media that cannot fit is sent as a
 > file offer with a thumbnail instead of inline — the offer stays in
-> history, the bytes move direct from the sender on demand. If every live
-> connection is unreachable from a network, the app keeps cycling through
-> them and shows which one it is trying — a message typed meanwhile shows
-> ⏳ and is sent when a connection succeeds. Presence (online count) and
-> typing need MQTT; when only Nostr is up, text/photos/offers still sync
-> live but the online count stays at 1.
+> history, and files up to ~2 MB are then fetched in ~60 KB chunks over
+> Nostr when the receiver taps Download (larger files use WebRTC direct
+> transfer). WebRTC data channels need ICE connectivity between the two
+> devices: with STUN-only servers and both peers behind strict proxies /
+> NATs the channel may never open — the chunked path exists for exactly
+> that case. If every live connection is unreachable from a network, the
+> app keeps cycling through them and shows which one it is trying — a
+> message typed meanwhile shows ⏳ and is sent when a connection
+> succeeds. Presence (online count) and typing need MQTT; when only
+> Nostr is up, text/photos/offers still sync live but the online count
+> stays at 1.
 > For a private production room, point the broker/relay constants at your
 > own servers — that is a code change, not something users can do from
 > the app.

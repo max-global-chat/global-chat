@@ -416,7 +416,10 @@
      and kept only in this browser's localStorage — it is not a login.
    - GitHub holds ONLY this code file. No large files are ever stored
      on GitHub or on any server. Large files move directly between
-     devices over WebRTC data channels.
+     devices over WebRTC data channels — and files up to ~2 MB can
+     also be fetched in small Nostr chunks when the receiver taps
+     Download (see startDownload), which works even when WebRTC/ICE
+     cannot connect at all.
    ===================================================================== */
 var BROKERS = [
   {name:'EMQX',      url:'wss://broker.emqx.io:8084/mqtt'},
@@ -425,6 +428,8 @@ var BROKERS = [
 ];
 var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net'];
 var NOSTR_MAX = 100000;  /* relays reject events over ~100KB (measured: 100KB accepted, 200KB rejected); media that cannot fit is sent as a file offer instead */
+var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nostr chunks when the receiver taps Download — this works even when WebRTC/ICE cannot connect at all (both peers behind proxies/NATs, STUN-only, no TURN), which is exactly what the live tests showed: the offer arrived, but every Download sat on "Waiting for sender…" forever because the WebRTC data channel never opened */
+var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, safely under the ~100 KB relay event limit */
 var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
 var TOPIC_BASE   = 'max-global-chat-v1';
 var T_MSG        = TOPIC_BASE + '/messages';
@@ -967,8 +972,10 @@ function flushOutbox(){
    (measured: 100KB accepted, 200KB rejected as "event too large"),
    so media that cannot fit is sent as a file offer instead (small
    thumbnail + Download button in the same persistent event; the
-   bytes still move direct device-to-device). Presence/typing are
-   NOT sent here: they are ephemeral and would spam the relays. */
+   bytes still move direct device-to-device, or in ~60 KB chunks
+   over this same channel for files up to ~2 MB — see
+   startDownload / sendFileChunks). Presence/typing are NOT sent
+   here: they are ephemeral and would spam the relays. */
 var nostrPool=null, nostrSk=null, nostrLive=false, nostrSub=null;
 var nostrRetryTimer=null, nostrMetaRepublished=false;
 var NOSTR_LIVE_DETAIL='Live via Nostr (port 443) — text, photos, offers & group name sync live';
@@ -997,6 +1004,7 @@ function handleNostrEvent(ev){
     /* Stale signalling from history must not start a transfer. */
     if(Date.now() - (ev.created_at||0)*1000 < 120000) handleSignal(data);
   }
+  else if(chan==='chunk'){ handleChunk(data); }
 }
 function nostrConnect(){
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
@@ -1017,7 +1025,14 @@ function nostrConnect(){
     var filters=[
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20}
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20},
+      /* 'chunk' events carry the pieces of a file being fetched in
+         small Nostr chunks (see startDownload). limit only bounds
+         the initial history sync — live chunks stream in afterwards.
+         Kept small (20) so a new joiner does not download megabytes
+         of old chunks on connect; a chunk is only acted on when a
+         download for that fileId is actually in progress. */
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['chunk'], limit:20}
     ];
     nostrSub=nostrPool.subscribeMany(NOSTR_RELAYS, filters, {
       onevent: function(ev){ handleNostrEvent(ev); },
@@ -1221,39 +1236,161 @@ function offerFile(file, thumb){
 /* ---------------- WebRTC direct transfer (MQTT signalling) ---------------- */
 var rtcConfig={ iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}] };
 
-/* --- receiver side: I tap Download on someone else's offer --- */
+/* --- receiver side: I tap Download on someone else's offer ---
+   Two paths, in order:
+   (1) CHUNKED OVER NOSTR (files up to CHUNKED_MAX, ~2 MB): the
+       receiver asks the sender for the file; the sender splits it
+       into ~60 KB chunks, each its own small Nostr event (well under
+       the ~100 KB relay limit), and the receiver reassembles them
+       in order. This is the path that works when WebRTC cannot
+       connect at all — which is exactly what the live tests showed:
+       the offer arrived live, but every Download sat on "Waiting
+       for sender…" forever because the WebRTC data channel never
+       opened (see handleSignal notes). The 82 KB test video fits
+       this path, so it now plays for the receiver.
+   (2) WEBRTC DIRECT TRANSFER (larger files, or if the sender does
+       not answer the chunk request — e.g. they run an older version):
+       the classic offer/answer/ICE flow. */
 function startDownload(m, wrap, btn){
   var fileId=m.fileId;
   if(transfers[fileId]) return;
   btn.disabled=true; btn.textContent='Connecting…';
-  var pc=new RTCPeerConnection(rtcConfig);
-  var received=[], receivedBytes=0;
-  var state={pc:pc, meta:m, received:received, wrap:wrap, btn:btn, paused:false, cancelled:false};
+  var state={meta:m, wrap:wrap, btn:btn, received:[], chunks:null, receivedBytes:0,
+    done:false, failed:false, cancelled:false, mode:null, pc:null, dc:null,
+    pendingIce:[], stallTimer:null};
   transfers[fileId]=state;
   var bar=wrap.querySelector('.progress'); var fill=wrap.querySelector('.progress > div');
   if(bar) bar.style.display='block';
-  pc.ondatachannel=function(ev){
-    var dc=ev.channel; state.dc=dc;
-    dc.binaryType='arraybuffer';
-    dc.onmessage=function(e){
-      if(state.cancelled) return;
-      received.push(e.data); receivedBytes+=e.data.byteLength;
-      var pct=Math.min(100, Math.round(receivedBytes/m.fileSize*100));
-      if(fill) fill.style.width=pct+'%';
-      btn.textContent='Downloading '+pct+'%';
-      if(receivedBytes>=m.fileSize) finishDownload(fileId);
-    };
-    dc.onclose=function(){ if(receivedBytes>=m.fileSize) finishDownload(fileId); };
+  state._bar=bar; state._fill=fill;
+  if(m.fileSize && m.fileSize>CHUNKED_MAX){ startWebRTC(state); }
+  else{
+    /* small file: ask the sender for Nostr chunks first */
+    state.mode='chunked'; state.chunks=[];
+    sendSignal(m.fromId,'chunk-request',{fileId:fileId});
+    btn.textContent='Waiting for sender…';
+    armStallTimer(state, 15000);   /* no first chunk in 15s -> try WebRTC once */
+  }
+}
+/* No answer / no data for a while: NEVER fail silently. Show a
+   visible message in the same bubble and give Download back, so the
+   user knows what happened instead of watching the button quietly
+   revert (the old behaviour). */
+function armStallTimer(state, ms){
+  if(state.stallTimer) clearTimeout(state.stallTimer);
+  state.stallTimer=setTimeout(function(){ onDownloadStall(state); }, ms);
+}
+function onDownloadStall(state){
+  if(state.done || state.failed) return;
+  if(state.mode==='chunked' && state.receivedBytes===0){
+    /* sender never sent a chunk (older version, or offline): fall
+       back to the WebRTC direct transfer once, with its own timer. */
+    state.mode='webrtc-fallback';
+    startWebRTC(state);
+    return;
+  }
+  failDownload(state);
+}
+function failDownload(state){
+  if(state.done || state.failed) return;
+  state.failed=true;
+  if(state.stallTimer) clearTimeout(state.stallTimer);
+  if(state.pc){ try{state.pc.close();}catch(e){} }
+  var note=state.wrap.querySelector('.p2p-note');
+  if(note) note.textContent='⚠️ Couldn’t reach the sender — check they are still online, then tap Download again.';
+  var bar=state.wrap.querySelector('.progress'); if(bar) bar.style.display='none';
+  state.btn.disabled=false; state.btn.textContent='Download';
+  delete transfers[state.meta.fileId];
+}
+/* WebRTC direct transfer (receiver side). The offerer creates the
+   data channel BEFORE createOffer — the standard pattern. The old
+   code never created one here and let the answerer create it after
+   setRemoteDescription, which relies on the answer carrying an
+   m=application section that was never negotiated in the offer. */
+function startWebRTC(state){
+  var m=state.meta, wrap=state.wrap, btn=state.btn, fileId=m.fileId;
+  var pc=new RTCPeerConnection(rtcConfig);
+  state.pc=pc; state.mode='webrtc';
+  var received=state.received, fill=state._fill;
+  var dc=pc.createDataChannel('file');
+  state.dc=dc; dc.binaryType='arraybuffer';
+  dc.onmessage=function(e){
+    if(state.cancelled || state.done || state.failed) return;
+    received.push(e.data); state.receivedBytes+=e.data.byteLength;
+    var pct=m.fileSize ? Math.min(100, Math.round(state.receivedBytes/m.fileSize*100)) : 0;
+    if(fill) fill.style.width=pct+'%';
+    btn.textContent='Downloading '+pct+'%';
+    armStallTimer(state, 30000);   /* stalled mid-transfer -> visible error */
+    if(m.fileSize && state.receivedBytes>=m.fileSize) finishDownload(fileId);
   };
+  dc.onclose=function(){ if(m.fileSize && state.receivedBytes>=m.fileSize) finishDownload(fileId); };
   pc.onicecandidate=function(e){ if(e.candidate) sendSignal(m.fromId,'ice',{fileId:fileId, ice:e.candidate}); };
+  armStallTimer(state, 30000);   /* no answer / no data in 30s -> visible error */
   pc.createOffer().then(function(offer){
     return pc.setLocalDescription(offer).then(function(){
       sendSignal(m.fromId,'offer',{fileId:fileId, sdp:pc.localDescription});
       btn.textContent='Waiting for sender…';
     });
-  }).catch(function(){ btn.disabled=false; btn.textContent='Download'; delete transfers[fileId]; });
-  /* if the sender never answers, free the button after 30s */
-  setTimeout(function(){ if(transfers[fileId] && receivedBytes===0 && !state.done){ btn.disabled=false; btn.textContent='Download'; try{pc.close();}catch(e){} delete transfers[fileId]; } }, 30000);
+  }).catch(function(){ failDownload(state); });
+}
+/* --- chunked transfer over Nostr (helpers + receiver) --- */
+function bufToB64(buf){
+  var bytes=new Uint8Array(buf), s='', CH=0x8000;
+  for(var i=0;i<bytes.length;i+=CH) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+CH));
+  return btoa(s);
+}
+function b64ToBuf(b64){
+  var s=atob(b64), bytes=new Uint8Array(s.length);
+  for(var i=0;i<s.length;i++) bytes[i]=s.charCodeAt(i);
+  return bytes.buffer;
+}
+/* Sender side: split the file into ~60 KB pieces and publish each
+   as its own small Nostr event (base64 ~80 KB, under the relay
+   limit). Sent in small concurrent batches with a short gap, so a
+   relay is not flooded with dozens of events at once. */
+async function sendFileChunks(to, fileId, file){
+  var total=Math.ceil(file.size/NOSTR_CHUNK_BIN);
+  var ab;
+  try{ ab=await file.arrayBuffer(); }catch(e){ return; }
+  var CONC=3;
+  for(var start=0; start<total; start+=CONC){
+    var batch=[];
+    for(var i=start;i<Math.min(total, start+CONC);i++){
+      var chunk=ab.slice(i*NOSTR_CHUNK_BIN, Math.min(ab.byteLength,(i+1)*NOSTR_CHUNK_BIN));
+      batch.push(nostrPublish('chunk',{v:1, fileId:fileId, idx:i, total:total, data:bufToB64(chunk)}));
+    }
+    try{ await Promise.all(batch); }catch(e){ /* keep going with the next batch */ }
+    await new Promise(function(r){ setTimeout(r, 60); });
+  }
+}
+/* Receiver side: one chunk event arrived. Only acted on while a
+   download for that fileId is actually in progress (stray chunks
+   from history, or from another device's download, are ignored —
+   fileIds are unique per offer, so an old download's chunks can
+   never be mistaken for the current one). Duplicates are ignored;
+   arrival order does not matter — chunks are stored by index. */
+function handleChunk(data){
+  if(!data || !data.fileId) return;
+  var st=transfers[data.fileId];
+  if(!st || st.done || st.failed || st.mode!=='chunked') return;
+  var idx=data.idx, total=data.total;
+  if(typeof idx!=='number' || typeof total!=='number' || total<=0 || idx<0 || idx>=total) return;
+  if(st.chunks[idx]) return;   /* duplicate delivery */
+  var buf;
+  try{ buf=b64ToBuf(data.data||''); }catch(e){ return; }
+  if(!buf || !buf.byteLength) return;
+  st.chunks[idx]=buf;
+  st.receivedBytes+=buf.byteLength;
+  var pct=st.meta.fileSize ? Math.min(100, Math.round(st.receivedBytes/st.meta.fileSize*100)) : 0;
+  if(st._fill) st._fill.style.width=pct+'%';
+  st.btn.textContent='Downloading '+pct+'%';
+  armStallTimer(st, 30000);   /* stalled mid-transfer -> visible error */
+  var got=0; for(var i=0;i<total;i++){ if(st.chunks[i]) got++; }
+  if(got>=total){
+    if(st.stallTimer) clearTimeout(st.stallTimer);
+    var ordered=[]; for(var j=0;j<total;j++) ordered.push(st.chunks[j]);
+    st.received=ordered;
+    finishDownload(data.fileId);   /* same path as WebRTC: player + Download in the bubble */
+  }
 }
 function finishDownload(fileId){
   var st=transfers[fileId]; if(!st||st.done) return; st.done=true;
@@ -1284,7 +1421,7 @@ function finishDownload(fileId){
     st.btn.disabled=false; st.btn.textContent='Saved ✓';
     if(note) note.textContent='✅ Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
   }
-  try{st.pc.close();}catch(e){}
+  if(st.pc){ try{st.pc.close();}catch(e){} }   /* chunked downloads have no pc */
   setTimeout(function(){ delete transfers[fileId]; }, 5000);
 }
 
@@ -1303,30 +1440,64 @@ function handleSignal(d){
   if(d.kind==='offer' && offers[d.fileId]){
     var file=offers[d.fileId];
     var pc=new RTCPeerConnection(rtcConfig);
-    var state={pc:pc, file:file, fileId:d.fileId, from:d.from, offset:0, paused:false, cancelled:false};
+    var state={pc:pc, file:file, fileId:d.fileId, from:d.from, offset:0, paused:false, cancelled:false, pendingIce:[]};
     transfers['send_'+d.fileId]=state;
     pc.onicecandidate=function(e){ if(e.candidate) sendSignal(d.from,'ice',{fileId:d.fileId, ice:e.candidate}); };
+    /* The data channel is created by the OFFERER (the receiver)
+       before its offer — so it arrives here via ondatachannel.
+       WHY THIS CHANGED: the old code did the opposite — the
+       receiver never created a channel, and the answerer created
+       one here after setRemoteDescription. That only works if the
+       answer happens to carry an m=application section that was
+       never negotiated in the offer, and in the live tests the
+       channel simply never opened: every Download sat on "Waiting
+       for sender…" with zero progress, even though the sender was
+       online and the offer signal had arrived. On top of that,
+       both test browsers were behind cloud proxies with STUN-only
+       servers (no TURN), so even a correctly negotiated channel
+       may never get ICE connectivity there — which is why small
+       files now go over Nostr chunks instead (see startDownload).
+       The WebRTC path is kept, corrected, for larger files. */
+    pc.ondatachannel=function(ev){
+      var dc=ev.channel; state.dc=dc; dc.binaryType='arraybuffer';
+      dc.onopen=function(){ pumpSender(state); };
+      dc.onclose=function(){ delete transfers['send_'+d.fileId]; };
+    };
     pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){
+      flushPendingIce(state);
       return pc.createAnswer();
     }).then(function(ans){ return pc.setLocalDescription(ans).then(function(){
       sendSignal(d.from,'answer',{fileId:d.fileId, sdp:pc.localDescription});
     });}).catch(function(){});
-    pc.ondatachannel=function(){};
-    /* create the channel ourselves once the answer is set — use negotiated channel instead */
-    var dc=pc.createDataChannel('file');
-    state.dc=dc;
-    dc.binaryType='arraybuffer';
-    dc.onopen=function(){ pumpSender(state); };
-    dc.onclose=function(){ delete transfers['send_'+d.fileId]; };
+  }else if(d.kind==='chunk-request' && offers[d.fileId]){
+    /* Receiver asks for the file in small Nostr chunks instead of
+       WebRTC (see startDownload). Only files that fit the chunked
+       limit go this way; for a larger file stay silent and the
+       receiver falls back to WebRTC on its own after its timeout. */
+    var f2=offers[d.fileId];
+    if(f2.size<=CHUNKED_MAX) sendFileChunks(d.from, d.fileId, f2);
   }else if(d.kind==='answer' && transfers[d.fileId]){
-    transfers[d.fileId].pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).catch(function(){});
+    var rst=transfers[d.fileId];
+    if(rst.pc) rst.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){ flushPendingIce(rst); }).catch(function(){});
   }else if(d.kind==='ice'){
     var st=transfers[d.fileId] || transfers['send_'+d.fileId];
-    if(st && d.ice){ st.pc.addIceCandidate(new RTCIceCandidate(d.ice)).catch(function(){}); }
+    if(st && st.pc && d.ice){
+      /* ICE candidates can arrive before the remote description is
+         set (signalling order over relays is not guaranteed); adding
+         one early throws and the candidate is silently lost. Hold
+         it and add it once the remote description is in place. */
+      if(st.pc.remoteDescription) st.pc.addIceCandidate(new RTCIceCandidate(d.ice)).catch(function(){});
+      else { st.pendingIce=st.pendingIce||[]; st.pendingIce.push(d.ice); }
+    }
   }else if(d.kind==='cancel'){
     var s2=transfers['send_'+d.fileId];
     if(s2){ s2.cancelled=true; try{s2.pc.close();}catch(e){} delete transfers['send_'+d.fileId]; }
   }
+}
+function flushPendingIce(st){
+  if(!st || !st.pendingIce || !st.pendingIce.length) return;
+  var list=st.pendingIce; st.pendingIce=[];
+  list.forEach(function(ice){ try{ st.pc.addIceCandidate(new RTCIceCandidate(ice)).catch(function(){}); }catch(e){} });
 }
 function sendSignal(to, kind, extra){
   var msg={to:to, from:myId, kind:kind, sigId:'s_'+uid()};

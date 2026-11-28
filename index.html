@@ -232,7 +232,8 @@
   <footer>
     <b>One global room · No login · No member limit.</b><br>
     Code only lives on GitHub — no big files are stored there. Large files go <b>directly between devices</b>
-    (sender must stay online); for a permanent link, paste a Drive / Dropbox link instead.
+    (sender must stay online); for a permanent link, paste a Drive / Dropbox link instead.<br>
+    <span id="connDetail">Trying to connect…</span>
   </footer>
 
   <!-- ===== Name prompt (first visit) ===== -->
@@ -306,13 +307,22 @@
 /* =====================================================================
    Global Chat — one room, no login, live for everyone.
    FIXED CONFIG (not editable from the UI — by design):
-   - Public MQTT-over-WebSocket broker carries only small text messages,
+   - Public MQTT-over-WebSocket brokers carry only small text messages,
      group name/logo, presence heartbeats and WebRTC signalling.
+     Three well-known public test brokers are tried in order, with
+     automatic failover (see BROKERS below) — a single broker can be
+     unreachable from some networks, and retrying it forever left the
+     app stuck on "Reconnecting…".
    - GitHub holds ONLY this code file. No large files are ever stored
      on GitHub or on any server. Large files move directly between
      devices over WebRTC data channels.
    ===================================================================== */
-var BROKER_URL   = 'wss://broker.emqx.io:8084/mqtt';
+var BROKERS = [
+  {name:'EMQX',      url:'wss://broker.emqx.io:8084/mqtt'},
+  {name:'HiveMQ',    url:'wss://broker.hivemq.com:8884/mqtt'},
+  {name:'Mosquitto', url:'wss://test.mosquitto.org:8081/mqtt'}
+];
+var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
 var TOPIC_BASE   = 'max-global-chat-v1';
 var T_MSG        = TOPIC_BASE + '/messages';
 var T_META       = TOPIC_BASE + '/meta';
@@ -366,7 +376,12 @@ try{
 }catch(e){ messages = []; }
 
 function saveHistory(){
-  try{ localStorage.setItem(LS_MSGS, JSON.stringify(messages.slice(-MAX_HISTORY))); }catch(e){}
+  try{
+    var clean = messages.slice(-MAX_HISTORY).map(function(m){
+      var c={}; for(var k in m){ if(k!=='pending') c[k]=m[k]; } return c;
+    });
+    localStorage.setItem(LS_MSGS, JSON.stringify(clean));
+  }catch(e){}
 }
 
 /* ---------------- UI: header / meta ---------------- */
@@ -387,14 +402,20 @@ function renderHeader(){
   $('metaNameInput').value = groupName;
 }
 function renderMembers(){
-  var now = Date.now(), n = 0;
-  for(var id in peers){ if(now - peers[id].lastSeen < 60000) n++; }
-  if(!peers[myId]) n = Math.max(n, 1);
-  $('memberCount').textContent = n + (n===1 ? ' online' : ' online');
+  var now = Date.now(), others = 0;
+  for(var id in peers){
+    if(id===myId) continue;
+    if(now - peers[id].lastSeen < 60000) others++;
+    else delete peers[id];   /* peers expire after 60s without a heartbeat — no stale counts */
+  }
+  /* You always count as 1, even before the first presence heartbeat succeeds. */
+  var n = 1 + others;
+  $('memberCount').textContent = n + ' online';
 }
-function setConn(live, text){
+function setConn(live, text, detail){
   $('connDot').className = 'dot' + (live ? ' live' : '');
   $('connText').textContent = text;
+  if($('connDetail')) $('connDetail').textContent = detail || text;
 }
 
 /* ---------------- UI: messages ---------------- */
@@ -437,7 +458,7 @@ function renderMessage(m){
     html+=fileCardHtml(m.fileName, m.fileSize, 'p2p', m.id);
     html+='<div class="p2p-note">📡 Direct transfer — the sender must stay online while you download. For a permanent link, ask the sender to paste a Drive / Dropbox link.</div>';
   }
-  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?' ✓✓':'')+'</span></div>';
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?(m.pending?' ⏳':' ✓✓'):'')+'</span></div>';
   wrap.innerHTML=html;
   box.appendChild(wrap);
   wireMessageButtons(wrap, m);
@@ -498,38 +519,102 @@ function renderTyping(){
 }
 setInterval(renderTyping, 1000);
 
-/* ---------------- MQTT ---------------- */
-var client=null, reconnectTimer=null;
+/* ---------------- MQTT with multi-broker failover ---------------- */
+/* Why failover: a single broker can be unreachable from a network
+   (blocked port, broker down, cloud-browser proxy). The old code used
+   mqtt.js auto-reconnect to the SAME broker forever, so the header
+   stayed on "Reconnecting…" for minutes and messages never left the
+   device. Now we try EMQX -> HiveMQ -> Mosquitto in order, move to
+   the next broker on timeout / error / close, and cycle back to the
+   first broker after trying all three. reconnectPeriod is 0 so the
+   library never silently retries the same dead broker for us. */
+var client=null;
+var brokerIndex=0, brokerCycle=0;
+var failoverTimer=null, connectTimer=null;
+var switchingBroker=false, wasConnected=false, connectedBrokerName='';
+var outbox=[];   /* messages typed while offline — sent when Live again */
+
+function brokerLabel(i){ return BROKERS[i].name+' '+(i+1)+'/'+BROKERS.length; }
 function publish(topic, obj, opts){
   if(!client || !client.connected) return false;
   try{ client.publish(topic, JSON.stringify(obj), opts||{}); return true; }
   catch(e){ return false; }
 }
-function connect(){
-  if(typeof mqtt==='undefined'){
-    setConn(false,'Could not load chat network — check connection & reload');
+function clearFailoverTimers(){
+  if(failoverTimer){ clearTimeout(failoverTimer); failoverTimer=null; }
+  if(connectTimer){ clearTimeout(connectTimer); connectTimer=null; }
+}
+function endClient(){
+  if(client){ try{ client.removeAllListeners(); client.end(true); }catch(e){} client=null; }
+}
+function tryNextBroker(reason){
+  if(switchingBroker) return;
+  switchingBroker=true;
+  clearFailoverTimers();
+  var tried = BROKERS[brokerIndex];
+  endClient();
+  brokerIndex++;
+  if(brokerIndex>=BROKERS.length){
+    brokerIndex=0; brokerCycle++;
+    setConn(false, 'Trying another connection…',
+      'Tried all 3 brokers ('+reason+') — starting again from '+BROKERS[0].name+'…');
+    failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, 5000);
     return;
   }
-  setConn(false,'Connecting…');
+  setConn(false, 'Trying another connection…',
+    'Couldn’t reach '+tried.name+' ('+reason+') — trying '+BROKERS[brokerIndex].name+' ('+brokerLabel(brokerIndex)+')…');
+  failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, 1500);
+}
+function connectToBroker(index){
+  brokerIndex=index; switchingBroker=false;
+  if(typeof mqtt==='undefined'){
+    setConn(false, 'Could not load chat network',
+      'Chat network failed to load — check your connection & reload the page.');
+    return;
+  }
+  setConn(false, 'Connecting…', 'Connecting to '+BROKERS[index].name+' ('+brokerLabel(index)+')…');
+  clearFailoverTimers();
+  endClient();
+  wasConnected=false;
   try{
-    client = mqtt.connect(BROKER_URL, {
+    client = mqtt.connect(BROKERS[index].url, {
       clientId:'gc_'+myId+'_'+uid().slice(0,4),
-      clean:true, reconnectPeriod:3000, connectTimeout:8000, keepalive:30
+      clean:true, reconnectPeriod:0, connectTimeout:7000, keepalive:30
     });
-  }catch(e){ setConn(false,'Reconnecting…'); scheduleReconnect(); return; }
+  }catch(e){ tryNextBroker('could not start connection'); return; }
+
+  /* Backup timeout: if the broker never answers, move on. */
+  connectTimer=setTimeout(function(){
+    if(client && !client.connected) tryNextBroker('no reply in 7s');
+  }, 8000);
 
   client.on('connect', function(){
-    setConn(true,'Live');
+    clearFailoverTimers(); switchingBroker=false; wasConnected=true;
+    connectedBrokerName=BROKERS[index].name;
+    setConn(true, 'Live via '+connectedBrokerName,
+      'Live via '+connectedBrokerName+' — messages now go to everyone');
     client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL], {qos:0}, function(){});
     sendPresence();
+    flushOutbox();
     /* Do NOT publish group meta here: the retained meta message arrives
        via the subscription above and tells us the current name/logo.
        Publishing defaults on connect would overwrite the live name. */
   });
-  client.on('reconnect', function(){ setConn(false,'Reconnecting…'); });
-  client.on('offline',   function(){ setConn(false,'Reconnecting…'); });
-  client.on('error',     function(){ setConn(false,'Reconnecting…'); });
-  client.on('close',     function(){ setConn(false,'Reconnecting…'); });
+  client.on('reconnect', function(){
+    setConn(false, 'Trying another connection…', 'Connection dropped — trying another broker…');
+  });
+  client.on('offline', function(){
+    if(wasConnected) setConn(false, 'Trying another connection…',
+      'Lost connection to '+connectedBrokerName+' — trying another broker…');
+  });
+  client.on('error', function(err){
+    var reason = (err && err.message) ? err.message : 'connection failed';
+    if(!wasConnected && client && !client.connected) tryNextBroker(reason);
+  });
+  client.on('close', function(){
+    if(wasConnected){ wasConnected=false; tryNextBroker('connection closed'); }
+    else if(client && !client.connected) tryNextBroker('connection closed');
+  });
   client.on('message', function(topic, payload){
     var data = safeJson(payload.toString());
     if(!data) return;
@@ -549,14 +634,25 @@ function connect(){
     }
   });
 }
-function scheduleReconnect(){ if(!reconnectTimer) reconnectTimer=setTimeout(function(){ reconnectTimer=null; connect(); }, 4000); }
+function connect(){ connectToBroker(0); }   /* boot entry point — always starts at EMQX */
+function flushOutbox(){
+  if(!outbox.length) return;
+  var queued = outbox.slice(); outbox=[];
+  queued.forEach(function(m){
+    if(publish(T_MSG, m)){ m.pending=false; }
+    else { m.pending=true; outbox.push(m); }
+  });
+  renderAll();   /* refreshes ⏳ → ✓✓ for messages that just went out */
+}
 
 function publishMeta(retained){
   publish(T_META, {v:1, name:groupName, logo:groupLogo}, {retain: retained!==false, qos:0});
 }
 function sendPresence(){
-  publish(T_PRESENCE, {id:myId, name:myName, ts:Date.now()});
+  /* Record yourself locally first, so you count as 1 online even if
+     this heartbeat cannot be published yet (offline / mid-failover). */
   peers[myId]={name:myName, lastSeen:Date.now()};
+  publish(T_PRESENCE, {id:myId, name:myName, ts:Date.now()});
   renderMembers();
 }
 setInterval(function(){ if(client && client.connected) sendPresence(); }, 20000);
@@ -565,8 +661,16 @@ setInterval(renderMembers, 10000);
 /* ---------------- sending text / media ---------------- */
 function sendMessage(m){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
-  addMessage(m);                       /* show instantly for the sender */
-  publish(T_MSG, m);                   /* everyone else gets it live */
+  /* Show instantly for the sender, but only as sent (✓✓) once the
+     publish actually succeeds. While offline it shows ⏳ and is queued
+     in the outbox, then sent automatically when a broker connects. */
+  m.pending = !(client && client.connected);
+  addMessage(m);
+  if(!m.pending){
+    if(!publish(T_MSG, m)){ m.pending=true; outbox.push(m); renderAll(); }
+  }else{
+    outbox.push(m);
+  }
 }
 function sendText(){
   var t=$('msgInput').value.trim();

@@ -556,6 +556,8 @@ var typers = {};                                  /* id -> {name, ts} */
 var pendingMeta = null;                           /* logo being edited in modal */
 var offers = {};                                  /* fileId -> File/Blob I am sharing */
 var transfers = {};                               /* fileId -> transfer state */
+var downloadedMedia = {};                         /* fileId -> {url, blob, type, name}: bytes already fetched, kept in memory so a video/audio offer can play inline in the chat. Deliberately NOT persisted — a reload means fetching it from the sender again. */
+var ownMediaUrls = {};                            /* fileId -> blob URL for my own video/audio offer, so the sender can play it too */
 var lastDayLabel = '';
 
 try{
@@ -663,10 +665,13 @@ function renderMessage(m){
     html+='<img class="chat-img" src="'+esc(m.data)+'" alt="Photo">';
     if(m.text) html+='<div>'+esc(m.text)+'</div>';
   }else if(m.type==='video'){
-    html+='<video class="chat-video" src="'+esc(m.data)+'" controls playsinline></video>';
+    html+='<video class="chat-video" src="'+esc(m.data)+'" controls playsinline preload="metadata"></video>';
+    /* Inline video AND a Download button in the same bubble. */
+    html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
     if(m.text) html+='<div>'+esc(m.text)+'</div>';
   }else if(m.type==='audio'){
-    html+='<audio src="'+esc(m.data)+'" controls></audio>';
+    html+='<audio src="'+esc(m.data)+'" controls preload="metadata"></audio>';
+    html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
   }else if(m.type==='file'){
     html+=fileCardHtml(m.fileName, m.fileSize, 'inline', m.id);
   }else if(m.type==='file-offer'){
@@ -674,6 +679,11 @@ function renderMessage(m){
        it never vanishes on reload or for a late joiner — the thumbnail
        is part of that same event. Only the bytes are fetched on demand. */
     if(m.thumb) html+='<img class="chat-img offer-thumb" src="'+esc(m.thumb)+'" alt="Preview of '+esc(m.fileName||'file')+' — tap Download for the full file">';
+    /* Placeholder the inline player is inserted into once the video/
+       audio has been downloaded (receiver) or is already local (sender).
+       The player replaces the thumbnail for video; the Download button
+       in the file card below stays in the same bubble. */
+    html+='<div class="offer-media"></div>';
     html+=fileCardHtml(m.fileName, m.fileSize, 'p2p', m.id);
     html+='<div class="p2p-note">📡 Direct transfer — the sender must stay online while you download. For a permanent link, ask the sender to paste a Drive / Dropbox link.</div>';
   }
@@ -703,18 +713,77 @@ function wireMessageButtons(wrap, m){
   });
   var img = wrap.querySelector('.chat-img');
   if(img) img.addEventListener('click', function(){
-    if(m.type==='file-offer'){ var b=wrap.querySelector('[data-p2p]'); if(b && !b.disabled) b.click(); return; }
+    if(m.type==='file-offer'){
+      /* Thumbnail tap: if the video/audio is already downloaded, play
+         it in the chat instead of re-downloading; otherwise start
+         the download and the player appears in place when it lands. */
+      if(downloadedMedia[m.fileId]){
+        var media=wrap.querySelector('.offer-media video, .offer-media audio');
+        if(media){ media.play(); return; }
+      }
+      var b=wrap.querySelector('[data-p2p]'); if(b && !b.disabled) b.click(); return;
+    }
     if(m.data) window.open(m.data, '_blank');
   });
   var p2p = wrap.querySelector('[data-p2p]');
   if(p2p){
     if(m.type==='file-offer' && m.fromId===myId){
-      /* your own offer: you are the sender, nothing to download */
-      p2p.disabled=true; p2p.textContent='Your file — waiting for a downloader';
+      var myFile=offers[m.fileId];
+      if(myFile && mediaTypeOf({fileType:myFile.type, fileName:m.fileName})){
+        /* Sender's own video/audio offer: the file is right here, so
+           play it in the bubble immediately — no download needed. */
+        if(!ownMediaUrls[m.fileId]) ownMediaUrls[m.fileId]=URL.createObjectURL(myFile);
+        insertMediaPlayer(wrap, m, ownMediaUrls[m.fileId]);
+        p2p.disabled=false; p2p.textContent='Download';
+        p2p.addEventListener('click', function(){
+          var a=document.createElement('a'); a.href=ownMediaUrls[m.fileId]; a.download=m.fileName||'file'; a.click();
+        });
+      }else{
+        /* your own non-media offer: you are the sender, nothing to download */
+        p2p.disabled=true; p2p.textContent='Your file — waiting for a downloader';
+      }
+    }else if(downloadedMedia[m.fileId]){
+      /* Already downloaded in this session (e.g. the bubble was
+         re-rendered): show the player again and make Download save
+         the same bytes instead of fetching them a second time. */
+      var d=downloadedMedia[m.fileId];
+      insertMediaPlayer(wrap, m, d.url);
+      p2p.disabled=false; p2p.textContent='Download';
+      p2p.addEventListener('click', function(){
+        var a=document.createElement('a'); a.href=d.url; a.download=m.fileName||'file'; a.click();
+      });
     }else{
       p2p.addEventListener('click', function(){ startDownload(m, wrap, p2p); });
     }
   }
+}
+/* 'video' | 'audio' | '' for a file-offer message, from its MIME type
+   or its file extension (the MIME type can be generic on some phones). */
+function mediaTypeOf(m){
+  var t=((m&&m.fileType)||'').toLowerCase();
+  if(/^video\//.test(t)) return 'video';
+  if(/^audio\//.test(t)) return 'audio';
+  var n=((m&&m.fileName)||'').toLowerCase();
+  if(/\.(mp4|mov|webm|mkv|m4v|avi)$/.test(n)) return 'video';
+  if(/\.(mp3|wav|ogg|m4a|flac|aac)$/.test(n)) return 'audio';
+  return '';
+}
+/* Put a playable <video>/<audio> for an offer into its bubble, in the
+   .offer-media slot. For video the thumbnail is hidden (the player
+   replaces it, in the same bubble); the Download button stays put. */
+function insertMediaPlayer(wrap, m, url){
+  var box=wrap.querySelector('.offer-media'); if(!box) return null;
+  var old=box.querySelector('video, audio'); if(old) return old;
+  var kind=mediaTypeOf(m); if(!kind) return null;
+  var el;
+  if(kind==='video'){
+    el=document.createElement('video');
+    el.className='chat-video'; el.controls=true; el.playsInline=true; el.preload='metadata';
+    var th=wrap.querySelector('.offer-thumb'); if(th) th.style.display='none';
+  }else{
+    el=document.createElement('audio'); el.controls=true; el.preload='metadata';
+  }
+  el.src=url; box.appendChild(el); return el;
 }
 function renderAll(){
   $('messages').innerHTML=''; lastDayLabel='';
@@ -1190,10 +1259,31 @@ function finishDownload(fileId){
   var st=transfers[fileId]; if(!st||st.done) return; st.done=true;
   var blob=new Blob(st.received, {type:st.meta.fileType||'application/octet-stream'});
   var url=URL.createObjectURL(blob);
+  /* Keep the downloaded bytes in memory (NOT persisted) so the video/
+     audio can play inline in the chat. The blob URL must stay usable
+     after this function returns — never revoke it here, and never
+     delete downloadedMedia when the transfer state is cleaned up. */
+  downloadedMedia[fileId]={url:url, blob:blob, type:st.meta.fileType||'', name:st.meta.fileName||'file'};
   var a=document.createElement('a'); a.href=url; a.download=st.meta.fileName||'file'; a.click();
-  st.btn.disabled=false; st.btn.textContent='Saved ✓';
+  var kind=mediaTypeOf(st.meta);
   var note=st.wrap.querySelector('.p2p-note');
-  if(note) note.textContent='✅ Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
+  if(kind){
+    /* The video/audio now plays right here in the same bubble (tap ▶),
+       and Download stays in that same bubble to save the same file. */
+    insertMediaPlayer(st.wrap, st.meta, url);
+    /* The old click handler would start a fresh WebRTC fetch, so swap
+       the button for a clean copy that saves the bytes we already have. */
+    var nb=st.btn.cloneNode(true);
+    st.btn.parentNode.replaceChild(nb, st.btn); st.btn=nb;
+    st.btn.disabled=false; st.btn.textContent='Download';
+    st.btn.addEventListener('click', function(){
+      var a2=document.createElement('a'); a2.href=url; a2.download=st.meta.fileName||'file'; a2.click();
+    });
+    if(note) note.textContent='▶ Tap ▶ to play in the chat · Download to save to your device. Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
+  }else{
+    st.btn.disabled=false; st.btn.textContent='Saved ✓';
+    if(note) note.textContent='✅ Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
+  }
   try{st.pc.close();}catch(e){}
   setTimeout(function(){ delete transfers[fileId]; }, 5000);
 }

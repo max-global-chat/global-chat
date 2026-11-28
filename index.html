@@ -119,6 +119,17 @@
     align-self:center; background:var(--chip-bg); color:var(--text-dim); font-size:12px; padding:5px 12px;
     border-radius:8px; box-shadow:var(--shadow); margin:6px 0;
   }
+  /* ---------- Scale: flood banner + window pager ---------- */
+  #floodBanner{
+    flex:0 0 auto; align-self:center; background:var(--sys-bg); color:var(--sys-text);
+    font-size:12.5px; padding:6px 12px; border-radius:8px; box-shadow:var(--shadow);
+    max-width:92%; text-align:center; margin:6px 0;
+  }
+  #pagerBar{
+    flex:0 0 auto; display:flex; gap:8px; justify-content:center; align-items:center;
+    padding:4px 8px; background:var(--wa-bg); font-size:12.5px; color:var(--text-dim);
+  }
+  #pagerBar .btn{padding:6px 12px; font-size:13px;}
   .sys-chip{
     align-self:center; background:var(--sys-bg); color:var(--sys-text); font-size:12.5px; padding:6px 12px;
     border-radius:8px; box-shadow:var(--shadow); max-width:90%; text-align:center;
@@ -295,6 +306,12 @@
   </header>
 
   <!-- ===== Messages ===== -->
+  <div id="floodBanner" style="display:none" role="status"></div>
+  <div id="pagerBar" style="display:none">
+    <button class="btn ghost" id="loadOlderBtn" type="button">↑ Load older messages</button>
+    <button class="btn ghost" id="jumpLatestBtn" type="button" style="display:none">↓ Jump to latest</button>
+    <span id="newCount"></span>
+  </div>
   <div id="messages" aria-live="polite"></div>
   <div id="typingBar"></div>
 
@@ -437,7 +454,19 @@ var T_META       = TOPIC_BASE + '/meta';
 var T_PRESENCE   = TOPIC_BASE + '/presence';
 var T_TYPING     = TOPIC_BASE + '/typing';
 var T_SIGNAL     = TOPIC_BASE + '/signal';
-var MAX_HISTORY  = 200;
+var MAX_HISTORY  = 200;   /* in-memory message store cap — older messages are dropped, never kept forever */
+var DOM_WINDOW   = 50;    /* max message bubbles kept in the DOM at once (the latest ones) */
+var LS_HISTORY_MAX = 100; /* messages persisted to localStorage */
+var LS_MEDIA_MAX = 20000; /* a data URL longer than this is never written to localStorage */
+var PEER_CAP     = 500;   /* max presence peers kept in memory */
+var RENDER_BATCH_MS = 250;/* incoming messages are batched and rendered at most this often */
+var FLOOD_BATCH  = 40;    /* arrivals in one render batch this big -> show the flood banner */
+var SEND_MIN_GAP_MS = 1000; /* client-side send rate limit: at most ~1 published message per second */
+var MAX_TEXT_LEN = 4000;  /* cap on a single text message */
+var MAX_OUTBOX   = 50;    /* queued offline messages cap */
+var MAX_CHUNK_DOWNLOADS = 3; /* concurrent chunk downloads (WebRTC downloads are separate, also capped by the same counter) */
+var MAX_CHUNK_SENDERS = 3;   /* concurrent chunked file sends */
+var SEEN_IDS_MAX = 1000;  /* message ids remembered for de-dupe */
 var INLINE_IMAGE_MAX = 800 * 1024;   /* 800 KB after compression */
 var INLINE_FILE_MAX  = 200 * 1024;   /* 200 KB for other files  */
 var P2P_CHUNK    = 16 * 1024;        /* 16 KB WebRTC chunks     */
@@ -555,25 +584,71 @@ function applyMeta(data, ts){
   try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs})); }catch(e){}
   renderHeader();
 }
-var messages = [];                                /* in-memory history */
-var peers = {};                                   /* id -> {name, lastSeen} */
+var messages = [];                                /* in-memory history, capped at MAX_HISTORY */
+var peers = {};                                   /* id -> {name, lastSeen}, capped at PEER_CAP */
+var peersCapped = false;                          /* true while the peer map is at its cap */
 var typers = {};                                  /* id -> {name, ts} */
+var seenMsgIds = {};                              /* id -> true, for O(1) de-dupe */
+var seenIdOrder = [];                             /* insertion order for seenMsgIds, capped at SEEN_IDS_MAX */
+function noteSeen(id){
+  if(seenMsgIds[id]) return true;
+  seenMsgIds[id]=true; seenIdOrder.push(id);
+  if(seenIdOrder.length>SEEN_IDS_MAX){ delete seenMsgIds[seenIdOrder.shift()]; }
+  return false;
+}
+/* ---- Scale: windowed rendering + flood batching ----
+   The DOM never holds more than DOM_WINDOW message bubbles. `messages`
+   is the full in-memory store (capped at MAX_HISTORY); `windowEnd` is
+   the index just past the newest rendered message. New arrivals are
+   collected in renderQueue and flushed at most every RENDER_BATCH_MS,
+   so a burst of a thousand messages costs one re-render, not a
+   thousand. If the user has scrolled back to older messages, new
+   arrivals do not yank the view — a "new messages" chip appears
+   instead. */
+var renderQueue = [];                             /* messages waiting for the next batched render */
+var renderTimer = null;
+var renderScrollPending = false;
+var windowEnd = 0;                                /* index just past the newest rendered message */
+var atLatest = true;                              /* is the window showing the newest messages? */
+var floodTimer = null;
 var pendingMeta = null;                           /* logo being edited in modal */
 var offers = {};                                  /* fileId -> File/Blob I am sharing */
 var transfers = {};                               /* fileId -> transfer state */
 var downloadedMedia = {};                         /* fileId -> {url, blob, type, name}: bytes already fetched, kept in memory so a video/audio offer can play inline in the chat. Deliberately NOT persisted — a reload means fetching it from the sender again. */
 var ownMediaUrls = {};                            /* fileId -> blob URL for my own video/audio offer, so the sender can play it too */
 var lastDayLabel = '';
+var activeDownloads = 0;                          /* chunk + WebRTC downloads currently running */
+var downloadQueue = [];                           /* {m, wrap, btn} waiting for a free download slot */
+var activeChunkSends = 0;                         /* chunked file sends currently running */
+var chunkSendQueue = [];                          /* {to, fileId, file} waiting for a free send slot */
 
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
-  if(Array.isArray(saved)) messages = saved.slice(-MAX_HISTORY);
+  if(Array.isArray(saved)){
+    messages = saved.slice(-LS_HISTORY_MAX);
+    /* Messages saved without their media (see saveHistory) are stubs:
+       keep them, but let the live history backfill the media — the
+       de-dupe in addMessage replaces a stub when the full event
+       arrives. Register their ids so the stub itself is not doubled. */
+    messages.forEach(function(m){ if(m && m.id) noteSeen(m.id); });
+  }
 }catch(e){ messages = []; }
 
 function saveHistory(){
+  /* Persist at most LS_HISTORY_MAX messages, text only: an inline
+     photo/video/audio data URL (up to ~100 KB each) would blow the
+     ~5 MB localStorage quota after a few dozen messages and then the
+     whole save throws and history is lost. Media is therefore never
+     written here — the message stays in the store with
+     mediaDropped:true, and the full media comes back from the relay
+     history on connect (addMessage swaps the stub for the full
+     event when it arrives). */
   try{
-    var clean = messages.slice(-MAX_HISTORY).map(function(m){
-      var c={}; for(var k in m){ if(k!=='pending') c[k]=m[k]; } return c;
+    var clean = messages.slice(-LS_HISTORY_MAX).map(function(m){
+      var c={}; for(var k in m){ if(k!=='pending') c[k]=m[k]; }
+      if(c.data && String(c.data).length>LS_MEDIA_MAX){ c.data=''; c.mediaDropped=true; }
+      if(c.thumb && String(c.thumb).length>LS_MEDIA_MAX){ c.thumb=''; }
+      return c;
     });
     localStorage.setItem(LS_MSGS, JSON.stringify(clean));
   }catch(e){}
@@ -630,9 +705,20 @@ function renderMembers(){
     if(now - peers[id].lastSeen < 60000) others++;
     else delete peers[id];   /* peers expire after 60s without a heartbeat — no stale counts */
   }
+  /* Scale: the peer map is capped — in a room with a million members
+     a per-peer entry each would eat the tab's memory. Evict the
+     stalest peers first; the count is then a lower bound, shown with
+     a "+" so it never pretends to be exact at the cap. */
+  var ids=Object.keys(peers);
+  if(ids.length>PEER_CAP){
+    peersCapped=true;
+    ids.sort(function(a,b){ return (peers[a].lastSeen||0)-(peers[b].lastSeen||0); });
+    for(var i=0;i<ids.length-PEER_CAP;i++) delete peers[ids[i]];
+    others=Math.min(others, PEER_CAP);
+  }else peersCapped=false;
   /* You always count as 1, even before the first presence heartbeat succeeds. */
   var n = 1 + others;
-  $('memberCount').textContent = n + ' online';
+  $('memberCount').textContent = peersCapped ? (n + '+ online') : (n + ' online');
 }
 function setConn(live, text, detail){
   $('connDot').className = 'dot' + (live ? ' live' : '');
@@ -644,46 +730,104 @@ function setConn(live, text, detail){
 function addMessage(m, opts){
   opts = opts || {};
   if(!m || !m.id) return;
-  for(var i=0;i<messages.length;i++){ if(messages[i].id===m.id) return; } /* de-dupe */
+  /* De-dupe in O(1) — the old linear scan made every arrival cost
+     O(history), which is exactly what freezes a room during a flood.
+     Exception: a stub saved without its media (mediaDropped) is
+     replaced in place when the full event arrives from live history. */
+  for(var i=0;i<messages.length;i++){
+    if(messages[i].id===m.id){
+      if(messages[i].mediaDropped && m.data){ messages[i]=m; saveHistory(); renderWindow(); }
+      return;
+    }
+  }
+  if(noteSeen(m.id)) return;
   messages.push(m);
-  if(messages.length>MAX_HISTORY) messages.splice(0, messages.length-MAX_HISTORY);
+  if(messages.length>MAX_HISTORY){
+    var drop=messages.length-MAX_HISTORY;
+    messages.splice(0, drop);
+    windowEnd=Math.max(0, windowEnd-drop);   /* indices shifted by the prune */
+  }
   saveHistory();
-  renderMessage(m);
-  if(opts.scroll!==false) scrollBottom(true);
+  /* Do NOT render synchronously: a burst of arrivals would cost one
+     DOM write each. Collect and flush at most every RENDER_BATCH_MS. */
+  renderQueue.push(m);
+  if(opts.scroll!==false) renderScrollPending=true;
+  scheduleRenderFlush();
 }
+function scheduleRenderFlush(){
+  if(renderTimer) return;
+  renderTimer=setTimeout(function(){ renderTimer=null; flushRenderQueue(); }, RENDER_BATCH_MS);
+}
+function flushRenderQueue(){
+  var batch=renderQueue.splice(0, renderQueue.length);
+  if(!batch.length){ renderScrollPending=false; return; }
+  if(batch.length>=FLOOD_BATCH) showFloodBanner(batch.length);
+  else hideFloodBanner();
+  if(atLatest){
+    /* Render only the newest DOM_WINDOW messages. The rest stay in
+       `messages` (and in relay history) and are reachable with
+       "Load older messages" — the DOM never grows past the window,
+       even if a thousand messages arrive in one burst. */
+    windowEnd=messages.length;
+    renderWindow();
+  }else{
+    updatePager();   /* "N new messages" chip — do not yank the view */
+  }
+  if(renderScrollPending && atLatest) scrollBottom(true);
+  renderScrollPending=false;
+}
+function showFloodBanner(n){
+  var b=$('floodBanner'); if(!b) return;
+  b.textContent='Many messages arriving — showing the latest ('+n+' in the last moment). Older ones are still in history — tap “Load older messages”.';
+  b.style.display='block';
+  if(floodTimer) clearTimeout(floodTimer);
+  floodTimer=setTimeout(hideFloodBanner, 8000);
+}
+function hideFloodBanner(){ var b=$('floodBanner'); if(b) b.style.display='none'; }
 function scrollBottom(force){
   var box=$('messages');
   if(force || box.scrollHeight - box.scrollTop - box.clientHeight < 220) box.scrollTop = box.scrollHeight;
 }
-function renderMessage(m){
-  var box=$('messages');
+/* Build (but do not append) one message bubble + its day chip.
+   Returns {frag, day} so the caller can place it in the window. */
+function buildMessageWrap(m, prevDay){
+  var frag=document.createDocumentFragment();
   var day = todayLabel(m.ts||Date.now());
-  if(day!==lastDayLabel){ lastDayLabel=day; var dc=document.createElement('div'); dc.className='day-chip'; dc.textContent=day; box.appendChild(dc); }
+  if(day!==prevDay){ var dc=document.createElement('div'); dc.className='day-chip'; dc.textContent=day; frag.appendChild(dc); }
   var wrap=document.createElement('div');
   var mine = m.fromId===myId;
   wrap.className='msg '+(mine?'out':'in');
+  wrap.setAttribute('data-mid', m.id);
   var html='<div class="bubble">';
   if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+'</div>';
   if(m.type==='text'){
     html+='<span>'+esc(m.text).replace(/\n/g,'<br>')+'</span>';
   }else if(m.type==='image'){
-    html+='<img class="chat-img" src="'+esc(m.data)+'" alt="Photo">';
+    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">📷 Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
+    else html+='<img class="chat-img" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="Photo">';
     if(m.text) html+='<div>'+esc(m.text)+'</div>';
   }else if(m.type==='video'){
-    html+='<video class="chat-video" src="'+esc(m.data)+'" controls playsinline preload="metadata"></video>';
-    /* Inline video AND a Download button in the same bubble. */
-    html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
+    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">🎬 Video — not stored on this device. It is in the shared history and loads from the live connection.</div>';
+    else{
+      html+='<video class="chat-video" src="'+esc(m.data)+'" controls playsinline preload="metadata"></video>';
+      /* Inline video AND a Download button in the same bubble. */
+      html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
+    }
     if(m.text) html+='<div>'+esc(m.text)+'</div>';
   }else if(m.type==='audio'){
-    html+='<audio src="'+esc(m.data)+'" controls preload="metadata"></audio>';
-    html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
+    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">🎵 Voice note — not stored on this device. It is in the shared history and loads from the live connection.</div>';
+    else{
+      html+='<audio src="'+esc(m.data)+'" controls preload="metadata"></audio>';
+      html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
+    }
   }else if(m.type==='file'){
     html+=fileCardHtml(m.fileName, m.fileSize, 'inline', m.id);
   }else if(m.type==='file-offer'){
     /* The offer itself is a persistent history event (via Nostr), so
        it never vanishes on reload or for a late joiner — the thumbnail
-       is part of that same event. Only the bytes are fetched on demand. */
-    if(m.thumb) html+='<img class="chat-img offer-thumb" src="'+esc(m.thumb)+'" alt="Preview of '+esc(m.fileName||'file')+' — tap Download for the full file">';
+       is part of that same event. Only the bytes are fetched on demand.
+       Thumbnails are lazy: they decode only when scrolled into view. */
+    if(m.thumb) html+='<img class="chat-img offer-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="Preview of '+esc(m.fileName||'file')+' — tap Download for the full file">';
     /* Placeholder the inline player is inserted into once the video/
        audio has been downloaded (receiver) or is already local (sender).
        The player replaces the thumbnail for video; the Download button
@@ -694,9 +838,66 @@ function renderMessage(m){
   }
   html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?(m.pending?' ⏳':' ✓✓'):'')+'</span></div>';
   wrap.innerHTML=html;
-  box.appendChild(wrap);
+  frag.appendChild(wrap);
   wireMessageButtons(wrap, m);
-  while(box.children.length>MAX_HISTORY+40) box.removeChild(box.firstChild);
+  return {frag:frag, day:day};
+}
+/* Render exactly the current window: the DOM_WINDOW messages ending
+   at windowEnd. A full re-render of ≤50 nodes is cheap; rendering
+   the whole store is what used to freeze the page. */
+function renderWindow(){
+  var box=$('messages'); if(!box) return;
+  var start=Math.max(0, windowEnd-DOM_WINDOW);
+  var slice=messages.slice(start, windowEnd);
+  box.innerHTML='';
+  var prevDay=null;
+  slice.forEach(function(m){ var r=buildMessageWrap(m, prevDay); prevDay=r.day; box.appendChild(r.frag); });
+  lastDayLabel=prevDay||'';
+  syncTransferWraps();
+  updatePager();
+  if(atLatest) scrollBottom(true);
+}
+function updatePager(){
+  var bar=$('pagerBar'); if(!bar) return;
+  var oldestIdx=Math.max(0, windowEnd-DOM_WINDOW);
+  var hasOlder=oldestIdx>0;
+  var newCount=atLatest?0:messages.length-windowEnd;
+  bar.style.display=(hasOlder || !atLatest || newCount>0) ? 'flex' : 'none';
+  var lo=$('loadOlderBtn'); if(lo) lo.style.display=hasOlder?'':'none';
+  var jl=$('jumpLatestBtn'); if(jl) jl.style.display=atLatest?'none':'';
+  var nc=$('newCount'); if(nc) nc.textContent=newCount>0 ? (newCount+' new message'+(newCount===1?'':'s')+' ↓') : '';
+}
+function loadOlder(){
+  /* Page the window one screen backwards through stored history. */
+  windowEnd=Math.max(DOM_WINDOW, windowEnd-DOM_WINDOW);
+  atLatest = windowEnd>=messages.length;
+  renderWindow();
+}
+function jumpToLatest(){
+  windowEnd=messages.length; atLatest=true;
+  renderWindow();
+}
+/* A re-render replaces the bubble nodes, so a download in progress
+   would keep pointing at a detached node. Re-point its wrap, progress
+   bar and fill at the freshly rendered bubble for the same message. */
+function syncTransferWraps(){
+  var box=$('messages'); if(!box) return;
+  for(var fid in transfers){
+    var st=transfers[fid];
+    if(!st || !st.meta || !st.meta.id) continue;
+    if(st.wrap && box.contains && !box.contains(st.wrap)){
+      var nw=null;
+      var nodes=box.querySelectorAll ? box.querySelectorAll('.msg') : [];
+      for(var i=0;i<nodes.length;i++){
+        if(nodes[i].getAttribute && nodes[i].getAttribute('data-mid')===st.meta.id){ nw=nodes[i]; break; }
+      }
+      if(nw){
+        st.wrap=nw;
+        st._bar=nw.querySelector('.progress'); st._fill=nw.querySelector('.progress > div');
+        if(st._bar && !st.done && !st.failed) st._bar.style.display='block';
+      }
+    }
+  }
 }
 function fileCardHtml(name, size, kind, msgId){
   var icon = /\.(png|jpe?g|gif|webp)$/i.test(name||'') ? '🖼️'
@@ -791,10 +992,15 @@ function insertMediaPlayer(wrap, m, url){
   el.src=url; box.appendChild(el); return el;
 }
 function renderAll(){
-  $('messages').innerHTML=''; lastDayLabel='';
-  messages.forEach(function(m){ renderMessage(m); });
-  scrollBottom(true);
+  /* Refresh the current window (e.g. ⏳ -> ✓✓ after a publish). The
+     window is NOT forced back to latest: a user reading older
+     messages stays where they are; only the window end is re-synced
+     when already at latest. */
+  if(atLatest) windowEnd=messages.length;
+  renderWindow();
 }
+$('loadOlderBtn').addEventListener('click', loadOlder);
+$('jumpLatestBtn').addEventListener('click', jumpToLatest);
 
 /* ---------------- typing ---------------- */
 var lastTypingSent=0;
@@ -831,6 +1037,15 @@ var switchingBroker=false, wasConnected=false, connectedBrokerName='';
 var outbox=[];   /* messages typed while offline — sent when Live again */
 
 function brokerLabel(i){ return BROKERS[i].name+' '+(i+1)+'/'+BROKERS.length; }
+/* Scale: exponential backoff with jitter. If a million clients all
+   reconnect at once (e.g. after a broker restart), fixed delays
+   would make them all hammer the next broker in the same second.
+   Backoff grows per full cycle (1.5s -> 3s -> 6s -> 12s -> 24s,
+   capped at 30s) plus up to 1s of random jitter. */
+function failoverDelay(){
+  var base=Math.min(30000, 1500*Math.pow(2, brokerCycle));
+  return base + Math.floor(Math.random()*1000);
+}
 function publish(topic, obj, opts){
   if(!client || !client.connected) return false;
   try{ client.publish(topic, JSON.stringify(obj), opts||{}); return true; }
@@ -854,13 +1069,13 @@ function tryNextBroker(reason){
     brokerIndex=0; brokerCycle++;
     setConn(false, 'Trying another connection…',
       'Tried all 3 brokers ('+reason+') — starting again from '+BROKERS[0].name+'…');
-    failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, 5000);
+    failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, failoverDelay());
     refreshStatus();   /* if Nostr is live, stay on "Live via Nostr" while MQTT retries */
     return;
   }
   setConn(false, 'Trying another connection…',
     'Couldn’t reach '+tried.name+' ('+reason+') — trying '+BROKERS[brokerIndex].name+' ('+brokerLabel(brokerIndex)+')…');
-  failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, 1500);
+  failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, failoverDelay());
   refreshStatus();
 }
 function connectToBroker(index){
@@ -933,9 +1148,22 @@ function connectToBroker(index){
     }else if(topic===T_META){
       applyMeta(data, Date.now());
     }else if(topic===T_PRESENCE){
-      if(data.id && data.id!==myId){ peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers(); }
+      if(data.id && data.id!==myId){
+        /* Cap: never grow the peer map past PEER_CAP — new arrivals
+           are ignored until an old peer expires (renderMembers
+           evicts the stalest first). */
+        if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
+          peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers();
+        }
+      }
     }else if(topic===T_TYPING){
-      if(data.id && data.id!==myId){ typers[data.id]={name:data.name||'Someone', ts:Date.now()}; renderTyping(); }
+      if(data.id && data.id!==myId){
+        /* Cap the typers map: in a huge room thousands of typing
+           events could arrive at once — keep at most 50, newest win. */
+        if(typers[data.id] || Object.keys(typers).length<50){
+          typers[data.id]={name:data.name||'Someone', ts:Date.now()}; renderTyping();
+        }
+      }
     }else if(topic===T_SIGNAL){
       handleSignal(data);
     }
@@ -952,9 +1180,9 @@ function flushOutbox(){
     }else if(isNostrEligible(m) && nostrPool){
       nostrPublish('messages', m).then(function(ok){
         if(ok){ m.pending=false; renderAll(); }
-        else if(outbox.indexOf(m)<0) outbox.push(m);
+        else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m);
       });
-    }else { m.pending=true; outbox.push(m); }
+    }else { m.pending=true; if(outbox.length<MAX_OUTBOX) outbox.push(m); }
   });
   renderAll();   /* refreshes ⏳ → ✓✓ for messages that just went out */
 }
@@ -978,6 +1206,25 @@ function flushOutbox(){
    here: they are ephemeral and would spam the relays. */
 var nostrPool=null, nostrSk=null, nostrLive=false, nostrSub=null;
 var nostrRetryTimer=null, nostrMetaRepublished=false;
+var nostrRetryDelay=5000;   /* starts at 5s, doubles to 60s max, with jitter */
+/* Scale: the old code re-tried Nostr on a fixed 60s interval for
+   every client. After a relay outage, a million clients retrying
+   in lockstep would hammer it the moment it came back. Backoff
+   with jitter spreads the reconnects out; the delay resets once
+   the connection is live again. */
+function scheduleNostrRetry(){
+  if(nostrRetryTimer) return;
+  nostrRetryTimer=setTimeout(function(){
+    nostrRetryTimer=null;
+    if(!nostrLive){
+      nostrRetryDelay=Math.min(60000, nostrRetryDelay*2);
+      nostrConnect();
+      scheduleNostrRetry();
+    }else{
+      nostrRetryDelay=5000;   /* live again: reset the backoff */
+    }
+  }, nostrRetryDelay + Math.floor(Math.random()*2000));
+}
 var NOSTR_LIVE_DETAIL='Live via Nostr (port 443) — text, photos, offers & group name sync live';
 function isNostrEligible(obj){
   try{ return JSON.stringify(obj).length <= NOSTR_MAX; }catch(e){ return false; }
@@ -1047,10 +1294,10 @@ function nostrConnect(){
         }
       }
     });
-    if(!nostrRetryTimer) nostrRetryTimer=setInterval(function(){ if(!nostrLive) nostrConnect(); }, 60000);
+    scheduleNostrRetry();
   }catch(e){
     nostrPool=null;
-    if(!nostrRetryTimer) nostrRetryTimer=setInterval(function(){ if(!nostrLive) nostrConnect(); }, 60000);
+    scheduleNostrRetry();
   }
 }
 function nostrPublish(chan, obj){
@@ -1088,12 +1335,70 @@ function sendPresence(){
   publish(T_PRESENCE, {id:myId, name:myName, ts:Date.now()});
   renderMembers();
 }
-setInterval(function(){ if(client && client.connected) sendPresence(); }, 20000);
+/* Scale: heartbeats back off as the room grows (20s in a small room
+   -> 60s in a huge one) and carry random jitter, so a million
+   clients do not all heartbeat in lockstep and hammer the broker
+   at the same instant. A fixed 20s interval for everyone would
+   mean ~50,000 heartbeats a second at a million users. */
+var presenceTimer=null;
+function schedulePresence(){
+  if(presenceTimer) clearTimeout(presenceTimer);
+  var peerCount=Object.keys(peers).length;
+  var interval=Math.min(60000, 20000 + Math.round(peerCount/10)*1000);
+  var jitter=Math.floor(Math.random()*5000);
+  presenceTimer=setTimeout(function(){
+    if(client && client.connected) sendPresence();
+    schedulePresence();
+  }, interval+jitter);
+}
+schedulePresence();
 setInterval(renderMembers, 10000);
 
 /* ---------------- sending text / media ---------------- */
+/* ---- Scale: client-side send rate limiting ----
+   One client must not be able to flood the room (or the relays):
+   publishes go out at most ~1 per second, FIFO, with the local
+   echo shown instantly so typing still feels instant. The queue is
+   bounded — beyond it, the oldest queued message is dropped. */
+var sendQueue=[], sendTimer=null, lastPublishAt=0;
+function queuePublish(m){
+  sendQueue.push(m);
+  if(sendQueue.length>MAX_OUTBOX) sendQueue.shift();
+  pumpSendQueue();
+}
+function pumpSendQueue(){
+  if(sendTimer) return;
+  var wait=Math.max(0, SEND_MIN_GAP_MS-(Date.now()-lastPublishAt));
+  sendTimer=setTimeout(function(){
+    sendTimer=null;
+    var m=sendQueue.shift();
+    if(!m) return;
+    lastPublishAt=Date.now();
+    publishMessage(m);
+    if(sendQueue.length) pumpSendQueue();
+  }, wait);
+}
+function publishMessage(m){
+  var mqttOk = !!(client && client.connected);
+  var eligible = isNostrEligible(m);
+  if(mqttOk){
+    var okPub = publish(T_MSG, m);
+    if(eligible) nostrPublish('messages', m);
+    if(!okPub){ m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll(); }
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('messages', m).then(function(ok){
+      if(ok){ m.pending=false; renderAll(); }
+      else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m);
+    });
+  }else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX){
+    outbox.push(m);
+  }
+}
 function sendMessage(m){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
+  if(typeof m.text==='string' && m.text.length>MAX_TEXT_LEN) m.text=m.text.slice(0, MAX_TEXT_LEN);
   /* Show instantly for the sender, but only as sent (✓✓) once a
      publish actually succeeds. While offline it shows ⏳ and is queued
      in the outbox, then sent automatically when a connection returns.
@@ -1103,23 +1408,9 @@ function sendMessage(m){
      event is sent as a file offer instead (thumbnail included), so
      the offer still lands in history via Nostr. */
   var mqttOk = !!(client && client.connected);
-  var eligible = isNostrEligible(m);
   m.pending = !mqttOk;
   addMessage(m);
-  if(mqttOk){
-    var okPub = publish(T_MSG, m);
-    if(eligible) nostrPublish('messages', m);
-    if(!okPub){ m.pending=true; if(outbox.indexOf(m)<0) outbox.push(m); renderAll(); }
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('messages', m).then(function(ok){
-      if(ok){ m.pending=false; renderAll(); }
-      else if(outbox.indexOf(m)<0) outbox.push(m);
-    });
-  }else if(outbox.indexOf(m)<0){
-    outbox.push(m);
-  }
+  queuePublish(m);   /* rate-limited: at most ~1 publish per second */
 }
 function sendText(){
   var t=$('msgInput').value.trim();
@@ -1254,6 +1545,17 @@ var rtcConfig={ iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:st
 function startDownload(m, wrap, btn){
   var fileId=m.fileId;
   if(transfers[fileId]) return;
+  for(var q=0;q<downloadQueue.length;q++){ if(downloadQueue[q].m.fileId===fileId) return; }
+  /* Scale: at most MAX_CHUNK_DOWNLOADS downloads run at once — each
+     one is dozens of relay events (chunked) or a WebRTC channel, so
+     one user tapping Download on many files must not open dozens of
+     transfers at once. Extras wait in a queue. */
+  if(activeDownloads>=MAX_CHUNK_DOWNLOADS){
+    downloadQueue.push({m:m, wrap:wrap, btn:btn});
+    btn.disabled=true; btn.textContent='Queued…';
+    return;
+  }
+  activeDownloads++;
   btn.disabled=true; btn.textContent='Connecting…';
   var state={meta:m, wrap:wrap, btn:btn, received:[], chunks:null, receivedBytes:0,
     done:false, failed:false, cancelled:false, mode:null, pc:null, dc:null,
@@ -1275,6 +1577,13 @@ function startDownload(m, wrap, btn){
    visible message in the same bubble and give Download back, so the
    user knows what happened instead of watching the button quietly
    revert (the old behaviour). */
+function releaseDownloadSlot(){
+  activeDownloads=Math.max(0, activeDownloads-1);
+  while(activeDownloads<MAX_CHUNK_DOWNLOADS && downloadQueue.length){
+    var next=downloadQueue.shift();
+    startDownload(next.m, next.wrap, next.btn);
+  }
+}
 function armStallTimer(state, ms){
   if(state.stallTimer) clearTimeout(state.stallTimer);
   state.stallTimer=setTimeout(function(){ onDownloadStall(state); }, ms);
@@ -1300,6 +1609,7 @@ function failDownload(state){
   var bar=state.wrap.querySelector('.progress'); if(bar) bar.style.display='none';
   state.btn.disabled=false; state.btn.textContent='Download';
   delete transfers[state.meta.fileId];
+  releaseDownloadSlot();
 }
 /* WebRTC direct transfer (receiver side). The offerer creates the
    data channel BEFORE createOffer — the standard pattern. The old
@@ -1342,6 +1652,18 @@ function b64ToBuf(b64){
   var s=atob(b64), bytes=new Uint8Array(s.length);
   for(var i=0;i<s.length;i++) bytes[i]=s.charCodeAt(i);
   return bytes.buffer;
+}
+/* Scale: at most MAX_CHUNK_SENDERS chunked sends run at once — one
+   popular file requested by many receivers must not make this
+   client publish hundreds of chunk events simultaneously. */
+function queueFileChunks(to, fileId, file){
+  if(activeChunkSends>=MAX_CHUNK_SENDERS){ chunkSendQueue.push({to:to, fileId:fileId, file:file}); return; }
+  activeChunkSends++;
+  sendFileChunks(to, fileId, file).catch(function(){}).then(function(){
+    activeChunkSends=Math.max(0, activeChunkSends-1);
+    var next=chunkSendQueue.shift();
+    if(next) queueFileChunks(next.to, next.fileId, next.file);
+  });
 }
 /* Sender side: split the file into ~60 KB pieces and publish each
    as its own small Nostr event (base64 ~80 KB, under the relay
@@ -1422,6 +1744,7 @@ function finishDownload(fileId){
     if(note) note.textContent='✅ Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
   }
   if(st.pc){ try{st.pc.close();}catch(e){} }   /* chunked downloads have no pc */
+  releaseDownloadSlot();
   setTimeout(function(){ delete transfers[fileId]; }, 5000);
 }
 
@@ -1475,7 +1798,7 @@ function handleSignal(d){
        limit go this way; for a larger file stay silent and the
        receiver falls back to WebRTC on its own after its timeout. */
     var f2=offers[d.fileId];
-    if(f2.size<=CHUNKED_MAX) sendFileChunks(d.from, d.fileId, f2);
+    if(f2.size<=CHUNKED_MAX) queueFileChunks(d.from, d.fileId, f2);
   }else if(d.kind==='answer' && transfers[d.fileId]){
     var rst=transfers[d.fileId];
     if(rst.pc) rst.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){ flushPendingIce(rst); }).catch(function(){});

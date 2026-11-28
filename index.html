@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Global Chat — One Room, Everyone Welcome</title>
+<meta name="description" content="A WhatsApp-like global chat group. No login, just pick a name and start chatting. Live for everyone.">
+<style>
+  :root{
+    --wa-green:#075e54; --wa-green-light:#128c7e; --wa-teal:#25d366;
+    --wa-bg:#ece5dd; --wa-bubble-out:#dcf8c6; --wa-bubble-in:#ffffff;
+    --wa-header:#075e54; --wa-text:#111b21; --wa-muted:#8696a0;
+    --wa-input:#f0f2f5; --danger:#d93025;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:#d1d7db; color:var(--wa-text); display:flex; justify-content:center;
+  }
+  #app{
+    width:100%; max-width:900px; height:100dvh; background:var(--wa-bg);
+    display:flex; flex-direction:column; position:relative; overflow:hidden;
+    box-shadow:0 0 24px rgba(0,0,0,.25);
+  }
+  /* ---------- Header ---------- */
+  header{
+    background:var(--wa-header); color:#fff; display:flex; align-items:center;
+    gap:10px; padding:8px 10px; flex:0 0 auto; z-index:5;
+  }
+  #groupLogoBtn{
+    border:none; background:none; cursor:pointer; padding:0; flex:0 0 auto;
+    position:relative;
+  }
+  #groupLogo{
+    width:44px; height:44px; border-radius:50%; object-fit:cover; display:block;
+    background:var(--wa-green-light); color:#fff; font-size:20px; font-weight:700;
+    display:flex; align-items:center; justify-content:center; border:2px solid rgba(255,255,255,.35);
+  }
+  #groupLogoImg{width:44px; height:44px; border-radius:50%; object-fit:cover; display:none; border:2px solid rgba(255,255,255,.35);}
+  #groupInfo{flex:1 1 auto; min-width:0; cursor:pointer; text-align:left; background:none; border:none; color:#fff; padding:2px 0;}
+  #groupName{font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25;}
+  #groupSub{font-size:12.5px; color:#d1e7dd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3;}
+  .dot{display:inline-block; width:8px; height:8px; border-radius:50%; background:#ffb020; vertical-align:middle; margin-right:4px;}
+  .dot.live{background:#25d366;}
+  .hdr-btn{
+    background:rgba(255,255,255,.12); color:#fff; border:none; border-radius:20px;
+    padding:8px 12px; font-size:13.5px; font-weight:600; cursor:pointer; white-space:nowrap;
+  }
+  .hdr-btn:hover{background:rgba(255,255,255,.22);}
+  .hdr-btn.primary{background:var(--wa-teal); color:#075e54;}
+  /* ---------- Messages ---------- */
+  #messages{
+    flex:1 1 auto; overflow-y:auto; padding:14px 10px 8px;
+    background:var(--wa-bg);
+    background-image:radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px);
+    background-size:18px 18px;
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .day-chip{
+    align-self:center; background:#fff; color:#54656f; font-size:12px; padding:5px 12px;
+    border-radius:8px; box-shadow:0 1px 1px rgba(0,0,0,.12); margin:6px 0;
+  }
+  .sys-chip{
+    align-self:center; background:#fdf3c6; color:#5b4a00; font-size:12.5px; padding:6px 12px;
+    border-radius:8px; box-shadow:0 1px 1px rgba(0,0,0,.12); max-width:85%; text-align:center;
+  }
+  .msg{max-width:78%; display:flex; flex-direction:column; animation:pop .15s ease-out;}
+  @keyframes pop{from{transform:scale(.96); opacity:.4;} to{transform:scale(1); opacity:1;}}
+  .msg.out{align-self:flex-end; align-items:flex-end;}
+  .msg.in{align-self:flex-start; align-items:flex-start;}
+  .bubble{
+    padding:7px 9px 5px; border-radius:10px; box-shadow:0 1px 1px rgba(0,0,0,.15);
+    font-size:15px; line-height:1.4; word-break:break-word; position:relative;
+  }
+  .msg.in .bubble{background:var(--wa-bubble-in); border-top-left-radius:2px;}
+  .msg.out .bubble{background:var(--wa-bubble-out); border-top-right-radius:2px;}
+  .sender{font-size:13px; font-weight:700; color:#e67e22; margin-bottom:2px;}
+  .msg.out .sender{color:#128c7e;}
+  .meta{font-size:11px; color:var(--wa-muted); text-align:right; margin-top:3px; float:right; margin-left:8px;}
+  .msg img.chat-img{max-width:100%; max-height:320px; border-radius:8px; display:block; cursor:pointer;}
+  .msg video.chat-video{max-width:100%; max-height:320px; border-radius:8px; display:block;}
+  .msg audio{max-width:100%; margin-top:4px;}
+  .file-card{
+    display:flex; align-items:center; gap:10px; background:rgba(0,0,0,.05);
+    border-radius:8px; padding:8px 10px; margin:2px 0; min-width:200px;
+  }
+  .file-icon{font-size:26px; flex:0 0 auto;}
+  .file-info{flex:1 1 auto; min-width:0;}
+  .file-name{font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .file-size{font-size:12px; color:var(--wa-muted);}
+  .dl-btn{
+    background:var(--wa-green-light); color:#fff; border:none; border-radius:16px;
+    padding:6px 12px; font-size:13px; font-weight:600; cursor:pointer; flex:0 0 auto;
+  }
+  .dl-btn:disabled{background:#9db3ad; cursor:default;}
+  .progress{height:6px; background:rgba(0,0,0,.12); border-radius:3px; overflow:hidden; margin-top:6px;}
+  .progress > div{height:100%; background:var(--wa-teal); width:0%;}
+  .p2p-note{font-size:12px; color:#5b4a00; background:#fff8e1; border-radius:6px; padding:5px 8px; margin-top:6px;}
+  /* ---------- Typing ---------- */
+  #typingBar{
+    flex:0 0 auto; font-size:12.5px; color:#54656f; padding:2px 16px; min-height:18px;
+    font-style:italic; background:var(--wa-bg);
+  }
+  /* ---------- Composer ---------- */
+  #composer{
+    flex:0 0 auto; display:flex; align-items:flex-end; gap:6px; padding:8px 8px calc(8px + env(safe-area-inset-bottom));
+    background:#f0f2f5;
+  }
+  .cbtn{
+    width:42px; height:42px; border-radius:50%; border:none; background:transparent;
+    font-size:21px; cursor:pointer; flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+    color:#54656f;
+  }
+  .cbtn:active{background:rgba(0,0,0,.08);}
+  .cbtn.recording{background:#ff3b30; color:#fff; animation:pulse 1s infinite;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.5);} 70%{box-shadow:0 0 0 10px rgba(255,59,48,0);} 100%{box-shadow:0 0 0 0 rgba(255,59,48,0);}}
+  #inputWrap{
+    flex:1 1 auto; background:#fff; border-radius:22px; display:flex; align-items:center;
+    padding:6px 6px 6px 14px; min-height:42px; box-shadow:0 1px 2px rgba(0,0,0,.1);
+  }
+  #msgInput{
+    flex:1 1 auto; border:none; outline:none; font-size:16px; resize:none; max-height:110px;
+    font-family:inherit; line-height:1.35; background:transparent; padding:2px 0;
+  }
+  #sendBtn{
+    width:46px; height:46px; border-radius:50%; border:none; background:var(--wa-teal);
+    color:#fff; font-size:20px; cursor:pointer; flex:0 0 auto; box-shadow:0 1px 3px rgba(0,0,0,.25);
+  }
+  #sendBtn:disabled{background:#a8c5b5; cursor:default;}
+  /* ---------- Emoji panel ---------- */
+  #emojiPanel{
+    display:none; flex:0 0 auto; background:#fff; border-top:1px solid #e0e0e0;
+    padding:8px; grid-template-columns:repeat(8,1fr); gap:2px; max-height:150px; overflow-y:auto;
+  }
+  #emojiPanel.open{display:grid;}
+  #emojiPanel button{border:none; background:none; font-size:24px; cursor:pointer; padding:4px; border-radius:8px;}
+  #emojiPanel button:hover{background:#f0f2f5;}
+  /* ---------- Modals ---------- */
+  .modal-bg{
+    position:absolute; inset:0; background:rgba(0,0,0,.5); display:none;
+    align-items:center; justify-content:center; z-index:20; padding:16px;
+  }
+  .modal-bg.open{display:flex;}
+  .modal{
+    background:#fff; border-radius:14px; width:100%; max-width:420px; padding:20px;
+    box-shadow:0 8px 30px rgba(0,0,0,.3); max-height:90%; overflow-y:auto;
+  }
+  .modal h2{font-size:19px; margin-bottom:4px;}
+  .modal p{font-size:14px; color:#54656f; line-height:1.45; margin-bottom:12px;}
+  .modal label{font-size:13px; font-weight:600; color:#37474f; display:block; margin:14px 0 6px;}
+  .modal input[type=text]{
+    width:100%; border:1px solid #cfd8dc; border-radius:8px; padding:11px 12px;
+    font-size:16px; outline:none;
+  }
+  .modal input[type=text]:focus{border-color:var(--wa-green-light);}
+  .modal .row{display:flex; gap:8px; margin-top:18px;}
+  .btn{
+    flex:1; border:none; border-radius:8px; padding:12px; font-size:15px; font-weight:600; cursor:pointer;
+  }
+  .btn.primary{background:var(--wa-green-light); color:#fff;}
+  .btn.ghost{background:#eceff1; color:#37474f;}
+  .btn.danger{background:#fce8e6; color:var(--danger);}
+  .logo-preview{
+    width:96px; height:96px; border-radius:50%; object-fit:cover; display:block; margin:0 auto 8px;
+    background:var(--wa-green-light); border:3px solid #e0e0e0;
+  }
+  .logo-fallback{
+    width:96px; height:96px; border-radius:50%; background:var(--wa-green-light); color:#fff;
+    font-size:38px; font-weight:700; display:flex; align-items:center; justify-content:center;
+    margin:0 auto 8px; border:3px solid #e0e0e0;
+  }
+  .center{text-align:center;}
+  .small{font-size:12.5px; color:#8696a0;}
+  .invite-link{
+    background:#f0f2f5; border:1px dashed #b0bec5; border-radius:8px; padding:10px;
+    font-size:13px; word-break:break-all; margin:10px 0; user-select:all;
+  }
+  .only-note{
+    background:#e8f5e9; border-left:4px solid var(--wa-green-light); border-radius:6px;
+    padding:9px 11px; font-size:13px; color:#2e5b34; line-height:1.45; margin-top:12px;
+  }
+  footer{
+    flex:0 0 auto; background:#f0f2f5; font-size:11.5px; color:#8696a0; text-align:center;
+    padding:5px 10px calc(4px + env(safe-area-inset-bottom)); line-height:1.4;
+  }
+  footer b{color:#54656f;}
+  @media (max-width:520px){
+    .msg{max-width:85%;}
+    #groupName{font-size:16px;}
+    .hdr-btn .lbl-long{display:none;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== Header ===== -->
+  <header>
+    <button id="groupLogoBtn" title="Change group name &amp; logo" aria-label="Group logo — tap to edit name and logo">
+      <span id="groupLogo">G</span>
+      <img id="groupLogoImg" alt="Group logo">
+    </button>
+    <button id="groupInfo" title="Change group name &amp; logo">
+      <div id="groupName">Global Chat</div>
+      <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span></div>
+    </button>
+    <button class="hdr-btn primary" id="inviteBtn">📩 <span class="lbl-long">Invite</span></button>
+  </header>
+
+  <!-- ===== Messages ===== -->
+  <div id="messages" aria-live="polite"></div>
+  <div id="typingBar"></div>
+
+  <!-- ===== Emoji panel ===== -->
+  <div id="emojiPanel"></div>
+
+  <!-- ===== Composer ===== -->
+  <div id="composer">
+    <button class="cbtn" id="emojiBtn" title="Emoji">😊</button>
+    <div id="inputWrap">
+      <textarea id="msgInput" rows="1" placeholder="Message" autocomplete="off"></textarea>
+      <button class="cbtn" id="attachBtn" title="Attach a file">📎</button>
+      <button class="cbtn" id="cameraBtn" title="Send a photo">📷</button>
+    </div>
+    <button class="cbtn" id="micBtn" title="Voice note">🎤</button>
+    <button id="sendBtn" title="Send">➤</button>
+  </div>
+  <input type="file" id="fileInput" hidden>
+  <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+
+  <footer>
+    <b>One global room · No login · No member limit.</b><br>
+    Code only lives on GitHub — no big files are stored there. Large files go <b>directly between devices</b>
+    (sender must stay online); for a permanent link, paste a Drive / Dropbox link instead.
+  </footer>
+
+  <!-- ===== Name prompt (first visit) ===== -->
+  <div class="modal-bg open" id="nameModalBg">
+    <div class="modal">
+      <h2>👋 Welcome to Global Chat</h2>
+      <p>One worldwide group — just like a WhatsApp group, but in your browser.
+      No account, no password, no email. Pick a display name and start chatting right away.</p>
+      <label for="nameInput">Your display name</label>
+      <input type="text" id="nameInput" maxlength="30" placeholder="e.g. Alex" autocomplete="off">
+      <div class="row">
+        <button class="btn primary" id="nameSaveBtn">Start chatting →</button>
+      </div>
+      <p class="small" style="margin-top:12px;">Your name is saved only on this device. You can change it anytime from the menu below.</p>
+    </div>
+  </div>
+
+  <!-- ===== Group name & logo — the ONLY editable settings ===== -->
+  <div class="modal-bg" id="metaModalBg">
+    <div class="modal">
+      <h2>Group name &amp; logo</h2>
+      <p>Anyone in the group can change these two things — that is the <b>only</b> thing anyone can change here.
+      There are no other settings, no admin panel, and nothing else can be edited.</p>
+      <div class="center">
+        <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
+        <div class="logo-fallback" id="logoPreviewFallback">G</div>
+      </div>
+      <div class="row" style="margin-top:4px;">
+        <button class="btn ghost" id="logoChangeBtn">Change logo</button>
+        <button class="btn danger" id="logoRemoveBtn">Remove logo</button>
+      </div>
+      <input type="file" id="logoInput" accept="image/*" hidden>
+      <label for="metaNameInput">Group name</label>
+      <input type="text" id="metaNameInput" maxlength="40" placeholder="Global Chat">
+      <div class="row">
+        <button class="btn ghost" id="metaCancelBtn">Cancel</button>
+        <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
+      </div>
+      <div class="only-note">✅ Only the group name and logo can be changed.<br>
+      🔒 Everything else — the room, the code, the connection, the settings — is fixed and cannot be changed from this app.</div>
+      <div class="row">
+        <button class="btn ghost" id="myNameBtn">✏️ Change my display name</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Invite / Share ===== -->
+  <div class="modal-bg" id="inviteModalBg">
+    <div class="modal">
+      <h2>📩 Invite people</h2>
+      <p>Share this link with anyone — there is <b>no member limit</b> and <b>no login</b>.
+      They just open it, pick a name, and they are in the chat.</p>
+      <div class="invite-link" id="inviteLink"></div>
+      <div class="row">
+        <button class="btn primary" id="copyLinkBtn">Copy invite link</button>
+        <button class="btn ghost" id="shareBtn">Share…</button>
+      </div>
+      <p class="small" style="margin-top:12px;">Share text you can paste anywhere:</p>
+      <div class="invite-link" id="shareText"></div>
+      <div class="row">
+        <button class="btn ghost" id="inviteCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   Global Chat — one room, no login, live for everyone.
+   FIXED CONFIG (not editable from the UI — by design):
+   - Public MQTT-over-WebSocket broker carries only small text messages,
+     group name/logo, presence heartbeats and WebRTC signalling.
+   - GitHub holds ONLY this code file. No large files are ever stored
+     on GitHub or on any server. Large files move directly between
+     devices over WebRTC data channels.
+   ===================================================================== */
+var BROKER_URL   = 'wss://broker.emqx.io:8084/mqtt';
+var TOPIC_BASE   = 'max-global-chat-v1';
+var T_MSG        = TOPIC_BASE + '/messages';
+var T_META       = TOPIC_BASE + '/meta';
+var T_PRESENCE   = TOPIC_BASE + '/presence';
+var T_TYPING     = TOPIC_BASE + '/typing';
+var T_SIGNAL     = TOPIC_BASE + '/signal';
+var MAX_HISTORY  = 200;
+var INLINE_IMAGE_MAX = 800 * 1024;   /* 800 KB after compression */
+var INLINE_FILE_MAX  = 200 * 1024;   /* 200 KB for other files  */
+var P2P_CHUNK    = 16 * 1024;        /* 16 KB WebRTC chunks     */
+var LS_MSGS = 'gc_msgs_v1', LS_NAME = 'gc_display_name', LS_UID = 'gc_uid';
+
+/* ---------------- helpers ---------------- */
+function $(id){ return document.getElementById(id); }
+function uid(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function fmtSize(n){
+  if(n>=1e9) return (n/1e9).toFixed(2)+' GB';
+  if(n>=1e6) return (n/1e6).toFixed(2)+' MB';
+  if(n>=1e3) return (n/1e3).toFixed(1)+' KB';
+  return n+' B';
+}
+function fmtTime(ts){ var d=new Date(ts); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+function todayLabel(ts){
+  var d=new Date(ts), now=new Date();
+  if(d.toDateString()===now.toDateString()) return 'Today';
+  var y=new Date(now); y.setDate(now.getDate()-1);
+  if(d.toDateString()===y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'});
+}
+function safeJson(str){ try{ return JSON.parse(str); }catch(e){ return null; } }
+
+/* ---------------- identity ---------------- */
+var myId = localStorage.getItem(LS_UID);
+if(!myId){ myId = 'u_'+uid(); localStorage.setItem(LS_UID, myId); }
+var myName = localStorage.getItem(LS_NAME) || '';
+
+/* ---------------- state ---------------- */
+var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
+var messages = [];                                /* in-memory history */
+var peers = {};                                   /* id -> {name, lastSeen} */
+var typers = {};                                  /* id -> {name, ts} */
+var pendingMeta = null;                           /* logo being edited in modal */
+var offers = {};                                  /* fileId -> File/Blob I am sharing */
+var transfers = {};                               /* fileId -> transfer state */
+var lastDayLabel = '';
+
+try{
+  var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
+  if(Array.isArray(saved)) messages = saved.slice(-MAX_HISTORY);
+}catch(e){ messages = []; }
+
+function saveHistory(){
+  try{ localStorage.setItem(LS_MSGS, JSON.stringify(messages.slice(-MAX_HISTORY))); }catch(e){}
+}
+
+/* ---------------- UI: header / meta ---------------- */
+function renderHeader(){
+  $('groupName').textContent = groupName;
+  var initial = (groupName.trim().charAt(0) || 'G').toUpperCase();
+  $('groupLogo').textContent = initial;
+  $('logoPreviewFallback').textContent = initial;
+  if(groupLogo){
+    $('groupLogoImg').src = groupLogo; $('groupLogoImg').style.display='block';
+    $('groupLogo').style.display='none';
+    $('logoPreviewImg').src = groupLogo; $('logoPreviewImg').style.display='block';
+    $('logoPreviewFallback').style.display='none';
+  }else{
+    $('groupLogoImg').style.display='none'; $('groupLogo').style.display='flex';
+    $('logoPreviewImg').style.display='none'; $('logoPreviewFallback').style.display='flex';
+  }
+  $('metaNameInput').value = groupName;
+}
+function renderMembers(){
+  var now = Date.now(), n = 0;
+  for(var id in peers){ if(now - peers[id].lastSeen < 60000) n++; }
+  if(!peers[myId]) n = Math.max(n, 1);
+  $('memberCount').textContent = n + (n===1 ? ' online' : ' online');
+}
+function setConn(live, text){
+  $('connDot').className = 'dot' + (live ? ' live' : '');
+  $('connText').textContent = text;
+}
+
+/* ---------------- UI: messages ---------------- */
+function addMessage(m, opts){
+  opts = opts || {};
+  if(!m || !m.id) return;
+  for(var i=0;i<messages.length;i++){ if(messages[i].id===m.id) return; } /* de-dupe */
+  messages.push(m);
+  if(messages.length>MAX_HISTORY) messages.splice(0, messages.length-MAX_HISTORY);
+  saveHistory();
+  renderMessage(m);
+  if(opts.scroll!==false) scrollBottom(true);
+}
+function scrollBottom(force){
+  var box=$('messages');
+  if(force || box.scrollHeight - box.scrollTop - box.clientHeight < 220) box.scrollTop = box.scrollHeight;
+}
+function renderMessage(m){
+  var box=$('messages');
+  var day = todayLabel(m.ts||Date.now());
+  if(day!==lastDayLabel){ lastDayLabel=day; var dc=document.createElement('div'); dc.className='day-chip'; dc.textContent=day; box.appendChild(dc); }
+  var wrap=document.createElement('div');
+  var mine = m.fromId===myId;
+  wrap.className='msg '+(mine?'out':'in');
+  var html='<div class="bubble">';
+  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+'</div>';
+  if(m.type==='text'){
+    html+='<span>'+esc(m.text).replace(/\n/g,'<br>')+'</span>';
+  }else if(m.type==='image'){
+    html+='<img class="chat-img" src="'+esc(m.data)+'" alt="Photo">';
+    if(m.text) html+='<div>'+esc(m.text)+'</div>';
+  }else if(m.type==='video'){
+    html+='<video class="chat-video" src="'+esc(m.data)+'" controls playsinline></video>';
+    if(m.text) html+='<div>'+esc(m.text)+'</div>';
+  }else if(m.type==='audio'){
+    html+='<audio src="'+esc(m.data)+'" controls></audio>';
+  }else if(m.type==='file'){
+    html+=fileCardHtml(m.fileName, m.fileSize, 'inline', m.id);
+  }else if(m.type==='file-offer'){
+    html+=fileCardHtml(m.fileName, m.fileSize, 'p2p', m.id);
+    html+='<div class="p2p-note">📡 Direct transfer — the sender must stay online while you download. For a permanent link, ask the sender to paste a Drive / Dropbox link.</div>';
+  }
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?' ✓✓':'')+'</span></div>';
+  wrap.innerHTML=html;
+  box.appendChild(wrap);
+  wireMessageButtons(wrap, m);
+  while(box.children.length>MAX_HISTORY+40) box.removeChild(box.firstChild);
+}
+function fileCardHtml(name, size, kind, msgId){
+  var icon = /\.(png|jpe?g|gif|webp)$/i.test(name||'') ? '🖼️'
+           : /\.(mp4|mov|webm|mkv)$/i.test(name||'') ? '🎬'
+           : /\.(mp3|wav|ogg|m4a|webm)$/i.test(name||'') ? '🎵'
+           : /\.(pdf)$/i.test(name||'') ? '📄' : '📁';
+  var btn = kind==='inline'
+    ? '<button class="dl-btn" data-dl="'+esc(msgId)+'">Download</button>'
+    : '<button class="dl-btn" data-p2p="'+esc(msgId)+'">Download</button>';
+  return '<div class="file-card"><div class="file-icon">'+icon+'</div>'+
+    '<div class="file-info"><div class="file-name">'+esc(name||'file')+'</div>'+
+    '<div class="file-size">'+fmtSize(size||0)+(kind==='p2p'?' · direct transfer':'')+'</div>'+
+    '<div class="progress" style="display:none"><div></div></div></div>'+btn+'</div>';
+}
+function wireMessageButtons(wrap, m){
+  var dl = wrap.querySelector('[data-dl]');
+  if(dl) dl.addEventListener('click', function(){
+    var a=document.createElement('a'); a.href=m.data; a.download=m.fileName||'file'; a.click();
+  });
+  var img = wrap.querySelector('.chat-img');
+  if(img) img.addEventListener('click', function(){ window.open(m.data, '_blank'); });
+  var p2p = wrap.querySelector('[data-p2p]');
+  if(p2p){
+    if(m.type==='file-offer' && m.fromId===myId){
+      /* your own offer: you are the sender, nothing to download */
+      p2p.disabled=true; p2p.textContent='Your file — waiting for a downloader';
+    }else{
+      p2p.addEventListener('click', function(){ startDownload(m, wrap, p2p); });
+    }
+  }
+}
+function renderAll(){
+  $('messages').innerHTML=''; lastDayLabel='';
+  messages.forEach(function(m){ renderMessage(m); });
+  scrollBottom(true);
+}
+
+/* ---------------- typing ---------------- */
+var lastTypingSent=0;
+function sendTyping(){
+  var now=Date.now();
+  if(now-lastTypingSent<2000 || !client || !client.connected) return;
+  lastTypingSent=now;
+  publish(T_TYPING, {id:myId, name:myName, ts:now});
+}
+function renderTyping(){
+  var now=Date.now(), names=[];
+  for(var id in typers){
+    if(id===myId) continue;
+    if(now-typers[id].ts<4000) names.push(typers[id].name);
+    else delete typers[id];
+  }
+  $('typingBar').textContent = names.length ? names.slice(0,3).join(', ')+(names.length>3?' and others':'')+(names.length===1?' is':' are')+' typing…' : '';
+}
+setInterval(renderTyping, 1000);
+
+/* ---------------- MQTT ---------------- */
+var client=null, reconnectTimer=null;
+function publish(topic, obj, opts){
+  if(!client || !client.connected) return false;
+  try{ client.publish(topic, JSON.stringify(obj), opts||{}); return true; }
+  catch(e){ return false; }
+}
+function connect(){
+  if(typeof mqtt==='undefined'){
+    setConn(false,'Could not load chat network — check connection & reload');
+    return;
+  }
+  setConn(false,'Connecting…');
+  try{
+    client = mqtt.connect(BROKER_URL, {
+      clientId:'gc_'+myId+'_'+uid().slice(0,4),
+      clean:true, reconnectPeriod:3000, connectTimeout:8000, keepalive:30
+    });
+  }catch(e){ setConn(false,'Reconnecting…'); scheduleReconnect(); return; }
+
+  client.on('connect', function(){
+    setConn(true,'Live');
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL], {qos:0}, function(){});
+    sendPresence();
+    /* Do NOT publish group meta here: the retained meta message arrives
+       via the subscription above and tells us the current name/logo.
+       Publishing defaults on connect would overwrite the live name. */
+  });
+  client.on('reconnect', function(){ setConn(false,'Reconnecting…'); });
+  client.on('offline',   function(){ setConn(false,'Reconnecting…'); });
+  client.on('error',     function(){ setConn(false,'Reconnecting…'); });
+  client.on('close',     function(){ setConn(false,'Reconnecting…'); });
+  client.on('message', function(topic, payload){
+    var data = safeJson(payload.toString());
+    if(!data) return;
+    if(topic===T_MSG){
+      if(data.type==='file-offer' && data.fromId===myId){ /* own offer: render locally */ }
+      addMessage(data);
+    }else if(topic===T_META){
+      if(typeof data.name==='string' && data.name.trim()){ groupName=data.name.trim().slice(0,40); }
+      groupLogo = (typeof data.logo==='string') ? data.logo : '';
+      renderHeader();
+    }else if(topic===T_PRESENCE){
+      if(data.id && data.id!==myId){ peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers(); }
+    }else if(topic===T_TYPING){
+      if(data.id && data.id!==myId){ typers[data.id]={name:data.name||'Someone', ts:Date.now()}; renderTyping(); }
+    }else if(topic===T_SIGNAL){
+      handleSignal(data);
+    }
+  });
+}
+function scheduleReconnect(){ if(!reconnectTimer) reconnectTimer=setTimeout(function(){ reconnectTimer=null; connect(); }, 4000); }
+
+function publishMeta(retained){
+  publish(T_META, {v:1, name:groupName, logo:groupLogo}, {retain: retained!==false, qos:0});
+}
+function sendPresence(){
+  publish(T_PRESENCE, {id:myId, name:myName, ts:Date.now()});
+  peers[myId]={name:myName, lastSeen:Date.now()};
+  renderMembers();
+}
+setInterval(function(){ if(client && client.connected) sendPresence(); }, 20000);
+setInterval(renderMembers, 10000);
+
+/* ---------------- sending text / media ---------------- */
+function sendMessage(m){
+  m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
+  addMessage(m);                       /* show instantly for the sender */
+  publish(T_MSG, m);                   /* everyone else gets it live */
+}
+function sendText(){
+  var t=$('msgInput').value.trim();
+  if(!t) return;
+  $('msgInput').value=''; autoGrow(); $('emojiPanel').classList.remove('open');
+  sendMessage({type:'text', text:t});
+}
+function fileToDataUrl(file){ return new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(file); }); }
+
+function compressImage(file, maxDim, quality){
+  return new Promise(function(res, rej){
+    var img=new Image();
+    var url=URL.createObjectURL(file);
+    img.onload=function(){
+      var w=img.width, h=img.height, s=Math.min(1, maxDim/Math.max(w,h));
+      var cw=Math.round(w*s), ch=Math.round(h*s);
+      var c=document.createElement('canvas'); c.width=cw; c.height=ch;
+      c.getContext('2d').drawImage(img,0,0,cw,ch);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(b){ b?res(b):rej(new Error('compress failed')); }, 'image/jpeg', quality);
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    img.src=url;
+  });
+}
+async function handleFile(file){
+  if(!file) return;
+  var isImage=/^image\//.test(file.type);
+  var isVideo=/^video\//.test(file.type);
+  var isAudio=/^audio\//.test(file.type);
+  try{
+    if(isImage){
+      var small=await compressImage(file, 1280, 0.8);
+      if(small.size<=INLINE_IMAGE_MAX){
+        sendMessage({type:'image', data:await fileToDataUrl(small), text:''});
+        return;
+      }
+      /* huge photo: still send as compressed inline if possible, else offer the original */
+      offerFile(file); return;
+    }
+    if(file.size<=INLINE_FILE_MAX){
+      var data=await fileToDataUrl(file);
+      var type=isVideo?'video':isAudio?'audio':'file';
+      sendMessage({type:type, data:data, fileName:file.name, fileSize:file.size});
+      return;
+    }
+    offerFile(file);
+  }catch(e){
+    offerFile(file);   /* fall back to direct transfer */
+  }
+}
+function offerFile(file){
+  var fileId='f_'+uid();
+  offers[fileId]=file;
+  sendMessage({type:'file-offer', fileId:fileId, fileName:file.name, fileSize:file.size, fileType:file.type||'application/octet-stream'});
+}
+
+/* ---------------- WebRTC direct transfer (MQTT signalling) ---------------- */
+var rtcConfig={ iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}] };
+
+/* --- receiver side: I tap Download on someone else's offer --- */
+function startDownload(m, wrap, btn){
+  var fileId=m.fileId;
+  if(transfers[fileId]) return;
+  btn.disabled=true; btn.textContent='Connecting…';
+  var pc=new RTCPeerConnection(rtcConfig);
+  var received=[], receivedBytes=0;
+  var state={pc:pc, meta:m, received:received, wrap:wrap, btn:btn, paused:false, cancelled:false};
+  transfers[fileId]=state;
+  var bar=wrap.querySelector('.progress'); var fill=wrap.querySelector('.progress > div');
+  if(bar) bar.style.display='block';
+  pc.ondatachannel=function(ev){
+    var dc=ev.channel; state.dc=dc;
+    dc.binaryType='arraybuffer';
+    dc.onmessage=function(e){
+      if(state.cancelled) return;
+      received.push(e.data); receivedBytes+=e.data.byteLength;
+      var pct=Math.min(100, Math.round(receivedBytes/m.fileSize*100));
+      if(fill) fill.style.width=pct+'%';
+      btn.textContent='Downloading '+pct+'%';
+      if(receivedBytes>=m.fileSize) finishDownload(fileId);
+    };
+    dc.onclose=function(){ if(receivedBytes>=m.fileSize) finishDownload(fileId); };
+  };
+  pc.onicecandidate=function(e){ if(e.candidate) sendSignal(m.fromId,'ice',{fileId:fileId, ice:e.candidate}); };
+  pc.createOffer().then(function(offer){
+    return pc.setLocalDescription(offer).then(function(){
+      sendSignal(m.fromId,'offer',{fileId:fileId, sdp:pc.localDescription});
+      btn.textContent='Waiting for sender…';
+    });
+  }).catch(function(){ btn.disabled=false; btn.textContent='Download'; delete transfers[fileId]; });
+  /* if the sender never answers, free the button after 30s */
+  setTimeout(function(){ if(transfers[fileId] && receivedBytes===0 && !state.done){ btn.disabled=false; btn.textContent='Download'; try{pc.close();}catch(e){} delete transfers[fileId]; } }, 30000);
+}
+function finishDownload(fileId){
+  var st=transfers[fileId]; if(!st||st.done) return; st.done=true;
+  var blob=new Blob(st.received, {type:st.meta.fileType||'application/octet-stream'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a'); a.href=url; a.download=st.meta.fileName||'file'; a.click();
+  st.btn.disabled=false; st.btn.textContent='Saved ✓';
+  var note=st.wrap.querySelector('.p2p-note');
+  if(note) note.textContent='✅ Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
+  try{st.pc.close();}catch(e){}
+  setTimeout(function(){ delete transfers[fileId]; }, 5000);
+}
+
+/* --- sender side: someone wants my file --- */
+function handleSignal(d){
+  if(!d || d.to!==myId) return;
+  if(d.kind==='offer' && offers[d.fileId]){
+    var file=offers[d.fileId];
+    var pc=new RTCPeerConnection(rtcConfig);
+    var state={pc:pc, file:file, fileId:d.fileId, from:d.from, offset:0, paused:false, cancelled:false};
+    transfers['send_'+d.fileId]=state;
+    pc.onicecandidate=function(e){ if(e.candidate) sendSignal(d.from,'ice',{fileId:d.fileId, ice:e.candidate}); };
+    pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){
+      return pc.createAnswer();
+    }).then(function(ans){ return pc.setLocalDescription(ans).then(function(){
+      sendSignal(d.from,'answer',{fileId:d.fileId, sdp:pc.localDescription});
+    });}).catch(function(){});
+    pc.ondatachannel=function(){};
+    /* create the channel ourselves once the answer is set — use negotiated channel instead */
+    var dc=pc.createDataChannel('file');
+    state.dc=dc;
+    dc.binaryType='arraybuffer';
+    dc.onopen=function(){ pumpSender(state); };
+    dc.onclose=function(){ delete transfers['send_'+d.fileId]; };
+  }else if(d.kind==='answer' && transfers[d.fileId]){
+    transfers[d.fileId].pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).catch(function(){});
+  }else if(d.kind==='ice'){
+    var st=transfers[d.fileId] || transfers['send_'+d.fileId];
+    if(st && d.ice){ st.pc.addIceCandidate(new RTCIceCandidate(d.ice)).catch(function(){}); }
+  }else if(d.kind==='cancel'){
+    var s2=transfers['send_'+d.fileId];
+    if(s2){ s2.cancelled=true; try{s2.pc.close();}catch(e){} delete transfers['send_'+d.fileId]; }
+  }
+}
+function sendSignal(to, kind, extra){
+  var msg={to:to, from:myId, kind:kind}; 
+  for(var k in extra) msg[k]=extra[k];
+  publish(T_SIGNAL, msg);
+}
+async function pumpSender(state){
+  var file=state.file, dc=state.dc;
+  while(state.offset<file.size){
+    if(state.cancelled) return;
+    if(state.paused){ await new Promise(function(r){ setTimeout(r,200); }); continue; }
+    if(dc.bufferedAmount>256*1024){ await new Promise(function(r){ setTimeout(r,50); }); continue; }
+    var end=Math.min(file.size, state.offset+P2P_CHUNK);
+    var chunk=await file.slice(state.offset, end).arrayBuffer();
+    try{ dc.send(chunk); }catch(e){ return; }
+    state.offset=end;
+  }
+  /* keep the channel open a moment so the receiver can finish, then close */
+  setTimeout(function(){ try{dc.close();}catch(e){} try{state.pc.close();}catch(e){} delete transfers['send_'+state.fileId]; }, 1500);
+}
+
+/* ---------------- voice notes ---------------- */
+var mediaRecorder=null, audioChunks=[], recording=false;
+async function toggleMic(){
+  var btn=$('micBtn');
+  if(recording){
+    try{ mediaRecorder.stop(); }catch(e){}
+    recording=false; btn.classList.remove('recording'); btn.textContent='🎤';
+    return;
+  }
+  try{
+    var stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    audioChunks=[];
+    mediaRecorder=new MediaRecorder(stream);
+    mediaRecorder.ondataavailable=function(e){ if(e.data.size) audioChunks.push(e.data); };
+    mediaRecorder.onstop=function(){
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      var blob=new Blob(audioChunks, {type:mediaRecorder.mimeType||'audio/webm'});
+      if(blob.size===0) return;
+      if(blob.size<=INLINE_FILE_MAX){
+        fileToDataUrl(blob).then(function(data){ sendMessage({type:'audio', data:data, fileName:'voice-note.webm', fileSize:blob.size}); });
+      }else{
+        offerFile(new File([blob], 'voice-note.webm', {type:blob.type}));
+      }
+    };
+    mediaRecorder.start();
+    recording=true; btn.classList.add('recording'); btn.textContent='⏹️';
+  }catch(e){
+    alert('Microphone is not available in this browser. You can still attach an audio file instead.');
+  }
+}
+
+/* ---------------- group name & logo modal ---------------- */
+function openMeta(){
+  pendingMeta = groupLogo;
+  $('metaNameInput').value = groupName;
+  renderHeader();
+  $('metaModalBg').classList.add('open');
+}
+function closeMeta(){ $('metaModalBg').classList.remove('open'); pendingMeta=null; }
+$('groupLogoBtn').addEventListener('click', openMeta);
+$('groupInfo').addEventListener('click', openMeta);
+$('metaCancelBtn').addEventListener('click', closeMeta);
+$('logoChangeBtn').addEventListener('click', function(){ $('logoInput').click(); });
+$('logoInput').addEventListener('change', async function(){
+  var f=this.files && this.files[0]; if(!f) return;
+  try{
+    var small=await compressImage(f, 256, 0.8);
+    pendingMeta=await fileToDataUrl(small);
+  }catch(e){
+    if(f.size<300*1024) pendingMeta=await fileToDataUrl(f);
+    else alert('That image could not be used as a logo. Try a smaller photo.');
+  }
+  groupLogo=pendingMeta||''; renderHeader();
+  this.value='';
+});
+$('logoRemoveBtn').addEventListener('click', function(){ pendingMeta=''; groupLogo=''; renderHeader(); });
+$('metaSaveBtn').addEventListener('click', function(){
+  var name=$('metaNameInput').value.trim().slice(0,40);
+  if(name) groupName=name;
+  if(pendingMeta!==null && pendingMeta!==undefined) groupLogo=pendingMeta;
+  renderHeader();
+  publishMeta(true);          /* retained: every new joiner sees it */
+  closeMeta();
+});
+$('myNameBtn').addEventListener('click', function(){
+  closeMeta();
+  $('nameModalBg').classList.add('open');
+  $('nameInput').value=myName; $('nameInput').focus();
+});
+
+/* ---------------- name prompt ---------------- */
+function saveName(){
+  var n=$('nameInput').value.trim().slice(0,30);
+  if(!n){ $('nameInput').focus(); return; }
+  myName=n; localStorage.setItem(LS_NAME, myName);
+  $('nameModalBg').classList.remove('open');
+  sendPresence();
+}
+$('nameSaveBtn').addEventListener('click', saveName);
+$('nameInput').addEventListener('keydown', function(e){ if(e.key==='Enter') saveName(); });
+
+/* ---------------- invite / share ---------------- */
+function inviteUrl(){ return location.href.split('#')[0]; }
+function openInvite(){
+  $('inviteLink').textContent=inviteUrl();
+  $('shareText').textContent='Join our Global Chat group — no login, just open and chat: '+inviteUrl();
+  $('inviteModalBg').classList.add('open');
+}
+$('inviteBtn').addEventListener('click', openInvite);
+$('inviteCloseBtn').addEventListener('click', function(){ $('inviteModalBg').classList.remove('open'); });
+$('copyLinkBtn').addEventListener('click', async function(){
+  try{ await navigator.clipboard.writeText(inviteUrl()); this.textContent='Copied ✓'; }
+  catch(e){
+    var ta=document.createElement('textarea'); ta.value=inviteUrl(); document.body.appendChild(ta);
+    ta.select(); try{document.execCommand('copy'); this.textContent='Copied ✓';}catch(e2){}
+    document.body.removeChild(ta);
+  }
+  var b=this; setTimeout(function(){ b.textContent='Copy invite link'; }, 2000);
+});
+$('shareBtn').addEventListener('click', async function(){
+  var text='Join our Global Chat group — no login, just open and chat: '+inviteUrl();
+  if(navigator.share){ try{ await navigator.share({title:'Global Chat', text:text, url:inviteUrl()}); }catch(e){} }
+  else{ try{ await navigator.clipboard.writeText(text); this.textContent='Copied ✓'; var b=this; setTimeout(function(){ b.textContent='Share…'; },2000); }catch(e){} }
+});
+
+/* ---------------- composer ---------------- */
+var EMOJIS=['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👏','🙏','❤️','🔥','🎉','👋','🤔','😴','🤣','😅','🙌','💪','🌍','🎵','📷','✈️','🍕','☕','⚽','🎂','💡','✅','❌','⭐','💯'];
+var emojiPanel=$('emojiPanel');
+EMOJIS.forEach(function(e){
+  var b=document.createElement('button'); b.type='button'; b.textContent=e;
+  b.addEventListener('click', function(){
+    var inp=$('msgInput'); inp.value+=e; inp.focus(); autoGrow(); sendTyping();
+  });
+  emojiPanel.appendChild(b);
+});
+$('emojiBtn').addEventListener('click', function(){ emojiPanel.classList.toggle('open'); });
+function autoGrow(){
+  var inp=$('msgInput'); inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,110)+'px';
+}
+$('msgInput').addEventListener('input', function(){ autoGrow(); sendTyping(); });
+$('msgInput').addEventListener('keydown', function(e){
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
+});
+$('sendBtn').addEventListener('click', sendText);
+$('attachBtn').addEventListener('click', function(){ $('fileInput').click(); });
+$('fileInput').addEventListener('change', function(){
+  var files=this.files;
+  for(var i=0;i<files.length;i++) handleFile(files[i]);
+  this.value='';
+});
+$('cameraBtn').addEventListener('click', function(){ $('cameraInput').click(); });
+$('cameraInput').addEventListener('change', function(){
+  var f=this.files && this.files[0]; if(f) handleFile(f); this.value='';
+});
+$('micBtn').addEventListener('click', toggleMic);
+
+/* close modals by tapping the backdrop */
+document.querySelectorAll('.modal-bg').forEach(function(bg){
+  bg.addEventListener('click', function(e){ if(e.target===bg) bg.classList.remove('open'); });
+});
+
+/* ---------------- boot ---------------- */
+renderHeader();
+renderAll();
+renderMembers();
+if(myName){ $('nameModalBg').classList.remove('open'); }
+else{ $('nameInput').focus(); }
+connect();
+</script>
+</body>
+</html>

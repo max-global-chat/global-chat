@@ -362,7 +362,7 @@
 
   <footer>
     <b>One global room · No login · No member limit.</b><br>
-    <span class="footer-long">Code only lives on GitHub — no big files are stored there. Videos are uploaded once and stay watchable for about 6 days even after the sender leaves; other large files go <b>directly between devices</b>
+    <span class="footer-long">Code only lives on GitHub — no big files are stored there. Videos are uploaded once (up to 200 MB) and stay watchable even after the sender leaves — kept on catbox with no stated expiry; other large files go <b>directly between devices</b>
     (sender must stay online); for a permanent link, paste a Drive / Dropbox link instead.<br></span>
     <span id="connDetail">Trying to connect…</span>
   </footer>
@@ -461,7 +461,7 @@
      and kept only in this browser's localStorage — it is not a login.
    - GitHub holds ONLY this code file. No large files are ever stored
      on GitHub. Videos too big for a relay event are uploaded once
-     to filebin.net (no account; kept ~6 days — see FILEBIN_*
+     to catbox.moe (no account; up to 200 MB — see CATBOX_*
      constants and startHostedVideoUpload) so they stay watchable
      after the sender leaves. Other large files move directly between
      devices over WebRTC data channels — and files up to ~2 MB can
@@ -480,25 +480,37 @@ var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nos
 var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, safely under the ~100 KB relay event limit */
 /* ---- WhatsApp-style hosted video (see startHostedVideoUpload) ----
    Videos too big to fit a relay event are uploaded ONCE, straight
-   from the sender's browser, to filebin.net — no account, no API
-   key. Upload: HTTP POST with the file as the binary body to
-   https://filebin.net/{bin}/{filename} -> HTTP 201. The direct URL
-   serves the file as video/mp4 inline (302 to a signed storage URL)
-   with Access-Control-Allow-Origin: *, so XHR upload-with-progress
-   AND <video> progressive streaming both work from the browser
-   (verified live from this VM 29 Nov 2026: a 33 MB upload took
-   10.5 s; range requests return 206). One upload serves the whole
-   group: after it completes the sender can go offline and everyone
-   can still watch. HONEST LIMIT: a filebin bin expires ~6 days
-   after its last update (verified: uploaded 29 Nov, expiry
-   2026-12-06), so a hosted video stays watchable for ~6 days, NOT
-   forever — the player shows a clear "no longer available" state
-   after that. filebin has no resumable upload, so a failed upload
+   from the sender's browser, to catbox.moe — no account, no API
+   key. Upload: multipart/form-data POST to
+   https://catbox.moe/user/api.php with fields reqtype=fileupload
+   and fileToUpload=<the file>. The API answers with the direct URL
+   as plain text (e.g. https://files.catbox.moe/xxxxxx.mp4), and
+   that URL serves the file directly to browsers — verified live in
+   a cloud browser 29 Nov 2026: an 82 KB MP4 uploaded with no
+   sign-in, and its files.catbox.moe link opened the browser's
+   native video player inline and played through, with no warning
+   page and no forced download (that is exactly what filebin failed
+   at: filebin answers browsers with a "Heads up!" interstitial
+   HTML page instead of the video, which is why this app switched
+   hosts). One upload serves the whole group: after it completes
+   the sender can go offline and everyone can still watch.
+   HONEST LIMITS: catbox publishes no expiry for its files, so
+   videos are kept "with no stated expiry" — but it is a free
+   third-party host, not our server, so availability is not
+   guaranteed forever. Catbox allows uploads up to 200 MB; bigger
+   videos are never attempted and fall back to direct transfer.
+   Whether catbox's API sends CORS headers (so browser JS can read
+   the upload response) could NOT be verified from the VM — its
+   egress proxy blocks catbox.moe entirely — so the upload treats
+   an empty/unreadable response as a failure with Retry, and never
+   publishes a message with a missing/invalid URL; the live retest
+   settles it. catbox has no resumable upload, so a failed upload
    retries from scratch. Hosted videos are public URLs — anyone with
    the link can watch — but the room itself is public anyway, and
    nothing here is end-to-end encrypted. */
-var FILEBIN_HOST = 'https://filebin.net';
-var FILEBIN_BIN  = 'max-global-chat-v1';   /* one shared bin; each video gets a unique filename (message id + sanitised name) */
+var CATBOX_API   = 'https://catbox.moe/user/api.php';
+var CATBOX_FILES = 'https://files.catbox.moe/';   /* a valid upload answer must start with this */
+var CATBOX_MAX   = 200 * 1024 * 1024;            /* catbox homepage: "Uploads up to 200 MB are allowed" */
 var HOSTED_THUMB_LS_MAX = 18000;           /* keep the hosted-video thumbnail small enough to survive the 20 KB localStorage cap */
 var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
 var TOPIC_BASE   = 'max-global-chat-v1';
@@ -709,7 +721,11 @@ function saveHistory(){
          never published, so it must never reach history: on reload
          it would be a stuck bubble with no upload behind it. */
       if(m.type==='hosted-video-pending') return null;
-      var c={}; for(var k in m){ if(k!=='pending' && k!=='playing') c[k]=m[k]; }
+      /* Transient playback flags are never persisted either: a
+         retry state (playFailed/_canplay) belongs to this session
+         only — on reload the bubble goes back to its thumbnail,
+         never to a stale "couldn't load" state. */
+      var c={}; for(var k in m){ if(k!=='pending' && k!=='playing' && k!=='playFailed' && k!=='_canplay') c[k]=m[k]; }
       if(c.data && String(c.data).length>LS_MEDIA_MAX){ c.data=''; c.mediaDropped=true; }
       if(c.thumb && String(c.thumb).length>LS_MEDIA_MAX){ c.thumb=''; }
       return c;
@@ -909,6 +925,8 @@ function buildMessageWrap(m, prevDay){
     else html+='<div class="hosted-thumb-ph">🎬</div>';
     if(m.uploadState==='failed'){
       html+='<div class="hosted-err">⚠️ Couldn’t upload — tap Retry to try again, or send it as a direct transfer instead.</div>';
+    }else if(m.uploadState==='toobig'){
+      html+='<div class="hosted-err">⚠️ This video is over 200 MB — it can’t be uploaded. Send it as a direct transfer instead (the sender must stay online while someone downloads it).</div>';
     }else{
       var pct=Math.max(0, Math.min(100, m.uploadPct||0));
       var off=(163.36*(1-pct/100)).toFixed(1);
@@ -919,6 +937,8 @@ function buildMessageWrap(m, prevDay){
     html+='<div class="file-size">'+esc(m.fileName||'video')+' · '+fmtSize(m.fileSize||0)+'</div>';
     if(m.uploadState==='failed'){
       html+='<div><button class="dl-btn" data-retry-upload="'+esc(m.id)+'">Retry upload</button> <button class="dl-btn" data-direct-fallback="'+esc(m.id)+'">Send as direct transfer</button></div>';
+    }else if(m.uploadState==='toobig'){
+      html+='<div><button class="dl-btn" data-direct-fallback="'+esc(m.id)+'">Send as direct transfer</button></div>';
     }else{
       html+='<div><button class="dl-btn" data-cancel-upload="'+esc(m.id)+'">Cancel</button></div>';
     }
@@ -933,13 +953,23 @@ function buildMessageWrap(m, prevDay){
        encrypted chunk sidecar, we do not claim otherwise). The
        sender does not need to stay online: the video lives at m.url. */
     if(m.hostedExpired){
-      html+='<div class="hosted-expired">⚠️ This video is no longer available — uploaded videos are kept for about 6 days after they are sent.</div>';
+      html+='<div class="hosted-expired">⚠️ This video is no longer available — the hosted file could not be found.</div>';
     }else if(m.playing){
-      html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls autoplay playsinline preload="auto"></video>';
-      html+='<div class="hosted-loading">Loading…</div>';
-      html+='<div class="file-size">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</div>';
-      html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
-      html+='<div class="progress" style="display:none"><div></div></div>';
+      if(m.playFailed){
+        /* A playback error or a stall is NOT proof the file is gone
+           (filebin proved it: its warning page is a 200 text/html
+           answer, so the <video> errors on a file that still
+           exists). Show retry, keep Download, mark nothing. */
+        html+='<div class="hosted-err">⚠️ Couldn’t load this video — tap to try again.</div>';
+        html+='<div><button class="dl-btn" data-retry-play="'+esc(m.id)+'">Retry</button> <button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
+        html+='<div class="progress" style="display:none"><div></div></div>';
+      }else{
+        html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls autoplay playsinline preload="auto"></video>';
+        html+='<div class="hosted-loading">Loading…</div>';
+        html+='<div class="file-size">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</div>';
+        html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
+        html+='<div class="progress" style="display:none"><div></div></div>';
+      }
     }else{
       html+='<div class="hosted-thumb-wrap" data-play-hosted="'+esc(m.id)+'">';
       if(m.thumb) html+='<img class="chat-img hosted-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="Video preview — tap to play">';
@@ -1112,21 +1142,38 @@ function wireMessageButtons(wrap, m){
   var playWrap = wrap.querySelector('[data-play-hosted]');
   if(playWrap) playWrap.addEventListener('click', function(){
     if(m.hostedExpired) return;
-    m.playing=true; renderAll();
+    m.playing=true; m.playFailed=false; m._canplay=false; renderAll();
+  });
+  /* Retry after a playback error or a stall: re-create the video
+     element and try again (m.playing stays true, so the player
+     branch renders again). Nothing here is persisted as expired. */
+  var retryPlayBtn = wrap.querySelector('[data-retry-play]');
+  if(retryPlayBtn) retryPlayBtn.addEventListener('click', function(){
+    m.playFailed=false; m._canplay=false; renderAll();
   });
   var hostedDl = wrap.querySelector('[data-hosted-dl]');
   if(hostedDl) hostedDl.addEventListener('click', function(){ downloadHostedVideo(m, wrap, hostedDl); });
   /* A hosted <video> that just rendered: hide "Loading…" once it
-     can play, and if the hosted file is gone (bin expired after
-     ~6 days) show the "no longer available" state instead of a
-     broken player. */
+     can play. A playback error or a stall (no canplay within ~30 s
+     of tapping play) shows the RETRY state — it is NOT proof the
+     file is gone, so it must never mark the video expired: filebin
+     proved that with its "Heads up!" interstitial, a 200 text/html
+     answer that fires a video error on a file that still exists.
+     Only a confirmed 404/410 on the Download path marks a video
+     expired (see downloadHostedVideo). */
   var hv = wrap.querySelector('video.hosted-video-el');
   if(hv){
     hv.addEventListener('canplay', function(){
+      m._canplay=true;
       var ld=wrap.querySelector('.hosted-loading'); if(ld) ld.style.display='none';
     });
-    hv.addEventListener('error', function(){ markHostedExpired(m); });
-    if(hv.error) markHostedExpired(m);
+    hv.addEventListener('error', function(){
+      if(!m.playFailed){ m.playFailed=true; renderAll(); }
+    });
+    if(hv.error && !m.playFailed){ m.playFailed=true; renderAll(); }
+    setTimeout(function(){
+      if(m.playing && !m.playFailed && !m._canplay && !m.hostedExpired){ m.playFailed=true; renderAll(); }
+    }, 30000);
   }
 }
 /* 'video' | 'audio' | '' for a file-offer message, from its MIME type
@@ -1745,22 +1792,16 @@ function offerFile(file, thumb){
      claim to do that). One upload serves the whole group, and after
      it completes the sender can go offline.
    - WhatsApp compresses before upload and supports resumable
-     uploads for files >= 5 MiB. Neither is possible with filebin:
+     uploads for files >= 5 MiB. Neither is possible with catbox:
      no resume exists, so a retry starts from scratch (said here
      and in the README, not in the UI). No compression is applied
      either — the video is uploaded as picked, so a very large
      phone video takes as long as its size and connection allow.
-   Storage: filebin.net, no account/key (see the FILEBIN_* constants
-   at the top). Bins expire ~6 days after last update, so a hosted
-   video stays watchable for ~6 days, not forever. */
-function sanitiseFileName(name){
-  var base=String(name||'video.mp4').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/_+/g,'_').replace(/_\./g,'.').replace(/^_+|_+$/g,'') || 'video.mp4';
-  if(base.length>100) base=base.slice(0,100);
-  return base;
-}
-function filebinUrl(msgId, fileName){
-  return FILEBIN_HOST+'/'+FILEBIN_BIN+'/'+encodeURIComponent(msgId+'_'+sanitiseFileName(fileName));
-}
+   Storage: catbox.moe, no account/key (see the CATBOX_* constants
+   at the top). Catbox publishes no expiry for its files, so a
+   hosted video is kept with no stated expiry — but catbox is a
+   free third-party host, not our server, so availability is not
+   guaranteed forever. */
 /* First frame (320px JPEG) + duration from a video file, in one
    pass — the thumbnail rides inside the published message so the
    receiver's bubble renders instantly, before any video bytes. */
@@ -1818,31 +1859,46 @@ async function startHostedVideoUpload(file){
     fileName:file.name, fileSize:file.size, fileType:file.type||'video/mp4',
     thumb:meta.thumb||'', duration:meta.duration||0, uploadState:'uploading', uploadPct:0, pending:true};
   pendingUploads[m.id]={file:file, xhr:null};
+  if(file.size>CATBOX_MAX){
+    /* Over catbox's 200 MB cap: never attempt the upload — the
+       bubble says so plainly and offers the direct-transfer
+       fallback instead. The 1 GB+ case stays direct-transfer-only. */
+    m.uploadState='toobig';
+    addMessage(m);   /* local echo only — saveHistory skips pending uploads */
+    return;
+  }
   addMessage(m);   /* local echo only — saveHistory skips pending uploads, so a reload never resurrects a stuck bubble */
   uploadHostedVideo(m);
 }
 /* The upload itself: XMLHttpRequest, because only XHR exposes
    upload progress events (fetch does not, in this browser).
-   NO Content-Type header is set, on purpose: a non-simple
-   Content-Type forces the browser to send a CORS preflight
-   (OPTIONS) first, and filebin's preflight answer carries no
-   Access-Control-Allow-Headers/Methods, so the browser blocks
-   the POST before any bytes leave — that is exactly what killed
-   the first live test (curl never preflights, so uploads from
-   the VM looked fine). The body is sent as an ArrayBuffer,
-   which sets no Content-Type at all, so the request stays a
-   CORS "simple request" and no preflight is triggered.
-   filebin derives the stored content-type from the filename
-   extension, so the video is still stored as video/mp4. */
+   The body is a FormData multipart/form-data POST — a CORS
+   "simple request", so NO custom headers are set at all and no
+   preflight is triggered. (The earlier filebin build learned this
+   the hard way: setting a custom Content-Type header forced a
+   preflight filebin could not answer, and the POST was blocked
+   before any bytes left. Zero custom-header calls remain in
+   this file — keep it that way.)
+   The API answers with the direct URL as plain text. That answer
+   is only trusted if it starts with CATBOX_FILES; anything else
+   — an empty body, an HTML error page, a wrong host — is a
+   failure with Retry, and nothing is published. The empty-body
+   case matters: whether catbox's API sends CORS headers could
+   NOT be verified from the VM (its egress proxy blocks catbox
+   entirely), so a browser that cannot read the response gets
+   status 200 with an empty body here — the diagnostic log tells
+   a live test that apart from a real server error. */
 function uploadHostedVideo(m){
   var rec=pendingUploads[m.id];
   if(!rec || !rec.file) return;
   var file=rec.file;
-  var url=filebinUrl(m.id, m.fileName);
   var xhr=new XMLHttpRequest();
   rec.xhr=xhr;
   m.uploadState='uploading'; m.uploadPct=0;
-  xhr.open('POST', url, true);
+  var fd=new FormData();
+  fd.append('reqtype','fileupload');
+  fd.append('fileToUpload', file);
+  xhr.open('POST', CATBOX_API, true);
   xhr.upload.onprogress=function(e){
     if(e.lengthComputable && e.total){
       m.uploadPct=Math.min(100, Math.round(e.loaded/e.total*100));
@@ -1850,7 +1906,8 @@ function uploadHostedVideo(m){
     }
   };
   xhr.onload=function(){
-    if(xhr.status>=200 && xhr.status<300){
+    var url=(xhr.responseText||'').trim();
+    if(xhr.status>=200 && xhr.status<300 && url.indexOf(CATBOX_FILES)===0){
       /* Upload done: NOW the message exists for everyone. The
          hosted URL is the same for sender and receivers, so the
          sender plays from the hosted copy too — one copy, and it
@@ -1862,42 +1919,23 @@ function uploadHostedVideo(m){
       renderAll();
       queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
     }else{
-      uploadFailed(m, xhr.status);
+      uploadFailed(m, xhr.status, (xhr.responseText||'').length);
     }
   };
-  xhr.onerror=function(){ uploadFailed(m, xhr.status); };
+  xhr.onerror=function(){ uploadFailed(m, xhr.status, 0); };
   xhr.onabort=function(){ /* cancelled by the user — the bubble was already removed */ };
-  /* Send the file as an ArrayBuffer (FileReader fallback for old
-     browsers): a File/Blob body would get a Content-Type header
-     and trigger the preflight that filebin cannot answer. The
-     read is async, so guard against a cancel that happened while
-     the buffer was being read — the pending record is gone then
-     and there is nothing left to send. */
-  if(file.arrayBuffer){
-    file.arrayBuffer().then(function(buf){
-      if(!pendingUploads[m.id]) return;
-      try{ xhr.send(buf); }
-      catch(e){ uploadFailed(m, xhr.status); }
-    }, function(){ uploadFailed(m, xhr.status); });
-  }else{
-    var fr=new FileReader();
-    fr.onload=function(){
-      if(!pendingUploads[m.id]) return;
-      try{ xhr.send(fr.result); }
-      catch(e){ uploadFailed(m, xhr.status); }
-    };
-    fr.onerror=function(){ uploadFailed(m, xhr.status); };
-    try{ fr.readAsArrayBuffer(file); }
-    catch(e){ uploadFailed(m, xhr.status); }
-  }
+  try{ xhr.send(fd); }
+  catch(e){ uploadFailed(m, xhr.status, 0); }
 }
-function uploadFailed(m, status){
+function uploadFailed(m, status, responseLength){
   if(!pendingUploads[m.id]) return;   /* cancelled, not failed */
   /* Diagnostics only (the bubble copy is unchanged): status 0
-     means the request never reached filebin — a blocked CORS
-     preflight or a network failure — while a 4xx/5xx means
-     filebin itself refused it. */
-  try{ console.warn('hosted video upload failed', {msgId:m.id, status:(typeof status==='number'?status:'n/a')}); }catch(e){}
+     means the request never reached catbox or the response could
+     not be read — a network failure, or catbox's API not sending
+     CORS headers so the browser blocks the read (then a 200
+     arrives with an empty body: responseLength 0). A 4xx/5xx
+     means catbox itself refused it. */
+  try{ console.warn('hosted video upload failed', {msgId:m.id, status:(typeof status==='number'?status:'n/a'), responseLength:(typeof responseLength==='number'?responseLength:'n/a')}); }catch(e){}
   m.uploadState='failed'; m.uploadPct=0;
   renderAll();
 }
@@ -1922,7 +1960,7 @@ function retryHostedUpload(m){
   if(!rec || !rec.file) return;
   m.uploadState='uploading'; m.uploadPct=0;
   renderAll();
-  uploadHostedVideo(m);   /* filebin has no resume: a retry uploads from scratch */
+  uploadHostedVideo(m);   /* catbox has no resume: a retry uploads from scratch */
 }
 function fallbackToDirectTransfer(m){
   var rec=pendingUploads[m.id];
@@ -1949,10 +1987,14 @@ function markHostedExpired(m){
    with visible progress and save it under its original name. A
    bare <a download> to a cross-origin URL is ignored by browsers
    (it would just open the video), so the bytes come through XHR
-   into a blob instead. filebin answers Access-Control-Allow-Origin:
-   * on the file and on the storage redirect, so this works; if a
-   future host did not, the fallback below still lets the user open
-   the video and save it from there. */
+   into a blob instead. catbox serves its direct files.catbox.moe
+   links straight to browsers (verified live in a cloud browser:
+   an uploaded MP4 opened the native video player inline and
+   played through, no warning page). The XHR Download path needs
+   catbox to send Access-Control-Allow-Origin on the file — that
+   could not be verified from the VM, so if it does not, the
+   fallback below still lets the user open the video and save it
+   from there. */
 function downloadHostedVideo(m, wrap, btn){
   if(!m.url || m.hostedExpired) return;
   if(hostedDownloads[m.id]) return;   /* already downloading */

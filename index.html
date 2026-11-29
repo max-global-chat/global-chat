@@ -1676,7 +1676,8 @@ $('jumpLatestBtn').addEventListener('click', jumpToLatest);
    via back pops it. Closing restores the exact scroll position. */
 var fsOpen=false, fsItems=[], fsIndex=-1, fsMsgId=null, fsEl=null,
     fsStatePushed=false, fsSavedScroll=0, fsBubbleWasPlaying=false,
-    fsSwipeX0=0, fsSwipeY0=0, fsSwipeT0=0, fsSwipeMoved=false, fsMouseDown=false;
+    fsSwipeX0=0, fsSwipeY0=0, fsSwipeT0=0, fsSwipeMoved=false, fsMouseDown=false,
+    fsClosing=false;   /* a history.back() for the player is already in flight */
 function buildGallery(){
   var items=[];
   for(var i=0;i<messages.length;i++){
@@ -1692,6 +1693,12 @@ function buildGallery(){
       items.push({id:m.id, kind:'video', src:d?d.url:null, name:m.fileName||'Video', m:m, offer:true});
     }
   }
+  /* The gallery order must be chronological, not load order: history
+     backfills arrive newest-first while local stubs are chronological,
+     so without this the same message sits at a different "N of M" in
+     different sessions (seen live: one video was "16 of 16" in one
+     browser and "13 of 16" in another). */
+  items.sort(function(a,b){ return (a.m.ts||0)-(b.m.ts||0); });
   return items;
 }
 function fsBubbleWrap(){
@@ -1716,12 +1723,27 @@ function openFsPlayer(msgId){
   fsOpen=true;
   var p=$('fsPlayer');
   if(p){ p.classList.add('open'); p.setAttribute('aria-hidden','false'); p.classList.remove('fs-hide-ui'); }
-  fsShowItem(idx);
+  fsShowItem(idx, msgId);
+  if(!fsOpen) return;   /* the guard closed it (the message left the gallery): nothing to push */
   if(window.history && window.history.pushState && !fsStatePushed){
     try{ window.history.pushState({fs:1, id:msgId}, ''); fsStatePushed=true; }catch(e){}
   }
 }
-function fsShowItem(i){
+function fsShowItem(i, expectId){
+  if(expectId){
+    /* The caller asked for a specific message (open, or re-show
+       after a download landed): resolve by id, never by position.
+       The gallery is rebuilt from messages whose order depends on
+       load timing, so a bare index can point at a different item
+       after a rebuild — and the player must never show a different
+       message than the one the user tapped. If the message is not
+       in the gallery at all, close instead of showing the wrong
+       item. */
+    var found=-1;
+    for(var j=0;j<fsItems.length;j++){ if(fsItems[j].id===expectId){ found=j; break; } }
+    if(found<0){ closeFsPlayer(); return; }
+    i=found;
+  }
   if(i<0 || i>=fsItems.length) return;
   fsIndex=i;
   var item=fsItems[i]; fsMsgId=item.id;
@@ -1797,15 +1819,24 @@ function closeFsPlayer(){
       if(wasPlaying){ try{ var pr=be.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){} }
     }
   }
-  fsMsgId=null; fsItems=[]; fsIndex=-1; fsStatePushed=false;
+  fsMsgId=null; fsItems=[]; fsIndex=-1; fsStatePushed=false; fsClosing=false;
 }
 function fsCloseViaBack(){
   /* The back arrow (and Escape) behave exactly like the browser
      back button: pop the history state we pushed on open, and the
      popstate handler closes the player. Never call history.back()
-     from inside closeFsPlayer itself. */
+     from inside closeFsPlayer itself.
+     history.back() is asynchronous — the popstate that actually
+     closes the player fires later — so two quick taps (e.g. tapping
+     again while the 0.18s fade is still running, or a double-tap)
+     used to issue history.back() TWICE, popping an extra entry
+     below the player's and taking the user a page further back
+     than the player. fsClosing blocks the second tap while the
+     first close is still in flight. */
+  if(!fsOpen || fsClosing) return;
   if(fsStatePushed && window.history && window.history.back){
-    try{ window.history.back(); return; }catch(e){}
+    fsClosing=true;
+    try{ window.history.back(); return; }catch(e){ fsClosing=false; }
   }
   closeFsPlayer();
 }
@@ -1850,7 +1881,7 @@ function fsRefreshForDownload(fileId){
      current item so its player appears. */
   var id=cur.id;
   fsItems=buildGallery();
-  for(var i=0;i<fsItems.length;i++){ if(fsItems[i].id===id){ fsShowItem(i); return; } }
+  for(var i=0;i<fsItems.length;i++){ if(fsItems[i].id===id){ fsShowItem(i, id); return; } }
 }
 function fsSwipeEnd(x, y){
   var dx=x-fsSwipeX0, dy=y-fsSwipeY0;

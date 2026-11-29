@@ -989,6 +989,23 @@ try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
     messages = saved.slice(-LS_HISTORY_MAX);
+    /* Repair disorder saved by older builds (see the ordering note
+       above insertMessageSorted): stubs were appended in arrival
+       order, so a message that arrived late via backfill could sit
+       at the end of the saved array even though it is old — live
+       29 Nov 2026, the Mx photo from 04:58 AM sat at the very bottom
+       of the list, after the 05:57 PM messages, on every boot,
+       because nothing ever re-sorted it. Sort once here (stable, so
+       equal timestamps keep their saved order); messages with no
+       usable ts sort to the front — their time is unknown, and they
+       are re-placed at their true spot when the full event arrives
+       with a timestamp (see the de-dupe in addMessage). From here
+       on the array stays sorted (insertMessageSorted), so
+       saveHistory always writes it in chronological order. */
+    messages.sort(function(a,b){
+      var at=usableTs(a), bt=usableTs(b);
+      return (at===null?0:at)-(bt===null?0:bt);
+    });
     /* Messages saved without their media (see saveHistory) are stubs:
        keep them, but let the live history backfill the media — the
        de-dupe in addMessage replaces a stub when the full event
@@ -1115,11 +1132,20 @@ function setConn(live, text, detail){
    now, so it stays visible instead of sinking to the front.
    Inserting before the current window end shifts the indices after
    it, so windowEnd moves with the insertion to keep pointing at
-   the same message boundary. */
+   the same message boundary.
+   The boot load sorts the saved stubs the same way (see the try
+   block above), because stubs saved by older builds can already be
+   out of order — sorted insertion alone cannot repair entries that
+   are already in the store. */
+function usableTs(m){ return (m && typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : null; }
 function insertMessageSorted(m){
-  var mts=(m && typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : Date.now();
+  var mts=usableTs(m); if(mts===null) mts=Date.now();
   var i=messages.length;
-  while(i>0 && ((messages[i-1].ts||0)>mts)) i--;
+  while(i>0){
+    var pts=usableTs(messages[i-1]);
+    if((pts===null?0:pts)>mts) i--;
+    else break;
+  }
   messages.splice(i, 0, m);
   if(i<windowEnd) windowEnd++;
   return i;
@@ -1133,7 +1159,24 @@ function addMessage(m, opts){
      replaced in place when the full event arrives from live history. */
   for(var i=0;i<messages.length;i++){
     if(messages[i].id===m.id){
-      if(messages[i].mediaDropped && m.data){ messages[i]=m; saveHistory(); renderWindow(); }
+      var stub=messages[i];
+      var sTs=usableTs(stub), nTs=usableTs(m);
+      /* The arriving event can carry a timestamp the stub lacks, or
+         a different one — a stub saved without ts, or saved out of
+         order by an older build. Then the stub's position is wrong,
+         so drop it and re-insert at its true spot; otherwise replace
+         in place exactly as before. (A text stub saved before the
+         Nostr created_at fallback existed learns its true time this
+         way instead of sitting at the front of history forever.) */
+      var tsChanged=(sTs===null && nTs!==null) || (sTs!==null && nTs!==null && sTs!==nTs);
+      if(stub.mediaDropped && m.data){
+        if(tsChanged){ messages.splice(i,1); if(i<windowEnd) windowEnd--; insertMessageSorted(m); }
+        else messages[i]=m;
+        saveHistory(); renderWindow();
+      } else if(tsChanged){
+        messages.splice(i,1); if(i<windowEnd) windowEnd--; insertMessageSorted(m);
+        saveHistory(); renderWindow();
+      }
       return;
     }
   }
@@ -2488,7 +2531,19 @@ function handleNostrEvent(ev){
   (ev.tags||[]).forEach(function(t){ if(t && t[0]==='c' && t[1]) chan=t[1]; });
   var data=safeJson(ev.content||'');
   if(!data) return;
-  if(chan==='messages'){ addMessage(data); }
+  if(chan==='messages'){
+    /* The room is public, so a foreign client can publish a message
+       without ts — one such message exists live (id 'hist-2', a text
+       message with no ts field at all). Without a timestamp it
+       floated to the end of the list on every insertion and its
+       displayed time changed on every render. The relay stamps every
+       event with created_at (seconds), so use that as the message's
+       true time when ts is missing or unusable. */
+    if((typeof data.ts!=='number' || !isFinite(data.ts)) && typeof ev.created_at==='number' && isFinite(ev.created_at) && ev.created_at>0){
+      data.ts=ev.created_at*1000;
+    }
+    addMessage(data);
+  }
   else if(chan==='meta'){ applyMeta(data, (ev.created_at||0)*1000 || Date.now()); }
   else if(chan==='signal'){
     /* Stale signalling from history must not start a transfer. */

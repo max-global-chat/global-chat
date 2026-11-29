@@ -1738,6 +1738,14 @@ loadViewOnceViewed(); /* View Once messages I already opened — before history 
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
+    /* Own messages reappear here after a reload even if they never
+       reached any relay — localStorage is this device's copy, not
+       proof of delivery. A sender's reload check alone therefore
+       does NOT prove its messages are in the room (live 29 Nov
+       2026: a sender reloaded and saw all five test items while
+       the other browser had received none of them). The ✓✓ tick is
+       the delivery signal, and it now means "accepted by at least
+       one relay" (see nostrPublishEventToRelays), not "queued". */
     messages = saved.slice(-LS_HISTORY_MAX).filter(function(m){ return m && m.id && !deletedForMe[m.id] && !isExpired(m); });
     /* A saved View Once I already opened (or one past its 14-day
        window) keeps its placeholder but not its bytes — the media
@@ -3420,10 +3428,41 @@ function flushOutbox(){
    heartbeat on the same 20-60s backoff, ignored if older than 120s,
    so the online count works on the Nostr-only path the live tests
    actually use. Without this, every Nostr-only browser saw only
-   itself and the header stuck on "1 online". */
-var nostrPool=null, nostrSk=null, nostrLive=false, nostrSub=null;
+   itself and the header stuck on "1 online".
+   RELAY FRAGMENTATION (found live 29 Nov 2026 — two browsers, one
+   sender, one receiver, both "Live via Nostr"): the two relays do
+   NOT sync with each other. An event published to relay.primal.net
+   is invisible on wss://nos.lol and vice versa (per-relay query:
+   nos.lol held 47 events, primal 117, and the sender's five test
+   items were on primal only). The old code made ONE subscribeMany
+   call for both relays and set nostrLive=true on the first event
+   from ANY relay — so a client whose primal subscription had
+   failed at setup (nostr-tools silently skips a relay whose
+   connect fails, with no retry) or whose primal socket had dropped
+   (which closes the subscription, and the app passed no onclose
+   handler) stayed "Live" on nos.lol alone and missed every
+   primal-only event, live AND on reload, for 7+ minutes — while
+   the sender's ✓✓ and its own reload looked fine (its messages
+   were on primal, and its own copies came back from localStorage).
+   The fix below is per-relay: one subscription per relay, each
+   retried independently by a health check; publishes confirmed
+   per relay and retried to the relays that missed them; and the
+   status line says how many relays are actually connected. A
+   quiet relay is NOT re-subscribed on a timer (a quiet room has
+   no events either) — only a subscription known to be closed is
+   re-established, so a million healthy clients do not
+   re-subscribe in lockstep. */
+var nostrPool=null, nostrSk=null, nostrLive=false;
+var nostrSubs={};            /* relay url -> subscribeMany closer (one subscription per relay) */
+var nostrRelayState={};      /* relay url -> {connected, lastEventAt, lastEoseAt, lastPublishOkAt} */
 var nostrRetryTimer=null, nostrMetaRepublished=false;
 var nostrRetryDelay=5000;   /* starts at 5s, doubles to 60s max, with jitter */
+var nostrHealthTimer=null;
+var NOSTR_HEALTH_MS=30000;   /* per-relay health check: re-subscribe only closed subscriptions */
+var nostrPublishRetries=[];  /* {ev, url, attempts, timer} — publishes a relay missed, retried */
+var NOSTR_PUBLISH_RETRY_MS=5000;
+var NOSTR_PUBLISH_RETRY_MAX=3;
+var NOSTR_PUBLISH_RETRY_CAP=50;
 /* Scale: the old code re-tried Nostr on a fixed 60s interval for
    every client. After a relay outage, a million clients retrying
    in lockstep would hammer it the moment it came back. Backoff
@@ -3452,8 +3491,42 @@ function refreshStatus(){
       'Live via '+connectedBrokerName+' — messages now go to everyone');
     return;
   }
-  if(nostrLive) setConn(true, 'Live via Nostr', NOSTR_LIVE_DETAIL);
+  if(nostrLive){
+    /* Honest relay count: "Live via Nostr" used to mean "at least
+       one relay is delivering", while the other relay could be dead
+       and its events invisible (see the fragmentation note in the
+       Nostr section header). Show the count when it is not all of
+       them, so the header never implies full connectivity it does
+       not have. */
+    var up=nostrConnectedRelayCount(), total=NOSTR_RELAYS.length;
+    if(up<total) setConn(true, 'Live via Nostr · '+up+' of '+total+' relays',
+      'Live via Nostr — only '+up+' of '+total+' relays connected, so messages on the other relay may arrive late');
+    else setConn(true, 'Live via Nostr', NOSTR_LIVE_DETAIL);
+  }
   /* otherwise leave the MQTT failover text alone */
+}
+function nostrRelayStateFor(url){
+  var st=nostrRelayState[url];
+  if(!st) st=nostrRelayState[url]={connected:false, lastEventAt:0, lastEoseAt:0, lastPublishOkAt:0};
+  return st;
+}
+function nostrPoolConnected(url){
+  /* Authoritative when the pool offers it (nostr-tools 2.7.2
+     listConnectionStatus reads each relay's live socket flag);
+     otherwise fall back to what this client has actually seen
+     from the relay (an event, an EOSE, or an accepted publish). */
+  try{
+    if(nostrPool && typeof nostrPool.listConnectionStatus==='function'){
+      var m=nostrPool.listConnectionStatus();
+      if(m && typeof m.get==='function') return !!m.get(url);
+    }
+  }catch(e){}
+  return !!nostrRelayStateFor(url).connected;
+}
+function nostrConnectedRelayCount(){
+  var n=0;
+  NOSTR_RELAYS.forEach(function(url){ if(nostrPoolConnected(url)) n++; });
+  return n;
 }
 function handleNostrEvent(ev){
   if(!ev || ev.kind!==1) return;
@@ -3499,6 +3572,104 @@ function handleNostrEvent(ev){
   else if(chan==='pin'){ applyPinEvent(data); }
   else if(chan==='rsvp'){ applyRsvpEvent(data); }
 }
+/* One subscription per relay (not one subscribeMany for both):
+   nostr-tools dedupes events only WITHIN a single subscribeMany
+   call, and a relay whose connect fails at setup — or whose socket
+   drops later and closes the subscription — is silently skipped
+   and never retried by the library. With one shared call, the
+   first event from ANY relay set nostrLive=true forever, so a
+   client could be "Live" on nos.lol alone for hours while missing
+   every event that only exists on relay.primal.net (observed live
+   29 Nov 2026). Each relay therefore gets its own subscription
+   with its own onevent/oneose/onclose, tracked in nostrSubs, and
+   the health check below re-establishes only the ones known to be
+   closed. A re-subscribe is also a fresh backfill (limit:100 per
+   channel), merged by message id in addMessage — so a relay that
+   comes back fills the gaps instead of leaving them. */
+function nostrFilters(){
+  return [
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20},
+    /* Presence fallback (see sendPresence): limit 20 and the 120s
+       staleness check in handleNostrEvent keep old heartbeats
+       from inflating the count for a new joiner. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['presence'], limit:20},
+    /* Reactions: a joiner loads the recent ones so chips are
+       already on the bubbles; live reactions stream in after. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['reaction'], limit:100},
+    /* Edits and deletes: a joiner loads the recent ones so
+       bubbles already show their edited text / deleted state;
+       live events stream in after. Same limit as reactions. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['edit'], limit:100},
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['delete'], limit:100},
+    /* Poll votes and poll-end events: a joiner loads the recent
+       ones so results are already on the cards; live votes stream
+       in after. Same limit as reactions/edits. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['vote'], limit:100},
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['pin'], limit:100},
+    /* Event RSVPs and event-cancel events: a joiner loads the
+       recent ones so the counts are already on the cards; live
+       RSVPs stream in after. Same limit as votes. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['rsvp'], limit:100},
+    /* 'chunk' events carry the pieces of a file being fetched in
+       small Nostr chunks (see startDownload). limit only bounds
+       the initial history sync — live chunks stream in afterwards.
+       Kept small (20) so a new joiner does not download megabytes
+       of old chunks on connect; a chunk is only acted on when a
+       download for that fileId is actually in progress. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['chunk'], limit:20}
+  ];
+}
+function onNostrRelayReady(url){
+  var st=nostrRelayStateFor(url);
+  st.connected=true; st.lastEoseAt=Date.now();
+  if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
+  else refreshStatus();
+  /* Re-publish the meta we already know, with its ORIGINAL
+     timestamp, so it stays in the relays' recent history for
+     the next joiner — without pretending it is a new change.
+     The timer rides with its own disappearTs (see applyMeta),
+     so this republish can never wipe a newer timer: receivers
+     judge the timer field on disappearTs, not on this event's
+     fresh envelope created_at. */
+  if(!nostrMetaRepublished && lastMetaTs>0){
+    nostrMetaRepublished=true;
+    nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy});
+  }
+}
+function nostrSubscribeRelay(url){
+  if(!nostrPool) return;
+  var st=nostrRelayStateFor(url);
+  if(nostrSubs[url]) return;   /* a subscription attempt is already live for this relay */
+  var dead=false, sub=null;
+  try{
+    sub=nostrPool.subscribeMany([url], nostrFilters(), {
+      onevent: function(ev){ st.lastEventAt=Date.now(); st.connected=true; handleNostrEvent(ev); },
+      oneose: function(){
+        st.lastEoseAt=Date.now();
+        /* EOSE also fires when the subscription closes (nostr-tools
+           calls it on close too), so only treat it as "ready" when
+           the socket is actually up; otherwise drop the attempt and
+           let the health check retry it. */
+        if(nostrPoolConnected(url)) onNostrRelayReady(url);
+        else { dead=true; delete nostrSubs[url]; }
+      },
+      onclose: function(){ dead=true; delete nostrSubs[url]; st.connected=false; if(nostrLive) refreshStatus(); }
+    });
+  }catch(e){ delete nostrSubs[url]; return; }
+  if(sub && !dead) nostrSubs[url]=sub;
+}
+function nostrHealthCheck(){
+  if(!nostrPool) return;
+  /* Re-establish only subscriptions known to be closed — a healthy
+     relay is left alone, so a million healthy clients do not
+     re-subscribe in lockstep every 30s. */
+  NOSTR_RELAYS.forEach(function(url){
+    if(!nostrSubs[url]) nostrSubscribeRelay(url);
+  });
+  if(nostrLive) refreshStatus();
+}
 function nostrConnect(){
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
   if(nostrPool) return;
@@ -3515,56 +3686,8 @@ function nostrConnect(){
     }
     nostrSk=sk; nostrMetaRepublished=false;
     nostrPool=new NostrTools.SimplePool();
-    var filters=[
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20},
-      /* Presence fallback (see sendPresence): limit 20 and the 120s
-         staleness check in handleNostrEvent keep old heartbeats
-         from inflating the count for a new joiner. */
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['presence'], limit:20},
-      /* Reactions: a joiner loads the recent ones so chips are
-         already on the bubbles; live reactions stream in after. */
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['reaction'], limit:100},
-      /* Edits and deletes: a joiner loads the recent ones so
-         bubbles already show their edited text / deleted state;
-         live events stream in after. Same limit as reactions. */
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['edit'], limit:100},
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['delete'], limit:100},
-      /* Poll votes and poll-end events: a joiner loads the recent
-         ones so results are already on the cards; live votes stream
-         in after. Same limit as reactions/edits. */
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['vote'], limit:100},
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['pin'], limit:100},
-      /* Event RSVPs and event-cancel events: a joiner loads the
-         recent ones so the counts are already on the cards; live
-         RSVPs stream in after. Same limit as votes. */
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['rsvp'], limit:100},
-      /* 'chunk' events carry the pieces of a file being fetched in
-         small Nostr chunks (see startDownload). limit only bounds
-         the initial history sync — live chunks stream in afterwards.
-         Kept small (20) so a new joiner does not download megabytes
-         of old chunks on connect; a chunk is only acted on when a
-         download for that fileId is actually in progress. */
-      {kinds:[1], '#g':[TOPIC_BASE], '#c':['chunk'], limit:20}
-    ];
-    nostrSub=nostrPool.subscribeMany(NOSTR_RELAYS, filters, {
-      onevent: function(ev){ handleNostrEvent(ev); },
-      oneose: function(){
-        if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
-        /* Re-publish the meta we already know, with its ORIGINAL
-           timestamp, so it stays in the relays' recent history for
-           the next joiner — without pretending it is a new change.
-           The timer rides with its own disappearTs (see applyMeta),
-           so this republish can never wipe a newer timer: receivers
-           judge the timer field on disappearTs, not on this event's
-           fresh envelope created_at. */
-        if(!nostrMetaRepublished && lastMetaTs>0){
-          nostrMetaRepublished=true;
-          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy});
-        }
-      }
-    });
+    NOSTR_RELAYS.forEach(function(url){ nostrSubscribeRelay(url); });
+    if(!nostrHealthTimer) nostrHealthTimer=setInterval(nostrHealthCheck, NOSTR_HEALTH_MS);
     scheduleNostrRetry();
   }catch(e){
     nostrPool=null;
@@ -3581,11 +3704,87 @@ function nostrPublish(chan, obj){
     ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
       tags:[['g',TOPIC_BASE],['c',chan]], content:str}, nostrSk);
   }catch(e){ return Promise.resolve(false); }
-  try{
-    return Promise.resolve(nostrPool.publish(NOSTR_RELAYS, ev))
-      .then(function(){ return true; })
-      .catch(function(){ return false; });
-  }catch(e){ return Promise.resolve(false); }
+  return nostrPublishEventToRelays(ev, NOSTR_RELAYS);
+}
+function nostrPublishEventToRelays(ev, relays){
+  /* Returns a promise of true when at least one relay ACKed the
+     event, false when none did. nostr-tools 2.7.2 SimplePool.publish
+     returns an ARRAY of one promise per relay — NOT a single
+     promise. The old code wrapped that array in Promise.resolve(),
+     which resolves immediately with the array, so nostrPublish
+     reported success before any relay had accepted the event, and a
+     relay that was down failed silently (its rejection was never
+     even observed) — which is how a sender could show ✓✓ while its
+     messages existed on only one relay, or on none at all.
+     The promise resolves on the FIRST relay ACK (fast path — it
+     must not wait up to ~4.4s for a dead relay's connect timeout
+     before the tick flips), while the allSettled bookkeeping below
+     still runs in the background and queues retries for the relays
+     that missed it. A relay that ACKs late is still recorded; a
+     relay that never answers its OK (socket open, no OK) simply
+     never settles its promise, so its retry is not queued — that
+     edge is accepted, the health check is what heals a dead relay. */
+  var urls=(relays||[]).slice();
+  if(!nostrPool || !urls.length) return Promise.resolve(false);
+  var list;
+  try{ list=nostrPool.publish(urls, ev); }
+  catch(e){ return Promise.resolve(false); }
+  if(!Array.isArray(list)) list=[list];
+  var settled=Promise.allSettled(list.map(function(p){ return Promise.resolve(p); }));
+  var done=false;
+  return new Promise(function(resolve){
+    var finish=function(v){ if(!done){ done=true; resolve(v); } };
+    list.forEach(function(p, i){
+      Promise.resolve(p).then(function(){
+        var st=nostrRelayStateFor(urls[i]);
+        st.connected=true; st.lastPublishOkAt=Date.now();
+        finish(true);
+      }, function(){});
+    });
+    settled.then(function(results){
+      var failed=[];
+      results.forEach(function(s, i){ if(s.status==='rejected') failed.push(urls[i]); });
+      if(failed.length) queueNostrPublishRetry(ev, failed);
+      finish(false);
+    });
+  });
+}
+function queueNostrPublishRetry(ev, failedRelays){
+  /* One retry record per event id per relay: re-sending the SAME
+     signed event to a relay that already has it is a no-op
+     duplicate (relays dedupe by event id), so retrying is safe;
+     the cap keeps a long outage from growing the queue without
+     bound. */
+  if(!failedRelays || !failedRelays.length) return;
+  failedRelays.forEach(function(url){
+    var exists=false;
+    for(var i=0;i<nostrPublishRetries.length;i++){
+      if(nostrPublishRetries[i].ev.id===ev.id && nostrPublishRetries[i].url===url){ exists=true; break; }
+    }
+    if(exists) return;
+    if(nostrPublishRetries.length>=NOSTR_PUBLISH_RETRY_CAP) nostrPublishRetries.shift();
+    var rec={ev:ev, url:url, attempts:0, timer:null};
+    nostrPublishRetries.push(rec);
+    scheduleNostrPublishRetry(rec);
+  });
+}
+function scheduleNostrPublishRetry(rec){
+  var delay=rec.attempts===0 ? NOSTR_PUBLISH_RETRY_MS : NOSTR_PUBLISH_RETRY_MS*3;
+  rec.timer=setTimeout(function(){
+    rec.timer=null;
+    if(!nostrPool){ removeNostrPublishRetry(rec); return; }
+    rec.attempts++;
+    nostrPublishEventToRelays(rec.ev, [rec.url]).then(function(ok){
+      if(ok) removeNostrPublishRetry(rec);
+      else if(rec.attempts<NOSTR_PUBLISH_RETRY_MAX) scheduleNostrPublishRetry(rec);
+      else removeNostrPublishRetry(rec);
+    });
+  }, delay);
+}
+function removeNostrPublishRetry(rec){
+  var i=nostrPublishRetries.indexOf(rec);
+  if(i>=0) nostrPublishRetries.splice(i,1);
+  if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
 }
 
 function publishMeta(retained){

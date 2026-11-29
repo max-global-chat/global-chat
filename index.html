@@ -1194,8 +1194,9 @@ function syncTransferWraps(){
         hd.wrap=nw2;
         hd._bar=nw2.querySelector('.progress'); hd._fill=nw2.querySelector('.progress > div');
         var nb=nw2.querySelector('[data-hosted-dl]');
-        if(nb){ hd.btn=nb; nb.disabled=true; nb.textContent='Downloading…'; }
+        if(nb){ hd.btn=nb; nb.disabled=true; nb.textContent=hd._lastText||'Downloading…'; }
         if(hd._bar) hd._bar.style.display='block';
+        if(hd._fill && typeof hd._lastPct==='number') hd._fill.style.width=hd._lastPct+'%';
       }
     }
   }
@@ -2263,7 +2264,20 @@ function downloadHostedVideo(m, wrap, btn){
   if(bar) bar.style.display='block';
   btn.disabled=true; btn.textContent='Downloading…';
   var xhr=new XMLHttpRequest();
-  hostedDownloads[m.id]={wrap:wrap, btn:btn, _bar:bar, _fill:fill, xhr:xhr};
+  hostedDownloads[m.id]={wrap:wrap, btn:btn, _bar:bar, _fill:fill, xhr:xhr, _lastText:'Downloading…'};
+  /* The message list is windowed: any re-render replaces the bubble
+     nodes, and syncTransferWraps then re-points this record at the
+     fresh button. The handlers below must therefore always write to
+     the record's CURRENT button/fill, never to the node captured at
+     tap time — that node is detached after a re-render, which is why
+     the button used to sit on "Downloading…" with no percentage even
+     while bytes were arriving. The last text/percent are remembered
+     on the record so a re-render can restore them. */
+  function dlBtn(){ var r=hostedDownloads[m.id]; return (r && r.btn) || btn; }
+  function dlFill(){ var r=hostedDownloads[m.id]; return (r && r._fill) || fill; }
+  function dlBar(){ var r=hostedDownloads[m.id]; return (r && r._bar) || bar; }
+  function setDlText(t){ dlBtn().textContent=t; var r=hostedDownloads[m.id]; if(r) r._lastText=t; }
+  function setDlPct(p){ var f=dlFill(); if(f) f.style.width=p+'%'; var r=hostedDownloads[m.id]; if(r) r._lastPct=p; }
   xhr.open('GET', m.url, true);
   xhr.responseType='blob';
   xhr.onprogress=function(e){
@@ -2275,29 +2289,33 @@ function downloadHostedVideo(m, wrap, btn){
     var total=(e.lengthComputable && e.total) ? e.total : (m.fileSize||0);
     if(total>0){
       var pct=Math.max(0, Math.min(100, Math.round(e.loaded/total*100)));
-      if(fill) fill.style.width=pct+'%';
-      btn.textContent='Downloading '+pct+'% · '+fmtSize(e.loaded)+' of '+fmtSize(total);
+      setDlPct(pct);
+      setDlText('Downloading '+pct+'% · '+fmtSize(e.loaded)+' of '+fmtSize(total));
     }else if(e.loaded>0){
-      btn.textContent='Downloading '+fmtSize(e.loaded)+'…';
+      setDlText('Downloading '+fmtSize(e.loaded)+'…');
     }
   };
   xhr.onload=function(){
+    /* Resolve the live button/bar BEFORE deleting the record, so the
+       reset lands on the node the user actually sees. */
+    var b=dlBtn(), br=dlBar();
     delete hostedDownloads[m.id];
     if(xhr.status>=200 && xhr.status<300 && xhr.response){
       var url=URL.createObjectURL(xhr.response);
       var a=document.createElement('a'); a.href=url; a.download=m.fileName||'video.mp4'; a.click();
-      btn.disabled=false; btn.textContent='Download';
-      if(bar) bar.style.display='none';
+      b.disabled=false; b.textContent='Download';
+      if(br) br.style.display='none';
     }else{
-      btn.disabled=false; btn.textContent='Download';
-      if(bar) bar.style.display='none';
+      b.disabled=false; b.textContent='Download';
+      if(br) br.style.display='none';
       if(xhr.status===404 || xhr.status===410) markHostedExpired(m);
     }
   };
   xhr.onerror=function(){
+    var b2=dlBtn(), br2=dlBar();
     delete hostedDownloads[m.id];
-    btn.disabled=false; btn.textContent='Download';
-    if(bar) bar.style.display='none';
+    b2.disabled=false; b2.textContent='Download';
+    if(br2) br2.style.display='none';
     /* CORS or network failure on the fetch: still give the user a
        way to get the file — opening the hosted URL lets them watch
        it and save it from the browser's own video menu. */

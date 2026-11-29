@@ -217,14 +217,14 @@
   .quote-text{font-size:13px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .msg.flash .bubble{animation:flashHL 1.5s ease-out;}
   @keyframes flashHL{0%,100%{box-shadow:var(--shadow);} 20%,60%{box-shadow:0 0 0 3px var(--wa-green-light);}}
-  #replyBar{
+  #replyBar, #editBar{
     flex:0 0 auto; display:none; align-items:center; gap:8px;
     background:var(--surface); border-top:1px solid var(--border); padding:8px 10px;
   }
-  #replyBar .reply-bar-body{flex:1 1 auto; min-width:0; border-left:3px solid var(--wa-green-light); padding-left:8px;}
+  #replyBar .reply-bar-body, #editBar .reply-bar-body{flex:1 1 auto; min-width:0; border-left:3px solid var(--wa-green-light); padding-left:8px;}
   .reply-bar-name{font-size:13px; font-weight:700; color:var(--wa-green-light);}
   .reply-bar-text{font-size:13px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-  #replyBar .cbtn{width:40px; height:40px; min-width:40px;}
+  #replyBar .cbtn, #editBar .cbtn{width:40px; height:40px; min-width:40px;}
   #msgMenu{
     position:absolute; z-index:30; display:none; min-width:180px;
     background:var(--modal-bg); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.3);
@@ -238,6 +238,12 @@
   }
   #msgMenu button:hover{background:var(--surface-2);}
   #msgMenu button svg{width:20px; height:20px; color:var(--text-dim);}
+  #msgMenu button.danger{color:var(--danger);}
+  #msgMenu button.danger svg{color:var(--danger);}
+  /* A deleted message is only a placeholder: italic, dim, no media, no actions. */
+  .deleted-msg{display:flex; align-items:center; gap:8px; font-style:italic; color:var(--text-dim); font-size:14px; padding:2px 0;}
+  .deleted-msg svg{width:18px; height:18px; flex:0 0 auto;}
+  .edited-label{font-size:11px; color:var(--text-dim); font-weight:400;}
   .reactions{display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;}
   .rxn-chip{
     border:1px solid var(--border); background:var(--chip-bg); color:var(--wa-text);
@@ -348,6 +354,7 @@
   .btn.primary{background:var(--wa-green-light); color:#fff;}
   .btn.ghost{background:var(--surface-2); color:var(--wa-text);}
   .btn.danger{background:var(--danger-bg); color:var(--danger);}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
   .btn svg{width:16px; height:16px; vertical-align:-3px; margin-right:5px;}
   .logo-preview{
     width:96px; height:96px; border-radius:50%; object-fit:cover; display:block; margin:0 auto 8px;
@@ -506,6 +513,15 @@
     <button class="cbtn" id="replyCancelBtn" type="button" title="Cancel reply" aria-label="Cancel reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
 
+  <!-- ===== Edit preview (shown while editing one of my text messages) ===== -->
+  <div id="editBar" style="display:none">
+    <div class="reply-bar-body">
+      <div class="reply-bar-name">Editing</div>
+      <div class="reply-bar-text" id="editBarText"></div>
+    </div>
+    <button class="cbtn" id="editCancelBtn" type="button" title="Cancel editing" aria-label="Cancel editing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+
   <!-- ===== Mention picker (@name / @all) — filled by JS while typing @ ===== -->
   <div id="mentionPicker" aria-hidden="true"></div>
 
@@ -601,6 +617,8 @@
   <div id="msgMenu" role="menu">
     <button id="msgMenuReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Reply</button>
     <button id="msgMenuReact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> React</button>
+    <button id="msgMenuEdit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Edit</button>
+    <button id="msgMenuDelete" class="danger" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg> Delete</button>
   </div>
 
   <!-- ===== Reaction picker (quick emoji + any emoji) ===== -->
@@ -614,6 +632,22 @@
       <div id="rxnList"></div>
       <div class="row">
         <button class="btn ghost" id="rxnCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Delete message (Delete for everyone / Delete for me) ===== -->
+  <div class="modal-bg" id="delModalBg">
+    <div class="modal">
+      <h2>Delete message?</h2>
+      <p>Delete for everyone replaces this message with "This message was deleted" for everyone in the group. Delete for me removes it only from this device.</p>
+      <p class="small" id="delWindowNote" style="display:none">Delete for everyone is only available within 2 days of sending.</p>
+      <div class="row">
+        <button class="btn danger" id="delEveryoneBtn">Delete for everyone</button>
+        <button class="btn ghost" id="delMeBtn">Delete for me</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="delCancelBtn">Cancel</button>
       </div>
     </div>
   </div>
@@ -699,6 +733,7 @@ var IC = {
   checkCircle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>',
   lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   pencil:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
   shuffle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>',
   image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
   film:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></svg>',
@@ -771,6 +806,41 @@ var T_PRESENCE   = TOPIC_BASE + '/presence';
 var T_TYPING     = TOPIC_BASE + '/typing';
 var T_SIGNAL     = TOPIC_BASE + '/signal';
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
+var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
+var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
+var EDIT_WINDOW_MS   = 15*60*1000;        /* WhatsApp: a text message can be edited for 15 minutes */
+var DELETE_WINDOW_MS = 2*24*60*60*1000;   /* WhatsApp: delete-for-everyone works for ~2 days */
+/* ---- Edit & delete state (see the "Edit & delete" section) ----
+   deletedForMe: ids this client deleted for itself only — the
+   message stays in the room for everyone else. pendingEdits /
+   pendingDeletes: sync events that arrived before their message
+   (e.g. via backfill), applied when the message loads. Both are
+   persisted so a reload cannot lose them. */
+var deletedForMe={};
+var pendingEdits={};    /* targetId -> {kind:'edit', targetId, text, byId, byName, ts} */
+var pendingDeletes={};  /* targetId -> {kind:'delete', targetId, byId, byName, ts} */
+var pendingEditsOut=[], pendingDeletesOut=[];   /* edit/delete events made while offline */
+var LS_DELETED_ME='gc_deleted_me_v1';
+var LS_PENDING_EDITS='gc_pending_edits_v1';
+var LS_PENDING_DELETES='gc_pending_deletes_v1';
+function loadDeletedForMe(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_DELETED_ME)||'{}'); if(o && typeof o==='object') deletedForMe=o; }catch(e){}
+}
+function saveDeletedForMe(){
+  try{ localStorage.setItem(LS_DELETED_ME, JSON.stringify(deletedForMe)); }catch(e){}
+}
+function loadPendingEdits(){
+  try{
+    var e=JSON.parse(localStorage.getItem(LS_PENDING_EDITS)||'{}'); if(e && typeof e==='object') pendingEdits=e;
+    var d=JSON.parse(localStorage.getItem(LS_PENDING_DELETES)||'{}'); if(d && typeof d==='object') pendingDeletes=d;
+  }catch(e2){}
+}
+function savePendingEdits(){
+  try{ localStorage.setItem(LS_PENDING_EDITS, JSON.stringify(pendingEdits)); }catch(e){}
+}
+function savePendingDeletes(){
+  try{ localStorage.setItem(LS_PENDING_DELETES, JSON.stringify(pendingDeletes)); }catch(e){}
+}
 var MAX_HISTORY  = 200;   /* in-memory message store cap — older messages are dropped, never kept forever */
 var DOM_WINDOW   = 50;    /* max message bubbles kept in the DOM at once (the latest ones) */
 var LS_HISTORY_MAX = 100; /* messages persisted to localStorage */
@@ -1007,10 +1077,12 @@ function restoreMediaState(el, m){
 }
 
 
+loadDeletedForMe();   /* before history loads: a message deleted for me must not come back on boot */
+loadPendingEdits();   /* edit/delete events that arrived before their message */
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
-    messages = saved.slice(-LS_HISTORY_MAX);
+    messages = saved.slice(-LS_HISTORY_MAX).filter(function(m){ return m && m.id && !deletedForMe[m.id]; });
     /* Repair disorder saved by older builds (see the ordering note
        above insertMessageSorted): stubs were appended in arrival
        order, so a message that arrived late via backfill could sit
@@ -1028,6 +1100,11 @@ try{
       var at=usableTs(a), bt=usableTs(b);
       return (at===null?0:at)-(bt===null?0:bt);
     });
+    /* Edit/delete events that arrived before their message (kept in
+       localStorage) are applied to the messages they belong to now
+       that the store is loaded — otherwise a pending edit would sit
+       unapplied until the message happened to arrive again live. */
+    messages.forEach(function(m){ applyPendingEdits(m); });
     /* Messages saved without their media (see saveHistory) are stubs:
        keep them, but let the live history backfill the media — the
        de-dupe in addMessage replaces a stub when the full event
@@ -1199,9 +1276,11 @@ function addMessage(m, opts){
         messages.splice(i,1); if(i<windowEnd) windowEnd--; insertMessageSorted(m);
         saveHistory(); renderWindow();
       }
+      applyPendingEdits(messages[i]);
       return;
     }
   }
+  if(deletedForMe[m.id]) return;   /* I deleted this for myself: it must not come back via backfill */
   if(noteSeen(m.id)) return;
   insertMessageSorted(m);
   if(messages.length>MAX_HISTORY){
@@ -1210,6 +1289,7 @@ function addMessage(m, opts){
     windowEnd=Math.max(0, windowEnd-drop);   /* indices shifted by the prune */
     pruneReactions();   /* reactions for messages that just left the store go too */
   }
+  applyPendingEdits(m);
   saveHistory();
   /* Do NOT render synchronously: a burst of arrivals would cost one
      DOM write each. Collect and flush at most every RENDER_BATCH_MS. */
@@ -1267,6 +1347,12 @@ function buildMessageWrap(m, prevDay){
      so the quoted preview renders even when the original message has
      not loaded yet — e.g. it is outside the windowed list. Tapping
      the quote jumps to the original (see jumpToMessage). */
+  if(m.deleted){
+    /* A deleted message is only a placeholder — no quote, text,
+       media, thumbnail or player is left behind, and no actions
+       are offered for it. */
+    html+='<div class="deleted-msg">'+IC.trash+'<span>This message was deleted</span></div>';
+  }else{
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.type==='text'){
     html+='<span>'+mentionHtml(m.text)+'</span>';
@@ -1386,11 +1472,13 @@ function buildMessageWrap(m, prevDay){
       html+='<div class="progress" style="display:none"><div></div></div>';
     }
   }
-  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>'):'')+'</span></div>';
+  } /* end of non-deleted content */
+  /* The time (and ticks) stay on a deleted placeholder, like WhatsApp; an edited text message says so next to its time. */
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m.edited?' <span class="edited-label">Edited</span>':'')+(mine?(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>'):'')+'</span></div>';
   /* Reaction chips live under the bubble (not inside it), rendered
      from the reactions map — never from DOM state alone — so a
-     re-render can never lose them. */
-  html+=reactionChipsHtml(m);
+     re-render can never lose them. A deleted message keeps none. */
+  if(!m.deleted) html+=reactionChipsHtml(m);
   wrap.innerHTML=html;
   frag.appendChild(wrap);
   wireMessageButtons(wrap, m);
@@ -1907,6 +1995,7 @@ function buildGallery(){
   var items=[];
   for(var i=0;i<messages.length;i++){
     var m=messages[i]; if(!m) continue;
+    if(m.deleted) continue;   /* a deleted message has no media left to show */
     if(m.type==='image' && m.data && !m.mediaDropped){
       items.push({id:m.id, kind:'image', src:m.data, name:m.fileName||'Photo', m:m});
     }else if(m.type==='video' && m.data && !m.mediaDropped){
@@ -2416,7 +2505,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT], {qos:0}, function(){});
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE], {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* Do NOT publish group meta here: the retained meta message arrives
@@ -2467,13 +2556,19 @@ function connectToBroker(index){
       handleSignal(data);
     }else if(topic===T_REACT){
       applyReaction(data);
+    }else if(topic===T_EDIT){
+      applyEdit(data);
+    }else if(topic===T_DELETE){
+      applyDelete(data);
     }
   });
 }
 function connect(){ connectToBroker(0); }   /* boot entry point — always starts at EMQX */
 function flushOutbox(){
-  if(!outbox.length && !pendingReactions.length) return;
+  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length) return;
   flushPendingReactions();   /* reactions queued while offline go out too */
+  flushPendingEditsOut();
+  flushPendingDeletesOut();
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
   queued.forEach(function(m){
@@ -2584,6 +2679,8 @@ function handleNostrEvent(ev){
   }
   else if(chan==='chunk'){ handleChunk(data); }
   else if(chan==='reaction'){ applyReaction(data); }
+  else if(chan==='edit'){ applyEdit(data); }
+  else if(chan==='delete'){ applyDelete(data); }
 }
 function nostrConnect(){
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
@@ -2612,6 +2709,11 @@ function nostrConnect(){
       /* Reactions: a joiner loads the recent ones so chips are
          already on the bubbles; live reactions stream in after. */
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['reaction'], limit:100},
+      /* Edits and deletes: a joiner loads the recent ones so
+         bubbles already show their edited text / deleted state;
+         live events stream in after. Same limit as reactions. */
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['edit'], limit:100},
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['delete'], limit:100},
       /* 'chunk' events carry the pieces of a file being fetched in
          small Nostr chunks (see startDownload). limit only bounds
          the initial history sync — live chunks stream in afterwards.
@@ -2764,6 +2866,7 @@ function sendMessage(m){
   queuePublish(m);   /* rate-limited: at most ~1 publish per second */
 }
 function sendText(){
+  if(editTarget){ confirmEdit(); return; }
   var t=$('msgInput').value.trim();
   if(!t) return;
   $('msgInput').value=''; autoGrow(); $('emojiPanel').classList.remove('open'); closeMentionPicker();
@@ -3861,6 +3964,7 @@ function quoteHtml(rt){
 }
 function startReply(m){
   if(!m || !m.id) return;
+  cancelEdit();   /* reply mode and edit mode never mix */
   replyTarget={id:m.id, sender:m.name||'Someone', snippet:replySnippet(m)};
   renderReplyBar();
   try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
@@ -3966,6 +4070,8 @@ function updateReactionRow(mid){
 }
 function applyReaction(r){
   if(!r || !r.targetId || !r.byId) return;
+  var mm=findMessage(r.targetId);
+  if(mm && mm.deleted) return;   /* a deleted message keeps no reactions */
   if(r.emoji){
     var map=reactions[r.targetId]; if(!map) map=reactions[r.targetId]={};
     map[r.byId]={emoji:String(r.emoji).slice(0,8), name:r.byName||'Someone', ts:r.ts||Date.now()};
@@ -4041,15 +4147,23 @@ function positionPopup(el, x, y){
   el.style.left=px+'px'; el.style.top=py+'px';
 }
 function openMsgMenu(m, x, y){
-  if(!m || !m.id) return;
+  if(!m || !m.id || m.deleted) return;   /* a deleted placeholder offers no actions */
   msgMenuMsg=m;
   closeRxnPicker();
   var menu=$('msgMenu');
+  /* Edit and Delete are mine-only: Edit on my own text messages
+     inside the 15-minute window, Delete on any of my own messages
+     (a pending upload has its own Cancel instead). */
+  var ed=$('msgMenuEdit'), dl=$('msgMenuDelete');
+  if(ed) ed.style.display=canEditMessage(m)?'':'none';
+  if(dl) dl.style.display=canDeleteMessage(m)?'':'none';
   positionPopup(menu, x, y);
   menu.classList.add('open');
 }
 function closeMsgMenu(){ var menu=$('msgMenu'); if(menu) menu.classList.remove('open'); msgMenuMsg=null; }
 $('msgMenuReply').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startReply(m); });
+$('msgMenuEdit').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startEdit(m); });
+$('msgMenuDelete').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openDeleteModal(m); });
 $('msgMenuReact').addEventListener('click', function(){
   var m=msgMenuMsg; if(!m) return;
   var menu=$('msgMenu');
@@ -4178,6 +4292,264 @@ function renderRxnPanel(){
   });
 }
 $('rxnCloseBtn').addEventListener('click', closeRxnPanel);
+
+/* ---------------- Edit & delete (WhatsApp parity) --------------
+   Edit: my own TEXT messages, within 15 minutes of sending.
+   Editing opens the composer in edit mode (prefilled with the
+   original text, an "Editing" bar above it, cancel discards the
+   draft); sending replaces the text and the bubble shows "Edited".
+   No edit history is kept. Media messages and captions are not
+   editable — WhatsApp is text-only here too.
+   Delete: my own messages, any type. A confirm step offers
+   "Delete for everyone" (within ~2 days — the message becomes a
+   "This message was deleted" placeholder for every client, its
+   media dropped) and "Delete for me" (removed only from this
+   client's view and history).
+   Sync: both are small events {kind:'edit'|'delete', targetId, ...}
+   on their own channels (MQTT topics + Nostr 'edit'/'delete'
+   channels, same pattern as reactions), applied by message id,
+   idempotent, applied locally first, stored when the message has
+   not loaded yet, persisted in localStorage. The 15-minute / 2-day
+   windows are enforced on send AND on apply, and only the author
+   can edit or delete for everyone — a late or foreign event is
+   ignored. Older clients ignore the unknown events and keep the
+   original text.
+   HONEST LIMIT (no server, no authentication): deletion cannot be
+   forced on a client that already has the message, or on one that
+   is offline when the delete event goes out — such a client keeps
+   the original until it receives the event, if it ever does. The
+   same holds for an edit: a client that never sees the event keeps
+   the original text. */
+function findMessage(id){
+  if(!id) return null;
+  for(var i=0;i<messages.length;i++){ if(messages[i] && messages[i].id===id) return messages[i]; }
+  return null;
+}
+function canEditMessage(m){
+  if(!m || m.deleted || m.type!=='text' || m.fromId!==myId) return false;
+  var t=usableTs(m); if(t===null) return false;
+  return (Date.now()-t)<=EDIT_WINDOW_MS;
+}
+function canDeleteMessage(m){
+  return !!m && !m.deleted && m.type!=='hosted-video-pending' && m.fromId===myId;
+}
+function canDeleteForEveryone(m){
+  if(!canDeleteMessage(m)) return false;
+  var t=usableTs(m); if(t===null) return false;
+  return (Date.now()-t)<=DELETE_WINDOW_MS;
+}
+/* Rebuild just one visible bubble in place — an edit or a delete
+   must not force a full re-render (that would rebuild every bubble,
+   including any video currently playing). */
+function updateMessageRow(mid){
+  var box=$('messages'); if(!box) return;
+  var wrap=box.querySelector('.msg[data-mid="'+mid+'"]'); if(!wrap) return;
+  var m=findMessage(mid); if(!m) return;
+  var r=buildMessageWrap(m, null);
+  var nw=r.frag.querySelector ? r.frag.querySelector('.msg') : null;
+  if(nw && wrap.parentNode) wrap.parentNode.replaceChild(nw, wrap);
+}
+/* ---- edit mode ---- */
+var editTarget=null;   /* message being edited, or null */
+function startEdit(m){
+  if(!canEditMessage(m)) return;
+  cancelReply();
+  editTarget=m;
+  $('msgInput').value=m.text||'';
+  renderEditBar();
+  autoGrow();
+  try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
+}
+function cancelEdit(){
+  editTarget=null;
+  renderEditBar();
+}
+function renderEditBar(){
+  var bar=$('editBar'); if(!bar) return;
+  if(editTarget){
+    bar.style.display='flex';
+    $('editBarText').textContent=String(editTarget.text||'').replace(/\s+/g,' ').slice(0,120);
+  }else{
+    bar.style.display='none';
+  }
+}
+$('editCancelBtn').addEventListener('click', function(){
+  cancelEdit();
+  $('msgInput').value=''; autoGrow();   /* cancelling discards the draft */
+});
+function confirmEdit(){
+  var m=editTarget; if(!m){ cancelEdit(); return; }
+  var t=$('msgInput').value.trim();
+  $('msgInput').value=''; autoGrow(); closeMentionPicker();
+  emojiPanelMode=null; rxnTarget=null;
+  cancelEdit();
+  if(!t || t===m.text) return;   /* empty or unchanged: nothing to send */
+  if(!canEditMessage(m)) return; /* the window closed while typing */
+  sendEdit(m.id, t);
+}
+function sendEdit(targetId, text){
+  var e={kind:'edit', v:1, id:'e_'+uid(), targetId:targetId, text:String(text).slice(0,MAX_TEXT_LEN), byId:myId, byName:myName, ts:Date.now()};
+  applyEdit(e);
+  publishEdit(e);
+}
+function applyEdit(e){
+  if(!e || !e.targetId || typeof e.text!=='string') return;
+  var m=findMessage(e.targetId);
+  if(!m){ storePendingEdit(e); return; }
+  if(m.deleted || m.type!=='text' || e.byId!==m.fromId) return;
+  var mts=usableTs(m); if(mts===null) return;
+  if((e.ts||0)-mts > EDIT_WINDOW_MS) return;   /* outside the 15-minute window */
+  if(m.editedTs && e.ts<=m.editedTs) return;   /* an older edit arriving late */
+  if(m.edited && m.text===e.text) return;
+  m.text=String(e.text).slice(0,MAX_TEXT_LEN);
+  m.edited=true; m.editedTs=e.ts;
+  saveHistory();
+  updateMessageRow(m.id);
+}
+function storePendingEdit(e){
+  var ks=Object.keys(pendingEdits);
+  if(ks.length>=100 && !pendingEdits[e.targetId]) delete pendingEdits[ks[0]];
+  pendingEdits[e.targetId]=e;
+  savePendingEdits();
+}
+function storePendingDelete(d){
+  var ks=Object.keys(pendingDeletes);
+  if(ks.length>=100 && !pendingDeletes[d.targetId]) delete pendingDeletes[ks[0]];
+  pendingDeletes[d.targetId]=d;
+  savePendingDeletes();
+}
+function applyPendingEdits(m){
+  if(!m || !m.id) return;
+  var e=pendingEdits[m.id];
+  if(e){ delete pendingEdits[m.id]; savePendingEdits(); applyEdit(e); }
+  var d=pendingDeletes[m.id];
+  if(d){ delete pendingDeletes[m.id]; savePendingDeletes(); applyDelete(d); }
+}
+function publishEdit(e){
+  var mqttOk=!!(client && client.connected);
+  var eligible=isNostrEligible(e);
+  if(mqttOk){
+    var okPub=publish(T_EDIT, e);
+    if(eligible) nostrPublish('edit', e);
+    if(!okPub) queuePendingEditOut(e);
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('edit', e).then(function(ok){ if(!ok) queuePendingEditOut(e); });
+  }else{
+    queuePendingEditOut(e);
+  }
+}
+function queuePendingEditOut(e){
+  if(pendingEditsOut.length>=50) return;
+  for(var i=0;i<pendingEditsOut.length;i++){ if(pendingEditsOut[i].id===e.id) return; }
+  pendingEditsOut.push(e);
+}
+function flushPendingEditsOut(){
+  if(!pendingEditsOut.length) return;
+  var q=pendingEditsOut.slice(); pendingEditsOut=[];
+  q.forEach(function(e){ publishEdit(e); });
+}
+/* ---- delete ---- */
+var delTarget=null;
+function openDeleteModal(m){
+  if(!canDeleteMessage(m)) return;
+  delTarget=m;
+  var within=canDeleteForEveryone(m);
+  $('delEveryoneBtn').disabled=!within;
+  $('delWindowNote').style.display=within?'none':'block';
+  $('delModalBg').classList.add('open');
+}
+function closeDeleteModal(){ $('delModalBg').classList.remove('open'); delTarget=null; }
+$('delEveryoneBtn').addEventListener('click', function(){
+  var m=delTarget; if(!m) return;
+  closeDeleteModal();
+  if(!canDeleteForEveryone(m)) return;
+  sendDelete(m.id);
+});
+$('delMeBtn').addEventListener('click', function(){
+  var m=delTarget; if(!m) return;
+  closeDeleteModal();
+  deleteLocally(m.id);
+});
+$('delCancelBtn').addEventListener('click', closeDeleteModal);
+function sendDelete(targetId){
+  var d={kind:'delete', v:1, id:'d_'+uid(), targetId:targetId, byId:myId, byName:myName, ts:Date.now()};
+  applyDelete(d);
+  publishDelete(d);
+}
+function applyDelete(d){
+  if(!d || !d.targetId || !d.byId) return;
+  var m=findMessage(d.targetId);
+  if(!m){ storePendingDelete(d); return; }
+  if(m.deleted) return;
+  if(d.byId!==m.fromId) return;   /* only the author can delete for everyone (no admin model here) */
+  var mts=usableTs(m); if(mts===null) return;
+  if((d.ts||0)-mts > DELETE_WINDOW_MS) return;   /* outside the ~2-day window */
+  m.deleted=true; m.deletedBy=d.byName||'Someone'; m.deletedTs=d.ts||Date.now();
+  /* Drop the content: a deleted bubble is only a placeholder. */
+  m.text=''; m.data=''; m.thumb=''; m.url=''; m.fileName=''; m.fileSize=0; m.duration=0;
+  m.edited=false; m.editedTs=null;
+  if(reactions[m.id]){ delete reactions[m.id]; saveReactions(); }
+  if(m.type==='hosted-video') stopWarm(m.id);
+  if(fsOpen && fsMsgId===m.id){
+    closeFsPlayer();
+  }else if(fsOpen){
+    /* The gallery snapshot still holds the deleted item: rebuild it
+       and keep the counter on the item currently showing. */
+    fsItems=buildGallery();
+    var ni=-1;
+    for(var j=0;j<fsItems.length;j++){ if(fsItems[j].id===fsMsgId){ ni=j; break; } }
+    if(ni<0) closeFsPlayer();
+    else{
+      fsIndex=ni;
+      var c=$('fsCounter'); if(c) c.textContent=(ni+1)+' of '+fsItems.length;
+    }
+  }
+  saveHistory();
+  updateMessageRow(m.id);
+}
+function deleteLocally(id){
+  for(var i=0;i<messages.length;i++){
+    if(messages[i].id===id){
+      messages.splice(i,1);
+      if(i<windowEnd) windowEnd--;
+      break;
+    }
+  }
+  deletedForMe[id]=true; saveDeletedForMe();
+  noteSeen(id);   /* a re-arriving copy is de-duped even before the deletedForMe guard */
+  if(reactions[id]){ delete reactions[id]; saveReactions(); }
+  if(pendingEdits[id]){ delete pendingEdits[id]; savePendingEdits(); }
+  if(pendingDeletes[id]){ delete pendingDeletes[id]; savePendingDeletes(); }
+  saveHistory();
+  renderAll();
+}
+function publishDelete(d){
+  var mqttOk=!!(client && client.connected);
+  var eligible=isNostrEligible(d);
+  if(mqttOk){
+    var okPub=publish(T_DELETE, d);
+    if(eligible) nostrPublish('delete', d);
+    if(!okPub) queuePendingDeleteOut(d);
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('delete', d).then(function(ok){ if(!ok) queuePendingDeleteOut(d); });
+  }else{
+    queuePendingDeleteOut(d);
+  }
+}
+function queuePendingDeleteOut(d){
+  if(pendingDeletesOut.length>=50) return;
+  for(var i=0;i<pendingDeletesOut.length;i++){ if(pendingDeletesOut[i].id===d.id) return; }
+  pendingDeletesOut.push(d);
+}
+function flushPendingDeletesOut(){
+  if(!pendingDeletesOut.length) return;
+  var q=pendingDeletesOut.slice(); pendingDeletesOut=[];
+  q.forEach(function(d){ publishDelete(d); });
+}
 
 /* ---------------- mentions (@name / @all) ----------------
    WhatsApp behaviour: type @ in the composer and pick a member (or

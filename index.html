@@ -413,6 +413,34 @@
     cursor:pointer; padding:8px 4px; min-height:36px;
   }
   .poll-end-btn{color:var(--danger);}
+  /* ---------- Events (WhatsApp parity) ---------- */
+  .ev-card{margin:2px 0;}
+  .ev-title{font-weight:700; font-size:15.5px; line-height:1.35; margin-bottom:6px; overflow-wrap:anywhere;}
+  .ev-when,.ev-loc{display:flex; align-items:center; gap:7px; font-size:14px; color:var(--wa-text); margin-bottom:4px; overflow-wrap:anywhere;}
+  .ev-when svg,.ev-loc svg{flex:0 0 auto; width:17px; height:17px; color:var(--text-dim);}
+  .ev-desc{font-size:14px; line-height:1.4; color:var(--wa-text); margin:6px 0 2px; overflow-wrap:anywhere; white-space:pre-wrap;}
+  .ev-cancelled{font-weight:700; font-size:13px; color:var(--danger); margin:6px 0 2px;}
+  .ev-rsvps{display:flex; gap:8px; margin:10px 0 2px;}
+  .ev-rsvp{
+    flex:1 1 0; min-height:44px; border:1px solid var(--border); background:transparent; color:var(--wa-text);
+    border-radius:8px; padding:8px 6px; font-size:14px; font-weight:600; cursor:pointer;
+  }
+  .ev-rsvp:disabled{cursor:default; opacity:.55;}
+  .ev-rsvp.mine{border-color:var(--wa-green-light); color:var(--wa-green-light);}
+  .ev-foot{display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; font-size:12.5px; color:var(--text-dim); margin-top:4px;}
+  .ev-view-btn,.ev-edit-btn,.ev-cancel-btn{
+    border:none; background:none; color:var(--wa-green-light); font-size:13px; font-weight:700;
+    cursor:pointer; padding:8px 4px; min-height:36px;
+  }
+  .ev-cancel-btn{color:var(--danger);}
+  /* Event creator modal: date + time side by side (native pickers
+     work on mobile; the time defaults to 09:00 when left blank). */
+  .ev-dt-row{display:flex; gap:8px;}
+  .ev-dt-row input[type=date],.ev-dt-row input[type=time]{flex:1 1 0; min-width:0;}
+  .modal textarea{
+    width:100%; border:1px solid var(--border); border-radius:8px; padding:11px 12px;
+    font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text); resize:vertical;
+  }
   /* Attach menu (file / poll) — same popup idiom as the message menu. */
   #attachMenu{
     position:absolute; z-index:30; display:none; min-width:200px;
@@ -654,6 +682,7 @@
     <button id="attachFileBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg> Attach a file</button>
     <button id="attachViewOnceBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> View once photo/video</button>
     <button id="attachPollBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Create a poll</button>
+    <button id="attachEventBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Create an event</button>
   </div>
 
   <!-- ===== Composer ===== -->
@@ -865,6 +894,44 @@
     </div>
   </div>
 
+  <!-- ===== Create / edit an event ===== -->
+  <div class="modal-bg" id="eventModalBg">
+    <div class="modal">
+      <h2 id="eventModalTitle">Create an event</h2>
+      <label for="eventTitleInput">Title</label>
+      <input type="text" id="eventTitleInput" maxlength="100" placeholder="Event title" autocomplete="off">
+      <label>Date and time</label>
+      <div class="ev-dt-row">
+        <input type="date" id="eventDateInput" aria-label="Event date">
+        <input type="time" id="eventTimeInput" aria-label="Event time">
+      </div>
+      <label for="eventLocationInput">Location (optional)</label>
+      <input type="text" id="eventLocationInput" maxlength="200" placeholder="Where is it?" autocomplete="off">
+      <label for="eventDescInput">Description (optional)</label>
+      <textarea id="eventDescInput" rows="3" maxlength="500" placeholder="What is it about?"></textarea>
+      <p class="small" id="eventError" style="display:none;color:var(--danger);margin-top:12px;"></p>
+      <div class="row">
+        <button class="btn ghost" id="eventCancelBtn">Cancel</button>
+        <button class="btn primary" id="eventCreateBtn">Create event</button>
+      </div>
+      <div class="row" id="eventCancelEventRow" style="display:none;">
+        <button class="btn danger" id="eventCancelEventBtn" type="button">Cancel event</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Who's coming (event RSVPs) ===== -->
+  <div class="modal-bg" id="rsvpModalBg">
+    <div class="modal">
+      <h2 id="rsvpTitle">Who's coming</h2>
+      <div class="rxn-tabs" id="rsvpTabs"></div>
+      <div id="rsvpList"></div>
+      <div class="row">
+        <button class="btn ghost" id="rsvpCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== Fullscreen media player (WhatsApp-style) ===== -->
   <div id="fsPlayer" aria-hidden="true">
     <div class="fs-top">
@@ -951,6 +1018,7 @@ var IC = {
   image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
   film:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></svg>',
   poll:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  calendar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   music:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
   doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
@@ -1033,6 +1101,7 @@ var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdi
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
 var T_VOTE       = TOPIC_BASE + '/votes';       /* poll vote + poll-end sync events (see sendVote) */
 var T_PIN        = TOPIC_BASE + '/pins';        /* pin/unpin sync events (see sendPin) */
+var T_RSVP       = TOPIC_BASE + '/rsvps';       /* event RSVP + event-cancel sync events (see toggleRsvp) */
 var PIN_MAX      = 3;    /* WhatsApp: up to 3 pinned messages per chat (a 3-vs-4 conflict exists in the guides; 3 is the documented limit) */
 var PIN_MAP_MAX  = 50;   /* cap on the pins map — incoming pins beyond the cap evict the oldest */
 var STAR_MAX     = 200;  /* cap on personal starred messages, oldest evicted */
@@ -1040,6 +1109,10 @@ var POLL_Q_MAX   = 255;    /* WhatsApp: poll question ≤255 chars */
 var POLL_OPT_MAX = 100;    /* WhatsApp: each poll option ≤100 chars */
 var POLL_OPT_MIN = 2;      /* WhatsApp: a poll needs 2–12 options */
 var POLL_OPT_LIMIT = 12;
+var EV_TITLE_MAX = 100;    /* event title cap (WhatsApp names an event; 100 keeps the card readable) */
+var EV_LOC_MAX   = 200;    /* event location cap */
+var EV_DESC_MAX  = 500;    /* event description cap (WhatsApp allows 2,048 — 500 keeps the card short in a chat) */
+var RSVP_CHOICES = ['going','maybe','notgoing'];   /* WhatsApp: Going / Maybe / Not going */
 var EDIT_WINDOW_MS   = 15*60*1000;        /* WhatsApp: a text message can be edited for 15 minutes */
 var DELETE_WINDOW_MS = 2*24*60*60*1000;   /* WhatsApp: delete-for-everyone works for ~2 days */
 /* ---- Edit & delete state (see the "Edit & delete" section) ----
@@ -1068,6 +1141,17 @@ var pendingVotes={};   /* pollId -> [vote / poll-end events that arrived before 
 var LS_PENDING_VOTES='gc_pending_votes_v1';
 var pendingVotesOut=[];   /* vote / poll-end events made while offline — sent when Live again */
 var POLL_VOTES_MAX_POLLS=100;   /* polls remembered in the pending-votes map */
+/* Event RSVP state (declared here, beside the poll state, for the
+   same reason: the boot history load below calls applyPendingRsvps,
+   so both the map and its loader must be initialised BEFORE the
+   history block runs. eventRsvps itself is defined in the events
+   section below; the maps are here.) */
+var eventRsvps={};   /* eventId -> { byId -> {response, name, ts} } */
+var LS_EVENT_RSVPS='gc_event_rsvps_v1';
+var pendingRsvps={};   /* eventId -> [rsvp / event-cancel events that arrived before their event] */
+var LS_PENDING_RSVPS='gc_pending_rsvps_v1';
+var pendingRsvpsOut=[];   /* RSVP / event-cancel events made while offline — sent when Live again */
+var EVENT_RSVPS_MAX_EVENTS=100;   /* events remembered in the pending-rsvps map */
 /* ---- Pin & star state (see the "Pin / star / search" section) ----
    pins: group-shared pin state, targetId -> {byId, byName, ts} —
    a pin is a sync event, so every client sees the same pins.
@@ -1607,6 +1691,8 @@ loadDeletedForMe();   /* before history loads: a message deleted for me must not
 loadPendingEdits();   /* edit/delete events that arrived before their message */
 loadPollVotes();      /* poll results remembered on this device */
 loadPendingVotes();   /* poll votes that arrived before their poll */
+loadEventRsvps();     /* event RSVPs remembered on this device */
+loadPendingRsvps();   /* RSVPs that arrived before their event */
 loadPins();           /* group-shared pins remembered on this device */
 loadPinClock();       /* newest pin/unpin event seen per message */
 loadPendingPins();    /* pin/unpin events that arrived before their message */
@@ -1643,7 +1729,7 @@ try{
        localStorage) are applied to the messages they belong to now
        that the store is loaded — otherwise a pending edit would sit
        unapplied until the message happened to arrive again live. */
-    messages.forEach(function(m){ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); });
+    messages.forEach(function(m){ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); applyPendingRsvps(m); });
     /* Messages saved without their media (see saveHistory) are stubs:
        keep them, but let the live history backfill the media — the
        de-dupe in addMessage replaces a stub when the full event
@@ -1842,6 +1928,7 @@ function addMessage(m, opts){
       applyPendingEdits(messages[i]);
       applyPendingVotes(messages[i]);
       applyPendingPins(messages[i]);
+      applyPendingRsvps(messages[i]);
       return;
     }
   }
@@ -1854,10 +1941,12 @@ function addMessage(m, opts){
     windowEnd=Math.max(0, windowEnd-drop);   /* indices shifted by the prune */
     pruneReactions();   /* reactions for messages that just left the store go too */
     prunePollVotes();   /* votes for messages that just left the store go too */
+    pruneEventRsvps();   /* RSVPs for events that just left the store go too */
   }
   applyPendingEdits(m);
   applyPendingVotes(m);
   applyPendingPins(m);
+  applyPendingRsvps(m);
   saveHistory();
   /* Do NOT render synchronously: a burst of arrivals would cost one
      DOM write each. Collect and flush at most every RENDER_BATCH_MS. */
@@ -2052,6 +2141,8 @@ function buildMessageWrap(m, prevDay){
     }
   }else if(m.type==='poll'){
     html+=pollHtml(m);
+  }else if(m.type==='event'){
+    html+=eventHtml(m);
   }
   } /* end of non-deleted content */
   /* The time (and ticks) stay on a deleted placeholder, like WhatsApp; an edited text message says so next to its time. */
@@ -2341,6 +2432,22 @@ function wireMessageButtons(wrap, m){
   if(pView) pView.addEventListener('click', function(){ openVotePanel(pView.getAttribute('data-poll-view'), 'All'); });
   var pEnd=wrap.querySelector('[data-poll-end]');
   if(pEnd) pEnd.addEventListener('click', function(){ sendPollEnd(pEnd.getAttribute('data-poll-end')); });
+  /* ---- Events: RSVP buttons, Who's coming, creator edit / cancel ---- */
+  var eOpts=wrap.querySelectorAll('[data-event-rsvp]');
+  for(var ei=0; ei<eOpts.length; ei++){
+    (function(btn){
+      btn.addEventListener('click', function(){
+        if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
+        toggleRsvp(btn.getAttribute('data-event-rsvp'), btn.getAttribute('data-event-response'));
+      });
+    })(eOpts[ei]);
+  }
+  var eView=wrap.querySelector('[data-event-view]');
+  if(eView) eView.addEventListener('click', function(){ openRsvpPanel(eView.getAttribute('data-event-view')); });
+  var eEdit=wrap.querySelector('[data-event-edit]');
+  if(eEdit) eEdit.addEventListener('click', function(){ var m2=findMessage(eEdit.getAttribute('data-event-edit')); if(m2) openEventModal(m2); });
+  var eCancel=wrap.querySelector('[data-event-cancel]');
+  if(eCancel) eCancel.addEventListener('click', function(){ sendEventCancel(eCancel.getAttribute('data-event-cancel')); });
   var dl = wrap.querySelector('[data-dl]');
   if(dl) dl.addEventListener('click', function(){
     var a=document.createElement('a'); a.href=m.data; a.download=m.fileName||'file'; a.click();
@@ -3125,7 +3232,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN], {qos:0}, function(){});
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP], {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* Do NOT publish group meta here: the retained meta message arrives
@@ -3186,17 +3293,20 @@ function connectToBroker(index){
       applyVoteEvent(data);
     }else if(topic===T_PIN){
       applyPinEvent(data);
+    }else if(topic===T_RSVP){
+      applyRsvpEvent(data);
     }
   });
 }
 function connect(){ connectToBroker(0); }   /* boot entry point — always starts at EMQX */
 function flushOutbox(){
-  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length && !pendingPinsOut.length) return;
+  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length && !pendingPinsOut.length && !pendingRsvpsOut.length) return;
   flushPendingReactions();   /* reactions queued while offline go out too */
   flushPendingEditsOut();
   flushPendingDeletesOut();
   flushPendingVotesOut();
   flushPendingPinsOut();
+  flushPendingRsvpsOut();
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
   queued.forEach(function(m){
@@ -3311,6 +3421,7 @@ function handleNostrEvent(ev){
   else if(chan==='delete'){ applyDelete(data); }
   else if(chan==='vote'){ applyVoteEvent(data); }
   else if(chan==='pin'){ applyPinEvent(data); }
+  else if(chan==='rsvp'){ applyRsvpEvent(data); }
 }
 function nostrConnect(){
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
@@ -3349,6 +3460,10 @@ function nostrConnect(){
          in after. Same limit as reactions/edits. */
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['vote'], limit:100},
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['pin'], limit:100},
+      /* Event RSVPs and event-cancel events: a joiner loads the
+         recent ones so the counts are already on the cards; live
+         RSVPs stream in after. Same limit as votes. */
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['rsvp'], limit:100},
       /* 'chunk' events carry the pieces of a file being fetched in
          small Nostr chunks (see startDownload). limit only bounds
          the initial history sync — live chunks stream in afterwards.
@@ -4631,6 +4746,7 @@ function justLongPressed(){ return Date.now()-longPressFiredAt<700; }
 function replySnippet(m){
   if(!m) return '';
   if(m.type==='poll') return String(m.question||'Poll').replace(/\s+/g,' ').slice(0,120);
+  if(m.type==='event') return 'Event: '+String(m.title||'Event').replace(/\s+/g,' ').slice(0,120);
   if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
   if(m.type==='image') return m.viewOnce ? 'View once photo' : 'Photo';
   if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? 'View once video' : (m.fileName||'Video');
@@ -4834,7 +4950,7 @@ function openMsgMenu(m, x, y){
      inside the 15-minute window, Delete on any of my own messages
      (a pending upload has its own Cancel instead). */
   var ed=$('msgMenuEdit'), dl=$('msgMenuDelete');
-  if(ed) ed.style.display=(canEditMessage(m)||canEditPollQuestion(m))?'':'none';
+  if(ed) ed.style.display=(canEditMessage(m)||canEditPollQuestion(m)||canEditEvent(m))?'':'none';
   if(dl) dl.style.display=canDeleteMessage(m)?'':'none';
   /* Pin and Star are offered on any published message (not a pending
      upload, which has its own Cancel instead). Pin shows Unpin when
@@ -4873,7 +4989,11 @@ function openMsgMenu(m, x, y){
 function closeMsgMenu(){ var menu=$('msgMenu'); if(menu) menu.classList.remove('open'); msgMenuMsg=null; }
 $('msgMenuReply').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startReply(m); });
 $('msgMenuForward').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) forwardMessage(m); });
-$('msgMenuEdit').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startEdit(m); });
+$('msgMenuEdit').addEventListener('click', function(){
+  var m=msgMenuMsg; closeMsgMenu(); if(!m) return;
+  if(m.type==='event' && canEditEvent(m)){ openEventModal(m); return; }   /* events edit in the event modal, not the composer */
+  startEdit(m);
+});
 $('msgMenuDelete').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openDeleteModal(m); });
 $('msgMenuPin').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) togglePin(m); });
 $('msgMenuStar').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) toggleStar(m); });
@@ -4977,6 +5097,13 @@ function forwardMessage(m){
        votes — votes belong to the original poll, keyed by its id. */
     nm.type='poll'; nm.question=m.question; nm.options=(m.options||[]).slice();
     nm.allowMultiple=m.allowMultiple; nm.hideVoters=m.hideVoters; nm.endAt=0; nm.ended=false;
+  }
+  else if(m.type==='event'){
+    /* A forwarded event is a fresh event: the same title, date,
+       location and description, but no RSVPs and not cancelled —
+       RSVPs belong to the original event, keyed by its id. */
+    nm.type='event'; nm.title=m.title; nm.when=m.when; nm.location=m.location||''; nm.description=m.description||''; nm.cancelled=false;
+    if(m.editedTs) nm.editedTs=m.editedTs;
   }
   else return null;   /* an unknown type is never forwarded */
   /* A reply keeps its quote — the forwarded copy quotes the same
@@ -5202,9 +5329,27 @@ function sendEdit(targetId, text){
   publishEdit(e);
 }
 function applyEdit(e){
-  if(!e || !e.targetId || (typeof e.text!=='string' && typeof e.question!=='string')) return;
+  if(!e || !e.targetId || (typeof e.text!=='string' && typeof e.question!=='string' && typeof e.title!=='string')) return;
   var m=findMessage(e.targetId);
   if(!m){ storePendingEdit(e); return; }
+  if(typeof e.title==='string'){
+    /* An event edit: same 'edit' event, a title/when/location/
+       description payload instead of text. Only the creator, and
+       only while the event is not cancelled. (An edit to a past
+       date is still refused — see sendEventEdit.) */
+    if(m.deleted || m.type!=='event' || e.byId!==m.fromId) return;
+    if(m.cancelled) return;
+    if(m.editedTs && e.ts<=m.editedTs) return;   /* an older edit arriving late */
+    if(m.edited && m.title===e.title && m.when===e.when && (m.location||'')===(e.location||'') && (m.description||'')===(e.description||'')) return;
+    if(typeof e.when==='number' && e.when>0) m.when=e.when;
+    m.title=String(e.title).slice(0,EV_TITLE_MAX);
+    m.location=typeof e.location==='string'?String(e.location).slice(0,EV_LOC_MAX):'';
+    m.description=typeof e.description==='string'?String(e.description).slice(0,EV_DESC_MAX):'';
+    m.edited=true; m.editedTs=e.ts;
+    saveHistory();
+    updateMessageRow(m.id);
+    return;
+  }
   if(typeof e.question==='string'){
     /* A poll question edit: same event, a question field instead of
        text. Only the author, inside the 15-minute window, and only
@@ -5785,6 +5930,371 @@ $('attachViewOnceBtn').addEventListener('click', function(){
 });
 $('attachPollBtn').addEventListener('click', function(){ openPollModal(); });
 
+/* ---------------- events ----------------
+   WhatsApp behaviour: an event is a normal message (type:'event')
+   — title, date/time, optional location and description — created
+   from the attach menu, so it syncs live and into history over the
+   existing MQTT + Nostr message path and an older client just
+   ignores the unknown type. The card shows the date/time formatted
+   for the VIEWER's locale (toLocaleDateString / toLocaleTimeString),
+   the location, description and creator, plus RSVP buttons
+   Going / Maybe / Not going with counts, and a "Who's coming" view
+   listing names per response. One RSVP per person: tapping the same
+   response again removes it, tapping another moves it. The creator
+   can edit the event (title/date/location/description) — the edit
+   rides the existing 'edit' event (see applyEdit) — and cancel it,
+   which closes RSVPs and shows "Event cancelled". A reply to an
+   event quotes its title (replySnippet); an event is searchable by
+   title, location and description (searchTextOf); forwarding an
+   event starts a fresh copy with no RSVPs (forwardMessage).
+   RSVPs are small events on their own MQTT topic + Nostr channel,
+   the same pattern as poll votes: {kind:'rsvp', eventId, response,
+   byId, byName, ts}, idempotent by event+person, stored for
+   not-yet-loaded events, persisted in localStorage, offline queue
+   capped at 50. A cancelled event's cancel event is
+   {kind:'event-cancel', eventId, byId, byName, ts} on the same
+   topic/channel. The date/time picker is the native <input
+   type="date"> / <input type="time"> pair, which works on mobile.
+   HONEST LIMITS (no server, no authentication): RSVP integrity
+   cannot be enforced — a modified client can RSVP in another's name
+   or vote after an event ended — and there are no push reminders;
+   the date/time is shown in each viewer's own timezone, so the same
+   event reads differently in different timezones. */
+var eventEditing=null;   /* message being edited in the event modal, or null */
+var rsvpPanelEventId=null;   /* eventId the Who's-coming panel is open for, or null */
+var rsvpPanelTab='All';      /* tab the Who's-coming panel is showing */
+function loadEventRsvps(){
+  try{
+    var raw=localStorage.getItem(LS_EVENT_RSVPS);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object') eventRsvps=o; }
+  }catch(e){}
+}
+function saveEventRsvps(){
+  try{ localStorage.setItem(LS_EVENT_RSVPS, JSON.stringify(eventRsvps)); }catch(e){}
+}
+function loadPendingRsvps(){
+  try{
+    var raw=localStorage.getItem(LS_PENDING_RSVPS);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object') pendingRsvps=o; }
+  }catch(e){}
+}
+function savePendingRsvps(){
+  try{ localStorage.setItem(LS_PENDING_RSVPS, JSON.stringify(pendingRsvps)); }catch(e){}
+}
+function pruneEventRsvps(){
+  var ids={}; messages.forEach(function(m){ if(m && m.id) ids[m.id]=1; });
+  for(var eid in eventRsvps){ if(!ids[eid]) delete eventRsvps[eid]; }
+  for(var eid2 in pendingRsvps){ if(!ids[eid2]) delete pendingRsvps[eid2]; }
+  saveEventRsvps(); savePendingRsvps();
+}
+/* An event is closed when it is cancelled, or when its start time
+   has passed. A closed event still renders — its RSVP buttons are
+   disabled and the counts stay visible. */
+function eventClosed(m){
+  if(!m) return true;
+  if(m.cancelled) return true;
+  return typeof m.when==='number' && m.when>0 && Date.now()>=m.when;
+}
+function eventAgg(eventId){
+  var counts={going:0, maybe:0, notgoing:0};
+  var map=eventRsvps[eventId]||{};
+  var total=0, my=null;
+  for(var by in map){
+    var r=map[by];
+    if(!r || RSVP_CHOICES.indexOf(r.response)<0) continue;
+    counts[r.response]++; total++;
+    if(by===myId) my=r.response;
+  }
+  return {counts:counts, total:total, my:my};
+}
+function fmtEventWhen(when){
+  if(typeof when!=='number' || !isFinite(when) || when<=0) return 'Date to be confirmed';
+  var d=new Date(when);
+  return d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'})+' · '+d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+function eventHtml(m){
+  var agg=eventAgg(m.id);
+  var closed=eventClosed(m);
+  var html='<div class="ev-card" data-event="'+esc(m.id)+'">';
+  html+='<div class="ev-title">'+esc(m.title||'Event')+'</div>';
+  html+='<div class="ev-when">'+IC.calendar+'<span>'+esc(fmtEventWhen(m.when))+'</span></div>';
+  if(m.location) html+='<div class="ev-loc">'+IC.pin+'<span>'+esc(m.location)+'</span></div>';
+  if(m.description) html+='<div class="ev-desc">'+esc(m.description)+'</div>';
+  if(m.cancelled) html+='<div class="ev-cancelled">Event cancelled</div>';
+  html+='<div class="ev-rsvps">';
+  RSVP_CHOICES.forEach(function(resp){
+    var label=resp==='going'?'Going':(resp==='maybe'?'Maybe':'Not going');
+    html+='<button type="button" class="ev-rsvp'+(agg.my===resp?' mine':'')+'" data-event-rsvp="'+esc(m.id)+'" data-event-response="'+resp+'"'+(closed?' disabled':'')+' aria-label="RSVP '+label+'">'+label+'</button>';
+  });
+  html+='</div>';
+  html+='<div class="ev-foot"><span>'+agg.counts.going+' going · '+agg.counts.maybe+' maybe · '+agg.counts.notgoing+' can\'t go</span>';
+  html+='<button type="button" class="ev-view-btn" data-event-view="'+esc(m.id)+'">Who\'s coming</button>';
+  if(!closed && m.fromId===myId){
+    html+='<button type="button" class="ev-edit-btn" data-event-edit="'+esc(m.id)+'">Edit</button>';
+    html+='<button type="button" class="ev-cancel-btn" data-event-cancel="'+esc(m.id)+'">Cancel event</button>';
+  }
+  html+='</div></div>';
+  return html;
+}
+/* ---- RSVP sync ---- */
+function applyRsvpEvent(v){
+  if(!v) return;
+  if(v.kind==='event-cancel') applyEventCancel(v);
+  else if(v.kind==='rsvp') applyRsvp(v);
+}
+function applyRsvp(v){
+  if(!v || !v.eventId || !v.byId) return;
+  var m=findMessage(v.eventId);
+  if(!m){ storePendingRsvp(v); return; }
+  if(m.deleted || m.type!=='event') return;
+  if(RSVP_CHOICES.indexOf(v.response)<0 && !v.remove) return;
+  /* An RSVP cast AFTER the event was cancelled, or after it
+     started, does not count — the RSVP's own timestamp decides, so
+     one cast in time but delivered late still counts. */
+  if(m.cancelled && (v.ts||0)>(m.cancelledTs||0)) return;
+  if(typeof m.when==='number' && m.when>0 && (v.ts||0)>m.when) return;
+  var map=eventRsvps[v.eventId];
+  if(v.remove){
+    if(!map || !map[v.byId]) return;
+    delete map[v.byId];
+    if(!Object.keys(map).length) delete eventRsvps[v.eventId];
+    saveEventRsvps();
+    updateMessageRow(v.eventId);
+    if(rsvpPanelEventId===v.eventId) renderRsvpPanel();
+    return;
+  }
+  if(!map) map=eventRsvps[v.eventId]={};
+  map[v.byId]={response:v.response, name:v.byName||'Someone', ts:v.ts||Date.now()};
+  saveEventRsvps();
+  updateMessageRow(v.eventId);
+  if(rsvpPanelEventId===v.eventId) renderRsvpPanel();
+}
+function applyEventCancel(e){
+  if(!e || !e.eventId || !e.byId) return;
+  var m=findMessage(e.eventId);
+  if(!m){ storePendingRsvp(e); return; }
+  if(m.deleted || m.type!=='event') return;
+  if(e.byId!==m.fromId) return;   /* only the creator cancels */
+  if(m.cancelled) return;
+  m.cancelled=true; m.cancelledTs=e.ts||Date.now();
+  saveHistory();
+  updateMessageRow(m.id);
+}
+function storePendingRsvp(v){
+  if(!v || !v.eventId) return;
+  var q=pendingRsvps[v.eventId]; if(!q) q=pendingRsvps[v.eventId]=[];
+  for(var i=0;i<q.length;i++){ if(q[i].id===v.id) return; }
+  q.push(v);
+  var ks=Object.keys(pendingRsvps);
+  if(ks.length>EVENT_RSVPS_MAX_EVENTS) delete pendingRsvps[ks[0]];
+  savePendingRsvps();
+}
+function applyPendingRsvps(m){
+  if(!m || !m.id) return;
+  var q=pendingRsvps[m.id];
+  if(q && q.length){ delete pendingRsvps[m.id]; savePendingRsvps(); q.forEach(function(v){ applyRsvpEvent(v); }); }
+}
+function publishRsvp(v){
+  var mqttOk=!!(client && client.connected);
+  var eligible=isNostrEligible(v);
+  if(mqttOk){
+    var okPub=publish(T_RSVP, v);
+    if(eligible) nostrPublish('rsvp', v);
+    if(!okPub) queuePendingRsvpOut(v);
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('rsvp', v).then(function(ok){ if(!ok) queuePendingRsvpOut(v); });
+  }else{
+    queuePendingRsvpOut(v);
+  }
+}
+function queuePendingRsvpOut(v){
+  if(pendingRsvpsOut.length>=50) pendingRsvpsOut.shift();
+  pendingRsvpsOut.push(v);
+}
+function flushPendingRsvpsOut(){
+  if(!pendingRsvpsOut.length) return;
+  var q=pendingRsvpsOut; pendingRsvpsOut=[];
+  q.forEach(function(v){ publishRsvp(v); });
+}
+function toggleRsvp(eventId, response){
+  var m=findMessage(eventId);
+  if(!m || m.deleted || m.type!=='event') return;
+  if(eventClosed(m)) return;   /* RSVPs close once the event starts or is cancelled */
+  if(RSVP_CHOICES.indexOf(response)<0) return;
+  var mine=(eventRsvps[eventId]||{})[myId];
+  var has=!!(mine && mine.response===response);
+  var v={kind:'rsvp', v:1, id:'r_'+uid(), eventId:eventId, response:response, remove:has, byId:myId, byName:myName, ts:Date.now()};
+  applyRsvp(v);
+  publishRsvp(v);
+}
+function sendEventCancel(eventId){
+  var m=findMessage(eventId);
+  if(!m || m.type!=='event' || m.fromId!==myId || m.deleted || m.cancelled) return;
+  var e={kind:'event-cancel', v:1, id:'ec_'+uid(), eventId:eventId, byId:myId, byName:myName, ts:Date.now()};
+  applyEventCancel(e);
+  publishRsvp(e);
+}
+/* ---- creator edit (rides the existing 'edit' event) ---- */
+function canEditEvent(m){
+  return !!m && !m.deleted && m.type==='event' && m.fromId===myId && !m.cancelled;
+}
+function sendEventEdit(targetId, v){
+  var e={kind:'edit', v:1, id:'e_'+uid(), targetId:targetId,
+    title:String(v.title).slice(0,EV_TITLE_MAX), when:v.when,
+    location:String(v.location||'').slice(0,EV_LOC_MAX),
+    description:String(v.description||'').slice(0,EV_DESC_MAX),
+    byId:myId, byName:myName, ts:Date.now()};
+  applyEdit(e);
+  publishEdit(e);
+}
+/* ---- Who's coming panel ---- */
+function openRsvpPanel(eventId, tab){
+  var m=findMessage(eventId); if(!m || m.type!=='event') return;
+  rsvpPanelEventId=eventId;
+  rsvpPanelTab=tab||'All';
+  renderRsvpPanel();
+  $('rsvpModalBg').classList.add('open');
+}
+function closeRsvpPanel(){
+  rsvpPanelEventId=null;
+  $('rsvpModalBg').classList.remove('open');
+}
+function renderRsvpPanel(){
+  var m=findMessage(rsvpPanelEventId); if(!m) return;
+  var agg=eventAgg(m.id);
+  $('rsvpTitle').textContent=(m.title||'Event')+' — Who\'s coming';
+  var tabs=[['All',agg.total],['going',agg.counts.going],['maybe',agg.counts.maybe],['notgoing',agg.counts.notgoing]];
+  var labels={All:'All', going:'Going', maybe:'Maybe', notgoing:'Not going'};
+  var html='';
+  tabs.forEach(function(t){
+    html+='<button type="button" class="rxn-tab'+(rsvpPanelTab===t[0]?' active':'')+'" data-rsvp-tab="'+t[0]+'">'+labels[t[0]]+' '+t[1]+'</button>';
+  });
+  $('rsvpTabs').innerHTML=html;
+  var list=$('rsvpList');
+  var rows=[];
+  var map=eventRsvps[m.id]||{};
+  Object.keys(map).forEach(function(by){
+    var r=map[by];
+    if(!r || RSVP_CHOICES.indexOf(r.response)<0) return;
+    if(rsvpPanelTab!=='All' && r.response!==rsvpPanelTab) return;
+    rows.push({name:r.name||'Someone', response:r.response, ts:r.ts||0, by:by});
+  });
+  rows.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  if(!rows.length){
+    list.innerHTML='<p class="small" style="color:var(--text-dim)">No one has RSVP\'d yet.</p>';
+  }else{
+    var out='';
+    rows.forEach(function(r){
+      out+='<div class="rxn-row"><span>'+esc(r.name)+(r.by===myId?' (you)':'')+'</span><span class="small" style="color:var(--text-dim)">'+labels[r.response]+'</span></div>';
+    });
+    list.innerHTML=out;
+  }
+  var btns=$('rsvpTabs').querySelectorAll('[data-rsvp-tab]');
+  for(var i=0;i<btns.length;i++){
+    (function(b){ b.addEventListener('click', function(){ rsvpPanelTab=b.getAttribute('data-rsvp-tab'); renderRsvpPanel(); }); })(btns[i]);
+  }
+}
+$('rsvpCloseBtn').addEventListener('click', closeRsvpPanel);
+$('rsvpModalBg').addEventListener('click', function(ev){ if(ev.target===$('rsvpModalBg')) closeRsvpPanel(); });
+/* ---- event creator / editor modal ---- */
+function fmtDateInput(d){
+  var y=d.getFullYear(), mo=String(d.getMonth()+1).padStart(2,'0'), da=String(d.getDate()).padStart(2,'0');
+  return y+'-'+mo+'-'+da;
+}
+function fmtTimeInput(d){
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+function openEventModal(editMsg){
+  closeAttachMenu();
+  eventEditing=editMsg||null;
+  $('eventModalTitle').textContent=eventEditing?'Edit event':'Create an event';
+  $('eventCreateBtn').textContent=eventEditing?'Save changes':'Create event';
+  $('eventCancelEventRow').style.display=eventEditing?'':'none';
+  $('eventError').style.display='none';
+  if(eventEditing){
+    $('eventTitleInput').value=eventEditing.title||'';
+    var d=new Date(eventEditing.when||0);
+    $('eventDateInput').value=(eventEditing.when&&eventEditing.when>0)?fmtDateInput(d):'';
+    $('eventTimeInput').value=(eventEditing.when&&eventEditing.when>0)?fmtTimeInput(d):'';
+    $('eventLocationInput').value=eventEditing.location||'';
+    $('eventDescInput').value=eventEditing.description||'';
+  }else{
+    $('eventTitleInput').value='';
+    $('eventDateInput').value='';
+    $('eventTimeInput').value='';
+    $('eventLocationInput').value='';
+    $('eventDescInput').value='';
+  }
+  updateEventCreateBtn();
+  $('eventModalBg').classList.add('open');
+  try{ $('eventTitleInput').focus(); }catch(e){}
+}
+function closeEventModal(){
+  eventEditing=null;
+  $('eventModalBg').classList.remove('open');
+}
+function eventFormValues(){
+  var title=$('eventTitleInput').value.trim();
+  var date=$('eventDateInput').value||'';
+  var time=$('eventTimeInput').value||'';
+  var when=0;
+  if(date){
+    /* Native date + time pickers give local values; a date with no
+       time defaults to 09:00, like a morning event. */
+    var dt=new Date(date+'T'+(time||'09:00'));
+    if(!isNaN(dt.getTime())) when=dt.getTime();
+  }
+  return {title:title, when:when, location:$('eventLocationInput').value.trim(), description:$('eventDescInput').value.trim()};
+}
+function eventFormValid(){
+  var v=eventFormValues();
+  return v.title.length>0 && v.title.length<=EV_TITLE_MAX && v.when>0 && v.when>Date.now() &&
+    v.location.length<=EV_LOC_MAX && v.description.length<=EV_DESC_MAX;
+}
+function updateEventCreateBtn(){
+  $('eventCreateBtn').disabled=!eventFormValid();
+  $('eventError').style.display='none';
+}
+function showEventError(t){
+  var e=$('eventError'); if(e){ e.textContent=t; e.style.display='block'; }
+}
+function createEvent(){
+  var v=eventFormValues();
+  if(!v.title){ showEventError('Add a title for the event.'); return; }
+  if(!v.when){ showEventError('Pick a date and time for the event.'); return; }
+  if(v.when<=Date.now()){ showEventError('Pick a date and time in the future.'); return; }
+  var m={type:'event', title:v.title.slice(0,EV_TITLE_MAX), when:v.when,
+    location:v.location.slice(0,EV_LOC_MAX), description:v.description.slice(0,EV_DESC_MAX), cancelled:false};
+  closeEventModal();
+  sendMessage(m);
+}
+function saveEventEdit(){
+  var m=eventEditing; if(!m) return;
+  var v=eventFormValues();
+  if(!v.title){ showEventError('Add a title for the event.'); return; }
+  if(!v.when){ showEventError('Pick a date and time for the event.'); return; }
+  if(v.when<=Date.now()){ showEventError('Pick a date and time in the future.'); return; }
+  if(!canEditEvent(m)){ closeEventModal(); return; }
+  if(v.title===m.title && v.when===m.when && v.location===(m.location||'') && v.description===(m.description||'')){
+    closeEventModal(); return;   /* nothing changed */
+  }
+  closeEventModal();
+  sendEventEdit(m.id, v);
+}
+$('attachEventBtn').addEventListener('click', function(){ openEventModal(null); });
+$('eventCancelBtn').addEventListener('click', closeEventModal);
+$('eventCreateBtn').addEventListener('click', function(){ if(eventEditing) saveEventEdit(); else createEvent(); });
+$('eventCancelEventBtn').addEventListener('click', function(){
+  var m=eventEditing; closeEventModal();
+  if(m) sendEventCancel(m.id);
+});
+$('eventModalBg').addEventListener('click', function(ev){ if(ev.target===$('eventModalBg')) closeEventModal(); });
+['eventTitleInput','eventDateInput','eventTimeInput','eventLocationInput','eventDescInput'].forEach(function(id){
+  $(id).addEventListener('input', updateEventCreateBtn);
+});
+
 /* ---------------- mentions (@name / @all) ----------------
    WhatsApp behaviour: type @ in the composer and pick a member (or
    @all) from the picker; the mention travels as plain text inside
@@ -6150,6 +6660,11 @@ function searchTextOf(m){
     parts.push(m.question||'');
     (m.options||[]).forEach(function(o){ if(o) parts.push(o); });
   }
+  if(m.type==='event'){
+    if(m.title) parts.push(m.title);
+    if(m.location) parts.push(m.location);
+    if(m.description) parts.push(m.description);
+  }
   if(m.text) parts.push(m.text);
   if(m.fileName) parts.push(m.fileName);
   return parts.join(' ');
@@ -6302,6 +6817,7 @@ function purgeExpired(){
   if(removed){
     pruneReactions();   /* reactions for messages that just left the store go too */
     prunePollVotes();   /* votes for messages that just left the store go too */
+    pruneEventRsvps();   /* RSVPs for events that just left the store go too */
     saveHistory();
     renderAll();
   }

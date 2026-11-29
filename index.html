@@ -258,6 +258,44 @@
   #rxnPicker.open{display:flex;}
   .rxn-quick{border:none; background:none; font-size:26px; cursor:pointer; padding:6px; border-radius:50%; min-width:44px; min-height:44px;}
   .rxn-quick:hover{background:var(--surface-2);}
+  /* ---------- Pin / star / search (WhatsApp parity) ---------- */
+  .marks{display:flex; gap:6px; justify-content:flex-end; margin:0 0 2px;}
+  .marks svg{width:14px; height:14px; color:var(--text-dim);}
+  #searchBar{
+    flex:0 0 auto; display:none; align-items:center; gap:6px;
+    background:var(--surface); border-top:1px solid var(--border); padding:8px 10px;
+  }
+  #searchBar.open{display:flex;}
+  #searchInput{
+    flex:1 1 auto; min-width:0; border:1px solid var(--border); border-radius:18px;
+    background:var(--wa-input); color:var(--wa-text); font-size:15px; padding:8px 12px; outline:none;
+  }
+  #searchInput:focus{border-color:var(--wa-green-light);}
+  #searchCount{font-size:12.5px; color:var(--text-dim); white-space:nowrap; min-width:52px; text-align:center;}
+  #searchBar .cbtn{width:40px; height:40px; min-width:40px;}
+  #searchResults{display:none; flex:0 0 auto; max-height:220px; overflow-y:auto; background:var(--surface); border-top:1px solid var(--border);}
+  #searchResults.open{display:block;}
+  .search-row{
+    display:flex; align-items:center; gap:10px; width:100%; min-height:44px; border:none; background:none;
+    color:var(--wa-text); font-size:14px; text-align:left; cursor:pointer; padding:8px 12px;
+  }
+  .search-row:hover, .search-row.active{background:var(--surface-2);}
+  .search-row .sr-name{font-weight:700; flex:0 0 auto;}
+  .search-row .sr-text{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-dim);}
+  .search-row .sr-time{flex:0 0 auto; font-size:12px; color:var(--text-dim);}
+  .search-empty{padding:12px; font-size:14px; color:var(--text-dim); text-align:center;}
+  .saved-row{
+    display:flex; align-items:center; gap:10px; width:100%; min-height:44px; border:none; background:none;
+    color:var(--wa-text); font-size:14px; text-align:left; cursor:pointer; padding:10px 4px; border-bottom:1px solid var(--border);
+  }
+  .saved-row:hover{background:var(--surface-2);}
+  .saved-row .sr-name{font-weight:700; flex:0 0 auto;}
+  .saved-row .sr-text{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-dim);}
+  .saved-row .sr-time{flex:0 0 auto; font-size:12px; color:var(--text-dim);}
+  .saved-row .sr-unpin{
+    flex:0 0 auto; border:1px solid var(--border); background:var(--chip-bg); color:var(--wa-text);
+    border-radius:12px; padding:4px 10px; font-size:13px; cursor:pointer; min-height:32px;
+  }
   .rxn-quick.mine{background:var(--only-bg); outline:2px solid var(--wa-green-light);}
   .rxn-quick.rxn-plus{font-size:24px; color:var(--text-dim); font-weight:700;}
   .rxn-tabs{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0;}
@@ -538,6 +576,7 @@
       <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span></div>
     </button>
     <button class="hdr-btn icon-btn" id="themeBtn" title="Night vision — dark mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    <button class="hdr-btn icon-btn" id="searchBtn" title="Search in chat" aria-label="Search in chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
     <button class="hdr-btn icon-btn" id="myNameHdrBtn" title="Your display name" aria-label="Your display name — tap to change it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></button>
     <button class="hdr-btn primary" id="inviteBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> <span class="lbl-long">Invite</span></button>
   </header>
@@ -551,6 +590,16 @@
   </div>
   <div id="messages" aria-live="polite"></div>
   <div id="typingBar"></div>
+
+  <!-- ===== In-chat search ===== -->
+  <div id="searchBar">
+    <input type="text" id="searchInput" placeholder="Search messages" autocomplete="off" aria-label="Search messages">
+    <span id="searchCount"></span>
+    <button class="cbtn" id="searchPrevBtn" type="button" title="Previous match" aria-label="Previous match">↑</button>
+    <button class="cbtn" id="searchNextBtn" type="button" title="Next match" aria-label="Next match">↓</button>
+    <button class="cbtn" id="searchCloseBtn" type="button" title="Close search" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div id="searchResults"></div>
 
   <!-- ===== Emoji panel ===== -->
   <div id="emojiPanel"></div>
@@ -629,6 +678,10 @@
       <div class="row">
         <button class="btn ghost" id="myNameBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Change my display name</button>
       </div>
+      <div class="row">
+        <button class="btn ghost" id="metaPinnedBtn">Pinned messages</button>
+        <button class="btn ghost" id="metaStarredBtn">Starred messages</button>
+      </div>
     </div>
   </div>
 
@@ -674,6 +727,8 @@
   <div id="msgMenu" role="menu">
     <button id="msgMenuReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Reply</button>
     <button id="msgMenuReact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> React</button>
+    <button id="msgMenuPin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg> <span class="menu-label">Pin</span></button>
+    <button id="msgMenuStar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span class="menu-label">Star</span></button>
     <button id="msgMenuEdit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Edit</button>
     <button id="msgMenuDelete" class="danger" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg> Delete</button>
   </div>
@@ -705,6 +760,30 @@
       </div>
       <div class="row">
         <button class="btn ghost" id="delCancelBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Pinned / starred messages (one shared list view) ===== -->
+  <div class="modal-bg" id="savedModalBg">
+    <div class="modal">
+      <h2 id="savedTitle">Pinned messages</h2>
+      <p class="small" id="savedEmpty" style="display:none">Nothing here yet.</p>
+      <div id="savedList"></div>
+      <div class="row">
+        <button class="btn ghost" id="savedCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Pin limit (WhatsApp allows 3 pinned messages) ===== -->
+  <div class="modal-bg" id="pinCapModalBg">
+    <div class="modal">
+      <h2>Only 3 messages can be pinned</h2>
+      <p>Unpin the oldest pinned message to pin this one instead?</p>
+      <div class="row">
+        <button class="btn primary" id="pinCapReplaceBtn">Unpin oldest &amp; pin this</button>
+        <button class="btn ghost" id="pinCapCancelBtn">Cancel</button>
       </div>
     </div>
   </div>
@@ -841,7 +920,10 @@ var IC = {
   swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
   reply:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   smile:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
-  close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+  close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg>',
+  star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
 };
 var BROKERS = [
   {name:'EMQX',      url:'wss://broker.emqx.io:8084/mqtt'},
@@ -907,6 +989,10 @@ var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sen
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
 var T_VOTE       = TOPIC_BASE + '/votes';       /* poll vote + poll-end sync events (see sendVote) */
+var T_PIN        = TOPIC_BASE + '/pins';        /* pin/unpin sync events (see sendPin) */
+var PIN_MAX      = 3;    /* WhatsApp: up to 3 pinned messages per chat (a 3-vs-4 conflict exists in the guides; 3 is the documented limit) */
+var PIN_MAP_MAX  = 50;   /* cap on the pins map — incoming pins beyond the cap evict the oldest */
+var STAR_MAX     = 200;  /* cap on personal starred messages, oldest evicted */
 var POLL_Q_MAX   = 255;    /* WhatsApp: poll question ≤255 chars */
 var POLL_OPT_MAX = 100;    /* WhatsApp: each poll option ≤100 chars */
 var POLL_OPT_MIN = 2;      /* WhatsApp: a poll needs 2–12 options */
@@ -939,6 +1025,58 @@ var pendingVotes={};   /* pollId -> [vote / poll-end events that arrived before 
 var LS_PENDING_VOTES='gc_pending_votes_v1';
 var pendingVotesOut=[];   /* vote / poll-end events made while offline — sent when Live again */
 var POLL_VOTES_MAX_POLLS=100;   /* polls remembered in the pending-votes map */
+/* ---- Pin & star state (see the "Pin / star / search" section) ----
+   pins: group-shared pin state, targetId -> {byId, byName, ts} —
+   a pin is a sync event, so every client sees the same pins.
+   pendingPins: pin/unpin events that arrived before their message,
+   applied when the message loads. starred: PERSONAL bookmarks,
+   msgId -> {ts}, local only — WhatsApp stars live on the phone,
+   not the server. All three maps are persisted, and the loaders
+   run before the boot history load below (like the edit/delete
+   and poll state above). */
+var pins={};
+var pendingPins={};   /* targetId -> {kind:'pin'|'unpin', targetId, byId, byName, ts} */
+var pendingPinsOut=[];   /* pin/unpin events made while offline */
+var LS_PINS='gc_pins_v1';
+var LS_PENDING_PINS='gc_pending_pins_v1';
+/* pinLastTs: targetId -> ts of the newest pin/unpin event seen for
+   that message. Nostr backfill can deliver an unpin before the pin
+   it supersedes, and MQTT can deliver the same event twice — the
+   clock makes applyPinEvent last-write-wins on arrival order for
+   equal timestamps and ignores strictly older events, so a stale
+   pin can never re-pin a message that was already unpinned. */
+var pinLastTs={};
+var LS_PIN_CLOCK='gc_pin_clock_v1';
+var starred={};
+var LS_STARRED='gc_starred_v1';
+function loadPins(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_PINS)||'{}'); if(o && typeof o==='object') pins=o; }catch(e){}
+}
+function savePins(){
+  try{ localStorage.setItem(LS_PINS, JSON.stringify(pins)); }catch(e){}
+}
+function loadPendingPins(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_PENDING_PINS)||'{}'); if(o && typeof o==='object') pendingPins=o; }catch(e){}
+}
+function savePendingPins(){
+  try{ localStorage.setItem(LS_PENDING_PINS, JSON.stringify(pendingPins)); }catch(e){}
+}
+function loadPinClock(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_PIN_CLOCK)||'{}'); if(o && typeof o==='object') pinLastTs=o; }catch(e){}
+}
+function savePinClock(){
+  try{
+    var ks=Object.keys(pinLastTs);
+    if(ks.length>100){ var pruned={}; ks.slice(-100).forEach(function(k){ pruned[k]=pinLastTs[k]; }); pinLastTs=pruned; }
+    localStorage.setItem(LS_PIN_CLOCK, JSON.stringify(pinLastTs));
+  }catch(e){}
+}
+function loadStarred(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_STARRED)||'{}'); if(o && typeof o==='object') starred=o; }catch(e){}
+}
+function saveStarred(){
+  try{ localStorage.setItem(LS_STARRED, JSON.stringify(starred)); }catch(e){}
+}
 function loadDeletedForMe(){
   try{ var o=JSON.parse(localStorage.getItem(LS_DELETED_ME)||'{}'); if(o && typeof o==='object') deletedForMe=o; }catch(e){}
 }
@@ -1197,6 +1335,10 @@ loadDeletedForMe();   /* before history loads: a message deleted for me must not
 loadPendingEdits();   /* edit/delete events that arrived before their message */
 loadPollVotes();      /* poll results remembered on this device */
 loadPendingVotes();   /* poll votes that arrived before their poll */
+loadPins();           /* group-shared pins remembered on this device */
+loadPinClock();       /* newest pin/unpin event seen per message */
+loadPendingPins();    /* pin/unpin events that arrived before their message */
+loadStarred();        /* my personal starred messages */
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
@@ -1222,7 +1364,7 @@ try{
        localStorage) are applied to the messages they belong to now
        that the store is loaded — otherwise a pending edit would sit
        unapplied until the message happened to arrive again live. */
-    messages.forEach(function(m){ applyPendingEdits(m); applyPendingVotes(m); });
+    messages.forEach(function(m){ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); });
     /* Messages saved without their media (see saveHistory) are stubs:
        keep them, but let the live history backfill the media — the
        de-dupe in addMessage replaces a stub when the full event
@@ -1396,6 +1538,7 @@ function addMessage(m, opts){
       }
       applyPendingEdits(messages[i]);
       applyPendingVotes(messages[i]);
+      applyPendingPins(messages[i]);
       return;
     }
   }
@@ -1411,6 +1554,7 @@ function addMessage(m, opts){
   }
   applyPendingEdits(m);
   applyPendingVotes(m);
+  applyPendingPins(m);
   saveHistory();
   /* Do NOT render synchronously: a burst of arrivals would cost one
      DOM write each. Collect and flush at most every RENDER_BATCH_MS. */
@@ -1474,6 +1618,7 @@ function buildMessageWrap(m, prevDay){
        are offered for it. */
     html+='<div class="deleted-msg">'+IC.trash+'<span>This message was deleted</span></div>';
   }else{
+  html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.type==='text'){
     html+='<span>'+mentionHtml(m.text)+'</span>';
@@ -2644,7 +2789,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE, T_VOTE], {qos:0}, function(){});
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN], {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* Do NOT publish group meta here: the retained meta message arrives
@@ -2701,16 +2846,19 @@ function connectToBroker(index){
       applyDelete(data);
     }else if(topic===T_VOTE){
       applyVoteEvent(data);
+    }else if(topic===T_PIN){
+      applyPinEvent(data);
     }
   });
 }
 function connect(){ connectToBroker(0); }   /* boot entry point — always starts at EMQX */
 function flushOutbox(){
-  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length) return;
+  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length && !pendingPinsOut.length) return;
   flushPendingReactions();   /* reactions queued while offline go out too */
   flushPendingEditsOut();
   flushPendingDeletesOut();
   flushPendingVotesOut();
+  flushPendingPinsOut();
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
   queued.forEach(function(m){
@@ -2824,6 +2972,7 @@ function handleNostrEvent(ev){
   else if(chan==='edit'){ applyEdit(data); }
   else if(chan==='delete'){ applyDelete(data); }
   else if(chan==='vote'){ applyVoteEvent(data); }
+  else if(chan==='pin'){ applyPinEvent(data); }
 }
 function nostrConnect(){
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
@@ -2861,6 +3010,7 @@ function nostrConnect(){
          ones so results are already on the cards; live votes stream
          in after. Same limit as reactions/edits. */
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['vote'], limit:100},
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['pin'], limit:100},
       /* 'chunk' events carry the pieces of a file being fetched in
          small Nostr chunks (see startDownload). limit only bounds
          the initial history sync — live chunks stream in afterwards.
@@ -4305,6 +4455,21 @@ function openMsgMenu(m, x, y){
   var ed=$('msgMenuEdit'), dl=$('msgMenuDelete');
   if(ed) ed.style.display=(canEditMessage(m)||canEditPollQuestion(m))?'':'none';
   if(dl) dl.style.display=canDeleteMessage(m)?'':'none';
+  /* Pin and Star are offered on any published message (not a pending
+     upload, which has its own Cancel instead). Pin shows Unpin when
+     the message is already pinned; Star shows Unstar when starred. */
+  var pn=$('msgMenuPin'), st=$('msgMenuStar');
+  var pinnable = m.type!=='hosted-video-pending';
+  if(pn){
+    pn.style.display=pinnable?'':'none';
+    var pl=pn.querySelector('.menu-label'); if(pl) pl.textContent=isPinned(m.id)?'Unpin':'Pin';
+    pn.setAttribute('title', isPinned(m.id)?'Unpin':'Pin');   /* mirrors the label (tooltip, and the menu's state) */
+  }
+  if(st){
+    st.style.display=pinnable?'':'none';
+    var sl=st.querySelector('.menu-label'); if(sl) sl.textContent=isStarred(m.id)?'Unstar':'Star';
+    st.setAttribute('title', isStarred(m.id)?'Unstar':'Star');
+  }
   positionPopup(menu, x, y);
   menu.classList.add('open');
 }
@@ -4312,6 +4477,8 @@ function closeMsgMenu(){ var menu=$('msgMenu'); if(menu) menu.classList.remove('
 $('msgMenuReply').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startReply(m); });
 $('msgMenuEdit').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startEdit(m); });
 $('msgMenuDelete').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openDeleteModal(m); });
+$('msgMenuPin').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) togglePin(m); });
+$('msgMenuStar').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) toggleStar(m); });
 $('msgMenuReact').addEventListener('click', function(){
   var m=msgMenuMsg; if(!m) return;
   var menu=$('msgMenu');
@@ -4664,6 +4831,12 @@ function applyDelete(d){
   m.text=''; m.data=''; m.thumb=''; m.url=''; m.fileName=''; m.fileSize=0; m.duration=0;
   m.edited=false; m.editedTs=null;
   if(reactions[m.id]){ delete reactions[m.id]; saveReactions(); }
+  /* A deleted message has nothing left to pin or star: its pin is
+     group state, so it leaves every client's pinned list, and its
+     star (personal) leaves this device's starred list. */
+  if(pins[m.id]){ delete pins[m.id]; savePins(); }
+  if(pendingPins[m.id]){ delete pendingPins[m.id]; savePendingPins(); }
+  if(starred[m.id]){ delete starred[m.id]; saveStarred(); }
   if(m.type==='hosted-video') stopWarm(m.id);
   if(fsOpen && fsMsgId===m.id){
     closeFsPlayer();
@@ -4693,6 +4866,7 @@ function deleteLocally(id){
   deletedForMe[id]=true; saveDeletedForMe();
   noteSeen(id);   /* a re-arriving copy is de-duped even before the deletedForMe guard */
   if(reactions[id]){ delete reactions[id]; saveReactions(); }
+  if(starred[id]){ delete starred[id]; saveStarred(); }   /* the message is gone from this device, so it leaves my starred list */
   if(pendingEdits[id]){ delete pendingEdits[id]; savePendingEdits(); }
   if(pendingDeletes[id]){ delete pendingDeletes[id]; savePendingDeletes(); }
   saveHistory();
@@ -5232,6 +5406,318 @@ function insertMention(name){
   try{ inp.focus(); }catch(e){}
   autoGrow(); sendTyping();
 }
+
+/* ---------------- Pin / star / search (WhatsApp parity) --------------
+   Pin: long-press / right-click a bubble → Pin. A pinned message
+   shows a small pin mark at the top of its bubble, and the pinned
+   messages are listed (chronologically) in a view reached from the
+   group-info modal; tapping one jumps to it in the chat. Anyone may
+   pin — there is no admin model here (WhatsApp gates pinning to
+   admins in some groups; without a server there is nothing to
+   enforce that with, so it is not pretended). Up to 3 messages can
+   be pinned at once (WhatsApp's documented limit; the research
+   notes a 3-vs-4 conflict — 3 is used here). Pinning a 4th asks
+   whether to unpin the oldest pin and pin this one instead.
+   Sync: a pin is a small event {kind:'pin'|'unpin', targetId, ...}
+   on its own channel (MQTT topic + Nostr 'pin' channel, same
+   pattern as reactions/edits), applied by message id, idempotent
+   (a pin older than the current state is ignored), stored when
+   the message has not loaded yet, persisted in localStorage, and
+   queued (capped at 50) while offline. Pins are group-shared state
+   — every client sees the same pins. A pin arriving for a message
+   that was deleted for everyone is ignored, and deleting a message
+   for everyone removes its pin everywhere (see applyDelete).
+   HONEST LIMIT (no server, no authentication): a malicious client
+   could pin/unpin in someone else's name, and the 3-pin cap is
+   enforced per client on send — two clients pinning at once can
+   briefly hold more than 3 pins between them; the map is shared
+   truth, not an enforced quota.
+   Star: a PERSONAL bookmark — long-press / right-click → Star.
+   Stars live only on this device in localStorage (WhatsApp stars
+   live on the phone, not the server — matched here), so there is
+   no sync event at all. A starred message shows a small star mark
+   on its bubble; the starred view (same list modal as pins) lists
+   them chronologically; tapping one jumps to it. A message deleted
+   for everyone leaves the starred list too.
+   Search: a magnifier button in the header opens a search bar
+   above the message list. Typing filters the history this client
+   has loaded (the in-memory store, which is the localStorage
+   history plus live arrivals) — message text, poll questions and
+   options, captions and file names. Matches are listed as rows
+   (sender, snippet, time); tapping a row jumps to that message
+   and highlights it; the bar shows how many matches there are
+   and ↑/↓ buttons step through them. Escape or the × closes the
+   search and returns to the normal list. */
+function marksHtml(m){
+  if(!m || m.deleted) return '';
+  var out='';
+  if(pins[m.id]) out+=IC.pin;
+  if(starred[m.id]) out+=IC.star;
+  if(!out) return '';
+  var t=(pins[m.id]?'Pinned message':'')+((pins[m.id]&&starred[m.id])?' · ':'')+(starred[m.id]?'Starred message':'');
+  return '<div class="marks" title="'+esc(t)+'">'+out+'</div>';
+}
+function isPinned(id){ return !!pins[id]; }
+function isStarred(id){ return !!starred[id]; }
+function pinnedList(){
+  /* Chronological: messages is kept sorted by ts, so filtering it
+     keeps that order. Pins whose message is not in the store (or
+     was deleted) are not listed — there is nothing to jump to. */
+  return messages.filter(function(m){ return m && m.id && pins[m.id] && !m.deleted; });
+}
+function starredList(){
+  return messages.filter(function(m){ return m && m.id && starred[m.id] && !m.deleted; });
+}
+function oldestPinId(){
+  var oldest=null, oldestTs=Infinity;
+  for(var id in pins){
+    var p=pins[id]; if(!p) continue;
+    if((p.ts||0)<oldestTs){ oldestTs=p.ts||0; oldest=id; }
+  }
+  return oldest;
+}
+/* ---- pin: send / apply / publish ---- */
+function togglePin(m){
+  if(!m || !m.id || m.deleted || m.type==='hosted-video-pending') return;
+  if(isPinned(m.id)){ sendUnpin(m.id); return; }
+  if(Object.keys(pins).length>=PIN_MAX){ openPinCapModal(m); return; }
+  sendPin(m.id);
+}
+function sendPin(targetId){
+  var e={kind:'pin', v:1, id:'p_'+uid(), targetId:targetId, byId:myId, byName:myName, ts:Date.now()};
+  applyPinEvent(e);
+  publishPin(e);
+}
+function sendUnpin(targetId){
+  var e={kind:'unpin', v:1, id:'p_'+uid(), targetId:targetId, byId:myId, byName:myName, ts:Date.now()};
+  applyPinEvent(e);
+  publishPin(e);
+}
+function applyPinEvent(e){
+  if(!e || !e.targetId) return;
+  if(deletedForMe[e.targetId]) return;   /* I deleted this for myself: its pin state is not mine to show */
+  var ets=e.ts||0;
+  if(ets<(pinLastTs[e.targetId]||0)) return;   /* strictly older than the newest event seen — the newer state stands */
+  pinLastTs[e.targetId]=ets; savePinClock();
+  var m=findMessage(e.targetId);
+  if(!m){ storePendingPin(e); return; }
+  if(m.deleted) return;   /* a deleted placeholder cannot be pinned */
+  if(e.kind==='pin'){
+    pins[e.targetId]={byId:e.byId, byName:e.byName||'Someone', ts:ets};
+    /* The cap is enforced on send, not on apply — the map is shared
+       truth, so a 4th pin from another client is still honoured.
+       The map itself is capped so it can never grow without bound. */
+    var ids=Object.keys(pins);
+    if(ids.length>PIN_MAP_MAX){
+      var old=oldestPinId();
+      if(old && old!==e.targetId) delete pins[old];
+    }
+    savePins();
+    updateMessageRow(e.targetId);
+  }else if(e.kind==='unpin'){
+    if(pins[e.targetId]){ delete pins[e.targetId]; savePins(); updateMessageRow(e.targetId); }
+  }
+}
+function storePendingPin(e){
+  var ks=Object.keys(pendingPins);
+  if(ks.length>=100 && !pendingPins[e.targetId]) delete pendingPins[ks[0]];
+  pendingPins[e.targetId]=e;
+  savePendingPins();
+}
+function applyPendingPins(m){
+  if(!m || !m.id) return;
+  var e=pendingPins[m.id];
+  if(e){ delete pendingPins[m.id]; savePendingPins(); applyPinEvent(e); }
+}
+function publishPin(e){
+  var mqttOk=!!(client && client.connected);
+  var eligible=isNostrEligible(e);
+  if(mqttOk){
+    var okPub=publish(T_PIN, e);
+    if(eligible) nostrPublish('pin', e);
+    if(!okPub) queuePendingPinOut(e);
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('pin', e).then(function(ok){ if(!ok) queuePendingPinOut(e); });
+  }else{
+    queuePendingPinOut(e);
+  }
+}
+function queuePendingPinOut(e){
+  if(pendingPinsOut.length>=50) return;
+  for(var i=0;i<pendingPinsOut.length;i++){ if(pendingPinsOut[i].id===e.id) return; }
+  pendingPinsOut.push(e);
+}
+function flushPendingPinsOut(){
+  if(!pendingPinsOut.length) return;
+  var q=pendingPinsOut.slice(); pendingPinsOut=[];
+  q.forEach(function(e){ publishPin(e); });
+}
+/* ---- pin cap modal: unpin the oldest pin to pin this one ---- */
+var pinCapTarget=null;
+function openPinCapModal(m){
+  pinCapTarget=m;
+  $('pinCapModalBg').classList.add('open');
+}
+function closePinCapModal(){ $('pinCapModalBg').classList.remove('open'); pinCapTarget=null; }
+$('pinCapReplaceBtn').addEventListener('click', function(){
+  var m=pinCapTarget; closePinCapModal();
+  if(!m || !m.id) return;
+  var old=oldestPinId();
+  if(old && old!==m.id) sendUnpin(old);
+  sendPin(m.id);
+});
+$('pinCapCancelBtn').addEventListener('click', closePinCapModal);
+/* ---- star: personal only, no sync event ---- */
+function toggleStar(m){
+  if(!m || !m.id || m.deleted || m.type==='hosted-video-pending') return;
+  if(starred[m.id]){
+    delete starred[m.id];
+  }else{
+    starred[m.id]={ts:Date.now()};
+    /* No published limit on stars; the map is capped so it cannot
+       grow without bound — the oldest star is evicted first. */
+    var ids=Object.keys(starred);
+    if(ids.length>STAR_MAX){
+      var oldest=null, oldestTs=Infinity;
+      ids.forEach(function(id){ var s=starred[id]; if(s && (s.ts||0)<oldestTs){ oldestTs=s.ts||0; oldest=id; } });
+      if(oldest) delete starred[oldest];
+    }
+  }
+  saveStarred();
+  updateMessageRow(m.id);
+}
+/* ---- pinned / starred list view (one shared modal) ---- */
+var savedListKind='pinned';
+function openSavedList(kind){
+  savedListKind=(kind==='starred')?'starred':'pinned';
+  renderSavedList();
+  $('savedModalBg').classList.add('open');
+}
+function closeSavedList(){ $('savedModalBg').classList.remove('open'); }
+function renderSavedList(){
+  var title=$('savedTitle'); if(title) title.textContent=(savedListKind==='starred')?'Starred messages':'Pinned messages';
+  var list=$('savedList'); if(!list) return;
+  list.innerHTML='';
+  var rows=(savedListKind==='starred')?starredList():pinnedList();
+  var empty=$('savedEmpty'); if(empty) empty.style.display=rows.length?'none':'block';
+  rows.forEach(function(m){
+    var d=document.createElement('div'); d.className='saved-row';
+    var nm=document.createElement('span'); nm.className='sr-name'; nm.textContent=m.name||'Someone';
+    var tx=document.createElement('span'); tx.className='sr-text'; tx.textContent=replySnippet(m);
+    var tm=document.createElement('span'); tm.className='sr-time'; tm.textContent=fmtTime(m.ts||Date.now());
+    var act=document.createElement('button'); act.type='button'; act.className='sr-unpin';
+    act.textContent=(savedListKind==='starred')?'Unstar':'Unpin';
+    act.addEventListener('click', function(e){
+      if(e && e.stopPropagation) e.stopPropagation();
+      if(savedListKind==='starred') toggleStar(m); else togglePin(m);
+      renderSavedList();
+    });
+    d.appendChild(nm); d.appendChild(tx); d.appendChild(tm); d.appendChild(act);
+    d.addEventListener('click', function(){
+      closeSavedList();
+      jumpToMessage(m.id);
+    });
+    list.appendChild(d);
+  });
+}
+$('metaPinnedBtn').addEventListener('click', function(){ closeMeta(); openSavedList('pinned'); });
+$('metaStarredBtn').addEventListener('click', function(){ closeMeta(); openSavedList('starred'); });
+$('savedCloseBtn').addEventListener('click', closeSavedList);
+/* ---- in-chat search ---- */
+var searchState={q:'', matches:[], idx:-1};   /* matches: message ids, chronological */
+function searchTextOf(m){
+  if(!m || m.deleted) return '';
+  var parts=[];
+  if(m.type==='poll'){
+    parts.push(m.question||'');
+    (m.options||[]).forEach(function(o){ if(o) parts.push(o); });
+  }
+  if(m.text) parts.push(m.text);
+  if(m.fileName) parts.push(m.fileName);
+  return parts.join(' ');
+}
+function openSearch(){
+  var bar=$('searchBar'); if(bar) bar.classList.add('open');
+  var res=$('searchResults'); if(res) res.classList.add('open');
+  runSearch();
+  try{ $('searchInput').focus(); }catch(e){}
+}
+function closeSearch(){
+  searchState={q:'', matches:[], idx:-1};
+  var inp=$('searchInput'); if(inp) inp.value='';
+  var bar=$('searchBar'); if(bar) bar.classList.remove('open');
+  var res=$('searchResults'); if(res){ res.classList.remove('open'); res.innerHTML=''; }
+  var c=$('searchCount'); if(c) c.textContent='';
+}
+function runSearch(){
+  var inp=$('searchInput');
+  var q=inp?String(inp.value||'').trim():'';
+  searchState.q=q;
+  if(!q){ searchState.matches=[]; searchState.idx=-1; renderSearchResults(); return; }
+  var lq=q.toLowerCase();
+  searchState.matches=messages.filter(function(m){
+    return m && !m.deleted && searchTextOf(m).toLowerCase().indexOf(lq)>=0;
+  }).map(function(m){ return m.id; });
+  searchState.idx=searchState.matches.length?0:-1;
+  renderSearchResults();
+}
+function renderSearchResults(){
+  var res=$('searchResults'); if(!res) return;
+  var cnt=$('searchCount');
+  var n=searchState.matches.length;
+  if(cnt) cnt.textContent=searchState.q ? (n ? (searchState.idx+1)+' of '+n : '0 matches') : '';
+  res.innerHTML='';
+  if(!searchState.q) return;
+  if(!n){
+    var d=document.createElement('div'); d.className='search-empty';
+    d.textContent='No messages match "'+searchState.q+'"';
+    res.appendChild(d); return;
+  }
+  searchState.matches.forEach(function(id, i){
+    var m=findMessage(id); if(!m) return;
+    var b=document.createElement('button'); b.type='button';
+    b.className='search-row'+(i===searchState.idx?' active':'');
+    b.setAttribute('data-search-id', id);
+    var nm=document.createElement('span'); nm.className='sr-name'; nm.textContent=m.name||'Someone';
+    var tx=document.createElement('span'); tx.className='sr-text'; tx.textContent=replySnippet(m);
+    var tm=document.createElement('span'); tm.className='sr-time'; tm.textContent=fmtTime(m.ts||Date.now());
+    b.appendChild(nm); b.appendChild(tx); b.appendChild(tm);
+    b.addEventListener('click', function(){ searchIdxJump(i); });
+    res.appendChild(b);
+  });
+}
+function searchIdxJump(i){
+  if(i<0 || i>=searchState.matches.length) return;
+  searchState.idx=i;
+  renderSearchResults();
+  jumpToMessage(searchState.matches[i]);
+}
+function searchGo(dir){
+  var n=searchState.matches.length;
+  if(!n) return;
+  var ni=(searchState.idx+dir)%n; if(ni<0) ni+=n;
+  searchIdxJump(ni);
+}
+$('searchBtn').addEventListener('click', function(){
+  var bar=$('searchBar');
+  if(bar && bar.classList.contains('open')) closeSearch(); else openSearch();
+});
+$('searchInput').addEventListener('input', function(){ runSearch(); });
+$('searchInput').addEventListener('keydown', function(e){
+  if(!e) return;
+  if(e.key==='Escape'){ closeSearch(); if(e.preventDefault) e.preventDefault(); }
+  else if(e.key==='ArrowDown'){ searchGo(1); if(e.preventDefault) e.preventDefault(); }
+  else if(e.key==='ArrowUp'){ searchGo(-1); if(e.preventDefault) e.preventDefault(); }
+  else if(e.key==='Enter'){
+    if(searchState.idx>=0) jumpToMessage(searchState.matches[searchState.idx]);
+    if(e.preventDefault) e.preventDefault();
+  }
+});
+$('searchPrevBtn').addEventListener('click', function(){ searchGo(-1); });
+$('searchNextBtn').addEventListener('click', function(){ searchGo(1); });
+$('searchCloseBtn').addEventListener('click', closeSearch);
 
 /* ---------------- composer ---------------- */
 var EMOJIS=['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👏','🙏','❤️','🔥','🎉','👋','🤔','😴','🤣','😅','🙌','💪','🌍','🎵','📷','✈️','🍕','☕','⚽','🎂','💡','✅','❌','⭐','💯'];

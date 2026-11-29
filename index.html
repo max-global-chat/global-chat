@@ -207,6 +207,60 @@
   .up-label{position:absolute; left:0; right:0; bottom:8px; text-align:center; color:#fff; font-size:12.5px; font-weight:600; text-shadow:0 1px 3px rgba(0,0,0,.7);}
   .hosted-err{font-size:13px; color:var(--danger); background:var(--danger-bg); border-radius:8px; padding:8px 10px; margin:6px 0; line-height:1.4;}
   .hosted-err svg,.hosted-expired svg{width:15px; height:15px; vertical-align:-2px; margin-right:2px;}
+  /* ---------- Replies & reactions (WhatsApp parity) ---------- */
+  .quote{
+    background:rgba(0,0,0,.06); border-left:3px solid var(--wa-green-light);
+    border-radius:6px; padding:5px 8px; margin-bottom:5px; cursor:pointer; max-width:100%;
+  }
+  html[data-theme="dark"] .quote{background:rgba(255,255,255,.07);}
+  .quote-name{font-size:12.5px; font-weight:700; color:var(--wa-green-light);}
+  .quote-text{font-size:13px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .msg.flash .bubble{animation:flashHL 1.5s ease-out;}
+  @keyframes flashHL{0%,100%{box-shadow:var(--shadow);} 20%,60%{box-shadow:0 0 0 3px var(--wa-green-light);}}
+  #replyBar{
+    flex:0 0 auto; display:none; align-items:center; gap:8px;
+    background:var(--surface); border-top:1px solid var(--border); padding:8px 10px;
+  }
+  #replyBar .reply-bar-body{flex:1 1 auto; min-width:0; border-left:3px solid var(--wa-green-light); padding-left:8px;}
+  .reply-bar-name{font-size:13px; font-weight:700; color:var(--wa-green-light);}
+  .reply-bar-text{font-size:13px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  #replyBar .cbtn{width:40px; height:40px; min-width:40px;}
+  #msgMenu{
+    position:absolute; z-index:30; display:none; min-width:180px;
+    background:var(--modal-bg); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.3);
+    padding:6px; flex-direction:column; gap:2px;
+  }
+  #msgMenu.open{display:flex;}
+  #msgMenu button{
+    display:flex; align-items:center; gap:10px; min-height:44px; border:none; background:none;
+    color:var(--wa-text); font-size:15px; font-weight:600; text-align:left; cursor:pointer;
+    padding:8px 12px; border-radius:8px;
+  }
+  #msgMenu button:hover{background:var(--surface-2);}
+  #msgMenu button svg{width:20px; height:20px; color:var(--text-dim);}
+  .reactions{display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;}
+  .rxn-chip{
+    border:1px solid var(--border); background:var(--chip-bg); color:var(--wa-text);
+    border-radius:12px; padding:3px 8px; font-size:13px; cursor:pointer; min-height:28px;
+  }
+  .rxn-chip.mine{border-color:var(--wa-green-light); background:var(--only-bg);}
+  #rxnPicker{
+    position:absolute; z-index:30; display:none; background:var(--modal-bg);
+    border-radius:24px; box-shadow:0 8px 30px rgba(0,0,0,.3); padding:6px 8px;
+    align-items:center; gap:2px;
+  }
+  #rxnPicker.open{display:flex;}
+  .rxn-quick{border:none; background:none; font-size:26px; cursor:pointer; padding:6px; border-radius:50%; min-width:44px; min-height:44px;}
+  .rxn-quick:hover{background:var(--surface-2);}
+  .rxn-quick.mine{background:var(--only-bg); outline:2px solid var(--wa-green-light);}
+  .rxn-quick.rxn-plus{font-size:24px; color:var(--text-dim); font-weight:700;}
+  .rxn-tabs{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0;}
+  .rxn-tab{border:1px solid var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:16px; padding:7px 12px; font-size:14px; cursor:pointer; min-height:36px;}
+  .rxn-tab.active{background:var(--wa-green-light); color:#fff; border-color:var(--wa-green-light);}
+  .rxn-row{display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--border); min-height:44px;}
+  .rxn-row-emoji{font-size:22px;}
+  .rxn-row-name{flex:1 1 auto; font-size:15px;}
+  .rxn-remove{border:none; background:none; color:var(--danger); font-size:13.5px; font-weight:600; cursor:pointer; padding:8px;}
   /* ---------- Typing ---------- */
   #typingBar{
     flex:0 0 auto; font-size:12.5px; color:var(--text-dim); padding:2px 16px; min-height:18px;
@@ -424,6 +478,15 @@
   <!-- ===== Emoji panel ===== -->
   <div id="emojiPanel"></div>
 
+  <!-- ===== Reply preview (shown while replying to a message) ===== -->
+  <div id="replyBar" style="display:none">
+    <div class="reply-bar-body">
+      <div class="reply-bar-name" id="replyBarName"></div>
+      <div class="reply-bar-text" id="replyBarText"></div>
+    </div>
+    <button class="cbtn" id="replyCancelBtn" type="button" title="Cancel reply" aria-label="Cancel reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+
   <!-- ===== Composer ===== -->
   <div id="composer">
     <button class="cbtn" id="emojiBtn" title="Emoji">😊</button>
@@ -512,6 +575,27 @@
   </div>
 
 
+  <!-- ===== Message actions (long-press / right-click) ===== -->
+  <div id="msgMenu" role="menu">
+    <button id="msgMenuReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Reply</button>
+    <button id="msgMenuReact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> React</button>
+  </div>
+
+  <!-- ===== Reaction picker (quick emoji + any emoji) ===== -->
+  <div id="rxnPicker" aria-hidden="true"></div>
+
+  <!-- ===== Who reacted ===== -->
+  <div class="modal-bg" id="rxnModalBg">
+    <div class="modal">
+      <h2 id="rxnTitle">Reactions</h2>
+      <div class="rxn-tabs" id="rxnTabs"></div>
+      <div id="rxnList"></div>
+      <div class="row">
+        <button class="btn ghost" id="rxnCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== Fullscreen media player (WhatsApp-style) ===== -->
   <div id="fsPlayer" aria-hidden="true">
     <div class="fs-top">
@@ -599,7 +683,10 @@ var IC = {
   music:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
   doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
-  swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>'
+  swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  reply:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+  smile:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
+  close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
 };
 var BROKERS = [
   {name:'EMQX',      url:'wss://broker.emqx.io:8084/mqtt'},
@@ -661,6 +748,7 @@ var T_META       = TOPIC_BASE + '/meta';
 var T_PRESENCE   = TOPIC_BASE + '/presence';
 var T_TYPING     = TOPIC_BASE + '/typing';
 var T_SIGNAL     = TOPIC_BASE + '/signal';
+var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var MAX_HISTORY  = 200;   /* in-memory message store cap — older messages are dropped, never kept forever */
 var DOM_WINDOW   = 50;    /* max message bubbles kept in the DOM at once (the latest ones) */
 var LS_HISTORY_MAX = 100; /* messages persisted to localStorage */
@@ -1029,6 +1117,7 @@ function addMessage(m, opts){
     var drop=messages.length-MAX_HISTORY;
     messages.splice(0, drop);
     windowEnd=Math.max(0, windowEnd-drop);   /* indices shifted by the prune */
+    pruneReactions();   /* reactions for messages that just left the store go too */
   }
   saveHistory();
   /* Do NOT render synchronously: a burst of arrivals would cost one
@@ -1083,6 +1172,11 @@ function buildMessageWrap(m, prevDay){
   wrap.setAttribute('data-mid', m.id);
   var html='<div class="bubble">';
   if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+'</div>';
+  /* A reply carries its quote with it (replyTo: {id, sender, snippet}),
+     so the quoted preview renders even when the original message has
+     not loaded yet — e.g. it is outside the windowed list. Tapping
+     the quote jumps to the original (see jumpToMessage). */
+  if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.type==='text'){
     html+='<span>'+esc(m.text).replace(/\n/g,'<br>')+'</span>';
   }else if(m.type==='image'){
@@ -1202,6 +1296,10 @@ function buildMessageWrap(m, prevDay){
     }
   }
   html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>'):'')+'</span></div>';
+  /* Reaction chips live under the bubble (not inside it), rendered
+     from the reactions map — never from DOM state alone — so a
+     re-render can never lose them. */
+  html+=reactionChipsHtml(m);
   wrap.innerHTML=html;
   frag.appendChild(wrap);
   wireMessageButtons(wrap, m);
@@ -1426,12 +1524,46 @@ function fileCardHtml(name, size, kind, msgId){
     '<div class="progress" style="display:none"><div></div></div></div>'+btn+'</div>';
 }
 function wireMessageButtons(wrap, m){
+  /* ---- Replies & reactions: long-press (touch) / right-click opens
+     the message menu (Reply / React). The long-press timer is
+     cancelled by any scroll or quick release, so it never fires
+     while the user is just scrolling the chat. A tap that follows a
+     long-press must not also trigger the bubble's tap action (open
+     the player), so the tap handlers below check justLongPressed(). */
+  var lpTimer=null;
+  function cancelLp(){ if(lpTimer){ clearTimeout(lpTimer); lpTimer=null; } }
+  wrap.addEventListener('contextmenu', function(e){
+    if(e && e.preventDefault) e.preventDefault();
+    openMsgMenu(m, e ? e.clientX : undefined, e ? e.clientY : undefined);
+  });
+  wrap.addEventListener('touchstart', function(e){
+    cancelLp();
+    var t=e && e.touches && e.touches[0];
+    lpTimer=setTimeout(function(){
+      lpTimer=null; longPressFiredAt=Date.now();
+      openMsgMenu(m, t ? t.clientX : undefined, t ? t.clientY : undefined);
+    }, 500);
+  });
+  wrap.addEventListener('touchmove', cancelLp);
+  wrap.addEventListener('touchend', cancelLp);
+  wrap.addEventListener('touchcancel', cancelLp);
+  /* Tapping a rendered quote jumps to the original message. */
+  var q=wrap.querySelector('.quote');
+  if(q) q.addEventListener('click', function(){ if(m.replyTo) jumpToMessage(m.replyTo.id); });
+  /* Tapping a reaction chip opens the who-reacted panel. */
+  var chips=wrap.querySelectorAll('.rxn-chip');
+  for(var ci=0; ci<chips.length; ci++){
+    (function(chip){
+      chip.addEventListener('click', function(){ openRxnPanel(m.id, chip.getAttribute('data-rxn-emoji')||'All'); });
+    })(chips[ci]);
+  }
   var dl = wrap.querySelector('[data-dl]');
   if(dl) dl.addEventListener('click', function(){
     var a=document.createElement('a'); a.href=m.data; a.download=m.fileName||'file'; a.click();
   });
   var img = wrap.querySelector('.chat-img');
   if(img) img.addEventListener('click', function(){
+    if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
     if(m.type==='file-offer'){
       /* Thumbnail tap: if the video/audio is already downloaded, play
          it in the chat instead of re-downloading; otherwise start
@@ -1497,6 +1629,7 @@ function wireMessageButtons(wrap, m){
      background; the Download button stays in the same bubble. */
   var playWrap = wrap.querySelector('[data-play-hosted]');
   if(playWrap) playWrap.addEventListener('click', function(){
+    if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
     if(m.hostedExpired) return;
     /* Click-to-play opens the fullscreen player AND starts the
        inline bubble copy (muted behind the overlay, so closing the
@@ -1605,6 +1738,7 @@ function wireMessageButtons(wrap, m){
       }
       if(mel.tagName==='VIDEO'){
         mel.addEventListener('click', function(){
+          if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
           if(m.type==='file-offer' && !downloadedMedia[m.fileId]) return;
           mediaState[m.id]={t:mel.currentTime||0, playing:true}; saveMediaState();
           openFsPlayer(m.id);
@@ -2036,7 +2170,7 @@ function savePendingUploadRecord(m){
     var raw=localStorage.getItem(LS_PENDING_UPLOADS); var arr=raw?JSON.parse(raw):[];
     if(!arr || !arr.length) arr=[];
     var rec={id:m.id, fileName:m.fileName, fileSize:m.fileSize, fileType:m.fileType,
-      thumb:m.thumb||'', duration:m.duration||0, ts:m.ts||Date.now()};
+      thumb:m.thumb||'', duration:m.duration||0, ts:m.ts||Date.now(), replyTo:m.replyTo||null};
     var found=false;
     for(var i=0;i<arr.length;i++){ if(arr[i].id===rec.id){ arr[i]=rec; found=true; break; } }
     if(!found) arr.push(rec);
@@ -2062,7 +2196,8 @@ function restorePendingUploads(){
     if(exists || pendingUploads[r.id]) continue;
     messages.push({type:'hosted-video-pending', v:1, id:r.id, fromId:myId, name:myName, ts:r.ts||Date.now(),
       fileName:r.fileName||'video', fileSize:r.fileSize||0, fileType:r.fileType||'video/mp4',
-      thumb:r.thumb||'', duration:r.duration||0, uploadState:'needs-file', uploadPct:0, pending:true});
+      thumb:r.thumb||'', duration:r.duration||0, uploadState:'needs-file', uploadPct:0, pending:true,
+      replyTo:r.replyTo||undefined});
   }
 }
 var repickMsgId=null;
@@ -2186,7 +2321,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL], {qos:0}, function(){});
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT], {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* Do NOT publish group meta here: the retained meta message arrives
@@ -2235,11 +2370,15 @@ function connectToBroker(index){
       }
     }else if(topic===T_SIGNAL){
       handleSignal(data);
+    }else if(topic===T_REACT){
+      applyReaction(data);
     }
   });
 }
 function connect(){ connectToBroker(0); }   /* boot entry point — always starts at EMQX */
 function flushOutbox(){
+  if(!outbox.length && !pendingReactions.length) return;
+  flushPendingReactions();   /* reactions queued while offline go out too */
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
   queued.forEach(function(m){
@@ -2337,6 +2476,7 @@ function handleNostrEvent(ev){
     }
   }
   else if(chan==='chunk'){ handleChunk(data); }
+  else if(chan==='reaction'){ applyReaction(data); }
 }
 function nostrConnect(){
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
@@ -2362,6 +2502,9 @@ function nostrConnect(){
          staleness check in handleNostrEvent keep old heartbeats
          from inflating the count for a new joiner. */
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['presence'], limit:20},
+      /* Reactions: a joiner loads the recent ones so chips are
+         already on the bubbles; live reactions stream in after. */
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['reaction'], limit:100},
       /* 'chunk' events carry the pieces of a file being fetched in
          small Nostr chunks (see startDownload). limit only bounds
          the initial history sync — live chunks stream in afterwards.
@@ -2493,6 +2636,12 @@ function publishMessage(m){
 }
 function sendMessage(m){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
+  /* A reply in progress attaches to whatever is sent next — text,
+     photo, video, file or voice note — and clears the reply bar.
+     The replyTo rides inside the normal message JSON, so it syncs
+     live and into history exactly like the message itself, and an
+     older client just ignores the unknown field. */
+  if(!m.replyTo && replyTarget) m.replyTo=takeReply();
   if(typeof m.text==='string' && m.text.length>MAX_TEXT_LEN) m.text=m.text.slice(0, MAX_TEXT_LEN);
   /* Show instantly for the sender, but only as sent (✓✓) once a
      publish actually succeeds. While offline it shows ⏳ and is queued
@@ -2511,6 +2660,7 @@ function sendText(){
   var t=$('msgInput').value.trim();
   if(!t) return;
   $('msgInput').value=''; autoGrow(); $('emojiPanel').classList.remove('open');
+  emojiPanelMode=null; rxnTarget=null;   /* a send ends reaction picking too */
   sendMessage({type:'text', text:t});
 }
 function fileToDataUrl(file){ return new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(file); }); }
@@ -2715,6 +2865,10 @@ async function startHostedVideoUpload(file){
   var m={type:'hosted-video-pending', v:1, id:'m_'+uid(), fromId:myId, name:myName, ts:Date.now(),
     fileName:file.name, fileSize:file.size, fileType:file.type||'video/mp4',
     thumb:meta.thumb||'', duration:meta.duration||0, uploadState:'uploading', uploadPct:0, pending:true};
+  /* A reply in progress attaches to the video too: the pending
+     message object is the same one that is published when the
+     upload completes, so the quote survives the upload. */
+  if(replyTarget) m.replyTo=takeReply();
   pendingUploads[m.id]={file:file, xhr:null, lastStatus:0, lastLen:0};
   if(file.size>BLOSSOM_MAX){
     /* Over the 2 GB guard: never attempt the upload — the bubble
@@ -2930,6 +3084,8 @@ function removeMessageById(id){
   for(var i=0;i<messages.length;i++){
     if(messages[i].id===id){ messages.splice(i,1); break; }
   }
+  /* Reactions belong to the message: when it goes, they go too. */
+  if(reactions[id]){ delete reactions[id]; saveReactions(); }
   saveHistory();
   renderAll();
 }
@@ -3560,17 +3716,379 @@ $('shareBtn').addEventListener('click', async function(){
   else{ try{ await navigator.clipboard.writeText(text); this.innerHTML='Copied '+IC.check; var b=this; setTimeout(function(){ b.textContent='Share…'; },2000); }catch(e){} }
 });
 
+/* ---------------- Replies & reactions (WhatsApp parity) --------------
+   Replies: long-press (touch) / right-click on any bubble opens the
+   message menu (Reply / React). Replying shows a quoted preview
+   above the composer; sending attaches replyTo {id, sender, snippet}
+   to the message, which rides inside the normal message JSON over
+   MQTT + Nostr, so it syncs live and into history like any message.
+   An older client just ignores the unknown field. The quote renders
+   from the snippet alone, so it works even when the original has
+   not loaded yet; tapping it jumps to the original if it is in the
+   store.
+   Reactions: one per person per message; tapping your own emoji
+   again removes it, picking another replaces it. A reaction is a
+   small sync event {kind:'reaction', targetId, emoji, byId, byName}
+   on the 'reactions' channel (MQTT topic + Nostr 'reaction' channel),
+   aggregated client-side and stored in a map keyed by message id —
+   never only on DOM nodes — so re-renders cannot lose them, and a
+   reaction arriving for a message that has not loaded yet is applied
+   when that message renders. Reactions persist in localStorage.
+   HONEST LIMIT (no server, no authentication): a malicious client
+   could forge a reaction in someone else's name — nothing in a
+   static page can prevent that. The UI only ever shows what arrived. */
+var replyTarget=null;   /* {id, sender, snippet} of the message being replied to, or null */
+var longPressFiredAt=0;
+function justLongPressed(){ return Date.now()-longPressFiredAt<700; }
+function replySnippet(m){
+  if(!m) return '';
+  if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
+  if(m.type==='image') return 'Photo';
+  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.fileName||'Video';
+  if(m.type==='audio') return 'Voice note';
+  if(m.type==='file'||m.type==='file-offer') return m.fileName||'File';
+  return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
+}
+function quoteHtml(rt){
+  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||'Someone')+'</div><div class="quote-text">'+esc(rt.snippet||'')+'</div></div>';
+}
+function startReply(m){
+  if(!m || !m.id) return;
+  replyTarget={id:m.id, sender:m.name||'Someone', snippet:replySnippet(m)};
+  renderReplyBar();
+  try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
+}
+function cancelReply(){ replyTarget=null; renderReplyBar(); }
+function renderReplyBar(){
+  var bar=$('replyBar'); if(!bar) return;
+  if(replyTarget){
+    bar.style.display='flex';
+    $('replyBarName').textContent=replyTarget.sender;
+    $('replyBarText').textContent=replyTarget.snippet;
+  }else{
+    bar.style.display='none';
+  }
+}
+function takeReply(){ var r=replyTarget; if(r) cancelReply(); return r; }
+function jumpToMessage(id){
+  if(!id) return false;
+  var idx=-1;
+  for(var i=0;i<messages.length;i++){ if(messages[i].id===id){ idx=i; break; } }
+  if(idx<0) return false;   /* original is not in the store: the quote still renders, but there is nowhere to jump to */
+  var start=Math.max(0, windowEnd-DOM_WINDOW);
+  if(idx<start || idx>=windowEnd){
+    /* Page the window to the original instead of yanking the view. */
+    windowEnd=idx+1;
+    atLatest = windowEnd>=messages.length;
+    renderWindow();
+  }
+  var box=$('messages'); if(!box) return true;
+  var w=box.querySelector('.msg[data-mid="'+id+'"]');
+  if(w){
+    if(w.scrollIntoView){ try{ w.scrollIntoView({block:'center'}); }catch(e){ try{ w.scrollIntoView(); }catch(e2){} } }
+    w.classList.add('flash');
+    setTimeout(function(){ w.classList.remove('flash'); }, 1600);
+  }
+  return true;
+}
+/* ---- reactions: state, persistence, aggregation ---- */
+var reactions={};   /* msgId -> { byId -> {emoji, name, ts} } */
+var LS_REACTIONS='gc_reactions_v1';
+var RXN_QUICK=['👍','❤️','😂','😮','😢','🙏'];
+var RXN_MAX_PER_MSG=200;
+function loadReactions(){
+  try{
+    var raw=localStorage.getItem(LS_REACTIONS);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object') reactions=o; }
+  }catch(e){}
+}
+function saveReactions(){
+  try{ localStorage.setItem(LS_REACTIONS, JSON.stringify(reactions)); }catch(e){}
+}
+function pruneReactions(){
+  var ids={}; messages.forEach(function(m){ if(m && m.id) ids[m.id]=1; });
+  for(var mid in reactions){ if(!ids[mid]) delete reactions[mid]; }
+}
+function reactionAgg(mid){
+  var map=reactions[mid]||{};
+  var byEmoji={}, total=0;
+  for(var by in map){
+    var r=map[by]; if(!r || !r.emoji) continue;
+    total++;
+    var g=byEmoji[r.emoji];
+    if(!g) g=byEmoji[r.emoji]={emoji:r.emoji, count:0, mine:false};
+    g.count++;
+    if(by===myId) g.mine=true;
+  }
+  var list=[];
+  for(var k in byEmoji) list.push(byEmoji[k]);
+  list.sort(function(a,b){ return b.count-a.count; });
+  return {total:total, list:list};
+}
+function reactionChipsHtml(m){
+  var agg=reactionAgg(m.id);
+  if(!agg.total) return '';
+  var html='<div class="reactions" data-rxns="'+esc(m.id)+'">';
+  agg.list.forEach(function(g){
+    html+='<button class="rxn-chip'+(g.mine?' mine':'')+'" data-rxn-emoji="'+esc(g.emoji)+'" type="button">'+esc(g.emoji)+' '+g.count+'</button>';
+  });
+  return html+'</div>';
+}
+/* Rebuild just the chips row of one visible bubble — a reaction
+   arriving must not force a full re-render (that would rebuild
+   every bubble, including any video currently playing). */
+function updateReactionRow(mid){
+  var box=$('messages'); if(!box) return;
+  var wrap=box.querySelector('.msg[data-mid="'+mid+'"]'); if(!wrap) return;
+  var old=wrap.querySelector('.reactions');
+  if(old && old.parentNode) old.parentNode.removeChild(old);
+  var agg=reactionAgg(mid);
+  if(!agg.total) return;
+  var div=document.createElement('div');
+  div.className='reactions'; div.setAttribute('data-rxns', mid);
+  agg.list.forEach(function(g){
+    var b=document.createElement('button');
+    b.type='button';
+    b.className='rxn-chip'+(g.mine?' mine':'');
+    b.setAttribute('data-rxn-emoji', g.emoji);
+    b.textContent=g.emoji+' '+g.count;
+    b.addEventListener('click', function(){ openRxnPanel(mid, g.emoji); });
+    div.appendChild(b);
+  });
+  wrap.appendChild(div);
+}
+function applyReaction(r){
+  if(!r || !r.targetId || !r.byId) return;
+  if(r.emoji){
+    var map=reactions[r.targetId]; if(!map) map=reactions[r.targetId]={};
+    map[r.byId]={emoji:String(r.emoji).slice(0,8), name:r.byName||'Someone', ts:r.ts||Date.now()};
+    /* Cap reactors per message: drop the oldest, never the new one. */
+    var ks=Object.keys(map);
+    if(ks.length>RXN_MAX_PER_MSG){
+      var oldest=null, oldestTs=Infinity;
+      ks.forEach(function(k){ var t=(map[k]&&map[k].ts)||0; if(t<oldestTs){ oldestTs=t; oldest=k; } });
+      if(oldest && oldest!==r.byId) delete map[oldest];
+    }
+  }else{
+    /* emoji null = removal (syncs the same way as adding). */
+    var map2=reactions[r.targetId];
+    if(map2){ delete map2[r.byId]; if(!Object.keys(map2).length) delete reactions[r.targetId]; }
+  }
+  saveReactions();
+  updateReactionRow(r.targetId);
+  if(rxnPanelMsgId===r.targetId) renderRxnPanel();
+}
+function sendReaction(targetId, emoji){
+  /* emoji null/'' = remove my reaction. Applied locally first so
+     it shows instantly, then published; the event coming back over
+     the relay is a no-op because state is keyed by reactor. */
+  var r={kind:'reaction', v:1, id:'r_'+uid(), targetId:targetId, emoji:emoji||null, byId:myId, byName:myName, ts:Date.now()};
+  applyReaction(r);
+  publishReaction(r);
+}
+function toggleReaction(targetId, emoji){
+  var mine=(reactions[targetId]||{})[myId];
+  if(mine && mine.emoji===emoji) sendReaction(targetId, null);
+  else sendReaction(targetId, emoji);
+}
+function publishReaction(r){
+  var mqttOk=!!(client && client.connected);
+  var eligible=isNostrEligible(r);
+  if(mqttOk){
+    var okPub=publish(T_REACT, r);
+    if(eligible) nostrPublish('reaction', r);
+    if(!okPub) queuePendingReaction(r);
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('reaction', r).then(function(ok){ if(!ok) queuePendingReaction(r); });
+  }else{
+    queuePendingReaction(r);
+  }
+}
+var pendingReactions=[];   /* reactions made while offline — sent when Live again */
+function queuePendingReaction(r){
+  if(pendingReactions.length>=50) return;
+  for(var i=0;i<pendingReactions.length;i++){ if(pendingReactions[i].id===r.id) return; }
+  pendingReactions.push(r);
+}
+function flushPendingReactions(){
+  if(!pendingReactions.length) return;
+  var q=pendingReactions.slice(); pendingReactions=[];
+  q.forEach(function(r){ publishReaction(r); });
+}
+/* ---- message menu (long-press / right-click) ---- */
+var msgMenuMsg=null;
+function positionPopup(el, x, y){
+  if(!el) return;
+  var app=$('app');
+  var rect={left:0, top:0, width:360, height:640};
+  if(app && app.getBoundingClientRect){ try{ var r=app.getBoundingClientRect(); if(r) rect=r; }catch(e){} }
+  var w=(typeof window!=='undefined' && window.innerWidth)||rect.width||360;
+  var h=(typeof window!=='undefined' && window.innerHeight)||rect.height||640;
+  var px=(typeof x==='number'?x:w/2)-rect.left;
+  var py=(typeof y==='number'?y:rect.top)-rect.top;
+  var ew=el.offsetWidth||200, eh=el.offsetHeight||120;
+  px=Math.max(8, Math.min(px, w-ew-8));
+  py=Math.max(8, Math.min(py, h-eh-8));
+  el.style.left=px+'px'; el.style.top=py+'px';
+}
+function openMsgMenu(m, x, y){
+  if(!m || !m.id) return;
+  msgMenuMsg=m;
+  closeRxnPicker();
+  var menu=$('msgMenu');
+  positionPopup(menu, x, y);
+  menu.classList.add('open');
+}
+function closeMsgMenu(){ var menu=$('msgMenu'); if(menu) menu.classList.remove('open'); msgMenuMsg=null; }
+$('msgMenuReply').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startReply(m); });
+$('msgMenuReact').addEventListener('click', function(){
+  var m=msgMenuMsg; if(!m) return;
+  var menu=$('msgMenu');
+  var r=null;
+  if(menu && menu.getBoundingClientRect){ try{ r=menu.getBoundingClientRect(); }catch(e){} }
+  openRxnPicker(m.id, r ? (r.left+20) : undefined, r ? (r.bottom+8) : undefined);
+});
+$('replyCancelBtn').addEventListener('click', cancelReply);
+/* Tap anywhere outside the menu/picker closes it — and swallows
+   that tap, so it does not also open the player under it. */
+if(document.addEventListener){
+  document.addEventListener('click', function(e){
+    var menu=$('msgMenu'), picker=$('rxnPicker');
+    var menuOpen=menu && menu.classList.contains('open');
+    var pickerOpen=picker && picker.classList.contains('open');
+    if(!menuOpen && !pickerOpen) return;
+    var t=e && e.target;
+    if(t && t.closest && (t.closest('#msgMenu') || t.closest('#rxnPicker'))) return;
+    closeMsgMenu(); closeRxnPicker();
+    if(e && e.stopPropagation) e.stopPropagation();
+  }, true);
+}
+/* ---- reaction picker ---- */
+var rxnTarget=null;      /* msgId the picker is open for, or null */
+var emojiPanelMode=null; /* null = typing emoji into the composer; 'reaction' = pick a reaction emoji */
+function openRxnPicker(msgId, x, y){
+  if(!msgId) return;
+  rxnTarget=msgId;
+  renderRxnPicker();
+  var p=$('rxnPicker');
+  positionPopup(p, x, y);
+  p.classList.add('open');
+  closeMsgMenu();
+}
+function closeRxnPicker(){ var p=$('rxnPicker'); if(p) p.classList.remove('open'); }
+function renderRxnPicker(){
+  var p=$('rxnPicker'); if(!p || !rxnTarget) return;
+  var mine=(reactions[rxnTarget]||{})[myId];
+  var html='';
+  RXN_QUICK.forEach(function(e2){
+    html+='<button type="button" class="rxn-quick'+((mine&&mine.emoji===e2)?' mine':'')+'" data-rxn="'+esc(e2)+'" aria-label="React '+esc(e2)+'">'+esc(e2)+'</button>';
+  });
+  html+='<button type="button" class="rxn-quick rxn-plus" data-rxn-plus="1" aria-label="More emoji">+</button>';
+  p.innerHTML=html;
+  var btns=p.querySelectorAll('[data-rxn]');
+  for(var i=0;i<btns.length;i++){
+    (function(b){
+      b.addEventListener('click', function(){
+        var target=rxnTarget;
+        var emoji=b.getAttribute('data-rxn');
+        closeRxnPicker();
+        if(target && emoji) toggleReaction(target, emoji);
+      });
+    })(btns[i]);
+  }
+  var plus=p.querySelector('[data-rxn-plus]');
+  if(plus) plus.addEventListener('click', function(){ openEmojiForReaction(); });
+}
+function openEmojiForReaction(){
+  /* The existing emoji panel becomes the "any emoji" picker: tapping
+     an emoji there applies it as the reaction instead of typing it
+     into the composer (see the EMOJIS click handler). */
+  emojiPanelMode='reaction';
+  closeRxnPicker();
+  var panel=$('emojiPanel'); if(panel) panel.classList.add('open');
+}
+/* ---- who-reacted panel ---- */
+var rxnPanelMsgId=null, rxnPanelTab='All';
+function openRxnPanel(msgId, tab){
+  if(!msgId) return;
+  rxnPanelMsgId=msgId; rxnPanelTab=tab||'All';
+  renderRxnPanel();
+  $('rxnModalBg').classList.add('open');
+}
+function closeRxnPanel(){ $('rxnModalBg').classList.remove('open'); rxnPanelMsgId=null; }
+function renderRxnPanel(){
+  if(!rxnPanelMsgId) return;
+  var agg=reactionAgg(rxnPanelMsgId);
+  var title=$('rxnTitle'); if(title) title.textContent='Reactions · '+agg.total;
+  var tabs=$('rxnTabs'); if(tabs) tabs.innerHTML='';
+  var tabNames=['All'].concat(agg.list.map(function(g){ return g.emoji; }));
+  if(tabNames.indexOf(rxnPanelTab)<0) rxnPanelTab='All';
+  if(tabs){
+    tabNames.forEach(function(t){
+      var b=document.createElement('button');
+      b.type='button';
+      b.className='rxn-tab'+(t===rxnPanelTab?' active':'');
+      var cnt=0;
+      if(t!=='All'){ for(var i=0;i<agg.list.length;i++){ if(agg.list[i].emoji===t) cnt=agg.list[i].count; } }
+      b.textContent = t==='All' ? 'All' : t+' '+cnt;
+      b.addEventListener('click', function(){ rxnPanelTab=t; renderRxnPanel(); });
+      tabs.appendChild(b);
+    });
+  }
+  var list=$('rxnList'); if(!list) return;
+  list.innerHTML='';
+  var rows=[];
+  var map=reactions[rxnPanelMsgId]||{};
+  for(var by in map){
+    var r=map[by];
+    if(!r || !r.emoji) continue;
+    if(rxnPanelTab!=='All' && r.emoji!==rxnPanelTab) continue;
+    rows.push({by:by, emoji:r.emoji, name:r.name||'Someone', ts:r.ts||0});
+  }
+  rows.sort(function(a,b){ return b.ts-a.ts; });
+  if(!rows.length){ list.innerHTML='<p class="small">No reactions yet.</p>'; return; }
+  rows.forEach(function(row){
+    var d=document.createElement('div'); d.className='rxn-row';
+    var em=document.createElement('span'); em.className='rxn-row-emoji'; em.textContent=row.emoji;
+    var nm=document.createElement('span'); nm.className='rxn-row-name'; nm.textContent=(row.by===myId?'You':row.name);
+    d.appendChild(em); d.appendChild(nm);
+    if(row.by===myId){
+      var rm=document.createElement('button');
+      rm.type='button'; rm.className='rxn-remove'; rm.textContent='Remove';
+      rm.addEventListener('click', function(){ sendReaction(rxnPanelMsgId, null); });
+      d.appendChild(rm);
+    }
+    list.appendChild(d);
+  });
+}
+$('rxnCloseBtn').addEventListener('click', closeRxnPanel);
+
 /* ---------------- composer ---------------- */
 var EMOJIS=['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👏','🙏','❤️','🔥','🎉','👋','🤔','😴','🤣','😅','🙌','💪','🌍','🎵','📷','✈️','🍕','☕','⚽','🎂','💡','✅','❌','⭐','💯'];
 var emojiPanel=$('emojiPanel');
 EMOJIS.forEach(function(e){
   var b=document.createElement('button'); b.type='button'; b.textContent=e;
   b.addEventListener('click', function(){
+    /* Reaction mode: the panel is the "any emoji" picker — tapping
+       an emoji applies it as the reaction instead of typing it. */
+    if(emojiPanelMode==='reaction' && rxnTarget){
+      var target=rxnTarget;
+      emojiPanelMode=null; rxnTarget=null;
+      $('emojiPanel').classList.remove('open');
+      toggleReaction(target, e);
+      return;
+    }
     var inp=$('msgInput'); inp.value+=e; inp.focus(); autoGrow(); sendTyping();
   });
   emojiPanel.appendChild(b);
 });
-$('emojiBtn').addEventListener('click', function(){ emojiPanel.classList.toggle('open'); });
+$('emojiBtn').addEventListener('click', function(){
+  var p=$('emojiPanel');
+  p.classList.toggle('open');
+  if(!p.classList.contains('open')){ emojiPanelMode=null; rxnTarget=null; }
+});
 function autoGrow(){
   var inp=$('msgInput'); inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,110)+'px';
 }
@@ -3600,6 +4118,7 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
 initTheme();     /* follows the device, unless the user picked a theme */
 renderHeader();
 loadMediaState();        /* playback positions remembered for this session */
+loadReactions();         /* reaction chips remembered on this device */
 restorePendingUploads(); /* an upload interrupted by a reload comes back as "pick the file again" */
 wireFsPlayer();          /* fullscreen player, swipe, back/Escape, upload pause on hide */
 renderAll();

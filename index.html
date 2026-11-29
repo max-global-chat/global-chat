@@ -163,6 +163,12 @@
   .msg.out .bubble{background:var(--wa-bubble-out); border-top-right-radius:2px;}
   .sender{font-size:13px; font-weight:700; color:#e67e22; margin-bottom:2px;}
   .msg.out .sender{color:#128c7e;}
+  .admin-badge{display:inline-block; font-size:10px; font-weight:700; color:#075e54; background:#d9fdd3; border:1px solid #b8e6a3; border-radius:8px; padding:1px 6px; margin-left:6px; vertical-align:1px;}
+  [data-theme="dark"] .admin-badge{color:#a8e6a1; background:#14342a; border-color:#2a5a3a;}
+  .admin-row{display:flex; align-items:center; gap:8px; min-height:44px; padding:6px 0; border-bottom:1px solid var(--border);}
+  .admin-row:last-child{border-bottom:none;}
+  .admin-row .admin-name{flex:1 1 auto; min-width:0; font-weight:600;}
+  .admin-row .admin-you{color:var(--text-dim); font-weight:400; font-size:13px;}
   .meta{font-size:11px; color:var(--wa-muted); text-align:right; margin-top:3px; float:right; margin-left:8px;}
   .meta svg{width:14px; height:14px; vertical-align:-2px;}
   .meta .tick{color:#8696a0;}
@@ -671,12 +677,11 @@
     <span id="connDetail">Trying to connect…</span>
   </footer>
 
-  <!-- ===== Group name & logo & disappearing-messages timer — the ONLY editable settings ===== -->
+  <!-- ===== Group info: name & logo, disappearing timer, admins — the ONLY editable settings ===== -->
   <div class="modal-bg" id="metaModalBg">
     <div class="modal">
-      <h2>Group name &amp; logo</h2>
-      <p>Anyone in the group can change the group name, the logo, and the disappearing-messages timer — that is all anyone can change here.
-      There are no other settings, no admin panel, and nothing else can be edited.</p>
+      <h2>Group info</h2>
+      <p>Anyone in the group can change the group name and the logo. Admins can also change the disappearing-messages timer, delete any member's message for everyone, and manage the admin list. There are no other settings and nothing else can be edited.</p>
       <div class="center">
         <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
         <div class="logo-fallback" id="logoPreviewFallback">G</div>
@@ -695,12 +700,15 @@
         <option value="604800000">7 days</option>
         <option value="7776000000">90 days</option>
       </select>
-      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays.</p>
+      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays. Once the room has admins, only admins can change the timer.</p>
+      <label>Group admins</label>
+      <div id="adminSection"></div>
+      <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
       </div>
-      <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name, logo and disappearing-messages timer can be changed.<br>
+      <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name, logo, disappearing-messages timer and admin list can be changed.<br>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Everything else — the room, the code, the connection, the settings — is fixed and cannot be changed from this app.</div>
       <div class="row">
         <button class="btn ghost" id="myNameBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Change my display name</button>
@@ -957,7 +965,8 @@ var IC = {
   eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
   eyeOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
   keep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
-  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
 };
 var BROKERS = [
   {name:'EMQX',      url:'wss://broker.emqx.io:8084/mqtt'},
@@ -1317,6 +1326,10 @@ function setMyName(raw){
 var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
 var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
 var lastDisappearTs = 0;   /* timestamp of the last disappearing-timer change this client knows about (see applyMeta) */
+var admins=[];               /* [{id, name}] — room admin list, synced in the group meta */
+var lastAdminsTs=0;          /* timestamp of the last admin-list change this client knows */
+var lastAdminsBy='';         /* device id that made the last admin-list change */
+var lastDisappearBy='';      /* device id that set the current disappearing timer */
 try{
   var savedMeta = JSON.parse(localStorage.getItem(LS_META) || 'null');
   if(savedMeta && typeof savedMeta.name==='string' && savedMeta.name.trim()){
@@ -1327,8 +1340,83 @@ try{
     /* Pre-fix saves have no disappearTs: fall back to the meta ts, which
        is the time of the last meta this client applied. */
     lastDisappearTs = (typeof savedMeta.disappearTs==='number' && isFinite(savedMeta.disappearTs)) ? savedMeta.disappearTs : (savedMeta.ts || 0);
+    if(Array.isArray(savedMeta.admins)) admins=cleanAdminList(savedMeta.admins);
+    lastAdminsTs = (typeof savedMeta.adminsTs==='number' && isFinite(savedMeta.adminsTs)) ? savedMeta.adminsTs : (savedMeta.ts || 0);
+    lastAdminsBy = (typeof savedMeta.adminsBy==='string') ? savedMeta.adminsBy : '';
+    lastDisappearBy = (typeof savedMeta.disappearBy==='string') ? savedMeta.disappearBy : '';
   }
 }catch(e){}
+/* ---------------- admins (WhatsApp parity) ----------------
+   WhatsApp behaviour: unlimited admins; any admin can promote or
+   demote; admins can delete any member's message for everyone
+   (named in the placeholder), and in groups over 32 members @all
+   is admins-only. Adapted honestly to this room, which has no
+   accounts, no login and no server — identity is per device
+   (myId), so admin status is a per-device claim carried in the
+   group meta, not an identity a server vouches for.
+   - The list lives in the group meta (retained MQTT + Nostr
+     'meta', same path as name/logo/timer) with its OWN clock
+     (adminsTs, same discipline as the timer's disappearTs): a
+     stale meta publish can never wipe a newer list, and a name
+     change re-publishing the whole object cannot move it.
+   - Bootstrap: while the list is empty, the FIRST member who
+     claims admin becomes one. After that only existing admins
+     can add or remove admins.
+   - An admin who leaves the room stays listed until an admin
+     removes them (there is no presence-based demotion: a member
+     offline for an hour is not "gone", they are just offline).
+   - Two clients claiming the first seat at the same instant can
+     each end up believing they are the sole admin (no server to
+     serialize the claims); the next meta publish from either side
+     converges the room onto the newer list. Noted, not fixed:
+     fixing it needs an authority.
+   HONEST LIMIT: without a server there is no authentication, so
+   a modified client can forge admin status or an admin's delete
+   event. What is built is honest-client behaviour for trusting
+   friends; real enforcement needs an authoritative server. */
+function cleanAdminList(list){
+  var out=[], seen={};
+  (list||[]).forEach(function(a){
+    if(!a || typeof a.id!=='string' || !a.id) return;
+    if(seen[a.id]) return;
+    seen[a.id]=true;
+    out.push({id:a.id, name:(typeof a.name==='string' && a.name.trim()) ? a.name.trim().slice(0,30) : 'Someone'});
+  });
+  return out.slice(0,50);
+}
+function saveMetaLocal(){
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy})); }catch(e){}
+}
+function isAdminById(id){
+  if(!id) return false;
+  for(var i=0;i<admins.length;i++){ if(admins[i].id===id) return true; }
+  return false;
+}
+function isAdmin(id){ return isAdminById(id===undefined?myId:id); }
+function adminsExist(){ return admins.length>0; }
+function seenMembers(){
+  /* Members this client has seen, as {id, name}: live presence
+     peers first (most recently active), then senders in the store,
+     then myself. De-duplicated by device id. */
+  var out=[], seen={};
+  function add(id, name){
+    if(!id || !name || seen[id]) return;
+    seen[id]=true; out.push({id:id, name:String(name)});
+  }
+  var pids=Object.keys(peers||{});
+  pids.sort(function(a,b){ return (peers[b].lastSeen||0)-(peers[a].lastSeen||0); });
+  pids.forEach(function(id){ if(peers[id]) add(id, peers[id].name); });
+  var recent=(messages||[]).slice(-200);
+  for(var i=recent.length-1;i>=0;i--){ if(recent[i]) add(recent[i].fromId, recent[i].name); }
+  add(myId, myName);
+  return out;
+}
+function seenMemberCount(){ return seenMembers().length; }
+function canUseAll(){
+  /* WhatsApp: @all is for everyone in groups of 32 or fewer;
+     above that, admins only. */
+  return seenMemberCount()<=32 || isAdminById(myId);
+}
 function applyMeta(data, ts){
   /* Single place where a group name/logo change is applied, from
      either transport.
@@ -1360,15 +1448,59 @@ function applyMeta(data, ts){
     groupLogo = (typeof data.logo==='string') ? data.logo : '';
     appliedName=true;
   }
+  /* Admin list FIRST, so the timer gate below is judged against the
+     admin list as just applied: a bundled meta that adds an admin
+     and sets a timer in one object must work. The list has its own
+     clock (data.adminsTs), like the timer's. Apply-side gate: once
+     the room HAS admins, only a current admin may change the list
+     — a meta from a non-admin (or a forged one) is ignored. While
+     the list is empty any first claim is accepted (the bootstrap
+     rule). A missing adminsTs falls back to the whole-object ts,
+     like the timer's missing disappearTs. */
+  var appliedAdmins=false, adminsChanged=false;
+  var ats = (typeof data.adminsTs==='number' && isFinite(data.adminsTs)) ? data.adminsTs : gts;
+  if(Array.isArray(data.admins) && ats >= lastAdminsTs){
+    var newAdmins=cleanAdminList(data.admins);
+    var aby=(typeof data.adminsBy==='string')?data.adminsBy:'';
+    appliedAdmins=true;
+    if(JSON.stringify(newAdmins)!==JSON.stringify(admins)){
+      if(admins.length && aby && !isAdminById(aby)){
+        /* a non-admin trying to rewrite the admin list: ignore it */
+      }else{
+        admins=newAdmins; lastAdminsTs=ats; lastAdminsBy=aby;
+        adminsChanged=true;
+      }
+    }else if(ats>lastAdminsTs){
+      lastAdminsTs=ats; lastAdminsBy=aby;
+    }
+  }
   var dts = (typeof data.disappearTs==='number' && isFinite(data.disappearTs)) ? data.disappearTs : gts;
   if(typeof data.disappear==='number' && DISAPPEAR_MS.indexOf(data.disappear)>=0 && dts >= lastDisappearTs){
-    disappearMs=data.disappear;
-    lastDisappearTs=dts;
-    appliedTimer=true;
+    /* Apply-side gate for the timer too: once the room HAS admins,
+       a timer change stamped by a non-admin is ignored. A missing
+       disappearBy (older clients) is accepted, as is any change
+       while the room has no admins. */
+    var dby=(typeof data.disappearBy==='string')?data.disappearBy:'';
+    if(data.disappear!==disappearMs && admins.length && dby && !isAdminById(dby)){
+      /* not an admin's change: leave the timer alone */
+    }else{
+      disappearMs=data.disappear;
+      lastDisappearTs=dts;
+      if(dby) lastDisappearBy=dby;
+      appliedTimer=true;
+    }
   }
-  if(!appliedName && !appliedTimer) return;
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs})); }catch(e){}
+  if(!appliedName && !appliedTimer && !appliedAdmins) return;
+  saveMetaLocal();
   renderHeader();
+  if(appliedAdmins && adminsChanged){
+    /* The admin badges on bubbles and the admin list in Group info
+       follow the list — re-render (admin changes are rare, so a
+       full re-render is acceptable). */
+    var sel=$('disappearSelect'); if(sel) sel.disabled = admins.length>0 && !isAdminById(myId);
+    renderAdminSection();
+    renderAll();
+  }
 }
 var messages = [];                                /* in-memory history, capped at MAX_HISTORY */
 var peers = {};                                   /* id -> {name, lastSeen}, capped at PEER_CAP */
@@ -1786,7 +1918,7 @@ function buildMessageWrap(m, prevDay){
   wrap.className='msg '+(mine?'out':'in');
   wrap.setAttribute('data-mid', m.id);
   var html='<div class="bubble">';
-  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+'</div>';
+  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
   /* A reply carries its quote with it (replyTo: {id, sender, snippet}),
      so the quoted preview renders even when the original message has
      not loaded yet — e.g. it is outside the windowed list. Tapping
@@ -1795,7 +1927,7 @@ function buildMessageWrap(m, prevDay){
     /* A deleted message is only a placeholder — no quote, text,
        media, thumbnail or player is left behind, and no actions
        are offered for it. */
-    html+='<div class="deleted-msg">'+IC.trash+'<span>This message was deleted</span></div>';
+    html+='<div class="deleted-msg">'+IC.trash+'<span>'+(m.deletedByAdmin?'This message was deleted by admin '+esc(m.deletedBy||'Someone'):'This message was deleted')+'</span></div>';
   }else{
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
   if(m.forwardOf) html+=forwardHtml(m);   /* a forwarded copy labels itself and names its original sender */
@@ -3238,7 +3370,7 @@ function nostrConnect(){
            fresh envelope created_at. */
         if(!nostrMetaRepublished && lastMetaTs>0){
           nostrMetaRepublished=true;
-          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs});
+          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy});
         }
       }
     });
@@ -3273,9 +3405,9 @@ function publishMeta(retained){
      timer's own clock (see applyMeta): a name/logo change must not
      re-stamp the timer, or a stale client renaming the group would
      wipe a newer timer with a fresh overall ts. */
-  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs};
+  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy};
   lastMetaTs = meta.ts;
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs})); }catch(e){}
+  saveMetaLocal();
   publish(T_META, meta, {retain: retained!==false, qos:0});
   nostrPublish('meta', meta);
 }
@@ -4365,7 +4497,15 @@ async function toggleMic(){
 function openMeta(){
   pendingMeta = groupLogo;
   $('metaNameInput').value = groupName;
-  var sel=$('disappearSelect'); if(sel) sel.value=String(disappearMs);
+  var sel=$('disappearSelect');
+  if(sel){
+    sel.value=String(disappearMs);
+    /* Once the room has admins only admins may change the timer —
+       the select is disabled for everyone else (setDisappearTimer
+       refuses them too, so a forged save cannot slip one through). */
+    sel.disabled = admins.length>0 && !isAdminById(myId);
+  }
+  renderAdminSection();
   renderHeader();
   $('metaModalBg').classList.add('open');
 }
@@ -4984,12 +5124,19 @@ function canEditMessage(m){
   return (Date.now()-t)<=EDIT_WINDOW_MS;
 }
 function canDeleteMessage(m){
-  return !!m && !m.deleted && m.type!=='hosted-video-pending' && m.fromId===myId;
+  /* Delete is offered on any published message: your own (delete
+     for everyone or for me) or another member's (delete for me
+     always; delete for everyone only for the author or an admin —
+     see canDeleteForEveryone). */
+  return !!m && !m.deleted && m.type!=='hosted-video-pending';
 }
 function canDeleteForEveryone(m){
   if(!canDeleteMessage(m)) return false;
   var t=usableTs(m); if(t===null) return false;
-  return (Date.now()-t)<=DELETE_WINDOW_MS;
+  if((Date.now()-t)>DELETE_WINDOW_MS) return false;
+  /* The author, or a group admin (WhatsApp: admins can delete any
+     member's message for everyone, named in the placeholder). */
+  return m.fromId===myId || isAdminById(myId);
 }
 /* Rebuild just one visible bubble in place — an edit or a delete
    must not force a full re-render (that would rebuild every bubble,
@@ -5134,7 +5281,16 @@ function openDeleteModal(m){
   delTarget=m;
   var within=canDeleteForEveryone(m);
   $('delEveryoneBtn').disabled=!within;
-  $('delWindowNote').style.display=within?'none':'block';
+  var note=$('delWindowNote');
+  if(!within){
+    var t=usableTs(m);
+    note.textContent=(t!==null && (Date.now()-t)>DELETE_WINDOW_MS)
+      ? 'Delete for everyone is only available within 2 days of sending.'
+      : 'Only the author or a group admin can delete this message for everyone.';
+    note.style.display='block';
+  }else{
+    note.style.display='none';
+  }
   $('delModalBg').classList.add('open');
 }
 function closeDeleteModal(){ $('delModalBg').classList.remove('open'); delTarget=null; }
@@ -5151,6 +5307,8 @@ $('delMeBtn').addEventListener('click', function(){
 });
 $('delCancelBtn').addEventListener('click', closeDeleteModal);
 function sendDelete(targetId){
+  var m=findMessage(targetId);
+  if(m && !canDeleteForEveryone(m)) return;   /* re-checked here, not just in the modal */
   var d={kind:'delete', v:1, id:'d_'+uid(), targetId:targetId, byId:myId, byName:myName, ts:Date.now()};
   applyDelete(d);
   publishDelete(d);
@@ -5160,10 +5318,15 @@ function applyDelete(d){
   var m=findMessage(d.targetId);
   if(!m){ storePendingDelete(d); return; }
   if(m.deleted) return;
-  if(d.byId!==m.fromId) return;   /* only the author can delete for everyone (no admin model here) */
+  /* Only the author, or a group admin, can delete for everyone —
+     a foreign delete event from anyone else is ignored. This is
+     the apply-side check (the menu checks too); it is judged
+     against THIS client's current admin list. */
+  if(d.byId!==m.fromId && !isAdminById(d.byId)) return;
   var mts=usableTs(m); if(mts===null) return;
   if((d.ts||0)-mts > DELETE_WINDOW_MS) return;   /* outside the ~2-day window */
-  m.deleted=true; m.deletedBy=d.byName||'Someone'; m.deletedTs=d.ts||Date.now();
+  var byAdmin = d.byId!==m.fromId && isAdminById(d.byId);
+  m.deleted=true; m.deletedBy=d.byName||'Someone'; m.deletedByAdmin=byAdmin; m.deletedTs=d.ts||Date.now();
   /* Drop the content: a deleted bubble is only a placeholder. */
   m.text=''; m.data=''; m.thumb=''; m.url=''; m.fileName=''; m.fileSize=0; m.duration=0;
   m.edited=false; m.editedTs=null;
@@ -5631,8 +5794,12 @@ $('attachPollBtn').addEventListener('click', function(){ openPollModal(); });
    this client has seen, so an @ in ordinary text (an email address)
    is never highlighted by mistake.
    Honest limits: WhatsApp restricts @all to admins in groups over
-   32 members — this room has no admin model and no server to enforce
-   one, so @all is available to everyone here; and there is no push
+   32 members — that rule is implemented here (canUseAll): at 32 or
+   fewer members seen, anyone may use @all; above that, only admins
+   (the picker hides the @all row for non-admins, and a typed @all
+   from a non-admin is not highlighted). The count is the members
+   this client has seen, so it is a per-client approximation of the
+   room size, not a server count. There is also no push
    notification, so a mention highlights in the chat but does not
    alert the person mentioned. */
 var mentionQuery=null;   /* null = picker closed; otherwise the query after the @ being typed */
@@ -5669,7 +5836,7 @@ function mentionHtml(text){
   var cands=knownMemberNames();
   var hasAll=false;
   for(var i=0;i<cands.length;i++){ if(cands[i].toLowerCase()==='all') hasAll=true; }
-  if(!hasAll) cands.push('all');
+  if(!hasAll && canUseAll()) cands.push('all');   /* @all is admins-only above 32 members (see canUseAll) */
   cands.sort(function(a,b){ return b.length-a.length; });  /* longest first, so "John Doe" wins over "John" */
   var alt=cands.map(function(n){ return n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }).join('|');
   var out='', last=0;
@@ -5700,7 +5867,7 @@ function updateMentionPicker(){
   var ql=q.query.toLowerCase();
   var names=knownMemberNames();
   var list=[];
-  if('all'.indexOf(ql)===0) list.push({name:'all', all:true});
+  if(canUseAll() && 'all'.indexOf(ql)===0) list.push({name:'all', all:true});
   for(var i=0;i<names.length;i++){
     if(names[i].toLowerCase().indexOf(ql)===0) list.push({name:names[i], all:false});
   }
@@ -6146,8 +6313,14 @@ function setDisappearTimer(ms, opts){
      into a different timer. */
   if(DISAPPEAR_MS.indexOf(ms)<0) return false;
   if(ms===disappearMs) return false;
+  /* Admins only, once the room has admins: a non-admin cannot
+     change the timer (the Group info modal also disables the
+     select for them, and applyMeta ignores a timer change stamped
+     by a non-admin — see applyMeta). */
+  if(admins.length && !isAdminById(myId)) return false;
   disappearMs=ms;
   lastDisappearTs=Date.now();   /* this timer change's own timestamp (see applyMeta) */
+  lastDisappearBy=myId;         /* who set it — applyMeta judges a timer change on this */
   renderHeader();
   publishMeta(true);   /* retained: every new joiner sees the new timer */
   if(!(opts && opts.silent)){
@@ -6159,6 +6332,84 @@ function setDisappearTimer(ms, opts){
       : 'Disappearing messages turned off'}, {noReply:true});
   }
   return true;
+}
+/* ---- admins: claim / add / remove (see the state block near applyMeta) ---- */
+function setAdminList(list){
+  /* Local action. While the room has no admins anyone may claim the
+     first seat; once the room HAS admins only a current admin may
+     change the list. Returns false when the caller may not, or when
+     nothing changed. */
+  if(admins.length && !isAdminById(myId)) return false;
+  var next=cleanAdminList(list);
+  if(JSON.stringify(next)===JSON.stringify(admins)) return false;
+  admins=next;
+  lastAdminsTs=Date.now(); lastAdminsBy=myId;
+  saveMetaLocal(); renderHeader(); renderAdminSection(); renderAll();
+  publishMeta(true);   /* retained: every new joiner sees the new list */
+  return true;
+}
+function claimAdmin(){
+  if(admins.length) return false;   /* someone already claimed the first seat */
+  return setAdminList([{id:myId, name:myName}]);
+}
+function addAdmin(id, name){
+  if(!isAdminById(myId)) return false;
+  if(!id || isAdminById(id)) return false;
+  return setAdminList(admins.concat([{id:id, name:name||'Someone'}]));
+}
+function removeAdmin(id){
+  if(!isAdminById(myId)) return false;
+  if(!isAdminById(id)) return false;
+  return setAdminList(admins.filter(function(a){ return a.id!==id; }));
+}
+function renderAdminSection(){
+  var sec=$('adminSection'); if(!sec) return;
+  sec.innerHTML='';
+  var meAdmin=isAdminById(myId);
+  if(!admins.length){
+    var p=document.createElement('p'); p.className='small';
+    p.textContent='No admins yet — the first member to claim it becomes an admin.';
+    sec.appendChild(p);
+    var b=document.createElement('button'); b.type='button'; b.className='btn primary';
+    b.textContent='Become an admin';
+    b.addEventListener('click', function(){ claimAdmin(); });
+    sec.appendChild(b);
+    return;
+  }
+  admins.forEach(function(a){
+    var row=document.createElement('div'); row.className='admin-row';
+    var nm=document.createElement('span'); nm.className='admin-name'; nm.textContent=a.name||'Someone';
+    if(a.id===myId){ var you=document.createElement('span'); you.className='admin-you'; you.textContent=' (you)'; nm.appendChild(you); }
+    row.appendChild(nm);
+    var badge=document.createElement('span'); badge.className='admin-badge'; badge.textContent='Admin';
+    row.appendChild(badge);
+    if(meAdmin){
+      var rm=document.createElement('button'); rm.type='button'; rm.className='btn ghost'; rm.textContent='Remove';
+      rm.addEventListener('click', function(){ removeAdmin(a.id); });
+      row.appendChild(rm);
+    }
+    sec.appendChild(row);
+  });
+  if(meAdmin){
+    var cands=seenMembers().filter(function(m){ return m.id!==myId && !isAdminById(m.id); });
+    if(cands.length){
+      var sel=document.createElement('select'); sel.id='adminAddSelect';
+      cands.forEach(function(m){ var o=document.createElement('option'); o.value=m.id; o.textContent=m.name; sel.appendChild(o); });
+      var add=document.createElement('button'); add.type='button'; add.className='btn ghost'; add.textContent='Add admin';
+      add.addEventListener('click', function(){
+        var id=sel.value, m=null;
+        for(var i=0;i<cands.length;i++){ if(cands[i].id===id) m=cands[i]; }
+        if(m) addAdmin(m.id, m.name);
+      });
+      sec.appendChild(sel); sec.appendChild(add);
+    }else{
+      var np=document.createElement('p'); np.className='small'; np.textContent='No other members seen yet to add.';
+      sec.appendChild(np);
+    }
+  }else{
+    var np2=document.createElement('p'); np2.className='small'; np2.textContent='Only admins can add or remove admins.';
+    sec.appendChild(np2);
+  }
 }
 /* ---- kept messages: personal, like stars ---- */
 function isKept(id){ return !!kept[id]; }

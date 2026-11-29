@@ -2924,19 +2924,40 @@ function markHostedExpired(m){
    progress events: a live retest showed those events can go
    missing entirely (button stuck on "Downloading…" for ~30 s,
    twice) when the file had just been played in the same browser,
-   i.e. when the response is served from cache in a burst. A
-   streaming reader still yields the burst as chunks, so the
-   percentage appears and the save follows; when the response
-   streams normally the percentage rises chunk by chunk, exactly
-   like before. XHR stays as the fallback for environments
-   without fetch/streaming. */
+   i.e. when the response is served from cache in a burst. Yielding
+   chunks alone did NOT fix it live (the fetch path passed 86/86
+   harness checks yet the button still showed no % in 3 runs):
+   the progress UI was only ever written inside the transfer's own
+   callbacks, and a cache-served burst can run all of them
+   back-to-back without the browser ever painting an intermediate
+   value — 'Downloading…' flips straight to 'Download'. So the %
+   is now driven two ways as well: (1) the pump yields to the event
+   loop every ~40 ms of pump time, so each intermediate % gets a
+   paint slot during a burst; (2) a 150 ms interval re-asserts the
+   latest known progress on the live button, so a value that was
+   written to a stale node or overwritten by a re-render is put
+   back. XHR stays as the fallback for environments without
+   fetch/streaming, and the interval covers that path too. */
 function downloadHostedVideo(m, wrap, btn){
   if(!m.url || m.hostedExpired) return;
   if(hostedDownloads[m.id]) return;   /* already downloading */
   var bar=wrap.querySelector('.progress'), fill=wrap.querySelector('.progress > div');
   if(bar) bar.style.display='block';
   btn.disabled=true; btn.textContent='Downloading…';
-  hostedDownloads[m.id]={wrap:wrap, btn:btn, _bar:bar, _fill:fill, xhr:null, _lastText:'Downloading…'};
+  hostedDownloads[m.id]={wrap:wrap, btn:btn, _bar:bar, _fill:fill, xhr:null, _lastText:'Downloading…',
+    _loaded:0, _total:0, _timer:null, _lastYield:Date.now()};
+  /* Paint the latest known progress on the live button, on a timer
+     as well as on every chunk: the timer is the safety net for a
+     % that was written between paints or overwritten by a
+     re-render the record re-pointing missed. It only paints once
+     bytes have actually arrived — during a slow start the button
+     honestly stays on 'Downloading…'. Cleared by resetDl, the
+     single exit for every terminal path (save / fail / error). */
+  function paintDl(){
+    var rec=hostedDownloads[m.id]; if(!rec || !rec._loaded) return;
+    reportProgress(rec._loaded, rec._total);
+  }
+  hostedDownloads[m.id]._timer=setInterval(function(){ paintDl(); }, 150);
   /* The message list is windowed: any re-render replaces the bubble
      nodes, and syncTransferWraps then re-points this record at the
      fresh button. The handlers below must therefore always write to
@@ -2956,6 +2977,7 @@ function downloadHostedVideo(m, wrap, btn){
      hosts that never declare a total. */
   function reportProgress(loaded, total){
     total=total||(m.fileSize||0);
+    var rec=hostedDownloads[m.id]; if(rec){ rec._loaded=loaded; rec._total=total; }
     if(total>0){
       var pct=Math.max(0, Math.min(100, Math.round(loaded/total*100)));
       setDlPct(pct);
@@ -2967,6 +2989,8 @@ function downloadHostedVideo(m, wrap, btn){
   /* Resolve the live button/bar BEFORE deleting the record, so the
      reset lands on the node the user actually sees. */
   function resetDl(){
+    var rec=hostedDownloads[m.id];
+    if(rec && rec._timer){ try{ clearInterval(rec._timer); }catch(e){} }
     var b=dlBtn(), br=dlBar();
     delete hostedDownloads[m.id];
     b.disabled=false; b.textContent='Download';
@@ -3004,6 +3028,21 @@ function downloadHostedVideo(m, wrap, btn){
           return reader.read().then(function(r){
             if(r.done){ saveBlob(new Blob(chunks)); return; }
             if(r.value){ chunks.push(r.value); loaded+=(r.value.length||0); reportProgress(loaded, totalHint); }
+            /* Burst guard (see header comment): a cache-served body
+               can hand the reader all its chunks back-to-back, so
+               every reportProgress runs before the browser paints
+               once and no % is ever seen. Yield to the event loop
+               every ~40 ms of pump time, so each intermediate % gets
+               a paint slot. Costs a few ms at most — a network-paced
+               transfer already yields between reads, so this only
+               bites on bursts. The record check keeps a yield that
+               fires after the download already ended (error path)
+               from pumping a dead reader and double-saving. */
+            var rec=hostedDownloads[m.id];
+            if(rec && Date.now()-(rec._lastYield||0)>40){
+              rec._lastYield=Date.now();
+              return new Promise(function(res){ setTimeout(function(){ if(hostedDownloads[m.id]) res(pump()); else res(); }, 0); });
+            }
             return pump();
           });
         };

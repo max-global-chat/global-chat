@@ -390,6 +390,38 @@
   .mention-sub{font-size:13px; color:var(--wa-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   /* A mention inside a message renders WhatsApp-style: coloured, distinct from plain text. */
   .mention{color:var(--mention); font-weight:600;}
+  /* WhatsApp text formatting: inline code and ```monospace``` blocks. */
+  .msg code{font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.92em;}
+  .msg code.mono-block{display:block; background:rgba(0,0,0,.08); padding:6px 8px; border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere;}
+  /* Stickers render large, like WhatsApp — no bubble background behind them. */
+  .sticker-msg .bubble{background:transparent; box-shadow:none; padding:2px 4px;}
+  .sticker svg{width:128px; height:128px; display:block;}
+  .sticker-missing{font-style:italic; color:var(--wa-muted);}
+  /* A document sent as a file keeps a small thumbnail when it is an
+     image, and a Preview button when it is a PDF. */
+  .file-thumb{width:100%; max-width:100%; height:auto; max-height:40vh; object-fit:contain; border-radius:8px; display:block; margin-bottom:6px;}
+  .preview-btn{
+    background:transparent; color:var(--wa-green-light); border:1px solid var(--wa-green-light);
+    border-radius:16px; padding:6px 12px; font-size:13px; font-weight:600; cursor:pointer; flex:0 0 auto; margin-right:6px;
+  }
+  /* Emoji panel tabs (Emoji / Stickers) and the formatting row — the
+     formatting buttons wrap the composer's selection in WhatsApp
+     markers, so the syntax is discoverable without typing it. */
+  #panelTabs{display:flex; gap:6px; grid-column:1 / -1; padding:2px 4px 4px;}
+  .panel-tab{
+    flex:1 1 0; min-height:40px; border:1px solid var(--border); border-radius:8px;
+    background:transparent; color:var(--wa-text); font-size:14px; font-weight:600; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .panel-tab svg{width:18px; height:18px; color:var(--text-dim);}
+  .panel-tab.active{background:var(--surface-2); border-color:var(--wa-green-light); color:var(--wa-green-light);}
+  #fmtRow{display:flex; gap:6px; grid-column:1 / -1; padding:0 4px 6px;}
+  #emojiPanel button.fmt-btn{
+    flex:1 1 0; min-height:40px; font-size:15px; font-weight:700;
+    border:1px solid var(--border); border-radius:8px; background:var(--surface-2); color:var(--wa-text);
+  }
+  #emojiPanel button.sticker-btn{padding:2px;}
+  #emojiPanel button.sticker-btn svg{width:48px; height:48px; display:block;}
   /* ---------- Polls (WhatsApp parity) ---------- */
   .poll-card{margin:2px 0;}
   .poll-q{font-weight:700; font-size:15px; line-height:1.35; margin-bottom:8px; overflow-wrap:anywhere;}
@@ -680,6 +712,7 @@
   <!-- ===== Attach menu (file / poll) ===== -->
   <div id="attachMenu" role="menu">
     <button id="attachFileBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg> Attach a file</button>
+    <button id="attachDocBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> Send a document</button>
     <button id="attachViewOnceBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> View once photo/video</button>
     <button id="attachPollBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Create a poll</button>
     <button id="attachEventBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Create an event</button>
@@ -1021,6 +1054,8 @@ var IC = {
   calendar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   music:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
   doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  sheet:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>',
+  archive:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
   swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
   reply:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
@@ -1277,6 +1312,7 @@ function saveViewOnceViewed(){
   try{ localStorage.setItem(LS_VIEWONCE, JSON.stringify(viewOnceViewed)); }catch(e){}
 }
 var viewOnceNext=false;   /* one-shot: the next photo/video picked from the attach menu is sent View Once */
+var docNext=false;   /* one-shot: the next file picked from the attach menu is sent as a document — as-is, never compressed (WhatsApp's "send as document" keeps the original quality) */
 function loadDeletedForMe(){
   try{ var o=JSON.parse(localStorage.getItem(LS_DELETED_ME)||'{}'); if(o && typeof o==='object') deletedForMe=o; }catch(e){}
 }
@@ -2004,7 +2040,7 @@ function buildMessageWrap(m, prevDay){
   }
   var wrap=document.createElement('div');
   var mine = m.fromId===myId;
-  wrap.className='msg '+(mine?'out':'in');
+  wrap.className='msg '+(mine?'out':'in')+(m.type==='sticker'?' sticker-msg':'');
   wrap.setAttribute('data-mid', m.id);
   var html='<div class="bubble">';
   if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
@@ -2023,11 +2059,11 @@ function buildMessageWrap(m, prevDay){
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.viewOnce && m.type!=='hosted-video-pending'){ html+=viewOnceHtml(m); }   /* placeholder / Opened / Expired — never the raw media, never a Download button. A pending upload is not a View Once yet: it shows its own upload UI below. */
   else if(m.type==='text'){
-    html+='<span>'+mentionHtml(m.text)+'</span>';
+    html+='<span>'+formatHtml(m.text)+'</span>';
   }else if(m.type==='image'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.image+' Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else html+='<img class="chat-img" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="Photo">';
-    if(m.text) html+='<div>'+mentionHtml(m.text)+'</div>';
+    if(m.text) html+='<div>'+formatHtml(m.text)+'</div>';
   }else if(m.type==='video'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.film+' Video — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else{
@@ -2035,7 +2071,7 @@ function buildMessageWrap(m, prevDay){
       /* Inline video AND a Download button in the same bubble. */
       html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
     }
-    if(m.text) html+='<div>'+mentionHtml(m.text)+'</div>';
+    if(m.text) html+='<div>'+formatHtml(m.text)+'</div>';
   }else if(m.type==='audio'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.music+' Voice note — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else{
@@ -2043,7 +2079,22 @@ function buildMessageWrap(m, prevDay){
       html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
     }
   }else if(m.type==='file'){
-    html+=fileCardHtml(m.fileName, m.fileSize, 'inline', m.id);
+    /* A document bubble: file-type icon, name, size, Download — and
+       a Preview button for PDFs, a thumbnail for images sent as
+       documents. A history stub whose bytes were stripped has its
+       Download disabled and a note instead of a dead button. */
+    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.file+' File — not stored on this device. It is in the shared history and loads from the live connection.</div>';
+    var isPdfDoc=/\.pdf$/i.test(m.fileName||'') || (m.fileType||'')==='application/pdf';
+    var docThumb=(m.data && !m.mediaDropped && /^data:image\//.test(m.data)) ? m.data : '';
+    html+=fileCardHtml(m.fileName, m.fileSize, 'inline', m.id, {preview:isPdfDoc && !!m.data && !m.mediaDropped, thumb:docThumb, noData:(m.mediaDropped || !m.data)});
+  }else if(m.type==='sticker'){
+    /* A sticker renders large, on a transparent bubble — WhatsApp
+       style. The SVG lives in the app (STICKERS), so only the id
+       travels in the message. An unknown id (an older client, or a
+       forged one) renders a plain label, never a crash. */
+    var st=stickerById(m.stickerId);
+    if(st) html+='<div class="sticker" role="img" aria-label="Sticker: '+esc(st.name)+'">'+st.svg+'</div>';
+    else html+='<div class="sticker-missing">Sticker</div>';
   }else if(m.type==='file-offer'){
     /* The offer itself is a persistent history event (via Nostr), so
        it never vanishes on reload or for a late joiner — the thumbnail
@@ -2361,18 +2412,30 @@ function syncTransferWraps(){
     }
   }
 }
-function fileCardHtml(name, size, kind, msgId){
-  var icon = /\.(png|jpe?g|gif|webp)$/i.test(name||'') ? IC.image
-           : /\.(mp4|mov|webm|mkv)$/i.test(name||'') ? IC.film
-           : /\.(mp3|wav|ogg|m4a|webm)$/i.test(name||'') ? IC.music
-           : /\.(pdf)$/i.test(name||'') ? IC.doc : IC.file;
+/* A document's icon follows its extension family (WhatsApp shows a
+   file-type icon in the document card). opts: {preview} adds a
+   Preview button (PDFs only), {thumb} an image thumbnail, {noData}
+   disables Download because the bytes are not on this device yet
+   (a history stub — they come back from the relay on connect). */
+function fileCardHtml(name, size, kind, msgId, opts){
+  var n=String(name||'');
+  var icon = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(n) ? IC.image
+           : /\.(mp4|mov|webm|mkv|avi)$/i.test(n) ? IC.film
+           : /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(n) ? IC.music
+           : /\.(pdf|doc|docx|odt|rtf|txt|md)$/i.test(n) ? IC.doc
+           : /\.(xls|xlsx|csv|ods)$/i.test(n) ? IC.sheet
+           : /\.(ppt|pptx|odp)$/i.test(n) ? IC.doc
+           : /\.(zip|rar|7z|tar|gz|bz2)$/i.test(n) ? IC.archive
+           : IC.file;
   var btn = kind==='inline'
-    ? '<button class="dl-btn" data-dl="'+esc(msgId)+'">Download</button>'
+    ? '<button class="dl-btn" data-dl="'+esc(msgId)+'"'+((opts&&opts.noData)?' disabled':'')+'>Download</button>'
     : '<button class="dl-btn" data-p2p="'+esc(msgId)+'">Download</button>';
-  return '<div class="file-card"><div class="file-icon">'+icon+'</div>'+
-    '<div class="file-info"><div class="file-name">'+esc(name||'file')+'</div>'+
+  var pv = (opts&&opts.preview) ? '<button class="preview-btn" data-preview-doc="'+esc(msgId)+'">Preview</button>' : '';
+  var th = (opts&&opts.thumb) ? '<img class="file-thumb" loading="lazy" decoding="async" src="'+esc(opts.thumb)+'" alt="Preview of '+esc(n||'file')+'">' : '';
+  return th+'<div class="file-card"><div class="file-icon">'+icon+'</div>'+
+    '<div class="file-info"><div class="file-name">'+esc(n||'file')+'</div>'+
     '<div class="file-size">'+fmtSize(size||0)+(kind==='p2p'?' · direct transfer':'')+'</div>'+
-    '<div class="progress" style="display:none"><div></div></div></div>'+btn+'</div>';
+    '<div class="progress" style="display:none"><div></div></div></div>'+pv+btn+'</div>';
 }
 function wireMessageButtons(wrap, m){
   /* ---- Replies & reactions: long-press (touch) / right-click opens
@@ -2451,6 +2514,19 @@ function wireMessageButtons(wrap, m){
   var dl = wrap.querySelector('[data-dl]');
   if(dl) dl.addEventListener('click', function(){
     var a=document.createElement('a'); a.href=m.data; a.download=m.fileName||'file'; a.click();
+  });
+  /* A PDF document's Preview button opens the inline file in a new
+     tab (blob URL — the browser's own PDF viewer). Guarded: in a
+     context with no window.open it is simply a no-op. */
+  var pv = wrap.querySelector('[data-preview-doc]');
+  if(pv) pv.addEventListener('click', function(){
+    var blob=dataUrlToBlob(m.data); if(!blob) return;
+    var url=null;
+    try{ url=URL.createObjectURL(blob); }catch(e){ return; }
+    if(url && typeof window!=='undefined' && window.open){
+      try{ window.open(url, '_blank'); }catch(e){}
+      setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 60000);
+    }
   });
   var img = wrap.querySelector('.chat-img');
   if(img) img.addEventListener('click', function(){
@@ -3635,6 +3711,19 @@ function sendText(){
   sendMessage({type:'text', text:t});
 }
 function fileToDataUrl(file){ return new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(file); }); }
+/* A data URL back into a Blob, so an inline document (e.g. a PDF)
+   can be opened in a new tab for previewing. Returns null on any
+   bad input — never throws. */
+function dataUrlToBlob(dataUrl){
+  try{
+    var mm=/^data:([^;,]+)?(;base64)?,(.*)$/.exec(String(dataUrl||''));
+    if(!mm) return null;
+    var bin=atob(mm[3]||'');
+    var bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    return new Blob([bytes], {type:mm[1]||'application/octet-stream'});
+  }catch(e){ return null; }
+}
 
 function compressImage(file, maxDim, quality){
   return new Promise(function(res, rej){
@@ -3659,12 +3748,44 @@ async function handleFile(file){
      consumed by this pick whether or not it applies, so a later
      file is never accidentally View Once. */
   var vo=viewOnceNext; viewOnceNext=false;
+  var doc=docNext; docNext=false;
   var isImage=/^image\//.test(file.type);
+  /* An animated GIF must never go through compressImageToFit:
+     drawing it to a canvas keeps only the first frame and
+     re-encodes it as JPEG, so the animation dies. The original
+     bytes are sent when they fit a relay event; otherwise the GIF
+     goes as a file offer and the receiver downloads the full
+     animated file. */
+  var isGif=/^image\/gif$/i.test(file.type||'') || /\.gif$/i.test(file.name||'');
   /* Some phones report no MIME type for a video (or a generic one),
      so the extension is a fallback — same rule as mediaTypeOf. */
   var isVideo=/^video\//.test(file.type) || /\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name||'');
   var isAudio=/^audio\//.test(file.type);
   try{
+    if(doc){
+      /* A document is sent as-is — no compression, original file
+         and original quality (a photo sent as a document keeps its
+         full resolution, which is exactly why WhatsApp offers it).
+         Small enough to fit a relay event it goes inline; otherwise
+         a file offer, same as any other large file. */
+      if(file.size<=INLINE_FILE_MAX){
+        var ddata=await fileToDataUrl(file);
+        if(ddata.length<=NOSTR_MAX){
+          sendMessage({type:'file', data:ddata, fileName:file.name, fileSize:file.size, fileType:file.type||''});
+          return;
+        }
+      }
+      offerFile(file); return;
+    }
+    if(isGif){
+      var gdata=await fileToDataUrl(file);
+      if(gdata.length<=NOSTR_MAX){ sendMessage({type:'image', data:gdata, text:'', viewOnce:vo||undefined}); return; }
+      /* Too big for a relay event: a file offer with a still
+         first-frame thumbnail (the canvas draws frame one). */
+      var gthumb='';
+      try{ gthumb=await compressImage(file, 320, 0.5).then(function(b){ return fileToDataUrl(b); }); }catch(e){}
+      offerFile(file, gthumb||''); return;
+    }
     if(isImage){
       /* Shrink step by step until the photo fits a Nostr event
          (~100KB), so it travels live AND stays in history even
@@ -4751,11 +4872,12 @@ function replySnippet(m){
   if(m.type==='image') return m.viewOnce ? 'View once photo' : 'Photo';
   if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? 'View once video' : (m.fileName||'Video');
   if(m.type==='audio') return 'Voice note';
+  if(m.type==='sticker'){ var st2=stickerById(m.stickerId); return st2 ? ('Sticker: '+st2.name) : 'Sticker'; }
   if(m.type==='file'||m.type==='file-offer') return m.fileName||'File';
   return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
 }
 function quoteHtml(rt){
-  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||'Someone')+'</div><div class="quote-text">'+mentionHtml(rt.snippet||'')+'</div></div>';
+  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||'Someone')+'</div><div class="quote-text">'+formatHtml(rt.snippet||'')+'</div></div>';
 }
 function startReply(m){
   if(!m || !m.id) return;
@@ -5084,6 +5206,7 @@ function forwardMessage(m){
   else if(m.type==='video'){ nm.type='video'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.text=m.text||''; }
   else if(m.type==='audio'){ nm.type='audio'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; }
   else if(m.type==='file'){ nm.type='file'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; }
+  else if(m.type==='sticker'){ nm.type='sticker'; nm.stickerId=m.stickerId; }
   else if(m.type==='file-offer'){
     nm.type='file-offer'; nm.fileId=m.fileId; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.fileType=m.fileType; nm.thumb=m.thumb;
     /* The bytes stay with the ORIGINAL sender — the chunk/WebRTC
@@ -5156,6 +5279,7 @@ function openEmojiForReaction(){
   emojiPanelMode='reaction';
   closeRxnPicker();
   var panel=$('emojiPanel'); if(panel) panel.classList.add('open');
+  syncPanelChrome();   /* reaction mode hides the tabs + formatting row */
 }
 /* ---- who-reacted panel ---- */
 var rxnPanelMsgId=null, rxnPanelTab='All';
@@ -5633,7 +5757,7 @@ function pollHtml(m){
   var ended=pollEnded(m);
   var total=agg.totalVotes;
   var html='<div class="poll-card" data-poll="'+esc(m.id)+'">';
-  html+='<div class="poll-q">'+mentionHtml(m.question||'')+'</div>';
+  html+='<div class="poll-q">'+formatHtml(m.question||'')+'</div>';
   (m.options||[]).forEach(function(opt, i){
     var c=agg.counts[i]||0;
     var pct=total>0?Math.round(100*c/total):0;
@@ -5914,7 +6038,7 @@ $('pollAddOptionBtn').addEventListener('click', function(){
 $('pollQuestionInput').addEventListener('input', updatePollCreateBtn);
 $('pollCreateBtn').addEventListener('click', createPoll);
 $('pollCancelBtn').addEventListener('click', closePollModal);
-/* ---- attach menu (file / poll) ---- */
+/* ---- attach menu (file / document / poll / event) ---- */
 function openAttachMenu(x, y){
   var menu=$('attachMenu'); if(!menu) return;
   positionPopup(menu, x, y);
@@ -5922,6 +6046,12 @@ function openAttachMenu(x, y){
 }
 function closeAttachMenu(){ var menu=$('attachMenu'); if(menu) menu.classList.remove('open'); }
 $('attachFileBtn').addEventListener('click', function(){ closeAttachMenu(); $('fileInput').click(); });
+$('attachDocBtn').addEventListener('click', function(){
+  /* Send a document: the next file picked goes as a document — as-is,
+     never compressed — whatever its type (see handleFile). The flag
+     is consumed by that pick. */
+  closeAttachMenu(); docNext=true; $('fileInput').click();
+});
 $('attachViewOnceBtn').addEventListener('click', function(){
   /* One-shot View Once pick: the next photo/video chosen from the
      file picker is sent View Once (see handleFile). The flag is
@@ -6361,6 +6491,31 @@ function mentionHtml(text){
   out+=esc(raw.slice(last));
   return out.replace(/\n/g,'<br>');
 }
+/* WhatsApp text formatting (markdown-lite): *bold* _italic_
+   ~strikethrough~ `code` and ```monospace```. Applied on top of
+   mentionHtml (which already escaped the text and highlighted
+   @names), so a formatted mention still highlights inside the bold.
+   Code spans are stashed first, so markers inside `code` are never
+   formatted, and a marker needs a word boundary on each side — so
+   "file_name" or "2*3" stay plain text, the way WhatsApp behaves.
+   Callers pass raw text; the returned string is safe HTML. */
+function formatHtml(text){
+  var html=mentionHtml(text);
+  var saved=[];
+  function stash(s){ saved.push(s); return '\u0001'+(saved.length-1)+'\u0002'; }
+  html=html.replace(/```([\s\S]+?)```/g, function(mm,c){ return stash('<code class="mono-block">'+c+'</code>'); });
+  html=html.replace(/`([^`\n]+?)`/g, function(mm,c){ return stash('<code>'+c+'</code>'); });
+  html=fmtWrap(html,'*','b');
+  html=fmtWrap(html,'_','i');
+  html=fmtWrap(html,'~','s');
+  html=html.replace(/\u0001(\d+)\u0002/g, function(mm,i){ return saved[+i]; });
+  return html;
+}
+function fmtWrap(html, marker, tag){
+  var m=marker.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  var re=new RegExp('(^|[\\s(>])'+m+'([^'+m+'\\n]+?)'+m+'(?=$|[\\s.,!?;:)\\[<])','g');
+  return html.replace(re, function(all, pre, inner){ return pre+'<'+tag+'>'+inner+'</'+tag+'>'; });
+}
 function mentionAtQuery(){
   var inp=$('msgInput'); if(!inp) return null;
   var v=inp.value||'';
@@ -6631,7 +6786,7 @@ function renderSavedList(){
   rows.forEach(function(m){
     var d=document.createElement('div'); d.className='saved-row';
     var nm=document.createElement('span'); nm.className='sr-name'; nm.textContent=m.name||'Someone';
-    var tx=document.createElement('span'); tx.className='sr-text'; tx.textContent=replySnippet(m);
+    var tx=document.createElement('span'); tx.className='sr-text'; tx.innerHTML=formatHtml(replySnippet(m));
     var tm=document.createElement('span'); tm.className='sr-time'; tm.textContent=fmtTime(m.ts||Date.now());
     var act=document.createElement('button'); act.type='button'; act.className='sr-unpin';
     act.textContent=(savedListKind==='starred')?'Unstar':'Unpin';
@@ -6667,6 +6822,7 @@ function searchTextOf(m){
   }
   if(m.text) parts.push(m.text);
   if(m.fileName) parts.push(m.fileName);
+  if(m.type==='sticker'){ var st=stickerById(m.stickerId); if(st) parts.push('sticker '+st.name); }
   return parts.join(' ');
 }
 function openSearch(){
@@ -6714,7 +6870,7 @@ function renderSearchResults(){
     b.className='search-row'+(i===searchState.idx?' active':'');
     b.setAttribute('data-search-id', id);
     var nm=document.createElement('span'); nm.className='sr-name'; nm.textContent=m.name||'Someone';
-    var tx=document.createElement('span'); tx.className='sr-text'; tx.textContent=replySnippet(m);
+    var tx=document.createElement('span'); tx.className='sr-text'; tx.innerHTML=formatHtml(replySnippet(m));
     var tm=document.createElement('span'); tm.className='sr-time'; tm.textContent=fmtTime(m.ts||Date.now());
     b.appendChild(nm); b.appendChild(tx); b.appendChild(tm);
     b.addEventListener('click', function(){ searchIdxJump(i); });
@@ -6988,7 +7144,7 @@ function viewOnceHtml(m){
   html+='<span><span class="vo-label">View once '+kind+'</span><br><span class="vo-hint">Tap to view — it disappears after you close it</span></span></div>';
   if(m.type==='image' && m.data) html+='<img class="chat-img vo-thumb" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="View once photo — blurred until opened">';
   else if(m.type==='hosted-video' && m.thumb) html+='<img class="chat-img vo-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="View once video — blurred until opened">';
-  if(m.text) html+='<div>'+mentionHtml(m.text)+'</div>';
+  if(m.text) html+='<div>'+formatHtml(m.text)+'</div>';
   return html;
 }
 /* Shared tail of opening the fullscreen viewer: the bubble's
@@ -7023,9 +7179,67 @@ function openViewOnce(m){
   fsOpenNow();
 }
 
+/* ---------------- stickers ----------------
+   WhatsApp stickers send instantly on tap, from packs. There is no
+   free keyless sticker/GIF service to fetch packs from — GIPHY and
+   Tenor both require an API key — so this app ships a small
+   built-in pack of self-contained SVG stickers instead: no external
+   fetch, no key, no emoji glyphs. Only the sticker id travels in
+   the message (the art lives in the app), so a sticker is a tiny
+   relay event. A GIF picker is deliberately NOT included: every GIF
+   search API needs a key, and a fake picker would be worse than
+   none — a GIF file picked from the device still sends and animates
+   (see handleFile). */
+var STICKERS=[
+ {id:'smile', name:'Smile', svg:'<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" fill="#FFD93B" stroke="#E8A100" stroke-width="3"/><circle cx="44" cy="50" r="6" fill="#333"/><circle cx="76" cy="50" r="6" fill="#333"/><path d="M40 72 Q60 90 80 72" fill="none" stroke="#333" stroke-width="5" stroke-linecap="round"/></svg>'},
+ {id:'heart', name:'Heart', svg:'<svg viewBox="0 0 120 120"><path d="M60 100 C30 78 18 58 18 42 C18 28 30 20 42 20 C50 20 57 25 60 31 C63 25 70 20 78 20 C90 20 102 28 102 42 C102 58 90 78 60 100 Z" fill="#E63946" stroke="#B91C2E" stroke-width="3"/></svg>'},
+ {id:'star', name:'Star', svg:'<svg viewBox="0 0 120 120"><polygon points="60,12 74,44 108,46 82,68 90,102 60,84 30,102 38,68 12,46 46,44" fill="#FFC53D" stroke="#E8A100" stroke-width="3" stroke-linejoin="round"/></svg>'},
+ {id:'cat', name:'Cat', svg:'<svg viewBox="0 0 120 120"><path d="M30 55 L22 18 L52 32 Z" fill="#FF9F43" stroke="#E07B00" stroke-width="3" stroke-linejoin="round"/><path d="M90 55 L98 18 L68 32 Z" fill="#FF9F43" stroke="#E07B00" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="66" r="42" fill="#FFB85C" stroke="#E07B00" stroke-width="3"/><circle cx="45" cy="58" r="5" fill="#333"/><circle cx="75" cy="58" r="5" fill="#333"/><path d="M52 74 L60 80 L68 74" fill="none" stroke="#333" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 62 L38 66 M22 76 L38 72 M100 62 L82 66 M98 76 L82 72" stroke="#333" stroke-width="3" stroke-linecap="round"/></svg>'},
+ {id:'rocket', name:'Rocket', svg:'<svg viewBox="0 0 120 120"><path d="M60 8 C78 26 84 48 82 66 L38 66 C36 48 42 26 60 8 Z" fill="#E8EDF2" stroke="#8A97A5" stroke-width="3"/><circle cx="60" cy="46" r="10" fill="#7FD1FF" stroke="#2E86C1" stroke-width="3"/><path d="M38 66 L24 88 L40 82 Z" fill="#E63946" stroke="#B91C2E" stroke-width="2" stroke-linejoin="round"/><path d="M82 66 L96 88 L80 82 Z" fill="#E63946" stroke="#B91C2E" stroke-width="2" stroke-linejoin="round"/><path d="M52 66 L60 96 L68 66 Z" fill="#FF9F43" stroke="#E07B00" stroke-width="2" stroke-linejoin="round"/></svg>'},
+ {id:'coffee', name:'Coffee', svg:'<svg viewBox="0 0 120 120"><path d="M34 44 L34 84 Q34 96 46 96 L74 96 Q86 96 86 84 L86 44 Z" fill="#FFF" stroke="#8A97A5" stroke-width="3"/><path d="M86 52 Q104 52 104 64 Q104 76 86 76" fill="none" stroke="#8A97A5" stroke-width="4"/><path d="M46 34 Q52 26 46 18 M66 34 Q72 26 66 18" fill="none" stroke="#B0BEC5" stroke-width="4" stroke-linecap="round"/><rect x="28" y="100" width="64" height="6" rx="3" fill="#D7DEE6"/></svg>'},
+ {id:'sun', name:'Sun', svg:'<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="26" fill="#FFD93B" stroke="#E8A100" stroke-width="3"/><g stroke="#E8A100" stroke-width="5" stroke-linecap="round"><line x1="60" y1="18" x2="60" y2="28"/><line x1="60" y1="92" x2="60" y2="102"/><line x1="18" y1="60" x2="28" y2="60"/><line x1="92" y1="60" x2="102" y2="60"/><line x1="30" y1="30" x2="37" y2="37"/><line x1="83" y1="83" x2="90" y2="90"/><line x1="90" y1="30" x2="83" y2="37"/><line x1="37" y1="83" x2="30" y2="90"/></g></svg>'},
+ {id:'flower', name:'Flower', svg:'<svg viewBox="0 0 120 120"><g fill="#FF8FB1" stroke="#E0567E" stroke-width="2"><circle cx="60" cy="26" r="16"/><circle cx="88" cy="46" r="16"/><circle cx="80" cy="82" r="16"/><circle cx="40" cy="82" r="16"/><circle cx="32" cy="46" r="16"/></g><circle cx="60" cy="56" r="16" fill="#FFD93B" stroke="#E8A100" stroke-width="3"/><path d="M60 72 L60 104" stroke="#3E9B4F" stroke-width="5" stroke-linecap="round"/></svg>'}
+];
+function stickerById(id){ for(var i=0;i<STICKERS.length;i++){ if(STICKERS[i].id===id) return STICKERS[i]; } return null; }
+function sendSticker(id){
+  /* WhatsApp: a sticker sends instantly on tap — no composer step. */
+  var st=stickerById(id); if(!st) return;
+  var p=$('emojiPanel'); if(p) p.classList.remove('open');
+  emojiPanelMode=null; rxnTarget=null;
+  sendMessage({type:'sticker', stickerId:id});
+}
+
 /* ---------------- composer ---------------- */
 var EMOJIS=['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👏','🙏','❤️','🔥','🎉','👋','🤔','😴','🤣','😅','🙌','💪','🌍','🎵','📷','✈️','🍕','☕','⚽','🎂','💡','✅','❌','⭐','💯'];
 var emojiPanel=$('emojiPanel');
+var emojiBtns=[], stickerBtns=[];   /* the panel's two grids, switched by tab */
+var emojiPanelTab='emoji';          /* 'emoji' | 'stickers' */
+/* Panel chrome, built once at load (the panel's static HTML is just
+   an empty div): an Emoji / Stickers tab row, and a formatting row
+   (B I S code) that wraps the composer's selection in WhatsApp
+   markers, so the syntax is discoverable without typing it. The
+   chrome is compose-only: in reaction mode — when the panel is the
+   "any emoji" picker — the tabs and the formatting row hide. */
+var panelTabs=document.createElement('div'); panelTabs.id='panelTabs';
+var tabEmoji=document.createElement('button'); tabEmoji.type='button'; tabEmoji.id='panelTabEmoji'; tabEmoji.className='panel-tab active'; tabEmoji.textContent='Emoji';
+var tabStickers=document.createElement('button'); tabStickers.type='button'; tabStickers.id='panelTabStickers'; tabStickers.className='panel-tab'; tabStickers.innerHTML=IC.smile+'<span>Stickers</span>';
+tabEmoji.addEventListener('click', function(){ emojiPanelTab='emoji'; syncPanelChrome(); });
+tabStickers.addEventListener('click', function(){ emojiPanelTab='stickers'; syncPanelChrome(); });
+panelTabs.appendChild(tabEmoji); panelTabs.appendChild(tabStickers);
+emojiPanel.appendChild(panelTabs);
+var fmtRow=document.createElement('div'); fmtRow.id='fmtRow';
+[['fmtBold','B','*','*','Bold'],['fmtItalic','I','_','_','Italic'],['fmtStrike','S','~','~','Strikethrough'],['fmtCode','</>','`','`','Code']].forEach(function(f){
+  var b=document.createElement('button'); b.type='button'; b.id=f[0]; b.className='fmt-btn'; b.title=f[4]; b.textContent=f[1];
+  b.addEventListener('click', function(){ wrapComposerSelection(f[2], f[3]); });
+  fmtRow.appendChild(b);
+});
+emojiPanel.appendChild(fmtRow);
+STICKERS.forEach(function(st){
+  var b=document.createElement('button'); b.type='button'; b.className='sticker-btn'; b.title=st.name; b.setAttribute('data-sticker', st.id);
+  b.innerHTML=st.svg;
+  b.addEventListener('click', function(){ sendSticker(st.id); });
+  stickerBtns.push(b); emojiPanel.appendChild(b);
+});
 EMOJIS.forEach(function(e){
   var b=document.createElement('button'); b.type='button'; b.textContent=e;
   b.addEventListener('click', function(){
@@ -7040,13 +7254,42 @@ EMOJIS.forEach(function(e){
     }
     var inp=$('msgInput'); inp.value+=e; inp.focus(); autoGrow(); sendTyping();
   });
-  emojiPanel.appendChild(b);
+  emojiBtns.push(b); emojiPanel.appendChild(b);
 });
+function syncPanelChrome(){
+  var reaction=(emojiPanelMode==='reaction');
+  if(panelTabs) panelTabs.style.display=reaction?'none':'';
+  if(fmtRow) fmtRow.style.display=reaction?'none':'';
+  var showStickers=!reaction && emojiPanelTab==='stickers';
+  emojiBtns.forEach(function(b){ b.style.display=showStickers?'none':''; });
+  stickerBtns.forEach(function(b){ b.style.display=showStickers?'':'none'; });
+  if(tabEmoji) tabEmoji.classList.toggle('active', !showStickers);
+  if(tabStickers) tabStickers.classList.toggle('active', showStickers);
+}
+/* Wrap the composer's selection in markers (or insert an empty pair
+   with the caret between them when nothing is selected). */
+function wrapComposerSelection(before, after){
+  var inp=$('msgInput'); if(!inp) return;
+  var v=inp.value||'';
+  var s=(typeof inp.selectionStart==='number')?inp.selectionStart:v.length;
+  var e=(typeof inp.selectionEnd==='number')?inp.selectionEnd:s;
+  if(s===e){
+    inp.value=v.slice(0,s)+before+after+v.slice(e);
+    var pos=s+before.length;
+    try{ inp.setSelectionRange(pos,pos); }catch(err){}
+  }else{
+    inp.value=v.slice(0,s)+before+v.slice(s,e)+after+v.slice(e);
+    try{ inp.setSelectionRange(s+before.length, e+before.length); }catch(err){}
+  }
+  try{ inp.focus(); }catch(err){}
+  autoGrow(); sendTyping();
+}
 $('emojiBtn').addEventListener('click', function(){
   closeMentionPicker();
   var p=$('emojiPanel');
   p.classList.toggle('open');
   if(!p.classList.contains('open')){ emojiPanelMode=null; rxnTarget=null; }
+  syncPanelChrome();
 });
 function autoGrow(){
   var inp=$('msgInput'); inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,110)+'px';

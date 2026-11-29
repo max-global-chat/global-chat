@@ -1316,6 +1316,7 @@ function setMyName(raw){
 /* ---------------- state ---------------- */
 var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
 var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
+var lastDisappearTs = 0;   /* timestamp of the last disappearing-timer change this client knows about (see applyMeta) */
 try{
   var savedMeta = JSON.parse(localStorage.getItem(LS_META) || 'null');
   if(savedMeta && typeof savedMeta.name==='string' && savedMeta.name.trim()){
@@ -1323,23 +1324,50 @@ try{
     groupLogo = (typeof savedMeta.logo==='string') ? savedMeta.logo : '';
     lastMetaTs = savedMeta.ts || 0;
     if(typeof savedMeta.disappear==='number' && DISAPPEAR_MS.indexOf(savedMeta.disappear)>=0) disappearMs=savedMeta.disappear;
+    /* Pre-fix saves have no disappearTs: fall back to the meta ts, which
+       is the time of the last meta this client applied. */
+    lastDisappearTs = (typeof savedMeta.disappearTs==='number' && isFinite(savedMeta.disappearTs)) ? savedMeta.disappearTs : (savedMeta.ts || 0);
   }
 }catch(e){}
 function applyMeta(data, ts){
   /* Single place where a group name/logo change is applied, from
-     either transport. ts guards against an older copy (e.g. a
-     re-broadcast or a late history event) overwriting a newer one. */
+     either transport.
+     LIVE BUG FIXED (29 Nov 2026): the guard used to be the ENVELOPE
+     time — MQTT arrival time, or the Nostr event's created_at. That
+     let a stale copy win: on every Nostr (re)connect a client
+     re-publishes the meta it already knows with its ORIGINAL data.ts
+     but a FRESH envelope created_at, so receivers treated the stale
+     copy as newer — a joiner with a saved timer of Off wiped a live
+     24h setting room-wide within minutes, and the joiner itself then
+     rejected the real 24h meta as "older" (its own republish echo had
+     already jumped its lastMetaTs to the fresh envelope time), so it
+     never showed the clock badge. The guard is therefore the
+     PAYLOAD's own timestamp (data.ts): the change's true time. A
+     re-published stale copy carries its old data.ts and is ignored.
+     The timer has its OWN clock on top (data.disappearTs, the time
+     of the last timer change): a name/logo change re-publishes the
+     whole meta object, and a client whose timer value is stale would
+     otherwise wipe a newer timer with a fresh overall timestamp.
+     A missing disappearTs (clients on the pre-fix build) falls back
+     to the whole-object ts — those clients age out as the new build
+     deploys. */
   if(!data || typeof data.name!=='string') return;
-  ts = ts || Date.now();
-  if(ts < lastMetaTs) return;
-  lastMetaTs = ts;
-  if(data.name.trim()) groupName = data.name.trim().slice(0,40);
-  groupLogo = (typeof data.logo==='string') ? data.logo : '';
-  /* The disappearing timer rides in the same meta object: an older
-     client sends no disappear field, so an absent/invalid value
-     leaves the current setting alone. */
-  if(typeof data.disappear==='number' && DISAPPEAR_MS.indexOf(data.disappear)>=0) disappearMs=data.disappear;
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs})); }catch(e){}
+  var gts = (typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : (ts || Date.now());
+  var appliedName=false, appliedTimer=false;
+  if(gts >= lastMetaTs){
+    lastMetaTs = gts;
+    if(data.name.trim()) groupName = data.name.trim().slice(0,40);
+    groupLogo = (typeof data.logo==='string') ? data.logo : '';
+    appliedName=true;
+  }
+  var dts = (typeof data.disappearTs==='number' && isFinite(data.disappearTs)) ? data.disappearTs : gts;
+  if(typeof data.disappear==='number' && DISAPPEAR_MS.indexOf(data.disappear)>=0 && dts >= lastDisappearTs){
+    disappearMs=data.disappear;
+    lastDisappearTs=dts;
+    appliedTimer=true;
+  }
+  if(!appliedName && !appliedTimer) return;
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs})); }catch(e){}
   renderHeader();
 }
 var messages = [];                                /* in-memory history, capped at MAX_HISTORY */
@@ -2994,7 +3022,9 @@ function connectToBroker(index){
       if(data.type==='file-offer' && data.fromId===myId){ /* own offer: render locally */ }
       addMessage(data);
     }else if(topic===T_META){
-      applyMeta(data, Date.now());
+      /* Guard on the payload's own ts (see applyMeta): a retained
+         copy delivered late must not overwrite a newer setting. */
+      applyMeta(data, (typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : Date.now());
     }else if(topic===T_PRESENCE){
       if(data.id && data.id!==myId){
         /* Cap: never grow the peer map past PEER_CAP — new arrivals
@@ -3127,7 +3157,7 @@ function handleNostrEvent(ev){
     }
     addMessage(data);
   }
-  else if(chan==='meta'){ applyMeta(data, (ev.created_at||0)*1000 || Date.now()); }
+  else if(chan==='meta'){ applyMeta(data, (typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : ((ev.created_at||0)*1000 || Date.now())); }
   else if(chan==='signal'){
     /* Stale signalling from history must not start a transfer. */
     if(Date.now() - (ev.created_at||0)*1000 < 120000) handleSignal(data);
@@ -3201,10 +3231,14 @@ function nostrConnect(){
         if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
         /* Re-publish the meta we already know, with its ORIGINAL
            timestamp, so it stays in the relays' recent history for
-           the next joiner — without pretending it is a new change. */
+           the next joiner — without pretending it is a new change.
+           The timer rides with its own disappearTs (see applyMeta),
+           so this republish can never wipe a newer timer: receivers
+           judge the timer field on disappearTs, not on this event's
+           fresh envelope created_at. */
         if(!nostrMetaRepublished && lastMetaTs>0){
           nostrMetaRepublished=true;
-          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs});
+          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs});
         }
       }
     });
@@ -3235,10 +3269,13 @@ function publishMeta(retained){
   /* ts lets receivers ignore an older copy arriving late. MQTT keeps
      it retained (new joiners get it on subscribe); Nostr carries the
      same object, and its meta-only history query returns it to new
-     joiners even after hundreds of messages. */
-  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs};
+     joiners even after hundreds of messages. disappearTs is the
+     timer's own clock (see applyMeta): a name/logo change must not
+     re-stamp the timer, or a stale client renaming the group would
+     wipe a newer timer with a fresh overall ts. */
+  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs};
   lastMetaTs = meta.ts;
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs})); }catch(e){}
   publish(T_META, meta, {retain: retained!==false, qos:0});
   nostrPublish('meta', meta);
 }
@@ -6110,6 +6147,7 @@ function setDisappearTimer(ms, opts){
   if(DISAPPEAR_MS.indexOf(ms)<0) return false;
   if(ms===disappearMs) return false;
   disappearMs=ms;
+  lastDisappearTs=Date.now();   /* this timer change's own timestamp (see applyMeta) */
   renderHeader();
   publishMeta(true);   /* retained: every new joiner sees the new timer */
   if(!(opts && opts.silent)){

@@ -244,6 +244,10 @@
   .deleted-msg{display:flex; align-items:center; gap:8px; font-style:italic; color:var(--text-dim); font-size:14px; padding:2px 0;}
   .deleted-msg svg{width:18px; height:18px; flex:0 0 auto;}
   .edited-label{font-size:11px; color:var(--text-dim); font-weight:400;}
+  /* ---------- Forwarding (WhatsApp parity) ---------- */
+  .fwd-label{display:flex; align-items:center; gap:5px; font-size:12.5px; font-style:italic; color:var(--text-dim); margin-bottom:2px;}
+  .fwd-label svg{width:14px; height:14px; flex:0 0 auto;}
+  .fwd-from{font-size:12.5px; color:var(--text-dim); margin-bottom:2px;}
   .reactions{display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;}
   .rxn-chip{
     border:1px solid var(--border); background:var(--chip-bg); color:var(--wa-text);
@@ -727,6 +731,7 @@
   <div id="msgMenu" role="menu">
     <button id="msgMenuReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Reply</button>
     <button id="msgMenuReact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> React</button>
+    <button id="msgMenuForward" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg> Forward</button>
     <button id="msgMenuPin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg> <span class="menu-label">Pin</span></button>
     <button id="msgMenuStar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span class="menu-label">Star</span></button>
     <button id="msgMenuEdit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Edit</button>
@@ -919,6 +924,8 @@ var IC = {
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
   swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
   reply:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+  forward:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>',
+  forwardMany:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l7 7-7 7"/><path d="M12 5l7 7-7 7"/></svg>',
   smile:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
   close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
   pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg>',
@@ -1619,6 +1626,7 @@ function buildMessageWrap(m, prevDay){
     html+='<div class="deleted-msg">'+IC.trash+'<span>This message was deleted</span></div>';
   }else{
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
+  if(m.forwardOf) html+=forwardHtml(m);   /* a forwarded copy labels itself and names its original sender */
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.type==='text'){
     html+='<span>'+mentionHtml(m.text)+'</span>';
@@ -2044,7 +2052,13 @@ function wireMessageButtons(wrap, m){
   });
   var p2p = wrap.querySelector('[data-p2p]');
   if(p2p){
-    if(m.type==='file-offer' && m.fromId===myId){
+    if(m.type==='file-offer' && m.fromId===myId && offers[m.fileId]){
+      /* This client offered the file itself and still holds it: play
+         it in the bubble immediately — no download needed. A copy
+         this client only FORWARDED (fromId is mine, but the file is
+         not in my offers map) is not mine to serve: it falls through
+         to the normal download path, which asks the original sender
+         (offerHolderId) for the bytes. */
       var myFile=offers[m.fileId];
       if(myFile && mediaTypeOf({fileType:myFile.type, fileName:m.fileName})){
         /* Sender's own video/audio offer: the file is right here, so
@@ -3140,14 +3154,17 @@ function publishMessage(m){
     outbox.push(m);
   }
 }
-function sendMessage(m){
+function sendMessage(m, opts){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
   /* A reply in progress attaches to whatever is sent next — text,
      photo, video, file or voice note — and clears the reply bar.
      The replyTo rides inside the normal message JSON, so it syncs
      live and into history exactly like the message itself, and an
-     older client just ignores the unknown field. */
-  if(!m.replyTo && replyTarget) m.replyTo=takeReply();
+     older client just ignores the unknown field. A forward passes
+     {noReply:true}: forwarding must not pick up a reply that was
+     in progress in the composer — the forwarded copy carries only
+     the source message's own reply quote, if it had one. */
+  if(!m.replyTo && replyTarget && !(opts && opts.noReply)) m.replyTo=takeReply();
   if(typeof m.text==='string' && m.text.length>MAX_TEXT_LEN) m.text=m.text.slice(0, MAX_TEXT_LEN);
   /* Show instantly for the sender, but only as sent (✓✓) once a
      publish actually succeeds. While offline it shows ⏳ and is queued
@@ -3797,6 +3814,10 @@ var rtcConfig={ iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:st
    (2) WEBRTC DIRECT TRANSFER (larger files, or if the sender does
        not answer the chunk request — e.g. they run an older version):
        the classic offer/answer/ICE flow. */
+/* A forwarded file offer still belongs to the device that holds
+   the bytes — the chunk/WebRTC request goes to the original sender,
+   not to whoever forwarded the offer (see forwardMessage). */
+function offerHolderId(m){ return (m && m.fileFromId) || (m && m.fromId); }
 function startDownload(m, wrap, btn){
   var fileId=m.fileId;
   if(transfers[fileId]) return;
@@ -3823,7 +3844,7 @@ function startDownload(m, wrap, btn){
   else{
     /* small file: ask the sender for Nostr chunks first */
     state.mode='chunked'; state.chunks=[];
-    sendSignal(m.fromId,'chunk-request',{fileId:fileId});
+    sendSignal(offerHolderId(m),'chunk-request',{fileId:fileId});
     btn.textContent='Waiting for sender…';
     armStallTimer(state, 15000);   /* no first chunk in 15s -> try WebRTC once */
   }
@@ -3888,11 +3909,11 @@ function startWebRTC(state){
     if(m.fileSize && state.receivedBytes>=m.fileSize) finishDownload(fileId);
   };
   dc.onclose=function(){ if(m.fileSize && state.receivedBytes>=m.fileSize) finishDownload(fileId); };
-  pc.onicecandidate=function(e){ if(e.candidate) sendSignal(m.fromId,'ice',{fileId:fileId, ice:e.candidate}); };
+  pc.onicecandidate=function(e){ if(e.candidate) sendSignal(offerHolderId(m),'ice',{fileId:fileId, ice:e.candidate}); };
   armStallTimer(state, 30000);   /* no answer / no data in 30s -> visible error */
   pc.createOffer().then(function(offer){
     return pc.setLocalDescription(offer).then(function(){
-      sendSignal(m.fromId,'offer',{fileId:fileId, sdp:pc.localDescription});
+      sendSignal(offerHolderId(m),'offer',{fileId:fileId, sdp:pc.localDescription});
       btn.textContent='Waiting for sender…';
     });
   }).catch(function(){ failDownload(state); });
@@ -4460,6 +4481,12 @@ function openMsgMenu(m, x, y){
      the message is already pinned; Star shows Unstar when starred. */
   var pn=$('msgMenuPin'), st=$('msgMenuStar');
   var pinnable = m.type!=='hosted-video-pending';
+  /* Forward is offered on any published message whose content this
+     client can actually re-send (a deleted placeholder offers no
+     actions at all — openMsgMenu already returned above — and a
+     media stub with no bytes on this device cannot be forwarded). */
+  var fw=$('msgMenuForward');
+  if(fw) fw.style.display=canForwardMessage(m)?'':'none';
   if(pn){
     pn.style.display=pinnable?'':'none';
     var pl=pn.querySelector('.menu-label'); if(pl) pl.textContent=isPinned(m.id)?'Unpin':'Pin';
@@ -4475,6 +4502,7 @@ function openMsgMenu(m, x, y){
 }
 function closeMsgMenu(){ var menu=$('msgMenu'); if(menu) menu.classList.remove('open'); msgMenuMsg=null; }
 $('msgMenuReply').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startReply(m); });
+$('msgMenuForward').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) forwardMessage(m); });
 $('msgMenuEdit').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startEdit(m); });
 $('msgMenuDelete').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openDeleteModal(m); });
 $('msgMenuPin').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) togglePin(m); });
@@ -4508,6 +4536,82 @@ if(document.addEventListener){
     closeMsgMenu(); closeRxnPicker(); closeAttachMenu();
     if(e && e.stopPropagation) e.stopPropagation();
   }, true);
+}
+/* ---- forwarding (WhatsApp parity) ----
+   WhatsApp behaviour: forward text/media/docs/location/contacts,
+   multi-select; a forwarded message shows a "Forwarded" label (a
+   chain of ≥5 forwards shows "Forwarded many times" with a
+   double-arrow icon), and forwarding media does NOT re-upload —
+   the same bytes serve the new copy. The 5-chats-at-a-time and
+   1-group caps have no meaning in this one-room app (there is
+   nowhere else to forward to), so no cap is applied here; the
+   label and the forward counter are the parts that carry over.
+   A forwarded copy is a NEW message from the forwarder (their
+   name, their ticks, their time) — it never impersonates the
+   original sender — and it carries forwardOf {id, fromName,
+   count} inside the normal message JSON, so it syncs live and
+   into history over the existing MQTT + Nostr path and an older
+   client just shows the message. forwardOf survives saveHistory
+   (it is a plain field, not a transient flag) and a forwarded
+   message sorts chronologically like any other.
+   Honest limit (no server, no authentication): a malicious client
+   could forge a forwardOf in someone else's name, exactly as it
+   could forge a sender name — the UI only ever shows what arrived. */
+var FWD_MANY=5;   /* WhatsApp: a chain of ≥5 forwards is "Forwarded many times" */
+function forwardHtml(m){
+  var f=m.forwardOf; if(!f) return '';
+  var many=(f.count||1)>=FWD_MANY;
+  var icon=many?IC.forwardMany:IC.forward;
+  var label=many?'Forwarded many times':'Forwarded';
+  return '<div class="fwd-label">'+icon+'<span>'+esc(label)+'</span></div>'+
+         '<div class="fwd-from">Forwarded from '+esc(f.fromName||'Someone')+'</div>';
+}
+function canForwardMessage(m){
+  if(!m || !m.id || m.deleted) return false;
+  if(m.type==='hosted-video-pending') return false;   /* not published yet: there is nothing to forward */
+  /* Inline media is forwarded as the bytes on this device — a stub
+     whose media was stripped from localStorage (mediaDropped) has
+     nothing to send. A hosted video or a file offer forwards fine:
+     the URL / the offer rides along, no re-upload. */
+  if((m.type==='image' || m.type==='video' || m.type==='audio' || m.type==='file') && (m.mediaDropped || !m.data)) return false;
+  return true;
+}
+function forwardMessage(m){
+  if(!canForwardMessage(m)) return null;
+  /* The counter lives inside the message and keeps counting up the
+     chain: forwarding an already-forwarded copy increments it and
+     keeps the ORIGINAL sender as the attribution (the content
+     originated with them), so the label still names the right person. */
+  var base=m.forwardOf;
+  var fwd=base ? {id:base.id, fromName:base.fromName||'Someone', count:(base.count||1)+1}
+               : {id:m.id, fromName:m.name||'Someone', count:1};
+  var nm={forwardOf:fwd};
+  if(m.type==='text'){ nm.type='text'; nm.text=m.text||''; }
+  else if(m.type==='image'){ nm.type='image'; nm.data=m.data; nm.text=m.text||''; }
+  else if(m.type==='video'){ nm.type='video'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.text=m.text||''; }
+  else if(m.type==='audio'){ nm.type='audio'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; }
+  else if(m.type==='file'){ nm.type='file'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; }
+  else if(m.type==='file-offer'){
+    nm.type='file-offer'; nm.fileId=m.fileId; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.fileType=m.fileType; nm.thumb=m.thumb;
+    /* The bytes stay with the ORIGINAL sender — the chunk/WebRTC
+       request must still go to them, not to the forwarder (see
+       offerHolderId). A second forward keeps the first holder. */
+    nm.fileFromId=m.fileFromId||m.fromId;
+  }
+  else if(m.type==='hosted-video'){ nm.type='hosted-video'; nm.url=m.url; nm.thumb=m.thumb; nm.duration=m.duration; nm.fileSize=m.fileSize; nm.fileName=m.fileName; nm.fileType=m.fileType; }
+  else if(m.type==='poll'){
+    /* A forwarded poll starts fresh: same question and options, no
+       votes — votes belong to the original poll, keyed by its id. */
+    nm.type='poll'; nm.question=m.question; nm.options=(m.options||[]).slice();
+    nm.allowMultiple=m.allowMultiple; nm.hideVoters=m.hideVoters; nm.endAt=0; nm.ended=false;
+  }
+  else return null;   /* an unknown type is never forwarded */
+  /* A reply keeps its quote — the forwarded copy quotes the same
+     original message the source quoted, not the message it was
+     forwarded from. */
+  if(m.replyTo) nm.replyTo={id:m.replyTo.id, sender:m.replyTo.sender, snippet:m.replyTo.snippet};
+  sendMessage(nm, {noReply:true});
+  return nm;
 }
 /* ---- reaction picker ---- */
 var rxnTarget=null;      /* msgId the picker is open for, or null */

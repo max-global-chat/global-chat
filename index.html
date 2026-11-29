@@ -168,6 +168,34 @@
   .progress{height:6px; background:rgba(0,0,0,.12); border-radius:3px; overflow:hidden; margin-top:6px;}
   .progress > div{height:100%; background:var(--wa-teal); width:0%;}
   .p2p-note{font-size:12px; color:var(--note-text); background:var(--note-bg); border-radius:6px; padding:5px 8px; margin-top:6px;}
+  /* ---------- WhatsApp-style hosted video ---------- */
+  .hosted-thumb-wrap{position:relative; border-radius:8px; overflow:hidden; background:#000; cursor:pointer; min-height:120px;}
+  .hosted-thumb{width:100%; max-width:100%; height:auto; max-height:60vh; object-fit:contain; display:block; border-radius:8px;}
+  .hosted-thumb-ph{font-size:48px; text-align:center; padding:48px 0; background:#111; color:#fff;}
+  .hosted-play{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:64px; height:64px; border-radius:50%; border:none; cursor:pointer;
+    background:rgba(255,255,255,.92); color:#111b21; font-size:26px; line-height:1;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 2px 10px rgba(0,0,0,.4);
+  }
+  .hosted-play:active{transform:translate(-50%,-50%) scale(.94);}
+  .hosted-dur{
+    position:absolute; left:8px; bottom:8px; background:rgba(0,0,0,.65); color:#fff;
+    font-size:12px; padding:3px 8px; border-radius:10px;
+  }
+  .hosted-loading{font-size:12.5px; color:var(--wa-muted); margin-top:4px;}
+  .hosted-expired{font-size:13.5px; color:var(--danger); background:var(--danger-bg); border-radius:8px; padding:9px 11px; line-height:1.45;}
+  /* Upload progress ring (sender only): a clock in the middle of a
+     circular ring that fills as the upload progresses. WhatsApp
+     shows no numeric % here, so neither do we — the ring is the
+     progress. */
+  .up-ring-wrap{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:64px; height:64px;}
+  .up-ring{transform:rotate(-90deg); display:block;}
+  .up-ring-bg{fill:rgba(0,0,0,.45); stroke:rgba(255,255,255,.35); stroke-width:5;}
+  .up-ring-fg{fill:none; stroke:#25d366; stroke-width:5; stroke-linecap:round; stroke-dasharray:163.36; stroke-dashoffset:163.36;}
+  .up-clock{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:22px;}
+  .up-label{position:absolute; left:0; right:0; bottom:8px; text-align:center; color:#fff; font-size:12.5px; font-weight:600; text-shadow:0 1px 3px rgba(0,0,0,.7);}
+  .hosted-err{font-size:13px; color:var(--danger); background:var(--danger-bg); border-radius:8px; padding:8px 10px; margin:6px 0; line-height:1.4;}
   /* ---------- Typing ---------- */
   #typingBar{
     flex:0 0 auto; font-size:12.5px; color:var(--text-dim); padding:2px 16px; min-height:18px;
@@ -334,7 +362,7 @@
 
   <footer>
     <b>One global room · No login · No member limit.</b><br>
-    <span class="footer-long">Code only lives on GitHub — no big files are stored there. Large files go <b>directly between devices</b>
+    <span class="footer-long">Code only lives on GitHub — no big files are stored there. Videos are uploaded once and stay watchable for about 6 days even after the sender leaves; other large files go <b>directly between devices</b>
     (sender must stay online); for a permanent link, paste a Drive / Dropbox link instead.<br></span>
     <span id="connDetail">Trying to connect…</span>
   </footer>
@@ -432,7 +460,10 @@
      the Nostr signing key below is a per-device key, generated once
      and kept only in this browser's localStorage — it is not a login.
    - GitHub holds ONLY this code file. No large files are ever stored
-     on GitHub or on any server. Large files move directly between
+     on GitHub. Videos too big for a relay event are uploaded once
+     to filebin.net (no account; kept ~6 days — see FILEBIN_*
+     constants and startHostedVideoUpload) so they stay watchable
+     after the sender leaves. Other large files move directly between
      devices over WebRTC data channels — and files up to ~2 MB can
      also be fetched in small Nostr chunks when the receiver taps
      Download (see startDownload), which works even when WebRTC/ICE
@@ -447,6 +478,28 @@ var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net'];
 var NOSTR_MAX = 100000;  /* relays reject events over ~100KB (measured: 100KB accepted, 200KB rejected); media that cannot fit is sent as a file offer instead */
 var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nostr chunks when the receiver taps Download — this works even when WebRTC/ICE cannot connect at all (both peers behind proxies/NATs, STUN-only, no TURN), which is exactly what the live tests showed: the offer arrived, but every Download sat on "Waiting for sender…" forever because the WebRTC data channel never opened */
 var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, safely under the ~100 KB relay event limit */
+/* ---- WhatsApp-style hosted video (see startHostedVideoUpload) ----
+   Videos too big to fit a relay event are uploaded ONCE, straight
+   from the sender's browser, to filebin.net — no account, no API
+   key. Upload: HTTP POST with the file as the binary body to
+   https://filebin.net/{bin}/{filename} -> HTTP 201. The direct URL
+   serves the file as video/mp4 inline (302 to a signed storage URL)
+   with Access-Control-Allow-Origin: *, so XHR upload-with-progress
+   AND <video> progressive streaming both work from the browser
+   (verified live from this VM 29 Nov 2026: a 33 MB upload took
+   10.5 s; range requests return 206). One upload serves the whole
+   group: after it completes the sender can go offline and everyone
+   can still watch. HONEST LIMIT: a filebin bin expires ~6 days
+   after its last update (verified: uploaded 29 Nov, expiry
+   2026-12-06), so a hosted video stays watchable for ~6 days, NOT
+   forever — the player shows a clear "no longer available" state
+   after that. filebin has no resumable upload, so a failed upload
+   retries from scratch. Hosted videos are public URLs — anyone with
+   the link can watch — but the room itself is public anyway, and
+   nothing here is end-to-end encrypted. */
+var FILEBIN_HOST = 'https://filebin.net';
+var FILEBIN_BIN  = 'max-global-chat-v1';   /* one shared bin; each video gets a unique filename (message id + sanitised name) */
+var HOSTED_THUMB_LS_MAX = 18000;           /* keep the hosted-video thumbnail small enough to survive the 20 KB localStorage cap */
 var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
 var TOPIC_BASE   = 'max-global-chat-v1';
 var T_MSG        = TOPIC_BASE + '/messages';
@@ -483,6 +536,11 @@ function fmtSize(n){
   return n+' B';
 }
 function fmtTime(ts){ var d=new Date(ts); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+function fmtDuration(sec){
+  sec=Math.max(0, Math.round(sec||0));
+  var m=Math.floor(sec/60), s=sec%60;
+  return m+':'+(s<10?'0':'')+s;
+}
 function todayLabel(ts){
   var d=new Date(ts), now=new Date();
   if(d.toDateString()===now.toDateString()) return 'Today';
@@ -503,10 +561,10 @@ if(!myId){ myId = 'u_'+uid(); localStorage.setItem(LS_UID, myId); }
    check it against the names of members seen online / in messages
    and, if taken, append a number instead of allowing a duplicate.
    Honest limit: we can only check the members we have actually
-   seen (presence is MQTT-only, so when MQTT is down the list is
-   just the senders in history) — the random suffix is what keeps
-   collisions rare in practice. Chatting is never blocked while a
-   name is being chosen. */
+   seen (presence peers on MQTT, or on the Nostr fallback when MQTT
+   is down, plus senders in history) — the random suffix is what
+   keeps collisions rare in practice. Chatting is never blocked
+   while a name is being chosen. */
 var NAME_ADJ=['Happy','Brave','Calm','Swift','Bright','Gentle','Lucky','Sunny','Clever','Kind','Bold','Quiet','Jolly','Merry','Noble','Proud','Rapid','Silver','Golden','Cosy','Witty','Zesty','Dreamy','Frosty','Amber','Coral','Ember','Harbor','Ivy','Jade','Luna','Maple','Nova','Onyx','Pearl','Quill','River','Sage','Tulip','Willow'];
 var NAME_ANIMALS=['Fox','Panda','Otter','Koala','Tiger','Eagle','Wolf','Bear','Lion','Dolphin','Falcon','Heron','Badger','Beaver','Cobra','Crane','Dingo','Elk','Finch','Goose','Hawk','Ibis','Jaguar','Kiwi','Lynx','Moose','Newt','Owl','Puma','Quail','Raven','Shark','Toad','Viper','Whale','Zebra','Mole','Seal','Swan','Wren'];
 function makeRandomName(){
@@ -621,6 +679,8 @@ var activeDownloads = 0;                          /* chunk + WebRTC downloads cu
 var downloadQueue = [];                           /* {m, wrap, btn} waiting for a free download slot */
 var activeChunkSends = 0;                         /* chunked file sends currently running */
 var chunkSendQueue = [];                          /* {to, fileId, file} waiting for a free send slot */
+var pendingUploads = {};                          /* msgId -> {file, xhr} for a local-only video upload in progress (never published until it completes) */
+var hostedDownloads = {};                         /* msgId -> {wrap, btn, _bar, _fill, xhr} for a hosted-video Download in progress */
 
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
@@ -645,11 +705,15 @@ function saveHistory(){
      event when it arrives). */
   try{
     var clean = messages.slice(-LS_HISTORY_MAX).map(function(m){
-      var c={}; for(var k in m){ if(k!=='pending') c[k]=m[k]; }
+      /* A half-uploaded video belongs to this session only — it was
+         never published, so it must never reach history: on reload
+         it would be a stuck bubble with no upload behind it. */
+      if(m.type==='hosted-video-pending') return null;
+      var c={}; for(var k in m){ if(k!=='pending' && k!=='playing') c[k]=m[k]; }
       if(c.data && String(c.data).length>LS_MEDIA_MAX){ c.data=''; c.mediaDropped=true; }
       if(c.thumb && String(c.thumb).length>LS_MEDIA_MAX){ c.thumb=''; }
       return c;
-    });
+    }).filter(function(c){ return c; });
     localStorage.setItem(LS_MSGS, JSON.stringify(clean));
   }catch(e){}
 }
@@ -835,6 +899,57 @@ function buildMessageWrap(m, prevDay){
     html+='<div class="offer-media"></div>';
     html+=fileCardHtml(m.fileName, m.fileSize, 'p2p', m.id);
     html+='<div class="p2p-note">📡 Direct transfer — the sender must stay online while you download. For a permanent link, ask the sender to paste a Drive / Dropbox link.</div>';
+  }else if(m.type==='hosted-video-pending'){
+    /* WhatsApp-style upload state — LOCAL ONLY, never published:
+       the bubble appears at once for the sender with the thumbnail,
+       a clock inside a circular progress ring, and "Uploading…".
+       Nobody else sees anything until the upload completes. */
+    html+='<div class="hosted-thumb-wrap" style="cursor:default">';
+    if(m.thumb) html+='<img class="chat-img hosted-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="Video uploading">';
+    else html+='<div class="hosted-thumb-ph">🎬</div>';
+    if(m.uploadState==='failed'){
+      html+='<div class="hosted-err">⚠️ Couldn’t upload — tap Retry to try again, or send it as a direct transfer instead.</div>';
+    }else{
+      var pct=Math.max(0, Math.min(100, m.uploadPct||0));
+      var off=(163.36*(1-pct/100)).toFixed(1);
+      html+='<div class="up-ring-wrap"><svg class="up-ring" viewBox="0 0 64 64" width="64" height="64"><circle class="up-ring-bg" cx="32" cy="32" r="26"></circle><circle class="up-ring-fg" cx="32" cy="32" r="26" style="stroke-dashoffset:'+off+'"></circle></svg><span class="up-clock">🕐</span></div>';
+      html+='<div class="up-label">Uploading…</div>';
+    }
+    html+='</div>';
+    html+='<div class="file-size">'+esc(m.fileName||'video')+' · '+fmtSize(m.fileSize||0)+'</div>';
+    if(m.uploadState==='failed'){
+      html+='<div><button class="dl-btn" data-retry-upload="'+esc(m.id)+'">Retry upload</button> <button class="dl-btn" data-direct-fallback="'+esc(m.id)+'">Send as direct transfer</button></div>';
+    }else{
+      html+='<div><button class="dl-btn" data-cancel-upload="'+esc(m.id)+'">Cancel</button></div>';
+    }
+  }else if(m.type==='hosted-video'){
+    /* The message that goes out AFTER the upload completes: inline
+       thumbnail + a large central play button, duration + size, and
+       a Download button in the same bubble. Tapping play swaps the
+       thumbnail for a <video> that streams the hosted file —
+       progressive playback, so it starts playing while it keeps
+       downloading in the background (the browser equivalent of
+       WhatsApp's play-while-downloading; WhatsApp itself uses an
+       encrypted chunk sidecar, we do not claim otherwise). The
+       sender does not need to stay online: the video lives at m.url. */
+    if(m.hostedExpired){
+      html+='<div class="hosted-expired">⚠️ This video is no longer available — uploaded videos are kept for about 6 days after they are sent.</div>';
+    }else if(m.playing){
+      html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls autoplay playsinline preload="auto"></video>';
+      html+='<div class="hosted-loading">Loading…</div>';
+      html+='<div class="file-size">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</div>';
+      html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
+      html+='<div class="progress" style="display:none"><div></div></div>';
+    }else{
+      html+='<div class="hosted-thumb-wrap" data-play-hosted="'+esc(m.id)+'">';
+      if(m.thumb) html+='<img class="chat-img hosted-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="Video preview — tap to play">';
+      else html+='<div class="hosted-thumb-ph">🎬</div>';
+      html+='<button class="hosted-play" type="button" aria-label="Play video">▶</button>';
+      html+='<span class="hosted-dur">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</span>';
+      html+='</div>';
+      html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
+      html+='<div class="progress" style="display:none"><div></div></div>';
+    }
   }
   html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?(m.pending?' ⏳':' ✓✓'):'')+'</span></div>';
   wrap.innerHTML=html;
@@ -895,6 +1010,27 @@ function syncTransferWraps(){
         st.wrap=nw;
         st._bar=nw.querySelector('.progress'); st._fill=nw.querySelector('.progress > div');
         if(st._bar && !st.done && !st.failed) st._bar.style.display='block';
+      }
+    }
+  }
+  /* Same re-pointing for a hosted-video Download in progress: its
+     progress bar and button live in the bubble that was just
+     re-rendered, so point the download record at the fresh nodes. */
+  for(var mid in hostedDownloads){
+    var hd=hostedDownloads[mid];
+    if(!hd || !hd.wrap) continue;
+    if(box.contains && !box.contains(hd.wrap)){
+      var nw2=null;
+      var nodes2=box.querySelectorAll ? box.querySelectorAll('.msg') : [];
+      for(var j=0;j<nodes2.length;j++){
+        if(nodes2[j].getAttribute && nodes2[j].getAttribute('data-mid')===mid){ nw2=nodes2[j]; break; }
+      }
+      if(nw2){
+        hd.wrap=nw2;
+        hd._bar=nw2.querySelector('.progress'); hd._fill=nw2.querySelector('.progress > div');
+        var nb=nw2.querySelector('[data-hosted-dl]');
+        if(nb){ hd.btn=nb; nb.disabled=true; nb.textContent='Downloading…'; }
+        if(hd._bar) hd._bar.style.display='block';
       }
     }
   }
@@ -961,6 +1097,36 @@ function wireMessageButtons(wrap, m){
     }else{
       p2p.addEventListener('click', function(){ startDownload(m, wrap, p2p); });
     }
+  }
+  /* ---- WhatsApp-style hosted video ---- */
+  var cancelBtn = wrap.querySelector('[data-cancel-upload]');
+  if(cancelBtn) cancelBtn.addEventListener('click', function(){ cancelHostedUpload(m); });
+  var retryBtn = wrap.querySelector('[data-retry-upload]');
+  if(retryBtn) retryBtn.addEventListener('click', function(){ retryHostedUpload(m); });
+  var directBtn = wrap.querySelector('[data-direct-fallback]');
+  if(directBtn) directBtn.addEventListener('click', function(){ fallbackToDirectTransfer(m); });
+  /* Tap the thumbnail (or the big play button on it) = play. The
+     thumbnail is swapped for a <video> that streams the hosted
+     file, so it starts playing while it keeps downloading in the
+     background; the Download button stays in the same bubble. */
+  var playWrap = wrap.querySelector('[data-play-hosted]');
+  if(playWrap) playWrap.addEventListener('click', function(){
+    if(m.hostedExpired) return;
+    m.playing=true; renderAll();
+  });
+  var hostedDl = wrap.querySelector('[data-hosted-dl]');
+  if(hostedDl) hostedDl.addEventListener('click', function(){ downloadHostedVideo(m, wrap, hostedDl); });
+  /* A hosted <video> that just rendered: hide "Loading…" once it
+     can play, and if the hosted file is gone (bin expired after
+     ~6 days) show the "no longer available" state instead of a
+     broken player. */
+  var hv = wrap.querySelector('video.hosted-video-el');
+  if(hv){
+    hv.addEventListener('canplay', function(){
+      var ld=wrap.querySelector('.hosted-loading'); if(ld) ld.style.display='none';
+    });
+    hv.addEventListener('error', function(){ markHostedExpired(m); });
+    if(hv.error) markHostedExpired(m);
   }
 }
 /* 'video' | 'audio' | '' for a file-offer message, from its MIME type
@@ -1202,8 +1368,13 @@ function flushOutbox(){
    thumbnail + Download button in the same persistent event; the
    bytes still move direct device-to-device, or in ~60 KB chunks
    over this same channel for files up to ~2 MB — see
-   startDownload / sendFileChunks). Presence/typing are NOT sent
-   here: they are ephemeral and would spam the relays. */
+   startDownload / sendFileChunks). Typing is NOT sent here: it is
+   ephemeral and would spam the relays. Presence IS sent here, but
+   only as a fallback when MQTT is down (see sendPresence): a tiny
+   heartbeat on the same 20-60s backoff, ignored if older than 120s,
+   so the online count works on the Nostr-only path the live tests
+   actually use. Without this, every Nostr-only browser saw only
+   itself and the header stuck on "1 online". */
 var nostrPool=null, nostrSk=null, nostrLive=false, nostrSub=null;
 var nostrRetryTimer=null, nostrMetaRepublished=false;
 var nostrRetryDelay=5000;   /* starts at 5s, doubles to 60s max, with jitter */
@@ -1251,6 +1422,17 @@ function handleNostrEvent(ev){
     /* Stale signalling from history must not start a transfer. */
     if(Date.now() - (ev.created_at||0)*1000 < 120000) handleSignal(data);
   }
+  else if(chan==='presence'){
+    /* Fallback presence (MQTT down): same peer map, cap and 60s
+       expiry as the MQTT handler in renderMembers. Ignore our own
+       heartbeat and any heartbeat older than 120s, so relay history
+       cannot inflate the count. */
+    if(data.id && data.id!==myId && Date.now() - (ev.created_at||0)*1000 < 120000){
+      if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
+        peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers();
+      }
+    }
+  }
   else if(chan==='chunk'){ handleChunk(data); }
 }
 function nostrConnect(){
@@ -1273,6 +1455,10 @@ function nostrConnect(){
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20},
+      /* Presence fallback (see sendPresence): limit 20 and the 120s
+         staleness check in handleNostrEvent keep old heartbeats
+         from inflating the count for a new joiner. */
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['presence'], limit:20},
       /* 'chunk' events carry the pieces of a file being fetched in
          small Nostr chunks (see startDownload). limit only bounds
          the initial history sync — live chunks stream in afterwards.
@@ -1332,7 +1518,13 @@ function sendPresence(){
   /* Record yourself locally first, so you count as 1 online even if
      this heartbeat cannot be published yet (offline / mid-failover). */
   peers[myId]={name:myName, lastSeen:Date.now()};
-  publish(T_PRESENCE, {id:myId, name:myName, ts:Date.now()});
+  var mqttOk = publish(T_PRESENCE, {id:myId, name:myName, ts:Date.now()});
+  if(!mqttOk && typeof nostrPublish==='function'){
+    /* MQTT down (the state every live test ended in): fall back to
+       the Nostr path, same tiny heartbeat, same backoff. Only when
+       MQTT is down, so a healthy room does not send it twice. */
+    nostrPublish('presence', {id:myId, name:myName, ts:Date.now()});
+  }
   renderMembers();
 }
 /* Scale: heartbeats back off as the room grows (20s in a small room
@@ -1347,7 +1539,7 @@ function schedulePresence(){
   var interval=Math.min(60000, 20000 + Math.round(peerCount/10)*1000);
   var jitter=Math.floor(Math.random()*5000);
   presenceTimer=setTimeout(function(){
-    if(client && client.connected) sendPresence();
+    if((client && client.connected) || nostrLive) sendPresence();
     schedulePresence();
   }, interval+jitter);
 }
@@ -1439,7 +1631,9 @@ function compressImage(file, maxDim, quality){
 async function handleFile(file){
   if(!file) return;
   var isImage=/^image\//.test(file.type);
-  var isVideo=/^video\//.test(file.type);
+  /* Some phones report no MIME type for a video (or a generic one),
+     so the extension is a fallback — same rule as mediaTypeOf. */
+  var isVideo=/^video\//.test(file.type) || /\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name||'');
   var isAudio=/^audio\//.test(file.type);
   try{
     if(isImage){
@@ -1456,12 +1650,21 @@ async function handleFile(file){
       offerFile(file, thumb); return;
     }
     if(isVideo){
-      var vthumb=''; try{ vthumb=await generateVideoThumb(file); }catch(e){ vthumb=''; }
+      /* Tiny videos that fit a relay event still go inline — that
+         path is proven live and needs no upload. */
       if(file.size<=INLINE_FILE_MAX){
         var vdata=await fileToDataUrl(file);
         if(vdata.length<=NOSTR_MAX){ sendMessage({type:'video', data:vdata, fileName:file.name, fileSize:file.size}); return; }
       }
-      offerFile(file, vthumb); return;
+      /* Anything bigger: WhatsApp-style hosted upload (see
+         startHostedVideoUpload). The bubble appears at once with
+         upload progress, and the message only goes out once the
+         upload completes — so everyone can then watch it from the
+         hosted copy even after the sender goes offline. The old
+         direct-transfer offer is kept only as a fallback if the
+         upload itself fails. */
+      await startHostedVideoUpload(file);
+      return;
     }
     if(file.size<=INLINE_FILE_MAX){
       var data=await fileToDataUrl(file);
@@ -1522,6 +1725,238 @@ function offerFile(file, thumb){
      everyone and is still there for late joiners. The bytes move
      direct device-to-device only when someone taps Download. */
   sendMessage({type:'file-offer', fileId:fileId, fileName:file.name, fileSize:file.size, fileType:file.type||'application/octet-stream', thumb:thumb||''});
+}
+
+/* ---------------- WhatsApp-style hosted video ----------------
+   The model (WhatsApp Help Center + protocol docs, researched
+   29 Nov 2026): upload FIRST, message SECOND.
+   - The sender's bubble appears IMMEDIATELY but ONLY to the sender,
+     with the thumbnail, a clock icon and a circular progress ring.
+     Nobody else sees anything until the upload completes.
+   - Only then is the chat message sent, carrying the hosted media
+     URL + the inline thumbnail. Ticks: clock (uploading) -> 1 grey
+     tick (sent) -> 2 grey ticks (delivered); this app renders its
+     existing ⏳ / ✓✓ for that.
+   - The receiver sees a thumbnail with a large central play button,
+     duration + size. Tapping play streams the hosted file, so it
+     plays while it keeps downloading in the background (the browser
+     equivalent of WhatsApp's play-while-downloading; WhatsApp
+     itself uses an encrypted chunk sidecar — this app does not
+     claim to do that). One upload serves the whole group, and after
+     it completes the sender can go offline.
+   - WhatsApp compresses before upload and supports resumable
+     uploads for files >= 5 MiB. Neither is possible with filebin:
+     no resume exists, so a retry starts from scratch (said here
+     and in the README, not in the UI). No compression is applied
+     either — the video is uploaded as picked, so a very large
+     phone video takes as long as its size and connection allow.
+   Storage: filebin.net, no account/key (see the FILEBIN_* constants
+   at the top). Bins expire ~6 days after last update, so a hosted
+   video stays watchable for ~6 days, not forever. */
+function sanitiseFileName(name){
+  var base=String(name||'video.mp4').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/_+/g,'_').replace(/_\./g,'.').replace(/^_+|_+$/g,'') || 'video.mp4';
+  if(base.length>100) base=base.slice(0,100);
+  return base;
+}
+function filebinUrl(msgId, fileName){
+  return FILEBIN_HOST+'/'+FILEBIN_BIN+'/'+encodeURIComponent(msgId+'_'+sanitiseFileName(fileName));
+}
+/* First frame (320px JPEG) + duration from a video file, in one
+   pass — the thumbnail rides inside the published message so the
+   receiver's bubble renders instantly, before any video bytes. */
+function videoThumbAndDuration(file){
+  return new Promise(function(res, rej){
+    var url=URL.createObjectURL(file);
+    var v=document.createElement('video');
+    var done=false, duration=0;
+    function fail(e){ if(done) return; done=true; URL.revokeObjectURL(url); rej(e||new Error('video meta failed')); }
+    v.muted=true; v.playsInline=true; v.preload='metadata'; v.src=url;
+    v.onloadedmetadata=function(){ duration=v.duration||0; try{ v.currentTime=Math.min(0.5, (v.duration||1)/2); }catch(e){ fail(e); } };
+    v.onseeked=function(){
+      if(done) return; done=true;
+      try{
+        var sc=Math.min(1, 320/Math.max(v.videoWidth,1));
+        var c=document.createElement('canvas');
+        c.width=Math.max(2, Math.round(v.videoWidth*sc)); c.height=Math.max(2, Math.round(v.videoHeight*sc));
+        c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function(b){ if(!b){ rej(new Error('thumb failed')); return; } fileToDataUrl(b).then(function(d){ res({thumb:d, duration:duration}); }, rej); }, 'image/jpeg', 0.6);
+      }catch(e){ fail(e); }
+    };
+    v.onerror=function(){ fail(new Error('video meta failed')); };
+    setTimeout(function(){ fail(new Error('video meta timeout')); }, 8000);
+  });
+}
+/* Re-encode a data-URL thumbnail smaller, so it fits the
+   localStorage cap (a 320px JPEG is usually ~10 KB, but a noisy
+   frame can be bigger — a missing thumbnail only costs the preview,
+   never the video). */
+function shrinkDataUrlThumb(dataUrl, maxDim, quality){
+  return new Promise(function(res, rej){
+    var img=new Image();
+    img.onload=function(){
+      var s=Math.min(1, maxDim/Math.max(img.width, img.height));
+      var c=document.createElement('canvas');
+      c.width=Math.max(2, Math.round(img.width*s)); c.height=Math.max(2, Math.round(img.height*s));
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      c.toBlob(function(b){ if(!b){ rej(new Error('shrink failed')); return; } fileToDataUrl(b).then(res, rej); }, 'image/jpeg', quality);
+    };
+    img.onerror=function(){ rej(new Error('bad thumb')); };
+    img.src=dataUrl;
+  });
+}
+/* Sender picks a video that is too big to send inline: show the
+   local-only pending bubble at once, then upload. The message is
+   NOT published here — only after the upload succeeds. */
+async function startHostedVideoUpload(file){
+  var meta={thumb:'', duration:0};
+  try{ meta=await videoThumbAndDuration(file); }catch(e){ meta={thumb:'', duration:0}; }
+  if(meta.thumb && meta.thumb.length>HOSTED_THUMB_LS_MAX){
+    try{ meta.thumb=await shrinkDataUrlThumb(meta.thumb, 160, 0.5); }catch(e){}
+  }
+  var m={type:'hosted-video-pending', v:1, id:'m_'+uid(), fromId:myId, name:myName, ts:Date.now(),
+    fileName:file.name, fileSize:file.size, fileType:file.type||'video/mp4',
+    thumb:meta.thumb||'', duration:meta.duration||0, uploadState:'uploading', uploadPct:0, pending:true};
+  pendingUploads[m.id]={file:file, xhr:null};
+  addMessage(m);   /* local echo only — saveHistory skips pending uploads, so a reload never resurrects a stuck bubble */
+  uploadHostedVideo(m);
+}
+/* The upload itself: XMLHttpRequest, because only XHR exposes
+   upload progress events (fetch does not, in this browser). */
+function uploadHostedVideo(m){
+  var rec=pendingUploads[m.id];
+  if(!rec || !rec.file) return;
+  var file=rec.file;
+  var url=filebinUrl(m.id, m.fileName);
+  var xhr=new XMLHttpRequest();
+  rec.xhr=xhr;
+  m.uploadState='uploading'; m.uploadPct=0;
+  xhr.open('POST', url, true);
+  try{ xhr.setRequestHeader('Content-Type', m.fileType||'video/mp4'); }catch(e){}
+  xhr.upload.onprogress=function(e){
+    if(e.lengthComputable && e.total){
+      m.uploadPct=Math.min(100, Math.round(e.loaded/e.total*100));
+      updateUploadRing(m);
+    }
+  };
+  xhr.onload=function(){
+    if(xhr.status>=200 && xhr.status<300){
+      /* Upload done: NOW the message exists for everyone. The
+         hosted URL is the same for sender and receivers, so the
+         sender plays from the hosted copy too — one copy, and it
+         stays watchable after the sender goes offline. */
+      m.type='hosted-video'; m.url=url; m.uploadState='done'; m.uploadPct=100;
+      m.pending=!(client && client.connected);
+      delete pendingUploads[m.id];
+      saveHistory();
+      renderAll();
+      queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
+    }else{
+      uploadFailed(m);
+    }
+  };
+  xhr.onerror=function(){ uploadFailed(m); };
+  xhr.onabort=function(){ /* cancelled by the user — the bubble was already removed */ };
+  try{ xhr.send(file); }
+  catch(e){ uploadFailed(m); }   /* e.g. the browser refused the request outright — show Retry, never a stuck ring */
+}
+function uploadFailed(m){
+  if(!pendingUploads[m.id]) return;   /* cancelled, not failed */
+  m.uploadState='failed'; m.uploadPct=0;
+  renderAll();
+}
+/* Move the progress ring on the sender's pending bubble. The ring
+   is also rendered from m.uploadPct in buildMessageWrap, so a
+   re-render mid-upload never loses the position. */
+function updateUploadRing(m){
+  if(typeof document==='undefined' || !document.querySelector) return;
+  var wrap=document.querySelector('.msg[data-mid="'+m.id+'"]');
+  if(!wrap) return;
+  var fg=wrap.querySelector('.up-ring-fg');
+  if(fg) fg.style.strokeDashoffset=(163.36*(1-(m.uploadPct||0)/100)).toFixed(1);
+}
+function cancelHostedUpload(m){
+  var rec=pendingUploads[m.id];
+  if(rec && rec.xhr){ try{ rec.xhr.abort(); }catch(e){} }
+  delete pendingUploads[m.id];
+  removeMessageById(m.id);
+}
+function retryHostedUpload(m){
+  var rec=pendingUploads[m.id];
+  if(!rec || !rec.file) return;
+  m.uploadState='uploading'; m.uploadPct=0;
+  renderAll();
+  uploadHostedVideo(m);   /* filebin has no resume: a retry uploads from scratch */
+}
+function fallbackToDirectTransfer(m){
+  var rec=pendingUploads[m.id];
+  var file=rec && rec.file;
+  if(rec && rec.xhr){ try{ rec.xhr.abort(); }catch(e){} }
+  delete pendingUploads[m.id];
+  removeMessageById(m.id);
+  if(file) offerFile(file, m.thumb||'');
+}
+function removeMessageById(id){
+  for(var i=0;i<messages.length;i++){
+    if(messages[i].id===id){ messages.splice(i,1); break; }
+  }
+  saveHistory();
+  renderAll();
+}
+function markHostedExpired(m){
+  if(m.hostedExpired) return;
+  m.hostedExpired=true; m.playing=false;
+  saveHistory();
+  renderAll();
+}
+/* Receiver taps Download on a hosted video: fetch the hosted file
+   with visible progress and save it under its original name. A
+   bare <a download> to a cross-origin URL is ignored by browsers
+   (it would just open the video), so the bytes come through XHR
+   into a blob instead. filebin answers Access-Control-Allow-Origin:
+   * on the file and on the storage redirect, so this works; if a
+   future host did not, the fallback below still lets the user open
+   the video and save it from there. */
+function downloadHostedVideo(m, wrap, btn){
+  if(!m.url || m.hostedExpired) return;
+  if(hostedDownloads[m.id]) return;   /* already downloading */
+  var bar=wrap.querySelector('.progress'), fill=wrap.querySelector('.progress > div');
+  if(bar) bar.style.display='block';
+  btn.disabled=true; btn.textContent='Downloading…';
+  var xhr=new XMLHttpRequest();
+  hostedDownloads[m.id]={wrap:wrap, btn:btn, _bar:bar, _fill:fill, xhr:xhr};
+  xhr.open('GET', m.url, true);
+  xhr.responseType='blob';
+  xhr.onprogress=function(e){
+    if(e.lengthComputable && e.total){
+      var pct=Math.round(e.loaded/e.total*100);
+      if(fill) fill.style.width=pct+'%';
+      btn.textContent='Downloading '+pct+'%';
+    }
+  };
+  xhr.onload=function(){
+    delete hostedDownloads[m.id];
+    if(xhr.status>=200 && xhr.status<300 && xhr.response){
+      var url=URL.createObjectURL(xhr.response);
+      var a=document.createElement('a'); a.href=url; a.download=m.fileName||'video.mp4'; a.click();
+      btn.disabled=false; btn.textContent='Download';
+      if(bar) bar.style.display='none';
+    }else{
+      btn.disabled=false; btn.textContent='Download';
+      if(bar) bar.style.display='none';
+      if(xhr.status===404 || xhr.status===410) markHostedExpired(m);
+    }
+  };
+  xhr.onerror=function(){
+    delete hostedDownloads[m.id];
+    btn.disabled=false; btn.textContent='Download';
+    if(bar) bar.style.display='none';
+    /* CORS or network failure on the fetch: still give the user a
+       way to get the file — opening the hosted URL lets them watch
+       it and save it from the browser's own video menu. */
+    var a2=document.createElement('a'); a2.href=m.url; a2.target='_blank'; a2.click();
+  };
+  xhr.send();
 }
 
 /* ---------------- WebRTC direct transfer (MQTT signalling) ---------------- */

@@ -1822,7 +1822,18 @@ async function startHostedVideoUpload(file){
   uploadHostedVideo(m);
 }
 /* The upload itself: XMLHttpRequest, because only XHR exposes
-   upload progress events (fetch does not, in this browser). */
+   upload progress events (fetch does not, in this browser).
+   NO Content-Type header is set, on purpose: a non-simple
+   Content-Type forces the browser to send a CORS preflight
+   (OPTIONS) first, and filebin's preflight answer carries no
+   Access-Control-Allow-Headers/Methods, so the browser blocks
+   the POST before any bytes leave — that is exactly what killed
+   the first live test (curl never preflights, so uploads from
+   the VM looked fine). The body is sent as an ArrayBuffer,
+   which sets no Content-Type at all, so the request stays a
+   CORS "simple request" and no preflight is triggered.
+   filebin derives the stored content-type from the filename
+   extension, so the video is still stored as video/mp4. */
 function uploadHostedVideo(m){
   var rec=pendingUploads[m.id];
   if(!rec || !rec.file) return;
@@ -1832,7 +1843,6 @@ function uploadHostedVideo(m){
   rec.xhr=xhr;
   m.uploadState='uploading'; m.uploadPct=0;
   xhr.open('POST', url, true);
-  try{ xhr.setRequestHeader('Content-Type', m.fileType||'video/mp4'); }catch(e){}
   xhr.upload.onprogress=function(e){
     if(e.lengthComputable && e.total){
       m.uploadPct=Math.min(100, Math.round(e.loaded/e.total*100));
@@ -1852,16 +1862,42 @@ function uploadHostedVideo(m){
       renderAll();
       queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
     }else{
-      uploadFailed(m);
+      uploadFailed(m, xhr.status);
     }
   };
-  xhr.onerror=function(){ uploadFailed(m); };
+  xhr.onerror=function(){ uploadFailed(m, xhr.status); };
   xhr.onabort=function(){ /* cancelled by the user — the bubble was already removed */ };
-  try{ xhr.send(file); }
-  catch(e){ uploadFailed(m); }   /* e.g. the browser refused the request outright — show Retry, never a stuck ring */
+  /* Send the file as an ArrayBuffer (FileReader fallback for old
+     browsers): a File/Blob body would get a Content-Type header
+     and trigger the preflight that filebin cannot answer. The
+     read is async, so guard against a cancel that happened while
+     the buffer was being read — the pending record is gone then
+     and there is nothing left to send. */
+  if(file.arrayBuffer){
+    file.arrayBuffer().then(function(buf){
+      if(!pendingUploads[m.id]) return;
+      try{ xhr.send(buf); }
+      catch(e){ uploadFailed(m, xhr.status); }
+    }, function(){ uploadFailed(m, xhr.status); });
+  }else{
+    var fr=new FileReader();
+    fr.onload=function(){
+      if(!pendingUploads[m.id]) return;
+      try{ xhr.send(fr.result); }
+      catch(e){ uploadFailed(m, xhr.status); }
+    };
+    fr.onerror=function(){ uploadFailed(m, xhr.status); };
+    try{ fr.readAsArrayBuffer(file); }
+    catch(e){ uploadFailed(m, xhr.status); }
+  }
 }
-function uploadFailed(m){
+function uploadFailed(m, status){
   if(!pendingUploads[m.id]) return;   /* cancelled, not failed */
+  /* Diagnostics only (the bubble copy is unchanged): status 0
+     means the request never reached filebin — a blocked CORS
+     preflight or a network failure — while a 4xx/5xx means
+     filebin itself refused it. */
+  try{ console.warn('hosted video upload failed', {msgId:m.id, status:(typeof status==='number'?status:'n/a')}); }catch(e){}
   m.uploadState='failed'; m.uploadPct=0;
   renderAll();
 }

@@ -3203,7 +3203,8 @@ var _atLatestRaf=false;
    state, and closing via back pops it. Closing restores the exact
    scroll position (anchor-based, see saveFsScroll/restoreFsScroll). */
 var fsOpen=false, fsItems=[], fsIndex=-1, fsMsgId=null, fsEl=null,
-    fsStatePushed=false, fsSavedScroll=null,
+    fsStatePushed=false, fsSavedScroll=null, fsRestoredScrollTop=0,
+    fsPoppedByClose=false,   /* closeFsPlayer already ran for this open: the popstate from the history.back() that follows it must be swallowed, or it would close a player the user reopened in the meantime */
     fsSwipeX0=0, fsSwipeY0=0, fsSwipeT0=0, fsSwipeMoved=false, fsMouseDown=false,
     fsClosing=false;   /* a history.back() for the player is already in flight */
 function buildGallery(){
@@ -3402,9 +3403,10 @@ function stopFsClipNow(){
 }
 function closeFsPlayer(){
   /* THE one close path — every exit lands here: popstate from
-     history.back() (browser/Android back button, the player's
-     back arrow, Escape — all go through fsCloseViaBack →
-     history.back() → popstate), and the direct call when no
+     history.back() (browser/Android back button), the player's
+     back arrow and Escape (which run this synchronously in
+     fsCloseViaBack and then pop the history state — the popstate
+     that follows is swallowed), and the direct call when no
      history state was pushed. Idempotent: a second call after
      the first is a no-op.
      BACK STOPS THE VIDEO, IMMEDIATELY — and it must stop BOTH
@@ -3472,20 +3474,27 @@ function fsCloseViaBack(){
      below the player's and taking the user a page further back
      than the player. fsClosing blocks the second tap while the
      first close is still in flight.
-     The audio, however, must stop AT TAP TIME, not when the
-     popstate eventually fires: stopFsClipNow() runs first, so a
-     slow history round-trip can never let the clip keep sounding
-     (seen live 30 Nov 2026 — a few seconds of audio slipped
-     through). closeFsPlayer (via popstate) repeats the same stop
-     idempotently and does the rest of the close. */
+     The close itself runs SYNCHRONOUSLY here — the same
+     closeFsPlayer the popstate handler runs — so the media stop,
+     the thumbnail restore and the scroll-restore scheduling all
+     happen at tap time on BOTH paths. The previous shape stopped
+     the media at tap time (stopFsClipNow) but left the UI close +
+     scroll restore to the asynchronous popstate, so the two paths
+     scheduled the restore a frame apart against different layout
+     states — seen live 30 Nov 2026: the player's back button
+     restored the scroll one poll bubble off, while browser Back
+     was exact. history.back() then only pops the state pushed on
+     open; the popstate it fires finds fsOpen false and is a
+     no-op (swallowed via fsPoppedByClose, so it can never close
+     a player the user reopened in the meantime). */
   if(!fsOpen || fsClosing) return;
-  /* Stop the media synchronously, before the async history hop. */
-  stopFsClipNow();
-  if(fsStatePushed && window.history && window.history.back){
-    fsClosing=true;
-    try{ window.history.back(); return; }catch(e){ fsClosing=false; }
-  }
+  /* Read the pushed flag first: closeFsPlayer resets it. */
+  var pushed=fsStatePushed;
   closeFsPlayer();
+  if(pushed && window.history && window.history.back){
+    fsClosing=true; fsPoppedByClose=true;
+    try{ window.history.back(); }catch(e){ fsClosing=false; fsPoppedByClose=false; }
+  }
 }
 function updateFsPlayPause(){
   var b=$('fsPlayPause'); if(!b) return;
@@ -3593,7 +3602,10 @@ function wireFsPlayer(){
     });
   }
   if(window.addEventListener){
-    window.addEventListener('popstate', function(){ if(fsOpen) closeFsPlayer(); });
+    window.addEventListener('popstate', function(){
+      if(fsPoppedByClose){ fsPoppedByClose=false; fsClosing=false; return; }   /* the popstate from fsCloseViaBack's own history.back(): the close already ran synchronously at tap time — swallow it, or it would close a player the user reopened in the meantime */
+      if(fsOpen) closeFsPlayer();
+    });
     window.addEventListener('keydown', function(e){ if(e && e.key==='Escape' && fsOpen) fsCloseViaBack(); });
     window.addEventListener('mouseup', function(e){
       /* Safety net: a drag that ends outside the stage (or whose
@@ -8039,9 +8051,38 @@ function restoreFsScroll(){
     if(saved.distanceFromBottom<50){ b.scrollTop=b.scrollHeight||0; return; }
     b.scrollTop=Math.max(0, Math.min(saved.scrollTop, (b.scrollHeight||0)-(b.clientHeight||0)));
   }
-  fsRaf(function(){ apply(); fsRaf(apply); });
+  fsRaf(function(){ apply(); fsRaf(function(){ apply(); scheduleLateFsRecheck(saved); }); });
+}
+function scheduleLateFsRecheck(saved){
+  /* Layout above the anchor can still settle after the two rAFs
+     (a lazy image finishing, video metadata arriving, the
+     browser's own scroll anchoring adjusting) — re-measure once
+     after 250 ms and correct any drift. Guarded two ways so it
+     can never fight the user: it runs only if the list has not
+     moved since the restore (fsRestoredScrollTop) and only if
+     the anchor's CONTENT position actually drifted — a user
+     scroll leaves the content position unchanged, so it is
+     ignored. It also bails if the player reopened or a newer
+     save replaced this one. Seen live 30 Nov 2026: the player's
+     back button restored the scroll one poll bubble off while
+     browser Back was exact — the two close paths scheduled the
+     restore against different layout states, and a late layout
+     shift after the rAFs had nothing left to correct it. */
+  var b0=$('messages'); if(b0) fsRestoredScrollTop=b0.scrollTop||0;
+  setTimeout(function(){
+    if(fsOpen || !saved || fsSavedScroll!==saved) return;
+    var b=$('messages'); if(!b) return;
+    if(Math.abs((b.scrollTop||0)-fsRestoredScrollTop)>2) return;   /* the list moved since the restore — the user is in control now */
+    var el=b.querySelector('.msg[data-mid="'+saved.anchorId+'"]');
+    if(!el || !el.getBoundingClientRect || !b.getBoundingClientRect) return;
+    var off=el.getBoundingClientRect().top-b.getBoundingClientRect().top;
+    var contentPos=off+(b.scrollTop||0);
+    var savedContentPos=(saved.anchorOffset||0)+(saved.scrollTop||0);
+    if(Math.abs(contentPos-savedContentPos)>2){ b.scrollTop += (off-(saved.anchorOffset||0)); }
+  }, 250);
 }
 function fsOpenNow(){
+  fsClosing=false;   /* a new open: no close is in flight, so the fresh player's back button must work. fsPoppedByClose is deliberately NOT cleared here: a stale popstate from the previous close may still be queued, and it must be swallowed when it arrives — clearing the flag on open would let it close this fresh player. It is cleared by the popstate handler itself (or by the catch in fsCloseViaBack if history.back() throws). */
   saveFsScroll();   /* anchor-based: id + offset + distance-from-bottom */
   fsOpen=true;
   var p=$('fsPlayer');

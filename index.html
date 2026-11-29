@@ -136,6 +136,20 @@
     align-self:center; background:var(--sys-bg); color:var(--sys-text); font-size:12.5px; padding:6px 12px;
     border-radius:8px; box-shadow:var(--shadow); max-width:90%; text-align:center;
   }
+  /* ---------- View Once placeholder / opened state ---------- */
+  .vo-placeholder{
+    display:flex; align-items:center; gap:10px; cursor:pointer; min-height:44px;
+    padding:6px 4px;
+  }
+  .vo-placeholder svg{width:26px; height:26px; flex:0 0 auto; color:var(--text-dim);}
+  .vo-placeholder .vo-label{font-size:14px; font-weight:600;}
+  .vo-placeholder .vo-hint{font-size:12px; color:var(--wa-muted);}
+  .vo-thumb{filter:blur(14px) brightness(.75); pointer-events:none;}
+  .vo-opened{display:flex; align-items:center; gap:8px; font-style:italic; color:var(--text-dim); font-size:14px; padding:2px 0;}
+  .vo-opened svg{width:18px; height:18px; flex:0 0 auto;}
+  /* Disappearing-messages indicator in the header (clock next to the online count). */
+  #disappearBadge{display:inline-flex; vertical-align:-2px; margin-left:4px; color:var(--wa-muted);}
+  #disappearBadge svg{width:13px; height:13px;}
   .msg{max-width:78%; display:flex; flex-direction:column; animation:pop .15s ease-out;}
   @keyframes pop{from{transform:scale(.96); opacity:.4;} to{transform:scale(1); opacity:1;}}
   .msg.out{align-self:flex-end; align-items:flex-end;}
@@ -577,7 +591,7 @@
     </button>
     <button id="groupInfo" title="Change group name &amp; logo">
       <div id="groupName">Global Chat</div>
-      <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span></div>
+      <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
     </button>
     <button class="hdr-btn icon-btn" id="themeBtn" title="Night vision — dark mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     <button class="hdr-btn icon-btn" id="searchBtn" title="Search in chat" aria-label="Search in chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
@@ -632,6 +646,7 @@
   <!-- ===== Attach menu (file / poll) ===== -->
   <div id="attachMenu" role="menu">
     <button id="attachFileBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg> Attach a file</button>
+    <button id="attachViewOnceBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> View once photo/video</button>
     <button id="attachPollBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Create a poll</button>
   </div>
 
@@ -656,11 +671,11 @@
     <span id="connDetail">Trying to connect…</span>
   </footer>
 
-  <!-- ===== Group name & logo — the ONLY editable settings ===== -->
+  <!-- ===== Group name & logo & disappearing-messages timer — the ONLY editable settings ===== -->
   <div class="modal-bg" id="metaModalBg">
     <div class="modal">
       <h2>Group name &amp; logo</h2>
-      <p>Anyone in the group can change these two things — that is the <b>only</b> thing anyone can change here.
+      <p>Anyone in the group can change the group name, the logo, and the disappearing-messages timer — that is all anyone can change here.
       There are no other settings, no admin panel, and nothing else can be edited.</p>
       <div class="center">
         <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
@@ -673,11 +688,19 @@
       <input type="file" id="logoInput" accept="image/*" hidden>
       <label for="metaNameInput">Group name</label>
       <input type="text" id="metaNameInput" maxlength="40" placeholder="Global Chat">
+      <label for="disappearSelect">Disappearing messages</label>
+      <select id="disappearSelect">
+        <option value="0">Off</option>
+        <option value="86400000">24 hours</option>
+        <option value="604800000">7 days</option>
+        <option value="7776000000">90 days</option>
+      </select>
+      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays.</p>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
       </div>
-      <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name and logo can be changed.<br>
+      <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name, logo and disappearing-messages timer can be changed.<br>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Everything else — the room, the code, the connection, the settings — is fixed and cannot be changed from this app.</div>
       <div class="row">
         <button class="btn ghost" id="myNameBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Change my display name</button>
@@ -734,6 +757,7 @@
     <button id="msgMenuForward" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg> Forward</button>
     <button id="msgMenuPin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg> <span class="menu-label">Pin</span></button>
     <button id="msgMenuStar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span class="menu-label">Star</span></button>
+    <button id="msgMenuKeep" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> <span class="menu-label">Keep</span></button>
     <button id="msgMenuEdit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Edit</button>
     <button id="msgMenuDelete" class="danger" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg> Delete</button>
   </div>
@@ -930,6 +954,9 @@ var IC = {
   close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
   pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg>',
   star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+  keep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
 };
 var BROKERS = [
@@ -1084,6 +1111,79 @@ function loadStarred(){
 function saveStarred(){
   try{ localStorage.setItem(LS_STARRED, JSON.stringify(starred)); }catch(e){}
 }
+/* ---- Disappearing messages + kept messages (WhatsApp parity) ----
+   DISAPPEAR_MS: the room-wide timer, in milliseconds (0 = off).
+   It rides inside the group meta object (see publishMeta/applyMeta),
+   so it syncs like the group name/logo — retained MQTT + Nostr
+   'meta' — and a new joiner sees the current setting on join.
+   While it is on, every new message carries expiresAt = ts +
+   disappearMs (stamped in sendMessage, and at hosted-upload
+   completion — see stampExpiry); each client purges expired
+   messages from its own store/history (see purgeExpired). A
+   message sent BEFORE the timer was turned on has no expiresAt
+   and never disappears; changing the timer never deletes old
+   messages.
+   Kept messages are PERSONAL, like stars: kept[id] lives only on
+   this device in localStorage, and a kept message is exempt from
+   the purge. WhatsApp's kept messages are shared (the sender is
+   notified and can unkeep); without a server there is nothing to
+   notify or enforce with, so "kept" here is a per-device choice —
+   said in the code and the README, not pretended otherwise.
+   HONEST LIMIT (no server, no authentication): disappearance is
+   enforced per client only. A client that stays offline keeps a
+   message until it reconnects and purges; a modified client could
+   keep a copy forever; nothing here is cryptographic enforcement.
+   View Once (see below) is the same: best-effort on honest
+   clients, not a guarantee. */
+var DISAPPEAR_MS=[0, 24*60*60*1000, 7*24*60*60*1000, 90*24*60*60*1000];
+var disappearMs=0;   /* current room timer (0 = off) */
+function disappearLabel(ms){
+  if(ms===DISAPPEAR_MS[1]) return '24 hours';
+  if(ms===DISAPPEAR_MS[2]) return '7 days';
+  if(ms===DISAPPEAR_MS[3]) return '90 days';
+  return 'off';
+}
+var kept={};
+var LS_KEPT='gc_kept_v1';
+function loadKept(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_KEPT)||'{}'); if(o && typeof o==='object') kept=o; }catch(e){}
+}
+function saveKept(){
+  try{ localStorage.setItem(LS_KEPT, JSON.stringify(kept)); }catch(e){}
+}
+/* ---- View Once (WhatsApp parity) ----
+   A message with viewOnce:true is a photo or video that may be
+   opened exactly once, on each device that receives it. The
+   receiver sees only a placeholder ("View once photo/video" with
+   a blurred thumbnail); tapping it opens the media once in the
+   fullscreen viewer, and when the viewer closes that device marks
+   the message viewed — the media bytes are stripped from its
+   store/history and the bubble becomes "Opened". The viewed state
+   is local per device (viewOnceViewed, localStorage), so a message
+   viewed on this phone still shows as unopened on another device
+   until it is opened there too — same as WhatsApp, where each
+   device opens it once. An unopened View Once expires 14 days
+   after it was sent (WhatsApp's open window); the placeholder then
+   reads "Expired" and its media is stripped too. A View Once
+   message is NOT governed by the disappearing-messages timer — the
+   single view is its only rule. It cannot be forwarded, starred
+   or downloaded (see canForwardMessage / openMsgMenu /
+   buildGallery), and the gallery excludes it.
+   HONEST LIMIT: in a browser, enforcement is impossible — any
+   user can save the file, screenshot, or read the network
+   response; even WhatsApp (a native app) admits a second camera
+   defeats it. This is best-effort for honest clients, not a
+   guarantee, and it is said as such in the README. */
+var VO_OPEN_WINDOW_MS=14*24*60*60*1000;   /* WhatsApp: a View Once must be opened within 14 days */
+var viewOnceViewed={};
+var LS_VIEWONCE='gc_viewonce_v1';
+function loadViewOnceViewed(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_VIEWONCE)||'{}'); if(o && typeof o==='object') viewOnceViewed=o; }catch(e){}
+}
+function saveViewOnceViewed(){
+  try{ localStorage.setItem(LS_VIEWONCE, JSON.stringify(viewOnceViewed)); }catch(e){}
+}
+var viewOnceNext=false;   /* one-shot: the next photo/video picked from the attach menu is sent View Once */
 function loadDeletedForMe(){
   try{ var o=JSON.parse(localStorage.getItem(LS_DELETED_ME)||'{}'); if(o && typeof o==='object') deletedForMe=o; }catch(e){}
 }
@@ -1222,6 +1322,7 @@ try{
     groupName = savedMeta.name.trim().slice(0,40);
     groupLogo = (typeof savedMeta.logo==='string') ? savedMeta.logo : '';
     lastMetaTs = savedMeta.ts || 0;
+    if(typeof savedMeta.disappear==='number' && DISAPPEAR_MS.indexOf(savedMeta.disappear)>=0) disappearMs=savedMeta.disappear;
   }
 }catch(e){}
 function applyMeta(data, ts){
@@ -1234,7 +1335,11 @@ function applyMeta(data, ts){
   lastMetaTs = ts;
   if(data.name.trim()) groupName = data.name.trim().slice(0,40);
   groupLogo = (typeof data.logo==='string') ? data.logo : '';
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs})); }catch(e){}
+  /* The disappearing timer rides in the same meta object: an older
+     client sends no disappear field, so an absent/invalid value
+     leaves the current setting alone. */
+  if(typeof data.disappear==='number' && DISAPPEAR_MS.indexOf(data.disappear)>=0) disappearMs=data.disappear;
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs})); }catch(e){}
   renderHeader();
 }
 var messages = [];                                /* in-memory history, capped at MAX_HISTORY */
@@ -1346,10 +1451,17 @@ loadPins();           /* group-shared pins remembered on this device */
 loadPinClock();       /* newest pin/unpin event seen per message */
 loadPendingPins();    /* pin/unpin events that arrived before their message */
 loadStarred();        /* my personal starred messages */
+loadKept();           /* my personal kept messages — before history loads, so expiry knows what is exempt */
+loadViewOnceViewed(); /* View Once messages I already opened — before history loads, so their media is stripped, not shown */
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
-    messages = saved.slice(-LS_HISTORY_MAX).filter(function(m){ return m && m.id && !deletedForMe[m.id]; });
+    messages = saved.slice(-LS_HISTORY_MAX).filter(function(m){ return m && m.id && !deletedForMe[m.id] && !isExpired(m); });
+    /* A saved View Once I already opened (or one past its 14-day
+       window) keeps its placeholder but not its bytes — the media
+       was stripped when it was viewed, and a re-saved full event
+       must not put it back. */
+    messages.forEach(function(m){ if(m && m.viewOnce && (viewOnceViewed[m.id] || isViewOnceExpired(m))) stripViewOnceMedia(m); });
     /* Repair disorder saved by older builds (see the ordering note
        above insertMessageSorted): stubs were appended in arrival
        order, so a message that arrived late via backfill could sit
@@ -1450,6 +1562,16 @@ function renderHeader(){
     $('logoPreviewImg').style.display='none'; $('logoPreviewFallback').style.display='flex';
   }
   $('metaNameInput').value = groupName;
+  var db=$('disappearBadge');
+  if(db){
+    /* A small clock next to the online count while disappearing
+       messages are on — the same signal WhatsApp shows in the
+       chat header. The badge is set from the IC set here so the
+       header HTML stays icon-free. */
+    db.innerHTML = IC.clock;
+    db.style.display = disappearMs>0 ? 'inline-flex' : 'none';
+    db.title = disappearMs>0 ? ('Disappearing messages are on — new messages disappear after '+disappearLabel(disappearMs)) : '';
+  }
   var nb=$('myNameHdrBtn'); if(nb) nb.title='Your display name: '+myName+' — tap to change it';
 }
 function renderMembers(){
@@ -1519,6 +1641,20 @@ function insertMessageSorted(m){
 function addMessage(m, opts){
   opts = opts || {};
   if(!m || !m.id) return;
+  /* A View Once already viewed on this device — or past its
+     14-day open window — arrives without its bytes: the media is
+     stripped before the message ever reaches the store, so a
+     re-delivered full event cannot put it back. */
+  if(m.viewOnce && (viewOnceViewed[m.id] || isViewOnceExpired(m))) stripViewOnceMedia(m);
+  /* A message already past its expiry must never appear — not
+     live, not from backfill. Any stub with the same id carries
+     the same expiresAt, so it goes too. */
+  if(isExpired(m)){
+    for(var ei=0;ei<messages.length;ei++){
+      if(messages[ei].id===m.id){ messages.splice(ei,1); if(ei<windowEnd) windowEnd--; saveHistory(); renderAll(); break; }
+    }
+    return;
+  }
   /* De-dupe in O(1) — the old linear scan made every arrival cost
      O(history), which is exactly what freezes a room during a flood.
      Exception: a stub saved without its media (mediaDropped) is
@@ -1609,6 +1745,14 @@ function buildMessageWrap(m, prevDay){
   var frag=document.createDocumentFragment();
   var day = todayLabel(m.ts||Date.now());
   if(day!==prevDay){ var dc=document.createElement('div'); dc.className='day-chip'; dc.textContent=day; frag.appendChild(dc); }
+  /* A system notice (e.g. the disappearing-messages timer changed)
+     is a centred chip, not a bubble: no sender, no ticks, no menu,
+     and it never expires (stampExpiry leaves type 'notice' alone). */
+  if(m.type==='notice'){
+    var nc=document.createElement('div'); nc.className='sys-chip'; nc.textContent=m.text||'';
+    frag.appendChild(nc);
+    return {frag:frag, day:day};
+  }
   var wrap=document.createElement('div');
   var mine = m.fromId===myId;
   wrap.className='msg '+(mine?'out':'in');
@@ -1628,7 +1772,8 @@ function buildMessageWrap(m, prevDay){
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
   if(m.forwardOf) html+=forwardHtml(m);   /* a forwarded copy labels itself and names its original sender */
   if(m.replyTo) html+=quoteHtml(m.replyTo);
-  if(m.type==='text'){
+  if(m.viewOnce && m.type!=='hosted-video-pending'){ html+=viewOnceHtml(m); }   /* placeholder / Opened / Expired — never the raw media, never a Download button. A pending upload is not a View Once yet: it shows its own upload UI below. */
+  else if(m.type==='text'){
     html+='<span>'+mentionHtml(m.text)+'</span>';
   }else if(m.type==='image'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.image+' Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
@@ -1868,7 +2013,7 @@ function ensureWarmObserver(){
       var t=en.target; if(!t || !t.getAttribute) return;
       var id=t.getAttribute('data-mid'); if(!id) return;
       var m=findWarmMessage(id);
-      if(!m || m.type!=='hosted-video' || m.playing || m.hostedExpired || !m.url){ if(!en.isIntersecting) stopWarm(id); return; }
+      if(!m || m.type!=='hosted-video' || m.playing || m.hostedExpired || !m.url || m.viewOnce){ if(!en.isIntersecting) stopWarm(id); return; }   /* a View Once is never pre-fetched: its bytes move only when the user opens it */
       if(en.isIntersecting) warmVideo(id, m.url);
       else stopWarm(id);
     });
@@ -2005,6 +2150,14 @@ function wireMessageButtons(wrap, m){
   /* Tapping a rendered quote jumps to the original message. */
   var q=wrap.querySelector('.quote');
   if(q) q.addEventListener('click', function(){ if(m.replyTo) jumpToMessage(m.replyTo.id); });
+  /* Tapping a View Once placeholder opens it once in the fullscreen
+     viewer (see openViewOnce); closing the viewer consumes the
+     view, and the bubble becomes "Opened". */
+  var vo=wrap.querySelector('[data-view-once]');
+  if(vo) vo.addEventListener('click', function(){
+    if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
+    openViewOnce(m);
+  });
   /* Tapping a reaction chip opens the who-reacted panel. */
   var chips=wrap.querySelectorAll('.rxn-chip');
   for(var ci=0; ci<chips.length; ci++){
@@ -2294,6 +2447,7 @@ function buildGallery(){
   for(var i=0;i<messages.length;i++){
     var m=messages[i]; if(!m) continue;
     if(m.deleted) continue;   /* a deleted message has no media left to show */
+    if(m.viewOnce) continue;   /* a View Once is never in the gallery — it opens once from its own placeholder, and the gallery would be a second way to view (and download) it */
     if(m.type==='image' && m.data && !m.mediaDropped){
       items.push({id:m.id, kind:'image', src:m.data, name:m.fileName||'Photo', m:m});
     }else if(m.type==='video' && m.data && !m.mediaDropped){
@@ -2328,18 +2482,10 @@ function openFsPlayer(msgId){
   for(var i=0;i<items.length;i++){ if(items[i].id===msgId){ idx=i; break; } }
   if(idx<0) return;   /* nothing playable for this message (e.g. media dropped) */
   fsItems=items; fsIndex=idx; fsMsgId=msgId;
-  var box=$('messages'); if(box) fsSavedScroll=box.scrollTop||0;
   var be=fsBubbleEl();
   fsBubbleWasPlaying=false;
   if(be){ fsBubbleWasPlaying=!be.paused; try{ be.muted=true; }catch(e){} }
-  fsOpen=true;
-  var p=$('fsPlayer');
-  if(p){ p.classList.add('open'); p.setAttribute('aria-hidden','false'); p.classList.remove('fs-hide-ui'); }
-  fsShowItem(idx, msgId);
-  if(!fsOpen) return;   /* the guard closed it (the message left the gallery): nothing to push */
-  if(window.history && window.history.pushState && !fsStatePushed){
-    try{ window.history.pushState({fs:1, id:msgId}, ''); fsStatePushed=true; }catch(e){}
-  }
+  fsOpenNow();
 }
 function fsShowItem(i, expectId){
   if(expectId){
@@ -2365,7 +2511,13 @@ function fsShowItem(i, expectId){
   var title=$('fsTitle'); if(title) title.textContent=item.name||'';
   var counter=$('fsCounter'); if(counter) counter.textContent=(i+1)+' of '+fsItems.length;
   var dl=$('fsDownload');
-  if(dl){ dl.disabled=false; dl.textContent=(item.offer && !item.src) ? 'Download to play' : 'Download'; }
+  if(dl){
+    /* A View Once has no Download anywhere — not in the bubble, not
+       here. The button is hidden (not just disabled) so there is
+       nothing to tap by mistake. */
+    dl.style.display=item.viewOnce?'none':'';
+    dl.disabled=false; dl.textContent=(item.offer && !item.src) ? 'Download to play' : 'Download';
+  }
   var bottom=$('fsBottom'); if(bottom) bottom.style.display=(item.kind==='video') ? '' : 'none';
   if(item.kind==='image'){
     var im=document.createElement('img');
@@ -2431,6 +2583,15 @@ function closeFsPlayer(){
       if(wasPlaying){ try{ var pr=be.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){} }
     }
   }
+  /* View Once: closing the viewer consumes the view. Whatever
+     message was showing is marked viewed if it is one, and its
+     bytes are stripped from this client's store. Back, Escape and
+     the back arrow all land here, so there is no way to open it
+     twice — opening it once, even briefly, counts as the view. */
+  if(fsMsgId){
+    var vm=findMessage(fsMsgId);
+    if(vm && vm.viewOnce && !viewOnceViewed[fsMsgId] && !isViewOnceExpired(vm)) markViewOnceViewed(vm);
+  }
   fsMsgId=null; fsItems=[]; fsIndex=-1; fsStatePushed=false; fsClosing=false;
 }
 function fsCloseViaBack(){
@@ -2466,6 +2627,7 @@ function updateFsSeek(){
 }
 function fsDownloadClick(){
   var item=fsItems[fsIndex]; if(!item) return;
+  if(item.viewOnce) return;   /* a View Once has no Download anywhere */
   var btn=$('fsDownload'); if(!btn) return;
   if(item.hosted){
     if(!hostedDownloads[item.id]){
@@ -2648,7 +2810,7 @@ function savePendingUploadRecord(m){
     var raw=localStorage.getItem(LS_PENDING_UPLOADS); var arr=raw?JSON.parse(raw):[];
     if(!arr || !arr.length) arr=[];
     var rec={id:m.id, fileName:m.fileName, fileSize:m.fileSize, fileType:m.fileType,
-      thumb:m.thumb||'', duration:m.duration||0, ts:m.ts||Date.now(), replyTo:m.replyTo||null};
+      thumb:m.thumb||'', duration:m.duration||0, ts:m.ts||Date.now(), replyTo:m.replyTo||null, viewOnce:m.viewOnce||false};
     var found=false;
     for(var i=0;i<arr.length;i++){ if(arr[i].id===rec.id){ arr[i]=rec; found=true; break; } }
     if(!found) arr.push(rec);
@@ -2679,7 +2841,7 @@ function restorePendingUploads(){
     insertMessageSorted({type:'hosted-video-pending', v:1, id:r.id, fromId:myId, name:myName, ts:r.ts||Date.now(),
       fileName:r.fileName||'video', fileSize:r.fileSize||0, fileType:r.fileType||'video/mp4',
       thumb:r.thumb||'', duration:r.duration||0, uploadState:'needs-file', uploadPct:0, pending:true,
-      replyTo:r.replyTo||undefined});
+      replyTo:r.replyTo||undefined, viewOnce:r.viewOnce||undefined});
   }
 }
 var repickMsgId=null;
@@ -3042,7 +3204,7 @@ function nostrConnect(){
            the next joiner — without pretending it is a new change. */
         if(!nostrMetaRepublished && lastMetaTs>0){
           nostrMetaRepublished=true;
-          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs});
+          nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs});
         }
       }
     });
@@ -3074,9 +3236,9 @@ function publishMeta(retained){
      it retained (new joiners get it on subscribe); Nostr carries the
      same object, and its meta-only history query returns it to new
      joiners even after hundreds of messages. */
-  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now()};
+  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs};
   lastMetaTs = meta.ts;
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs})); }catch(e){}
   publish(T_META, meta, {retain: retained!==false, qos:0});
   nostrPublish('meta', meta);
 }
@@ -3156,6 +3318,7 @@ function publishMessage(m){
 }
 function sendMessage(m, opts){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
+  stampExpiry(m);   /* disappearing-messages timer: new messages carry their expiry (notices and View Once exempt) */
   /* A reply in progress attaches to whatever is sent next — text,
      photo, video, file or voice note — and clears the reply bar.
      The replyTo rides inside the normal message JSON, so it syncs
@@ -3207,6 +3370,11 @@ function compressImage(file, maxDim, quality){
 }
 async function handleFile(file){
   if(!file) return;
+  /* A one-shot View Once pick (attach menu → "View once
+     photo/video") sends this photo/video as View Once. The flag is
+     consumed by this pick whether or not it applies, so a later
+     file is never accidentally View Once. */
+  var vo=viewOnceNext; viewOnceNext=false;
   var isImage=/^image\//.test(file.type);
   /* Some phones report no MIME type for a video (or a generic one),
      so the extension is a fallback — same rule as mediaTypeOf. */
@@ -3218,11 +3386,14 @@ async function handleFile(file){
          (~100KB), so it travels live AND stays in history even
          when MQTT is down. Almost any phone photo fits at 320px. */
       var fit=await compressImageToFit(file);
-      if(fit){ sendMessage({type:'image', data:fit.data, text:''}); return; }
+      if(fit){ sendMessage({type:'image', data:fit.data, text:'', viewOnce:vo||undefined}); return; }
       /* Even the smallest version does not fit (extremely detailed
          photo): send a file offer with a small thumbnail instead of
          an MQTT-only inline photo that would disappear for late
-         joiners. The full photo still moves direct, on demand. */
+         joiners. The full photo still moves direct, on demand.
+         An offer is NOT a View Once — its bytes move on demand and
+         the offer itself is persistent history, so the single-view
+         rule cannot hold; the flag is spent. */
       var thumb=await compressImage(file, 320, 0.5).then(function(b){ return fileToDataUrl(b); }).catch(function(){ return ''; });
       offerFile(file, thumb); return;
     }
@@ -3231,7 +3402,7 @@ async function handleFile(file){
          path is proven live and needs no upload. */
       if(file.size<=INLINE_FILE_MAX){
         var vdata=await fileToDataUrl(file);
-        if(vdata.length<=NOSTR_MAX){ sendMessage({type:'video', data:vdata, fileName:file.name, fileSize:file.size}); return; }
+        if(vdata.length<=NOSTR_MAX){ sendMessage({type:'video', data:vdata, fileName:file.name, fileSize:file.size, viewOnce:vo||undefined}); return; }
       }
       /* Anything bigger: WhatsApp-style hosted upload (see
          startHostedVideoUpload). The bubble appears at once with
@@ -3240,7 +3411,7 @@ async function handleFile(file){
          hosted copy even after the sender goes offline. The old
          direct-transfer offer is kept only as a fallback if the
          upload itself fails. */
-      await startHostedVideoUpload(file);
+      await startHostedVideoUpload(file, vo);
       return;
     }
     if(file.size<=INLINE_FILE_MAX){
@@ -3380,7 +3551,7 @@ function shrinkDataUrlThumb(dataUrl, maxDim, quality){
 /* Sender picks a video that is too big to send inline: show the
    local-only pending bubble at once, then upload. The message is
    NOT published here — only after the upload succeeds. */
-async function startHostedVideoUpload(file){
+async function startHostedVideoUpload(file, viewOnce){
   var meta={thumb:'', duration:0};
   try{ meta=await videoThumbAndDuration(file); }catch(e){ meta={thumb:'', duration:0}; }
   if(meta.thumb && meta.thumb.length>HOSTED_THUMB_LS_MAX){
@@ -3388,7 +3559,8 @@ async function startHostedVideoUpload(file){
   }
   var m={type:'hosted-video-pending', v:1, id:'m_'+uid(), fromId:myId, name:myName, ts:Date.now(),
     fileName:file.name, fileSize:file.size, fileType:file.type||'video/mp4',
-    thumb:meta.thumb||'', duration:meta.duration||0, uploadState:'uploading', uploadPct:0, pending:true};
+    thumb:meta.thumb||'', duration:meta.duration||0, uploadState:'uploading', uploadPct:0, pending:true,
+    viewOnce:viewOnce||undefined};
   /* A reply in progress attaches to the video too: the pending
      message object is the same one that is published when the
      upload completes, so the quote survives the upload. */
@@ -3542,6 +3714,7 @@ function uploadToBlossomServer(m, server, file, buf, hex, sk){
         m.pending=!(client && client.connected);
         delete pendingUploads[m.id];
         dropPendingUploadRecord(m.id);   /* uploaded: no "pick the file again" needed any more */
+        stampExpiry(m);   /* the message is published now — the disappearing timer starts from its send time */
         saveHistory();
         renderAll();
         queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
@@ -4155,6 +4328,7 @@ async function toggleMic(){
 function openMeta(){
   pendingMeta = groupLogo;
   $('metaNameInput').value = groupName;
+  var sel=$('disappearSelect'); if(sel) sel.value=String(disappearMs);
   renderHeader();
   $('metaModalBg').classList.add('open');
 }
@@ -4180,8 +4354,17 @@ $('metaSaveBtn').addEventListener('click', function(){
   var name=$('metaNameInput').value.trim().slice(0,40);
   if(name) groupName=name;
   if(pendingMeta!==null && pendingMeta!==undefined) groupLogo=pendingMeta;
+  var sel=$('disappearSelect');
+  var newTimer=sel ? parseInt(sel.value, 10) : disappearMs;
+  if(!(newTimer>=0) || DISAPPEAR_MS.indexOf(newTimer)<0) newTimer=disappearMs;
   renderHeader();
-  publishMeta(true);          /* retained: every new joiner sees it */
+  if(newTimer!==disappearMs){
+    /* The timer changed: publish the new meta AND post the notice
+       for everyone — setDisappearTimer does both. */
+    setDisappearTimer(newTimer);
+  }else{
+    publishMeta(true);          /* retained: every new joiner sees it */
+  }
   closeMeta();
 });
 /* ---------------- my display name (never blocks chatting) ---------------- */
@@ -4272,8 +4455,8 @@ function replySnippet(m){
   if(!m) return '';
   if(m.type==='poll') return String(m.question||'Poll').replace(/\s+/g,' ').slice(0,120);
   if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
-  if(m.type==='image') return 'Photo';
-  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.fileName||'Video';
+  if(m.type==='image') return m.viewOnce ? 'View once photo' : 'Photo';
+  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? 'View once video' : (m.fileName||'Video');
   if(m.type==='audio') return 'Voice note';
   if(m.type==='file'||m.type==='file-offer') return m.fileName||'File';
   return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
@@ -4466,7 +4649,7 @@ function positionPopup(el, x, y){
   el.style.left=px+'px'; el.style.top=py+'px';
 }
 function openMsgMenu(m, x, y){
-  if(!m || !m.id || m.deleted) return;   /* a deleted placeholder offers no actions */
+  if(!m || !m.id || m.deleted || m.type==='notice') return;   /* a deleted placeholder and a system notice offer no actions */
   msgMenuMsg=m;
   closeRxnPicker();
   var menu=$('msgMenu');
@@ -4493,9 +4676,19 @@ function openMsgMenu(m, x, y){
     pn.setAttribute('title', isPinned(m.id)?'Unpin':'Pin');   /* mirrors the label (tooltip, and the menu's state) */
   }
   if(st){
-    st.style.display=pinnable?'':'none';
+    /* WhatsApp: a View Once can never be starred — a star would
+       keep a copy past the single view. */
+    st.style.display=(pinnable && !m.viewOnce)?'':'none';
     var sl=st.querySelector('.menu-label'); if(sl) sl.textContent=isStarred(m.id)?'Unstar':'Star';
     st.setAttribute('title', isStarred(m.id)?'Unstar':'Star');
+  }
+  /* Keep is offered on any published message (not a pending upload);
+     the label flips to Unkeep when the message is already kept. */
+  var kp=$('msgMenuKeep');
+  if(kp){
+    kp.style.display=pinnable?'':'none';
+    var kl=kp.querySelector('.menu-label'); if(kl) kl.textContent=isKept(m.id)?'Unkeep':'Keep';
+    kp.setAttribute('title', isKept(m.id)?'Unkeep':'Keep');
   }
   positionPopup(menu, x, y);
   menu.classList.add('open');
@@ -4507,6 +4700,7 @@ $('msgMenuEdit').addEventListener('click', function(){ var m=msgMenuMsg; closeMs
 $('msgMenuDelete').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openDeleteModal(m); });
 $('msgMenuPin').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) togglePin(m); });
 $('msgMenuStar').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) toggleStar(m); });
+$('msgMenuKeep').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) toggleKeep(m); });
 $('msgMenuReact').addEventListener('click', function(){
   var m=msgMenuMsg; if(!m) return;
   var menu=$('msgMenu');
@@ -4568,6 +4762,8 @@ function forwardHtml(m){
 }
 function canForwardMessage(m){
   if(!m || !m.id || m.deleted) return false;
+  if(m.type==='notice') return false;   /* a system notice is not a message to forward */
+  if(m.viewOnce) return false;   /* WhatsApp: a View Once can never be forwarded — the copy would outlive the single view */
   if(m.type==='hosted-video-pending') return false;   /* not published yet: there is nothing to forward */
   /* Inline media is forwarded as the bytes on this device — a stub
      whose media was stripped from localStorage (mediaDropped) has
@@ -4941,6 +5137,7 @@ function applyDelete(d){
   if(pins[m.id]){ delete pins[m.id]; savePins(); }
   if(pendingPins[m.id]){ delete pendingPins[m.id]; savePendingPins(); }
   if(starred[m.id]){ delete starred[m.id]; saveStarred(); }
+  if(kept[m.id]){ delete kept[m.id]; saveKept(); }   /* a deleted message has nothing left to keep */
   if(m.type==='hosted-video') stopWarm(m.id);
   if(fsOpen && fsMsgId===m.id){
     closeFsPlayer();
@@ -4971,6 +5168,7 @@ function deleteLocally(id){
   noteSeen(id);   /* a re-arriving copy is de-duped even before the deletedForMe guard */
   if(reactions[id]){ delete reactions[id]; saveReactions(); }
   if(starred[id]){ delete starred[id]; saveStarred(); }   /* the message is gone from this device, so it leaves my starred list */
+  if(kept[id]){ delete kept[id]; saveKept(); }   /* same for a kept message: it is gone, so the keep goes too */
   if(pendingEdits[id]){ delete pendingEdits[id]; savePendingEdits(); }
   if(pendingDeletes[id]){ delete pendingDeletes[id]; savePendingDeletes(); }
   saveHistory();
@@ -5379,6 +5577,12 @@ function openAttachMenu(x, y){
 }
 function closeAttachMenu(){ var menu=$('attachMenu'); if(menu) menu.classList.remove('open'); }
 $('attachFileBtn').addEventListener('click', function(){ closeAttachMenu(); $('fileInput').click(); });
+$('attachViewOnceBtn').addEventListener('click', function(){
+  /* One-shot View Once pick: the next photo/video chosen from the
+     file picker is sent View Once (see handleFile). The flag is
+     consumed by that pick. */
+  closeAttachMenu(); viewOnceNext=true; $('fileInput').click();
+});
 $('attachPollBtn').addEventListener('click', function(){ openPollModal(); });
 
 /* ---------------- mentions (@name / @all) ----------------
@@ -5557,9 +5761,13 @@ function marksHtml(m){
   var out='';
   if(pins[m.id]) out+=IC.pin;
   if(starred[m.id]) out+=IC.star;
+  if(kept[m.id]) out+=IC.keep;
   if(!out) return '';
-  var t=(pins[m.id]?'Pinned message':'')+((pins[m.id]&&starred[m.id])?' · ':'')+(starred[m.id]?'Starred message':'');
-  return '<div class="marks" title="'+esc(t)+'">'+out+'</div>';
+  var parts=[];
+  if(pins[m.id]) parts.push('Pinned message');
+  if(starred[m.id]) parts.push('Starred message');
+  if(kept[m.id]) parts.push('Kept message');
+  return '<div class="marks" title="'+esc(parts.join(' · '))+'">'+out+'</div>';
 }
 function isPinned(id){ return !!pins[id]; }
 function isStarred(id){ return !!starred[id]; }
@@ -5762,7 +5970,9 @@ function runSearch(){
   if(!q){ searchState.matches=[]; searchState.idx=-1; renderSearchResults(); return; }
   var lq=q.toLowerCase();
   searchState.matches=messages.filter(function(m){
-    return m && !m.deleted && searchTextOf(m).toLowerCase().indexOf(lq)>=0;
+    /* A View Once placeholder hides its content, so it is not
+       searchable by file name or caption either. */
+    return m && !m.deleted && !m.viewOnce && searchTextOf(m).toLowerCase().indexOf(lq)>=0;
   }).map(function(m){ return m.id; });
   searchState.idx=searchState.matches.length?0:-1;
   renderSearchResults();
@@ -5822,6 +6032,191 @@ $('searchInput').addEventListener('keydown', function(e){
 $('searchPrevBtn').addEventListener('click', function(){ searchGo(-1); });
 $('searchNextBtn').addEventListener('click', function(){ searchGo(1); });
 $('searchCloseBtn').addEventListener('click', closeSearch);
+
+/* ---------------- Disappearing messages + kept messages + View Once (WhatsApp parity) ----
+   Disappearing: while the room timer is on, stampExpiry gives every
+   new message an expiresAt (text, media, polls, file offers — all of
+   them; a system notice and a View Once message are the exceptions,
+   for different reasons: a notice is about the timer itself, and a
+   View Once is governed by its single view, not the timer).
+   purgeExpired removes expired messages from the store and from
+   history — on boot, every 60 seconds while open, and whenever a
+   message arrives that is already expired (a late joiner loading
+   old history must not see it). The purge also drops the message's
+   in-memory media bytes, its pin, its star, its reactions and its
+   poll votes, so nothing of it lingers. A kept message is exempt.
+   The timer itself is room state (see publishMeta/applyMeta): a
+   change posts a notice in the chat for everyone, and changing it
+   never touches messages sent before the change.
+   View Once: viewOnceHtml renders the placeholder / opened /
+   expired states; openViewOnce opens the media once in the
+   fullscreen viewer, and closeFsPlayer marks it viewed when the
+   viewer closes (see the hook there). markViewOnceViewed strips
+   the bytes from this client's store and history. */
+function stampExpiry(m){
+  /* Called for every message this client sends — sendMessage, and
+     the hosted-video completion path (which publishes directly,
+     bypassing sendMessage). Notices and View Once are exempt. */
+  if(!m || m.type==='notice' || m.viewOnce) return;
+  if(disappearMs>0) m.expiresAt=(m.ts||Date.now())+disappearMs;
+}
+function isExpired(m, now){
+  if(!m || !m.expiresAt || typeof m.expiresAt!=='number') return false;
+  if(kept[m.id]) return false;   /* a kept message never disappears */
+  return (now||Date.now())>=m.expiresAt;
+}
+function purgeExpired(){
+  var now=Date.now(), removed=false;
+  for(var i=messages.length-1;i>=0;i--){
+    var m=messages[i];
+    if(!m) continue;
+    if(m.viewOnce && !viewOnceViewed[m.id] && isViewOnceExpired(m, now)){
+      /* Unopened View Once past its 14-day window: the media is
+         gone, the placeholder stays as "Expired" (see
+         viewOnceHtml). Nothing is removed from the store. */
+      if(m.data || m.url || m.thumb){ stripViewOnceMedia(m); removed=true; }
+      continue;
+    }
+    if(!isExpired(m, now)) continue;
+    /* Drop the message and everything attached to it: in-memory
+       media bytes, warm-up, playback position, reactions, pin,
+       star, and any pending pin for it. Poll votes and reactions
+       for messages no longer in the store are pruned below. */
+    if(m.type==='file-offer' && m.fileId){
+      if(downloadedMedia[m.fileId]) delete downloadedMedia[m.fileId];
+      if(ownMediaUrls[m.fileId]) delete ownMediaUrls[m.fileId];
+    }
+    if(m.type==='hosted-video') stopWarm(m.id);
+    if(mediaState[m.id]){ delete mediaState[m.id]; saveMediaState(); }
+    if(pins[m.id]){ delete pins[m.id]; savePins(); }
+    if(starred[m.id]){ delete starred[m.id]; saveStarred(); }
+    if(pendingPins[m.id]){ delete pendingPins[m.id]; savePendingPins(); }
+    messages.splice(i,1);
+    if(i<windowEnd) windowEnd--;
+    removed=true;
+  }
+  if(removed){
+    pruneReactions();   /* reactions for messages that just left the store go too */
+    prunePollVotes();   /* votes for messages that just left the store go too */
+    saveHistory();
+    renderAll();
+  }
+  return removed;
+}
+function setDisappearTimer(ms, opts){
+  /* Validate against the allowed set — a stray value (e.g. from an
+     older or forged meta event) is rejected outright, never coerced
+     into a different timer. */
+  if(DISAPPEAR_MS.indexOf(ms)<0) return false;
+  if(ms===disappearMs) return false;
+  disappearMs=ms;
+  renderHeader();
+  publishMeta(true);   /* retained: every new joiner sees the new timer */
+  if(!(opts && opts.silent)){
+    /* The notice is a normal message, so everyone sees it — but it
+       is type 'notice', so stampExpiry leaves it alone and it
+       never disappears itself. */
+    sendMessage({type:'notice', text: ms>0
+      ? 'Disappearing messages turned on — new messages will disappear after '+disappearLabel(ms)
+      : 'Disappearing messages turned off'}, {noReply:true});
+  }
+  return true;
+}
+/* ---- kept messages: personal, like stars ---- */
+function isKept(id){ return !!kept[id]; }
+function toggleKeep(m){
+  if(!m || !m.id || m.deleted || m.type==='hosted-video-pending') return;
+  if(kept[m.id]){
+    delete kept[m.id];
+    saveKept();
+    updateMessageRow(m.id);
+    /* Unkeeping re-exposes the message to its timer: if it is
+       already past its expiry, it goes on the next purge. */
+    purgeExpired();
+  }else{
+    kept[m.id]={ts:Date.now()};
+    saveKept();
+    updateMessageRow(m.id);
+  }
+}
+/* ---- View Once ---- */
+function isViewOnceExpired(m, now){
+  if(!m || !m.viewOnce) return false;
+  if(viewOnceViewed[m.id]) return false;   /* already opened: it is "Opened", not "Expired" */
+  var t=usableTs(m); if(t===null) return false;
+  return (now||Date.now())-t > VO_OPEN_WINDOW_MS;
+}
+function stripViewOnceMedia(m){
+  /* The bytes leave this client: inline data, thumbnail and hosted
+     URL all go, and the message is marked mediaDropped so a
+     re-arriving full event is treated as a stub, not as fresh
+     media (addMessage strips it again on arrival). The placeholder
+     and the message itself stay. */
+  if(!m) return;
+  m.data=''; m.thumb=''; m.url=''; m.mediaDropped=true;
+}
+function markViewOnceViewed(m){
+  if(!m || !m.id || viewOnceViewed[m.id]) return;
+  viewOnceViewed[m.id]={ts:Date.now()};
+  saveViewOnceViewed();
+  stripViewOnceMedia(m);
+  saveHistory();
+  updateMessageRow(m.id);
+}
+function viewOnceHtml(m){
+  var isVideo=(m.type==='video' || m.type==='hosted-video');
+  var kind=isVideo?'video':'photo';
+  if(viewOnceViewed[m.id]){
+    /* Opened: no media, no Download, no way back — the bytes are
+       already stripped from this client's store. */
+    return '<div class="vo-opened">'+IC.eyeOff+'<span>Opened — View once '+kind+'</span></div>';
+  }
+  if(isViewOnceExpired(m)){
+    return '<div class="vo-opened">'+IC.eyeOff+'<span>Expired — this View once '+kind+' was never opened</span></div>';
+  }
+  /* Unopened placeholder: a blurred thumbnail when there is one
+     (the bytes are on this device until it is opened — the blur
+     keeps the content hidden in the chat list), the eye icon and
+     the label. Tapping opens it once in the fullscreen viewer. */
+  var html='<div class="vo-placeholder" data-view-once="'+esc(m.id)+'" role="button" tabindex="0">';
+  html+=IC.eye;
+  html+='<span><span class="vo-label">View once '+kind+'</span><br><span class="vo-hint">Tap to view — it disappears after you close it</span></span></div>';
+  if(m.type==='image' && m.data) html+='<img class="chat-img vo-thumb" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="View once photo — blurred until opened">';
+  else if(m.type==='hosted-video' && m.thumb) html+='<img class="chat-img vo-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="View once video — blurred until opened">';
+  if(m.text) html+='<div>'+mentionHtml(m.text)+'</div>';
+  return html;
+}
+/* Shared tail of opening the fullscreen viewer: the bubble's
+   scroll position is saved, the overlay opens, the item shows,
+   and a history state is pushed so Back / Escape closes the
+   player and returns to the chat. openFsPlayer (gallery) and
+   openViewOnce (single View Once item) both end here. */
+function fsOpenNow(){
+  var box=$('messages'); if(box) fsSavedScroll=box.scrollTop||0;
+  fsOpen=true;
+  var p=$('fsPlayer');
+  if(p){ p.classList.add('open'); p.setAttribute('aria-hidden','false'); p.classList.remove('fs-hide-ui'); }
+  fsShowItem(fsIndex, fsMsgId);
+  if(!fsOpen) return;   /* the guard closed it (the message left the gallery): nothing to push */
+  if(window.history && window.history.pushState && !fsStatePushed){
+    try{ window.history.pushState({fs:1, id:fsMsgId}, ''); fsStatePushed=true; }catch(e){}
+  }
+}
+function openViewOnce(m){
+  if(!m || !m.viewOnce || viewOnceViewed[m.id] || isViewOnceExpired(m)) return;
+  var src=null, kind=null;
+  if(m.type==='image' && m.data){ src=m.data; kind='image'; }
+  else if(m.type==='video' && m.data){ src=m.data; kind='video'; }
+  else if(m.type==='hosted-video' && m.url && !m.hostedExpired){ src=m.url; kind='video'; }
+  if(!src) return;   /* no bytes on this device: nothing to open */
+  /* One item only — the viewer has nothing to swipe to, and the
+     item is flagged viewOnce so its Download button is hidden
+     (see fsShowItem) and the gallery never lists it. */
+  fsItems=[{id:m.id, kind:kind, src:src, name:m.fileName||(kind==='image'?'Photo':'Video'), m:m, viewOnce:true}];
+  fsIndex=0; fsMsgId=m.id;
+  fsBubbleWasPlaying=false;
+  fsOpenNow();
+}
 
 /* ---------------- composer ---------------- */
 var EMOJIS=['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👏','🙏','❤️','🔥','🎉','👋','🤔','😴','🤣','😅','🙌','💪','🌍','🎵','📷','✈️','🍕','☕','⚽','🎂','💡','✅','❌','⭐','💯'];
@@ -5893,6 +6288,8 @@ initTheme();     /* follows the device, unless the user picked a theme */
 renderHeader();
 loadMediaState();        /* playback positions remembered for this session */
 loadReactions();         /* reaction chips remembered on this device */
+purgeExpired();          /* messages whose timer ran out while this tab was closed go now (their reactions/votes/pins go too) */
+setInterval(purgeExpired, 60000);   /* and every minute while open */
 restorePendingUploads(); /* an upload interrupted by a reload comes back as "pick the file again" */
 wireFsPlayer();          /* fullscreen player, swipe, back/Escape, upload pause on hide */
 renderAll();

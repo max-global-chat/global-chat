@@ -735,7 +735,7 @@ function saveHistory(){
          retry state (playFailed/_canplay) belongs to this session
          only — on reload the bubble goes back to its thumbnail,
          never to a stale "couldn't load" state. */
-      var c={}; for(var k in m){ if(k!=='pending' && k!=='playing' && k!=='playFailed' && k!=='_canplay') c[k]=m[k]; }
+      var c={}; for(var k in m){ if(k!=='pending' && k!=='playing' && k!=='playFailed' && k!=='_canplay' && k!=='_stallChecker' && k!=='_playStartedAt' && k!=='_lastProgressAt') c[k]=m[k]; }
       if(c.data && String(c.data).length>LS_MEDIA_MAX){ c.data=''; c.mediaDropped=true; }
       if(c.thumb && String(c.thumb).length>LS_MEDIA_MAX){ c.thumb=''; }
       return c;
@@ -1009,8 +1009,133 @@ function renderWindow(){
   slice.forEach(function(m){ var r=buildMessageWrap(m, prevDay); prevDay=r.day; box.appendChild(r.frag); });
   lastDayLabel=prevDay||'';
   syncTransferWraps();
+  observeWarmTargets();
   updatePager();
   if(atLatest) scrollBottom(true);
+}
+/* ---- Hosted-video warm-up: make the FIRST tap play fast ----
+   The first play used to buffer ~20-60 s on a 33 MB clip, because
+   the <video> element was only created when the user tapped play —
+   fetching started at tap time. Now, when a hosted-video bubble is
+   actually on screen, its video starts fetching in the background
+   (a hidden preloading <video> with preload="auto"), so by tap time
+   the first seconds are already buffered and playback starts
+   near-instantly. Guard rails (all deliberate):
+   - Viewport-gated via IntersectionObserver (+200 px margin, so a
+     bubble just about to scroll in is already warming). Videos the
+     user never looks at are never fetched.
+   - Capped at MAX_WARM concurrent warm-ups; extras queue FIFO.
+   - A bubble that scrolls out of view stops warming (its fetch is
+     aborted), so a long history never downloads everything.
+   - The warming element lives in a hidden pool OUTSIDE the message
+     list, so re-renders (renderWindow rebuilds the window on every
+     new message) never destroy a warmed buffer. On tap, the warmed
+     element is adopted into the bubble — no second fetch.
+   - Nothing here is persisted: warm state lives only in this map. */
+var warmPool=null;
+var warmVideos={};            /* msgId -> {el, url, state, startedAt} */
+var warmQueue=[];             /* {id, url} waiting for a warm slot */
+var warmActive=0;
+var MAX_WARM=2;
+var warmObserver=null;
+function ensureWarmPool(){
+  if(warmPool) return warmPool;
+  warmPool=document.createElement('div');
+  warmPool.id='warmPool';
+  warmPool.setAttribute('aria-hidden','true');
+  warmPool.style.cssText='position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;';
+  document.body.appendChild(warmPool);
+  return warmPool;
+}
+function findWarmMessage(id){
+  for(var i=0;i<messages.length;i++){ if(messages[i] && messages[i].id===id) return messages[i]; }
+  return null;
+}
+function pumpWarmQueue(){
+  while(warmActive<MAX_WARM && warmQueue.length){
+    var q=warmQueue.shift();
+    if(!warmVideos[q.id]) startWarm(q.id, q.url);
+  }
+}
+function startWarm(id, url){
+  if(!id || !url || warmVideos[id]) return;
+  warmActive++;
+  var el=document.createElement('video');
+  el.preload='auto'; el.muted=true; el.playsInline=true;
+  el.setAttribute('data-warm-id', id);
+  el.addEventListener('canplay', function(){ if(warmVideos[id]) warmVideos[id].state='ready'; });
+  el.addEventListener('error', function(){ stopWarm(id); });
+  warmVideos[id]={el:el, url:url, state:'warming', startedAt:Date.now()};
+  ensureWarmPool().appendChild(el);
+  try{ el.src=url; el.load(); }catch(e){}
+}
+function warmVideo(id, url){
+  if(!id || !url || warmVideos[id]) return;
+  if(warmActive>=MAX_WARM){
+    for(var i=0;i<warmQueue.length;i++){ if(warmQueue[i].id===id) return; }
+    warmQueue.push({id:id, url:url});
+    return;
+  }
+  startWarm(id, url);
+}
+/* Abort a warm-up and free its slot (the fetch is cancelled). */
+function stopWarm(id){
+  var w=warmVideos[id]; if(!w) return;
+  delete warmVideos[id];
+  warmActive=Math.max(0, warmActive-1);
+  try{ w.el.pause(); }catch(e){}
+  try{ w.el.removeAttribute('src'); w.el.load(); }catch(e){}
+  if(w.el.parentNode) w.el.parentNode.removeChild(w.el);
+  pumpWarmQueue();
+}
+/* Take the warmed element out of the pool WITHOUT aborting it, so
+   the tap handler can adopt it into the bubble as the player. */
+function takeWarm(id){
+  var w=warmVideos[id]; if(!w) return null;
+  delete warmVideos[id];
+  warmActive=Math.max(0, warmActive-1);
+  pumpWarmQueue();
+  return w.el;
+}
+function ensureWarmObserver(){
+  if(warmObserver) return warmObserver;
+  if(typeof IntersectionObserver==='undefined') return null;
+  warmObserver=new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      var t=en.target; if(!t || !t.getAttribute) return;
+      var id=t.getAttribute('data-mid'); if(!id) return;
+      var m=findWarmMessage(id);
+      if(!m || m.type!=='hosted-video' || m.playing || m.hostedExpired || !m.url){ if(!en.isIntersecting) stopWarm(id); return; }
+      if(en.isIntersecting) warmVideo(id, m.url);
+      else stopWarm(id);
+    });
+  }, {root:null, rootMargin:'200px 0px', threshold:0});
+  return warmObserver;
+}
+/* Re-observe the hosted-video bubbles in the current window after
+   every render, and prune warm-ups for messages that left the
+   window (or are now playing/expired). Called from renderWindow. */
+function observeWarmTargets(){
+  var ob=ensureWarmObserver();
+  if(ob) ob.disconnect();
+  var box=$('messages'); if(!box) return;
+  var inWindow={};
+  var nodes=box.querySelectorAll ? box.querySelectorAll('.msg[data-mid]') : [];
+  for(var i=0;i<nodes.length;i++){
+    var id=nodes[i].getAttribute('data-mid'); if(!id) continue;
+    inWindow[id]=true;
+    var m=findWarmMessage(id);
+    if(m && m.type==='hosted-video' && !m.playing && !m.hostedExpired && m.url && ob){
+      ob.observe(nodes[i]);
+    }
+  }
+  for(var wid in warmVideos){
+    if(!inWindow[wid]) stopWarm(wid);
+    else{
+      var wm=findWarmMessage(wid);
+      if(!wm || wm.playing || wm.hostedExpired) stopWarm(wid);
+    }
+  }
 }
 function updatePager(){
   var bar=$('pagerBar'); if(!bar) return;
@@ -1164,26 +1289,66 @@ function wireMessageButtons(wrap, m){
   var hostedDl = wrap.querySelector('[data-hosted-dl]');
   if(hostedDl) hostedDl.addEventListener('click', function(){ downloadHostedVideo(m, wrap, hostedDl); });
   /* A hosted <video> that just rendered: hide "Loading…" once it
-     can play. A playback error or a stall (no canplay within ~30 s
-     of tapping play) shows the RETRY state — it is NOT proof the
+     can play. If this video was warmed while its bubble was on
+     screen, adopt the warmed element (already buffered) instead of
+     the fresh one — same src, no second fetch, playback starts
+     near-instantly. A playback error or a stall is NOT proof the
      file is gone, so it must never mark the video expired: filebin
      proved that with its "Heads up!" interstitial, a 200 text/html
      answer that fires a video error on a file that still exists.
      Only a confirmed 404/410 on the Download path marks a video
-     expired (see downloadHostedVideo). */
+     expired (see downloadHostedVideo). The stall check is
+     progress-aware: it only fails the video after 45 s with no data
+     arriving at all, and never before 120 s after the player
+     rendered — a slow-but-moving 33 MB fetch must not be called
+     "stuck". */
+  if(m.playing && !m.playFailed){
+    var wel=takeWarm(m.id);
+    if(wel){
+      var cur=wrap.querySelector('video.hosted-video-el');
+      if(cur && cur.parentNode){
+        wel.className='chat-video hosted-video-el';
+        wel.controls=true; wel.autoplay=true; wel.playsInline=true; wel.preload='auto'; wel.muted=false;
+        cur.parentNode.replaceChild(wel, cur);
+      }else{
+        /* Placeholder missing (should not happen): put the warmed
+           element back in the pool instead of orphaning it. */
+        warmVideos[m.id]={el:wel, url:m.url, state:'warming', startedAt:Date.now()};
+        warmActive++;
+        ensureWarmPool().appendChild(wel);
+      }
+    }
+  }
   var hv = wrap.querySelector('video.hosted-video-el');
   if(hv){
+    if(m._stallChecker){ clearInterval(m._stallChecker); m._stallChecker=null; }
+    m._playStartedAt=Date.now(); m._lastProgressAt=Date.now();
+    hv.addEventListener('progress', function(){ m._lastProgressAt=Date.now(); });
     hv.addEventListener('canplay', function(){
       m._canplay=true;
+      if(m._stallChecker){ clearInterval(m._stallChecker); m._stallChecker=null; }
       var ld=wrap.querySelector('.hosted-loading'); if(ld) ld.style.display='none';
     });
     hv.addEventListener('error', function(){
+      if(m._stallChecker){ clearInterval(m._stallChecker); m._stallChecker=null; }
       if(!m.playFailed){ m.playFailed=true; renderAll(); }
     });
     if(hv.error && !m.playFailed){ m.playFailed=true; renderAll(); }
-    setTimeout(function(){
-      if(m.playing && !m.playFailed && !m._canplay && !m.hostedExpired){ m.playFailed=true; renderAll(); }
-    }, 30000);
+    /* A warmed element may already be playable: its canplay fired
+       before adoption, so check the ready state directly too. */
+    if(hv.readyState>=3){
+      m._canplay=true;
+      var ld0=wrap.querySelector('.hosted-loading'); if(ld0) ld0.style.display='none';
+    }
+    try{ var pr=hv.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){}
+    m._stallChecker=setInterval(function(){
+      if(!m.playing || m.playFailed || m._canplay || m.hostedExpired){ clearInterval(m._stallChecker); m._stallChecker=null; return; }
+      var now=Date.now();
+      if(now-m._playStartedAt>120000 || now-m._lastProgressAt>45000){
+        clearInterval(m._stallChecker); m._stallChecker=null;
+        m.playFailed=true; renderAll();
+      }
+    }, 5000);
   }
 }
 /* 'video' | 'audio' | '' for a file-offer message, from its MIME type
@@ -2102,10 +2267,18 @@ function downloadHostedVideo(m, wrap, btn){
   xhr.open('GET', m.url, true);
   xhr.responseType='blob';
   xhr.onprogress=function(e){
-    if(e.lengthComputable && e.total){
-      var pct=Math.round(e.loaded/e.total*100);
+    /* Blossom does not send a Content-Length, so e.lengthComputable
+       is false and the percentage used to never appear — the button
+       stayed on "Downloading…" for the whole file. Fall back to the
+       size the message already knows (the bubble shows it), so the
+       percentage works on hosts that never declare a total. */
+    var total=(e.lengthComputable && e.total) ? e.total : (m.fileSize||0);
+    if(total>0){
+      var pct=Math.max(0, Math.min(100, Math.round(e.loaded/total*100)));
       if(fill) fill.style.width=pct+'%';
-      btn.textContent='Downloading '+pct+'%';
+      btn.textContent='Downloading '+pct+'% · '+fmtSize(e.loaded)+' of '+fmtSize(total);
+    }else if(e.loaded>0){
+      btn.textContent='Downloading '+fmtSize(e.loaded)+'…';
     }
   };
   xhr.onload=function(){

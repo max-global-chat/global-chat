@@ -117,6 +117,39 @@
     overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
   }
   html[data-theme="dark"] #messages{background-image:radial-gradient(rgba(255,255,255,.04) 1px, transparent 1px);}
+  /* ---------- Chat themes (WhatsApp parity, rank 15) ----------
+     Wallpaper + bubble colour, chosen in the Chat theme picker.
+     `data-wallpaper` is the EFFECTIVE wallpaper (personal choice, or
+     the shared group wallpaper when the user follows the group);
+     `data-accent` is the personal bubble colour. Both are set by
+     applyChatTheme() and persist in localStorage (personal) / the
+     group meta (shared). Non-default wallpapers drop the dotted
+     pattern so it does not clash with the solid colour. */
+  #groupStatus{font-size:12px; color:#d1e7dd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3; font-style:italic;}
+  html[data-wallpaper="sand"] #messages{background-color:#e9e0cd; background-image:none;}
+  html[data-theme="dark"][data-wallpaper="sand"] #messages{background-color:#2a251c; background-image:none;}
+  html[data-wallpaper="sage"] #messages{background-color:#dfe8d8; background-image:none;}
+  html[data-theme="dark"][data-wallpaper="sage"] #messages{background-color:#1e2a22; background-image:none;}
+  html[data-wallpaper="sky"] #messages{background-color:#dcebf5; background-image:none;}
+  html[data-theme="dark"][data-wallpaper="sky"] #messages{background-color:#16242e; background-image:none;}
+  html[data-wallpaper="rose"] #messages{background-color:#f6dfe4; background-image:none;}
+  html[data-theme="dark"][data-wallpaper="rose"] #messages{background-color:#2e1c22; background-image:none;}
+  html[data-wallpaper="slate"] #messages{background-color:#dfe3e6; background-image:none;}
+  html[data-theme="dark"][data-wallpaper="slate"] #messages{background-color:#11181d; background-image:none;}
+  html[data-accent="teal"]{--wa-bubble-out:#c9f2e7; --wa-teal:#128c7e;}
+  html[data-theme="dark"][data-accent="teal"]{--wa-bubble-out:#075e54; --wa-teal:#128c7e;}
+  html[data-accent="blue"]{--wa-bubble-out:#d5e9ff; --wa-teal:#1e88e5;}
+  html[data-theme="dark"][data-accent="blue"]{--wa-bubble-out:#0b4a6f; --wa-teal:#1e88e5;}
+  html[data-accent="purple"]{--wa-bubble-out:#e9dcf9; --wa-teal:#7e57c2;}
+  html[data-theme="dark"][data-accent="purple"]{--wa-bubble-out:#4a2d6e; --wa-teal:#7e57c2;}
+  html[data-accent="orange"]{--wa-bubble-out:#ffe7c7; --wa-teal:#ef6c00;}
+  html[data-theme="dark"][data-accent="orange"]{--wa-bubble-out:#6e3d0b; --wa-teal:#ef6c00;}
+  html[data-accent="pink"]{--wa-bubble-out:#ffd8e7; --wa-teal:#d81b60;}
+  html[data-theme="dark"][data-accent="pink"]{--wa-bubble-out:#6e2b47; --wa-teal:#d81b60;}
+  .swatches{display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 4px;}
+  .swatch{width:48px; height:48px; min-width:48px; min-height:48px; border-radius:12px; border:2px solid var(--border); cursor:pointer; padding:0; position:relative;}
+  .swatch.sel{border-color:var(--wa-green-light); box-shadow:0 0 0 2px var(--wa-green-light);}
+  .swatch svg{width:22px; height:22px; color:#fff; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 1px rgba(0,0,0,.5));}
   .day-chip{
     align-self:center; background:var(--chip-bg); color:var(--text-dim); font-size:12px; padding:5px 12px;
     border-radius:8px; box-shadow:var(--shadow); margin:6px 0;
@@ -658,6 +691,7 @@
     <button id="groupInfo" title="Change group name &amp; logo">
       <div id="groupName">Global Chat</div>
       <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
+      <div id="groupStatus" style="display:none" title="Group status"></div>
     </button>
     <button class="hdr-btn icon-btn" id="themeBtn" title="Night vision — dark mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     <button class="hdr-btn icon-btn" id="searchBtn" title="Search in chat" aria-label="Search in chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
@@ -743,7 +777,7 @@
   <div class="modal-bg" id="metaModalBg">
     <div class="modal">
       <h2>Group info</h2>
-      <p>Anyone in the group can change the group name and the logo. Admins can also change the disappearing-messages timer, delete any member's message for everyone, and manage the admin list. There are no other settings and nothing else can be edited.</p>
+      <p>Anyone in the group can change the group name, the logo, the group status and the group wallpaper. Admins can also change the disappearing-messages timer, delete any member's message for everyone, and manage the admin list. There are no other settings and nothing else can be edited.</p>
       <div class="center">
         <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
         <div class="logo-fallback" id="logoPreviewFallback">G</div>
@@ -763,6 +797,14 @@
         <option value="7776000000">90 days</option>
       </select>
       <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays. Once the room has admins, only admins can change the timer.</p>
+      <label for="statusInput">Group status</label>
+      <div id="statusNow" class="small" style="display:none"></div>
+      <input type="text" id="statusInput" maxlength="140" placeholder="e.g. Weekend hike on Sunday" autocomplete="off">
+      <div class="row" style="margin-top:8px;">
+        <button class="btn primary" id="statusSetBtn" type="button">Set status</button>
+        <button class="btn ghost" id="statusClearBtn" type="button">Clear</button>
+      </div>
+      <p class="small">A short line for the whole group, shown under the group name — it disappears after 24 hours, like a WhatsApp Status. Anyone can set it, like the name and logo.</p>
       <label>Group admins</label>
       <div id="adminSection"></div>
       <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
@@ -778,6 +820,27 @@
       <div class="row">
         <button class="btn ghost" id="metaPinnedBtn">Pinned messages</button>
         <button class="btn ghost" id="metaStarredBtn">Starred messages</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="metaThemeBtn">Chat theme</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Chat theme (wallpaper + bubble colour) ===== -->
+  <div class="modal-bg" id="themeModalBg">
+    <div class="modal">
+      <h2>Chat theme</h2>
+      <p>Wallpaper and bubble colour, WhatsApp-style. The group wallpaper is shared — everyone in the room sees it. Your own wallpaper and bubble colour are personal, only on this device.</p>
+      <label>Group wallpaper — everyone sees this</label>
+      <div class="swatches" id="sharedWallSwatches"></div>
+      <p class="small">Any member can change the group wallpaper, like the group name and logo.</p>
+      <label>My wallpaper — only on this device</label>
+      <div class="swatches" id="myWallSwatches"></div>
+      <label>Bubble colour — only on this device</label>
+      <div class="swatches" id="accentSwatches"></div>
+      <div class="row">
+        <button class="btn ghost" id="themeCloseBtn">Done</button>
       </div>
     </div>
   </div>
@@ -1450,6 +1513,68 @@ var admins=[];               /* [{id, name}] — room admin list, synced in the 
 var lastAdminsTs=0;          /* timestamp of the last admin-list change this client knows */
 var lastAdminsBy='';         /* device id that made the last admin-list change */
 var lastDisappearBy='';      /* device id that set the current disappearing timer */
+/* ---------------- chat themes + group status (WhatsApp parity, rank 15) ----------------
+   WhatsApp: a chat theme = wallpaper + bubble colour together (20
+   bubble colours to mix and match; per-chat or default; own photo
+   as wallpaper). Shared chat themes — one member's theme applied to
+   everyone — were in beta in Nov 2026, and any member can change
+   them. Group Status (Oct 2026): a post visible only to one group,
+   disappearing after 24 hours.
+   Here, adapted honestly to a room with no accounts and no server:
+   - PERSONAL theme (this device only, localStorage gc_chat_theme):
+     my wallpaper + my bubble colour. 'group' as my wallpaper means
+     "follow the shared group wallpaper".
+   - SHARED group wallpaper: lives in the group meta with its OWN
+     clock (wallpaperTs, same discipline as the timer's disappearTs
+     and the admin list's adminsTs) — a stale meta publish can never
+     wipe it, and anyone may change it, like the name and logo.
+   - GROUP STATUS: one short line for the whole room (max 140
+     chars), in the group meta with its own clock (statusTs). Anyone
+     may set it, like the name and logo. It shows under the group
+     name with its author and age, and disappears after 24 hours
+     (STATUS_TTL) — the clock decides everywhere, so no server is
+     needed to enforce expiry and a re-delivered event cannot
+     resurrect an expired status.
+   - NOT built: an own-photo wallpaper (a photo would have to live
+     in localStorage, whose quota is ~5 MB, or be uploaded
+     somewhere); per-member Status posts with reactions (WhatsApp's
+     actual Group Status) — audience restriction ("only this group")
+     and guaranteed deletion need a server; the shared status line
+     above is what a relay can carry honestly.
+   These declarations MUST sit before the boot-load try/catch below
+   (same lesson as the admin list: a var declared after the restore
+   would reset the restored value). */
+var WALLPAPERS={
+  'default':{name:'Default', light:'#ece5dd', dark:'#0b141a'},
+  'sand':{name:'Sand', light:'#e9e0cd', dark:'#2a251c'},
+  'sage':{name:'Sage', light:'#dfe8d8', dark:'#1e2a22'},
+  'sky':{name:'Sky', light:'#dcebf5', dark:'#16242e'},
+  'rose':{name:'Rose', light:'#f6dfe4', dark:'#2e1c22'},
+  'slate':{name:'Slate', light:'#dfe3e6', dark:'#11181d'}
+};
+var ACCENTS={
+  'green':{name:'WhatsApp green', light:'#dcf8c6', dark:'#005c4b'},
+  'teal':{name:'Teal', light:'#c9f2e7', dark:'#075e54'},
+  'blue':{name:'Blue', light:'#d5e9ff', dark:'#0b4a6f'},
+  'purple':{name:'Purple', light:'#e9dcf9', dark:'#4a2d6e'},
+  'orange':{name:'Orange', light:'#ffe7c7', dark:'#6e3d0b'},
+  'pink':{name:'Pink', light:'#ffd8e7', dark:'#6e2b47'}
+};
+var STATUS_TTL=24*60*60*1000;   /* a group status lives 24 hours, like a WhatsApp Status */
+var LS_CHAT_THEME='gc_chat_theme';
+var groupStatus=null;        /* {text, by, byName, at} — the room's shared status line, or null */
+var lastStatusTs=0;          /* timestamp of the last group-status change this client knows */
+var statusShown=false;       /* whether the header is currently showing a live status (see purgeExpired) */
+var sharedWallpaper='default'; /* group wallpaper id, synced in the group meta */
+var lastWallpaperTs=0;       /* timestamp of the last group-wallpaper change this client knows */
+var chatTheme={wallpaper:'group', accent:'green'};   /* personal theme: my wallpaper ('group' = follow the shared one) + my bubble colour */
+function cleanStatus(s){
+  if(!s || typeof s!=='object') return null;
+  if(typeof s.text!=='string' || !s.text.trim()) return null;
+  var at=(typeof s.at==='number' && isFinite(s.at)) ? s.at : 0;
+  if(!at) return null;   /* a status without a set time has no expiry to judge — it is not shown */
+  return {text:s.text.trim().slice(0,140), by:(typeof s.by==='string')?s.by:'', byName:(typeof s.byName==='string' && s.byName.trim())?s.byName.trim().slice(0,30):'Someone', at:at, ts:(typeof s.ts==='number'&&isFinite(s.ts))?s.ts:at};
+}
 try{
   var savedMeta = JSON.parse(localStorage.getItem(LS_META) || 'null');
   if(savedMeta && typeof savedMeta.name==='string' && savedMeta.name.trim()){
@@ -1464,6 +1589,10 @@ try{
     lastAdminsTs = (typeof savedMeta.adminsTs==='number' && isFinite(savedMeta.adminsTs)) ? savedMeta.adminsTs : (savedMeta.ts || 0);
     lastAdminsBy = (typeof savedMeta.adminsBy==='string') ? savedMeta.adminsBy : '';
     lastDisappearBy = (typeof savedMeta.disappearBy==='string') ? savedMeta.disappearBy : '';
+    if('status' in savedMeta) groupStatus=cleanStatus(savedMeta.status);
+    lastStatusTs = (typeof savedMeta.statusTs==='number' && isFinite(savedMeta.statusTs)) ? savedMeta.statusTs : (savedMeta.ts || 0);
+    if(typeof savedMeta.wallpaper==='string' && WALLPAPERS[savedMeta.wallpaper]) sharedWallpaper=savedMeta.wallpaper;
+    lastWallpaperTs = (typeof savedMeta.wallpaperTs==='number' && isFinite(savedMeta.wallpaperTs)) ? savedMeta.wallpaperTs : (savedMeta.ts || 0);
   }
 }catch(e){}
 /* ---------------- admins (WhatsApp parity) ----------------
@@ -1505,7 +1634,7 @@ function cleanAdminList(list){
   return out.slice(0,50);
 }
 function saveMetaLocal(){
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs})); }catch(e){}
 }
 function isAdminById(id){
   if(!id) return false;
@@ -1610,7 +1739,44 @@ function applyMeta(data, ts){
       appliedTimer=true;
     }
   }
-  if(!appliedName && !appliedTimer && !appliedAdmins) return;
+  /* Group status has its own clock (data.statusTs), like the timer's
+     and the admin list's. Anyone may set it — like the name and logo,
+     it is open to the whole room, so there is NO admin gate here.
+     The 'status' in data guard matters: clients on older builds send
+     a meta with no status field at all, and their republish must not
+     be read as a clear. A null status WITH a newer statusTs IS a
+     clear — it removes a live status room-wide. */
+  var appliedStatus=false, statusChanged=false;
+  if('status' in data){
+    var sts = (typeof data.statusTs==='number' && isFinite(data.statusTs)) ? data.statusTs : gts;
+    if(sts >= lastStatusTs){
+      var ns=cleanStatus(data.status);
+      appliedStatus=true;
+      if(JSON.stringify(ns)!==JSON.stringify(groupStatus)){
+        groupStatus=ns; lastStatusTs=sts; statusChanged=true;
+      }else if(sts>lastStatusTs){
+        lastStatusTs=sts;
+      }
+    }
+  }
+  /* Group wallpaper has its own clock (data.wallpaperTs) too. Anyone
+     may change it — WhatsApp's shared-themes beta lets any member
+     change the shared theme, and it is in the same open spirit as
+     the name and logo. Unknown wallpaper ids are ignored (an older
+     or forged client naming one we do not know). */
+  var appliedWallpaper=false, wallpaperChanged=false;
+  if(typeof data.wallpaper==='string' && WALLPAPERS[data.wallpaper]){
+    var wts = (typeof data.wallpaperTs==='number' && isFinite(data.wallpaperTs)) ? data.wallpaperTs : gts;
+    if(wts >= lastWallpaperTs){
+      appliedWallpaper=true;
+      if(data.wallpaper!==sharedWallpaper){
+        sharedWallpaper=data.wallpaper; lastWallpaperTs=wts; wallpaperChanged=true;
+      }else if(wts>lastWallpaperTs){
+        lastWallpaperTs=wts;
+      }
+    }
+  }
+  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper) return;
   saveMetaLocal();
   renderHeader();
   if(appliedAdmins && adminsChanged){
@@ -1621,6 +1787,8 @@ function applyMeta(data, ts){
     renderAdminSection();
     renderAll();
   }
+  if(statusChanged) renderStatusSection();
+  if(wallpaperChanged) applyChatTheme();
 }
 var messages = [];                                /* in-memory history, capped at MAX_HISTORY */
 var peers = {};                                   /* id -> {name, lastSeen}, capped at PEER_CAP */
@@ -1836,6 +2004,94 @@ function initTheme(){
   }
 }
 
+/* ---------------- chat themes: personal + shared wallpaper ---------------- */
+function effectiveWallpaper(){
+  /* My wallpaper wins on this device; 'group' means follow the
+     shared group wallpaper (the default). */
+  if(chatTheme.wallpaper && chatTheme.wallpaper!=='group' && WALLPAPERS[chatTheme.wallpaper]) return chatTheme.wallpaper;
+  return WALLPAPERS[sharedWallpaper] ? sharedWallpaper : 'default';
+}
+function applyChatTheme(){
+  var w=effectiveWallpaper();
+  var a=(chatTheme.accent && ACCENTS[chatTheme.accent]) ? chatTheme.accent : 'green';
+  document.documentElement.setAttribute('data-wallpaper', w);
+  document.documentElement.setAttribute('data-accent', a);
+  try{ localStorage.setItem(LS_CHAT_THEME, JSON.stringify(chatTheme)); }catch(e){}
+}
+function loadChatTheme(){
+  try{
+    var raw=localStorage.getItem(LS_CHAT_THEME);
+    if(raw){
+      var o=JSON.parse(raw);
+      if(o && typeof o==='object'){
+        if(typeof o.wallpaper==='string' && (o.wallpaper==='group' || WALLPAPERS[o.wallpaper])) chatTheme.wallpaper=o.wallpaper;
+        if(typeof o.accent==='string' && ACCENTS[o.accent]) chatTheme.accent=o.accent;
+      }
+    }
+  }catch(e){}
+}
+function setMyWallpaper(id){
+  if(id!=='group' && !WALLPAPERS[id]) return false;
+  if(chatTheme.wallpaper===id) return false;
+  chatTheme.wallpaper=id;
+  applyChatTheme(); renderThemeModal();
+  return true;
+}
+function setMyAccent(id){
+  if(!ACCENTS[id]) return false;
+  if(chatTheme.accent===id) return false;
+  chatTheme.accent=id;
+  applyChatTheme(); renderThemeModal();
+  return true;
+}
+function setSharedWallpaper(id){
+  /* Anyone may change the shared wallpaper — same open spirit as
+     the group name and logo (and WhatsApp's shared-themes beta).
+     It rides in the group meta with its own clock (wallpaperTs),
+     so a stale publish cannot wipe a newer choice. */
+  if(!WALLPAPERS[id]) return false;
+  if(sharedWallpaper===id) return false;
+  sharedWallpaper=id;
+  lastWallpaperTs=Date.now();
+  saveMetaLocal(); renderHeader(); applyChatTheme(); renderThemeModal();
+  publishMeta(true);   /* retained: every new joiner sees it */
+  return true;
+}
+function renderThemeModal(){
+  /* Rebuilds the three swatch rows from the current state. Each
+     swatch is a ≥44px button; the current choice carries a check. */
+  function swatchRow(elId, choices, current, onPick, idPrefix){
+    var row=$(elId); if(!row) return;
+    row.innerHTML='';
+    choices.forEach(function(c){
+      var b=document.createElement('button');
+      b.type='button'; b.className='swatch'+(c.id===current?' sel':'');
+      b.id=idPrefix+'-'+c.id;
+      b.title=c.name; b.setAttribute('aria-label', c.name);
+      b.style.background=c.bg;
+      if(c.id===current) b.innerHTML=IC.check;
+      b.addEventListener('click', function(){ onPick(c.id); });
+      row.appendChild(b);
+    });
+  }
+  var wallChoices=Object.keys(WALLPAPERS).map(function(id){
+    var w=WALLPAPERS[id];
+    return {id:id, name:w.name, bg:w.light};
+  });
+  swatchRow('sharedWallSwatches', wallChoices, sharedWallpaper, setSharedWallpaper, 'sharedWall');
+  var myChoices=[{id:'group', name:'Group wallpaper', bg:'linear-gradient(135deg, '+WALLPAPERS[sharedWallpaper].light+' 50%, #25d366 50%)'}].concat(wallChoices);
+  swatchRow('myWallSwatches', myChoices, chatTheme.wallpaper, setMyWallpaper, 'myWall');
+  var accentChoices=Object.keys(ACCENTS).map(function(id){
+    return {id:id, name:ACCENTS[id].name, bg:ACCENTS[id].light};
+  });
+  swatchRow('accentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'accent');
+}
+function openThemeModal(){
+  renderThemeModal();
+  $('themeModalBg').classList.add('open');
+}
+function closeThemeModal(){ $('themeModalBg').classList.remove('open'); }
+
 /* ---------------- UI: header / meta ---------------- */
 function renderHeader(){
   $('groupName').textContent = groupName;
@@ -1861,6 +2117,23 @@ function renderHeader(){
     db.innerHTML = IC.clock;
     db.style.display = disappearMs>0 ? 'inline-flex' : 'none';
     db.title = disappearMs>0 ? ('Disappearing messages are on — new messages disappear after '+disappearLabel(disappearMs)) : '';
+  }
+  var gs=$('groupStatus');
+  if(gs){
+    /* The group status line, under the group name — shown only
+       while it is live (groupStatusLive hides it once its 24 hours
+       are up, so every render re-judges the clock). statusShown
+       remembers what the header is showing, so the minute purge can
+       tell the moment it flips to expired (see purgeExpired). */
+    var live=groupStatusLive();
+    statusShown=!!live;
+    if(live){
+      gs.textContent='“'+live.text+'”';
+      gs.style.display='block';
+      gs.title='Group status — set by '+live.byName+' · '+statusAgo(live.at);
+    }else{
+      gs.textContent=''; gs.style.display='none'; gs.title='';
+    }
   }
   var nb=$('myNameHdrBtn'); if(nb) nb.title='Your display name: '+myName+' — tap to change it';
 }
@@ -3795,7 +4068,7 @@ function publishMeta(retained){
      timer's own clock (see applyMeta): a name/logo change must not
      re-stamp the timer, or a stale client renaming the group would
      wipe a newer timer with a fresh overall ts. */
-  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy};
+  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs};
   lastMetaTs = meta.ts;
   saveMetaLocal();
   publish(T_META, meta, {retain: retained!==false, qos:0});
@@ -4940,6 +5213,9 @@ function openMeta(){
        refuses them too, so a forged save cannot slip one through). */
     sel.disabled = admins.length>0 && !isAdminById(myId);
   }
+  var live=groupStatusLive();
+  $('statusInput').value = live ? live.text : '';
+  renderStatusSection();
   renderAdminSection();
   renderHeader();
   $('metaModalBg').classList.add('open');
@@ -4979,6 +5255,11 @@ $('metaSaveBtn').addEventListener('click', function(){
   }
   closeMeta();
 });
+/* ---------------- group status + chat theme (from Group info) ---------------- */
+$('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('statusInput').value); });
+$('statusClearBtn').addEventListener('click', function(){ $('statusInput').value=''; setGroupStatus(''); });
+$('metaThemeBtn').addEventListener('click', function(){ closeMeta(); openThemeModal(); });
+$('themeCloseBtn').addEventListener('click', closeThemeModal);
 /* ---------------- my display name (never blocks chatting) ---------------- */
 function openMyName(){
   closeMeta();
@@ -7176,6 +7457,14 @@ function purgeExpired(){
     saveHistory();
     renderAll();
   }
+  /* Group status expiry (24h): the header hides it as soon as its
+     life is up — no publish needed, the clock decides everywhere.
+     statusShown (set by renderHeader) is what the header is
+     currently showing: if it shows a status that is no longer live,
+     re-render. Judging "was live" here instead would miss the flip:
+     at the exact tick the status expires, a fresh groupStatusLive()
+     already returns null. */
+  if(statusShown && !groupStatusLive()){ renderHeader(); renderStatusSection(); }
   return removed;
 }
 function setDisappearTimer(ms, opts){
@@ -7203,6 +7492,49 @@ function setDisappearTimer(ms, opts){
       : 'Disappearing messages turned off'}, {noReply:true});
   }
   return true;
+}
+/* ---- group status (WhatsApp parity: Group Status, Oct 2026) ----
+   WhatsApp: a Status visible only to one specific group, disappearing
+   after 24 hours. Here that is one shared status LINE for the whole
+   room (max 140 chars), carried in the group meta with its own clock
+   (statusTs). Anyone may set it — like the name and logo, it is open
+   to the whole room (the user's standing rule), so there is no admin
+   gate. Expiry is judged by the clock everywhere (groupStatusLive):
+   no server is needed to delete it, and a re-delivered event cannot
+   resurrect an expired status. */
+function groupStatusLive(){
+  if(!groupStatus) return null;
+  if(typeof groupStatus.at!=='number' || !isFinite(groupStatus.at)) return null;
+  if(Date.now()-groupStatus.at>=STATUS_TTL) return null;
+  return groupStatus;
+}
+function statusAgo(at){
+  var mins=Math.max(0, Math.floor((Date.now()-at)/60000));
+  if(mins<1) return 'just now';
+  if(mins<60) return mins+'m ago';
+  var h=Math.floor(mins/60);
+  if(h<24) return h+'h ago';
+  return 'Yesterday';
+}
+function setGroupStatus(text){
+  var t=String(text||'').trim().slice(0,140);
+  var next = t ? {text:t, by:myId, byName:myName, at:Date.now(), ts:Date.now()} : null;
+  if(JSON.stringify(next)===JSON.stringify(groupStatus)) return false;
+  groupStatus=next;
+  lastStatusTs=Date.now();   /* this status change's own timestamp (see applyMeta) */
+  saveMetaLocal(); renderHeader(); renderStatusSection();
+  publishMeta(true);   /* retained: every new joiner sees it */
+  return true;
+}
+function renderStatusSection(){
+  var nowEl=$('statusNow'); if(!nowEl) return;
+  var live=groupStatusLive();
+  if(live){
+    nowEl.style.display='block';
+    nowEl.textContent='“'+live.text+'” — '+live.byName+' · '+statusAgo(live.at);
+  }else{
+    nowEl.style.display='none'; nowEl.textContent='';
+  }
 }
 /* ---- admins: claim / add / remove (see the state block near applyMeta) ---- */
 function setAdminList(list){
@@ -7532,6 +7864,7 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
 
 /* ---------------- boot ---------------- */
 initTheme();     /* follows the device, unless the user picked a theme */
+loadChatTheme(); applyChatTheme();   /* personal wallpaper + bubble colour, or the shared group wallpaper */
 renderHeader();
 loadMediaState();        /* playback positions remembered for this session */
 loadReactions();         /* reaction chips remembered on this device */

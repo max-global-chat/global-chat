@@ -49,7 +49,7 @@
   html[data-theme="dark"]{
     --wa-green:#00a884; --wa-green-light:#00a884; --wa-teal:#25d366;
     --wa-bg:#0b141a; --wa-bubble-out:#005c4b; --wa-bubble-in:#202c33;
-    --wa-header:#1f2c34; --wa-text:#e9edef; --wa-muted:#8696a0;
+    --wa-header:#202c33; --wa-text:#e9edef; --wa-muted:#8696a0;
     --wa-input:#2a3942; --danger:#f15c6d;
     --page-bg:#000000; --surface:#202c33; --surface-2:#2a3942;
     --composer-bg:#202c33; --input-bg:#2a3942; --modal-bg:#111b21;
@@ -102,6 +102,8 @@
     min-height:44px; display:flex; align-items:center; justify-content:center;
   }
   .hdr-btn.icon-btn{width:44px; min-width:44px; padding:0; font-size:20px; border-radius:50%;}
+  .hdr-btn svg{width:22px; height:22px; display:block;}
+  .hdr-btn.primary svg{width:20px; height:20px; margin-right:6px;}
   .hdr-btn.active{background:rgba(255,255,255,.28);}
   .hdr-btn:hover{background:rgba(255,255,255,.22);}
   .hdr-btn.primary{background:var(--wa-teal); color:#075e54;}
@@ -148,6 +150,9 @@
   .sender{font-size:13px; font-weight:700; color:#e67e22; margin-bottom:2px;}
   .msg.out .sender{color:#128c7e;}
   .meta{font-size:11px; color:var(--wa-muted); text-align:right; margin-top:3px; float:right; margin-left:8px;}
+  .meta svg{width:14px; height:14px; vertical-align:-2px;}
+  .meta .tick{color:#8696a0;}
+  .meta .tick.read{color:#53bdeb;}
   .msg img.chat-img{width:100%; max-width:100%; height:auto; max-height:60vh; object-fit:contain; border-radius:8px; display:block; cursor:pointer;}
   .msg img.chat-img.offer-thumb{cursor:pointer;}
   .msg video.chat-video{width:100%; max-width:100%; height:auto; max-height:60vh; border-radius:8px; display:block;}
@@ -156,7 +161,8 @@
     display:flex; align-items:center; gap:10px; background:var(--file-bg);
     border-radius:8px; padding:8px 10px; margin:2px 0; min-width:0; width:100%;
   }
-  .file-icon{font-size:26px; flex:0 0 auto;}
+  .file-icon{flex:0 0 auto; color:var(--wa-green-light);}
+  .file-icon svg{width:28px; height:28px; display:block;}
   .file-info{flex:1 1 auto; min-width:0;}
   .file-name{font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .file-size{font-size:12px; color:var(--wa-muted);}
@@ -168,17 +174,20 @@
   .progress{height:6px; background:rgba(0,0,0,.12); border-radius:3px; overflow:hidden; margin-top:6px;}
   .progress > div{height:100%; background:var(--wa-teal); width:0%;}
   .p2p-note{font-size:12px; color:var(--note-text); background:var(--note-bg); border-radius:6px; padding:5px 8px; margin-top:6px;}
+  .p2p-note svg{width:14px; height:14px; vertical-align:-2px;}
   /* ---------- WhatsApp-style hosted video ---------- */
   .hosted-thumb-wrap{position:relative; border-radius:8px; overflow:hidden; background:#000; cursor:pointer; min-height:120px;}
   .hosted-thumb{width:100%; max-width:100%; height:auto; max-height:60vh; object-fit:contain; display:block; border-radius:8px;}
-  .hosted-thumb-ph{font-size:48px; text-align:center; padding:48px 0; background:#111; color:#fff;}
+  .hosted-thumb-ph{text-align:center; padding:48px 0; background:#111; color:rgba(255,255,255,.75);}
+  .hosted-thumb-ph svg{width:56px; height:56px;}
   .hosted-play{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
     width:64px; height:64px; border-radius:50%; border:none; cursor:pointer;
-    background:rgba(255,255,255,.92); color:#111b21; font-size:26px; line-height:1;
+    background:rgba(255,255,255,.92); color:#111b21; line-height:1;
     display:flex; align-items:center; justify-content:center; box-shadow:0 2px 10px rgba(0,0,0,.4);
   }
   .hosted-play:active{transform:translate(-50%,-50%) scale(.94);}
+  .hosted-play svg{width:30px; height:30px; margin-left:4px;}
   .hosted-dur{
     position:absolute; left:8px; bottom:8px; background:rgba(0,0,0,.65); color:#fff;
     font-size:12px; padding:3px 8px; border-radius:10px;
@@ -193,9 +202,11 @@
   .up-ring{transform:rotate(-90deg); display:block;}
   .up-ring-bg{fill:rgba(0,0,0,.45); stroke:rgba(255,255,255,.35); stroke-width:5;}
   .up-ring-fg{fill:none; stroke:#25d366; stroke-width:5; stroke-linecap:round; stroke-dasharray:163.36; stroke-dashoffset:163.36;}
-  .up-clock{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:22px;}
+  .up-clock{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:#fff;}
+  .up-clock svg{width:24px; height:24px; display:block;}
   .up-label{position:absolute; left:0; right:0; bottom:8px; text-align:center; color:#fff; font-size:12.5px; font-weight:600; text-shadow:0 1px 3px rgba(0,0,0,.7);}
   .hosted-err{font-size:13px; color:var(--danger); background:var(--danger-bg); border-radius:8px; padding:8px 10px; margin:6px 0; line-height:1.4;}
+  .hosted-err svg,.hosted-expired svg{width:15px; height:15px; vertical-align:-2px; margin-right:2px;}
   /* ---------- Typing ---------- */
   #typingBar{
     flex:0 0 auto; font-size:12.5px; color:var(--text-dim); padding:2px 16px; min-height:18px;
@@ -212,6 +223,7 @@
     color:var(--text-dim);
   }
   .cbtn:active{background:rgba(0,0,0,.08);}
+  .cbtn svg{width:24px; height:24px; display:block;}
   .cbtn.recording{background:#ff3b30; color:#fff; animation:pulse 1s infinite;}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.5);} 70%{box-shadow:0 0 0 10px rgba(255,59,48,0);} 100%{box-shadow:0 0 0 0 rgba(255,59,48,0);}}
   #inputWrap{
@@ -224,10 +236,11 @@
   }
   #msgInput::placeholder{color:var(--wa-muted);}
   #sendBtn{
-    width:48px; height:48px; min-width:48px; border-radius:50%; border:none; background:var(--wa-teal);
+    width:48px; height:48px; min-width:48px; border-radius:50%; border:none; background:#00a884;
     color:#fff; font-size:20px; cursor:pointer; flex:0 0 auto; box-shadow:0 1px 3px rgba(0,0,0,.25);
   }
   #sendBtn:disabled{background:#a8c5b5; cursor:default;}
+  #sendBtn svg{width:22px; height:22px; display:block;}
   /* ---------- Emoji panel ---------- */
   #emojiPanel{
     display:none; flex:0 0 auto; background:var(--surface); border-top:1px solid var(--border);
@@ -247,6 +260,7 @@
     box-shadow:0 8px 30px rgba(0,0,0,.3); max-height:92dvh; overflow-y:auto;
   }
   .modal h2{font-size:19px; margin-bottom:4px;}
+  .modal h2 svg{width:20px; height:20px; vertical-align:-3px;}
   .modal p{font-size:14px; color:var(--text-dim); line-height:1.45; margin-bottom:12px;}
   .modal label{font-size:13px; font-weight:600; color:var(--wa-text); display:block; margin:14px 0 6px;}
   .modal input[type=text]{
@@ -261,6 +275,7 @@
   .btn.primary{background:var(--wa-green-light); color:#fff;}
   .btn.ghost{background:var(--surface-2); color:var(--wa-text);}
   .btn.danger{background:var(--danger-bg); color:var(--danger);}
+  .btn svg{width:16px; height:16px; vertical-align:-3px; margin-right:5px;}
   .logo-preview{
     width:96px; height:96px; border-radius:50%; object-fit:cover; display:block; margin:0 auto 8px;
     background:var(--wa-green-light); border:3px solid #e0e0e0;
@@ -280,11 +295,68 @@
     background:var(--only-bg); border-left:4px solid var(--wa-green-light); border-radius:6px;
     padding:9px 11px; font-size:13px; color:var(--only-text); line-height:1.45; margin-top:12px;
   }
+  .only-note svg{width:14px; height:14px; vertical-align:-2px;}
   footer{
     flex:0 0 auto; background:var(--composer-bg); font-size:11.5px; color:var(--wa-muted); text-align:center;
     padding:5px 10px calc(4px + env(safe-area-inset-bottom)); line-height:1.4;
   }
   footer b{color:var(--text-dim);}
+
+  /* ---------- Fullscreen media player (WhatsApp-style) ---------- */
+  #fsPlayer{
+    position:absolute; inset:0; z-index:30; background:#000; color:#fff;
+    display:flex; flex-direction:column; opacity:0; pointer-events:none;
+    transition:opacity .18s ease;
+  }
+  #fsPlayer.open{opacity:1; pointer-events:auto;}
+  #fsPlayer.open .fs-media{animation:fsIn .18s ease-out;}
+  @keyframes fsIn{from{transform:scale(.96); opacity:.5;} to{transform:scale(1); opacity:1;}}
+  .fs-top{
+    flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:calc(10px + env(safe-area-inset-top)) 8px 8px;
+    background:linear-gradient(rgba(0,0,0,.65), transparent); transition:opacity .18s ease; z-index:2;
+  }
+  .fs-btn{
+    width:44px; height:44px; min-width:44px; border-radius:50%; border:none; background:transparent;
+    color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  }
+  .fs-btn svg{width:26px; height:26px; display:block;}
+  .fs-title{flex:1 1 auto; min-width:0; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .fs-dl{
+    border:none; background:rgba(255,255,255,.16); color:#fff; border-radius:18px;
+    padding:9px 14px; font-size:14px; font-weight:600; cursor:pointer; min-height:44px; white-space:nowrap;
+  }
+  .fs-dl:disabled{opacity:.55; cursor:default;}
+  .fs-stage{flex:1 1 auto; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; min-height:0;}
+  .fs-media{width:100%; height:100%; display:flex; align-items:center; justify-content:center;}
+  .fs-video,.fs-img{max-width:100%; max-height:100%; object-fit:contain; display:block;}
+  .fs-video{width:100%; height:100%; background:#000;}
+  .fs-note{
+    position:absolute; left:16px; right:16px; bottom:18%; text-align:center; color:#fff;
+    background:rgba(0,0,0,.6); border-radius:8px; padding:10px 12px; font-size:14px; line-height:1.45;
+  }
+  .fs-nav{
+    position:absolute; top:50%; transform:translateY(-50%); width:44px; height:44px; border-radius:50%;
+    border:none; background:rgba(0,0,0,.45); color:#fff; cursor:pointer; z-index:2;
+    display:flex; align-items:center; justify-content:center; transition:opacity .18s ease;
+  }
+  .fs-nav svg{width:28px; height:28px; display:block;}
+  .fs-nav:active{transform:translateY(-50%) scale(.93);}
+  #fsPrev{left:8px;} #fsNext{right:8px;}
+  .fs-counter{
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,.6); color:#fff; font-size:13px; padding:5px 12px; border-radius:12px;
+    transition:opacity .18s ease; z-index:2; pointer-events:none;
+  }
+  .fs-bottom{
+    flex:0 0 auto; display:flex; align-items:center; gap:10px; padding:8px 12px calc(12px + env(safe-area-inset-bottom));
+    background:linear-gradient(transparent, rgba(0,0,0,.65)); transition:opacity .18s ease;
+  }
+  .fs-time{font-size:13px; color:#fff; white-space:nowrap; min-width:96px; text-align:right; font-variant-numeric:tabular-nums;}
+  #fsSeek{flex:1 1 auto; min-width:0; accent-color:#00a884; height:44px; cursor:pointer;}
+  #fsPlayer.fs-hide-ui .fs-top, #fsPlayer.fs-hide-ui .fs-bottom, #fsPlayer.fs-hide-ui .fs-nav, #fsPlayer.fs-hide-ui .fs-counter{opacity:0; pointer-events:none;}
+  /* Button-press feedback (WhatsApp's restrained motion): a quick
+     shrink on tap, everywhere a button is pressed. */
+  .cbtn:active, #sendBtn:active, .dl-btn:active, .btn:active, .hdr-btn:active, .fs-btn:active, .fs-dl:active{transform:scale(.93);}
   /* ---------- Mobile: 360px phones and up ---------- */
   @media (max-width:640px){
     #app{max-width:100%; box-shadow:none;}
@@ -294,6 +366,7 @@
     #groupSub{font-size:12px;}
     .hdr-btn{padding:8px 10px; font-size:13px;}
     .hdr-btn .lbl-long{display:none;}
+    .hdr-btn.primary svg{margin-right:0;}
     #messages{padding:10px 8px 6px;}
     .msg{max-width:88%;}
     .bubble{font-size:15px;}
@@ -328,9 +401,9 @@
       <div id="groupName">Global Chat</div>
       <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span></div>
     </button>
-    <button class="hdr-btn icon-btn" id="themeBtn" title="Night vision — dark mode" aria-label="Toggle dark mode">🌙</button>
-    <button class="hdr-btn icon-btn" id="myNameHdrBtn" title="Your display name" aria-label="Your display name — tap to change it">👤</button>
-    <button class="hdr-btn primary" id="inviteBtn">📩 <span class="lbl-long">Invite</span></button>
+    <button class="hdr-btn icon-btn" id="themeBtn" title="Night vision — dark mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    <button class="hdr-btn icon-btn" id="myNameHdrBtn" title="Your display name" aria-label="Your display name — tap to change it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></button>
+    <button class="hdr-btn primary" id="inviteBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> <span class="lbl-long">Invite</span></button>
   </header>
 
   <!-- ===== Messages ===== -->
@@ -351,11 +424,11 @@
     <button class="cbtn" id="emojiBtn" title="Emoji">😊</button>
     <div id="inputWrap">
       <textarea id="msgInput" rows="1" placeholder="Message" autocomplete="off"></textarea>
-      <button class="cbtn" id="attachBtn" title="Attach a file">📎</button>
-      <button class="cbtn" id="cameraBtn" title="Send a photo">📷</button>
+      <button class="cbtn" id="attachBtn" title="Attach a file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+      <button class="cbtn" id="cameraBtn" title="Send a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
     </div>
-    <button class="cbtn" id="micBtn" title="Voice note">🎤</button>
-    <button id="sendBtn" title="Send">➤</button>
+    <button class="cbtn" id="micBtn" title="Voice note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+    <button id="sendBtn" title="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
   </div>
   <input type="file" id="fileInput" hidden>
   <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
@@ -388,10 +461,10 @@
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
       </div>
-      <div class="only-note">✅ Only the group name and logo can be changed.<br>
-      🔒 Everything else — the room, the code, the connection, the settings — is fixed and cannot be changed from this app.</div>
+      <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name and logo can be changed.<br>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Everything else — the room, the code, the connection, the settings — is fixed and cannot be changed from this app.</div>
       <div class="row">
-        <button class="btn ghost" id="myNameBtn">✏️ Change my display name</button>
+        <button class="btn ghost" id="myNameBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Change my display name</button>
       </div>
     </div>
   </div>
@@ -404,7 +477,7 @@
       <label for="myNameInput">Display name</label>
       <input type="text" id="myNameInput" maxlength="30" placeholder="e.g. HappyFox-4821" autocomplete="off">
       <div class="row">
-        <button class="btn ghost" id="myNameRandomBtn">🎲 Random name</button>
+        <button class="btn ghost" id="myNameRandomBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg> Random name</button>
       </div>
       <div class="row">
         <button class="btn ghost" id="myNameCancelBtn">Cancel</button>
@@ -417,7 +490,7 @@
   <!-- ===== Invite / Share ===== -->
   <div class="modal-bg" id="inviteModalBg">
     <div class="modal">
-      <h2>📩 Invite people</h2>
+      <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Invite people</h2>
       <p>Share this link with anyone — there is <b>no member limit</b> and <b>no login</b>.
       They just open it and they are straight in the chat — a unique display name is assigned automatically.</p>
       <div class="invite-link" id="inviteLink"></div>
@@ -432,6 +505,28 @@
       </div>
     </div>
   </div>
+
+
+  <!-- ===== Fullscreen media player (WhatsApp-style) ===== -->
+  <div id="fsPlayer" aria-hidden="true">
+    <div class="fs-top">
+      <button class="fs-btn" id="fsBack" type="button" aria-label="Back to chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <div class="fs-title" id="fsTitle"></div>
+      <button class="fs-dl" id="fsDownload" type="button">Download</button>
+    </div>
+    <div class="fs-stage" id="fsStage">
+      <div class="fs-media" id="fsMedia"></div>
+      <button class="fs-nav" id="fsPrev" type="button" aria-label="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="fs-nav" id="fsNext" type="button" aria-label="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+      <div class="fs-counter" id="fsCounter"></div>
+    </div>
+    <div class="fs-bottom" id="fsBottom">
+      <button class="fs-btn" id="fsPlayPause" type="button" aria-label="Play or pause"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/></svg></button>
+      <input type="range" id="fsSeek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
+      <span class="fs-time" id="fsTime">0:00 / 0:00</span>
+    </div>
+  </div>
+  <input type="file" id="repickInput" accept="video/*" hidden>
 
 </div>
 
@@ -469,6 +564,38 @@
      Download (see startDownload), which works even when WebRTC/ICE
      cannot connect at all.
    ===================================================================== */
+/* ---------- Inline SVG icons (WhatsApp-style, no emoji in the chrome) ----------
+   Every icon in the UI chrome is one of these stroke-based SVGs (currentColor),
+   so buttons and bubbles look like the real WhatsApp instead of emoji glyphs.
+   The ONLY emoji left in the chrome is the emoji-picker button itself (and the
+   emojis inside the picker panel and inside users' own message text). */
+var IC = {
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+  sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+  person:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  userPlus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>',
+  paperclip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+  camera:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+  stop:'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
+  send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+  play:'<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+  pause:'<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+  tickDouble:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12l5 5L22 7"/><path d="M2 12l5 5L17 7"/></svg>',
+  alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  checkCircle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  pencil:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
+  shuffle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>',
+  image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
+  film:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></svg>',
+  music:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
+  swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>'
+};
 var BROKERS = [
   {name:'EMQX',      url:'wss://broker.emqx.io:8084/mqtt'},
   {name:'HiveMQ',    url:'wss://broker.hivemq.com:8884/mqtt'},
@@ -704,6 +831,67 @@ var chunkSendQueue = [];                          /* {to, fileId, file} waiting 
 var pendingUploads = {};                          /* msgId -> {file, xhr} for a local-only video upload in progress (never published until it completes) */
 var hostedDownloads = {};                         /* msgId -> {wrap, btn, _bar, _fill, xhr} for a hosted-video Download in progress */
 
+/* ---- Media playback state: a playing video must survive re-renders ----
+   The message list is windowed and rebuilt on every new message, so
+   a <video> element is destroyed and recreated mid-play. This store
+   (in memory, plus sessionStorage for the session) remembers each
+   video's position and whether it was playing; every video element
+   is tracked and restored from it, so playback resumes where it was
+   instead of restarting at 0:00. */
+var mediaState={};   /* msgId -> {t, playing} */
+var MEDIA_STATE_LS='gc_media_state';
+function loadMediaState(){
+  try{
+    if(typeof sessionStorage==='undefined') return;
+    var raw=sessionStorage.getItem(MEDIA_STATE_LS);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object') mediaState=o; }
+  }catch(e){}
+}
+function saveMediaState(){
+  try{
+    if(typeof sessionStorage==='undefined') return;
+    var keys=Object.keys(mediaState);
+    if(keys.length>60){
+      var keep={};
+      keys.slice(-60).forEach(function(k){ keep[k]=mediaState[k]; });
+      mediaState=keep;
+    }
+    sessionStorage.setItem(MEDIA_STATE_LS, JSON.stringify(mediaState));
+  }catch(e){}
+}
+function trackMediaState(el, m){
+  if(!el || !m || !m.id || el._msTracked) return;
+  el._msTracked=true;
+  el.addEventListener('timeupdate', function(){
+    var t=el.currentTime||0;
+    var prev=mediaState[m.id]||{};
+    if(Math.abs(t-(prev.t||0))>1 || prev.playing===undefined){
+      mediaState[m.id]={t:t, playing:!el.paused}; saveMediaState();
+    }
+  });
+  el.addEventListener('play', function(){
+    var p=mediaState[m.id]||{};
+    mediaState[m.id]={t:p.t||el.currentTime||0, playing:true}; saveMediaState();
+  });
+  el.addEventListener('pause', function(){
+    var p2=mediaState[m.id]||{};
+    mediaState[m.id]={t:p2.t||el.currentTime||0, playing:false}; saveMediaState();
+  });
+  el.addEventListener('ended', function(){
+    mediaState[m.id]={t:0, playing:false}; saveMediaState();
+  });
+}
+function restoreMediaState(el, m){
+  var st=mediaState[m.id]; if(!st || !st.t || st.t<=0) return;
+  try{
+    if(el.readyState>=1){ el.currentTime=st.t; }
+    else{
+      el.addEventListener('loadedmetadata', function(){ try{ el.currentTime=st.t; }catch(e){} });
+    }
+  }catch(e){}
+}
+
+
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
@@ -751,7 +939,7 @@ function applyTheme(theme){
   var meta=$('themeColorMeta');
   if(meta) meta.setAttribute('content', theme==='dark' ? '#111b21' : '#075e54');
   var btn=$('themeBtn');
-  if(btn){ btn.textContent = theme==='dark' ? '☀️' : '🌙'; btn.classList.toggle('active', theme==='dark'); }
+  if(btn){ btn.innerHTML = theme==='dark' ? IC.sun : IC.moon; btn.classList.toggle('active', theme==='dark'); }
   try{ localStorage.setItem(LS_THEME, theme); }catch(e){}
 }
 function initTheme(){
@@ -893,11 +1081,11 @@ function buildMessageWrap(m, prevDay){
   if(m.type==='text'){
     html+='<span>'+esc(m.text).replace(/\n/g,'<br>')+'</span>';
   }else if(m.type==='image'){
-    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">📷 Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
+    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.image+' Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else html+='<img class="chat-img" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="Photo">';
     if(m.text) html+='<div>'+esc(m.text)+'</div>';
   }else if(m.type==='video'){
-    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">🎬 Video — not stored on this device. It is in the shared history and loads from the live connection.</div>';
+    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.film+' Video — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else{
       html+='<video class="chat-video" src="'+esc(m.data)+'" controls playsinline preload="metadata"></video>';
       /* Inline video AND a Download button in the same bubble. */
@@ -905,7 +1093,7 @@ function buildMessageWrap(m, prevDay){
     }
     if(m.text) html+='<div>'+esc(m.text)+'</div>';
   }else if(m.type==='audio'){
-    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">🎵 Voice note — not stored on this device. It is in the shared history and loads from the live connection.</div>';
+    if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.music+' Voice note — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else{
       html+='<audio src="'+esc(m.data)+'" controls preload="metadata"></audio>';
       html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
@@ -924,7 +1112,7 @@ function buildMessageWrap(m, prevDay){
        in the file card below stays in the same bubble. */
     html+='<div class="offer-media"></div>';
     html+=fileCardHtml(m.fileName, m.fileSize, 'p2p', m.id);
-    html+='<div class="p2p-note">📡 Direct transfer — the sender must stay online while you download. For a permanent link, ask the sender to paste a Drive / Dropbox link.</div>';
+    html+='<div class="p2p-note">'+IC.swap+' Direct transfer — the sender must stay online while you download. For a permanent link, ask the sender to paste a Drive / Dropbox link.</div>';
   }else if(m.type==='hosted-video-pending'){
     /* WhatsApp-style upload state — LOCAL ONLY, never published:
        the bubble appears at once for the sender with the thumbnail,
@@ -932,16 +1120,26 @@ function buildMessageWrap(m, prevDay){
        Nobody else sees anything until the upload completes. */
     html+='<div class="hosted-thumb-wrap" style="cursor:default">';
     if(m.thumb) html+='<img class="chat-img hosted-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="Video uploading">';
-    else html+='<div class="hosted-thumb-ph">🎬</div>';
+    else html+='<div class="hosted-thumb-ph">'+IC.film+'</div>';
     if(m.uploadState==='failed'){
-      html+='<div class="hosted-err">⚠️ Couldn’t upload — tap Retry to try again, or send it as a direct transfer instead.</div>';
+      html+='<div class="hosted-err">'+IC.alert+' Couldn’t upload — tap Retry to try again, or send it as a direct transfer instead.</div>';
     }else if(m.uploadState==='toobig'){
-      html+='<div class="hosted-err">⚠️ This video is over 2 GB — it can’t be uploaded. Send it as a direct transfer instead (the sender must stay online while someone downloads it).</div>';
+      html+='<div class="hosted-err">'+IC.alert+' This video is over 2 GB — it can’t be uploaded. Send it as a direct transfer instead (the sender must stay online while someone downloads it).</div>';
     }else{
       var pct=Math.max(0, Math.min(100, m.uploadPct||0));
       var off=(163.36*(1-pct/100)).toFixed(1);
-      html+='<div class="up-ring-wrap"><svg class="up-ring" viewBox="0 0 64 64" width="64" height="64"><circle class="up-ring-bg" cx="32" cy="32" r="26"></circle><circle class="up-ring-fg" cx="32" cy="32" r="26" style="stroke-dashoffset:'+off+'"></circle></svg><span class="up-clock">🕐</span></div>';
-      html+='<div class="up-label">Uploading…</div>';
+      var ring='<div class="up-ring-wrap"><svg class="up-ring" viewBox="0 0 64 64" width="64" height="64"><circle class="up-ring-bg" cx="32" cy="32" r="26"></circle><circle class="up-ring-fg" cx="32" cy="32" r="26" style="stroke-dashoffset:'+off+'"></circle></svg><span class="up-clock">'+IC.clock+'</span></div>';
+      if(m.uploadState==='paused'){
+        html+=ring+'<div class="up-label">Paused — tap to resume</div>';
+      }else if(m.uploadState==='resuming'){
+        html+=ring+'<div class="up-label">Resuming…</div>';
+      }else if(m.uploadState==='needs-file'){
+        /* The tab was closed/reloaded mid-upload: the bytes are gone,
+           so there is no ring to show — only the pick-again action. */
+        html+='<div class="up-label">Upload paused — pick the file again to resume</div>';
+      }else{
+        html+=ring+'<div class="up-label">Uploading…</div>';
+      }
     }
     html+='</div>';
     html+='<div class="file-size">'+esc(m.fileName||'video')+' · '+fmtSize(m.fileSize||0)+'</div>';
@@ -949,8 +1147,14 @@ function buildMessageWrap(m, prevDay){
       html+='<div><button class="dl-btn" data-retry-upload="'+esc(m.id)+'">Retry upload</button> <button class="dl-btn" data-direct-fallback="'+esc(m.id)+'">Send as direct transfer</button></div>';
     }else if(m.uploadState==='toobig'){
       html+='<div><button class="dl-btn" data-direct-fallback="'+esc(m.id)+'">Send as direct transfer</button></div>';
-    }else{
+    }else if(m.uploadState==='paused'){
+      html+='<div><button class="dl-btn" data-resume-upload="'+esc(m.id)+'">Resume upload</button> <button class="dl-btn" data-cancel-upload="'+esc(m.id)+'">Cancel</button></div>';
+    }else if(m.uploadState==='needs-file'){
+      html+='<div><button class="dl-btn" data-repick-upload="'+esc(m.id)+'">Pick file to resume</button> <button class="dl-btn" data-cancel-upload="'+esc(m.id)+'">Discard</button></div>';
+    }else if(m.uploadState==='resuming'){
       html+='<div><button class="dl-btn" data-cancel-upload="'+esc(m.id)+'">Cancel</button></div>';
+    }else{
+      html+='<div><button class="dl-btn" data-pause-upload="'+esc(m.id)+'">Pause</button> <button class="dl-btn" data-cancel-upload="'+esc(m.id)+'">Cancel</button></div>';
     }
   }else if(m.type==='hosted-video'){
     /* The message that goes out AFTER the upload completes: inline
@@ -963,18 +1167,19 @@ function buildMessageWrap(m, prevDay){
        encrypted chunk sidecar, we do not claim otherwise). The
        sender does not need to stay online: the video lives at m.url. */
     if(m.hostedExpired){
-      html+='<div class="hosted-expired">⚠️ This video is no longer available — the hosted file could not be found.</div>';
+      html+='<div class="hosted-expired">'+IC.alert+' This video is no longer available — the hosted file could not be found.</div>';
     }else if(m.playing){
       if(m.playFailed){
         /* A playback error or a stall is NOT proof the file is gone
            (filebin proved it: its warning page is a 200 text/html
            answer, so the <video> errors on a file that still
            exists). Show retry, keep Download, mark nothing. */
-        html+='<div class="hosted-err">⚠️ Couldn’t load this video — tap to try again.</div>';
+        html+='<div class="hosted-err">'+IC.alert+' Couldn’t load this video — tap to try again.</div>';
         html+='<div><button class="dl-btn" data-retry-play="'+esc(m.id)+'">Retry</button> <button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
         html+='<div class="progress" style="display:none"><div></div></div>';
       }else{
-        html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls autoplay playsinline preload="auto"></video>';
+        var msAuto=(!mediaState[m.id] || mediaState[m.id].playing!==false) ? ' autoplay' : '';
+        html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls'+msAuto+' playsinline preload="auto"></video>';
         html+='<div class="hosted-loading">Loading…</div>';
         html+='<div class="file-size">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</div>';
         html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
@@ -983,15 +1188,15 @@ function buildMessageWrap(m, prevDay){
     }else{
       html+='<div class="hosted-thumb-wrap" data-play-hosted="'+esc(m.id)+'">';
       if(m.thumb) html+='<img class="chat-img hosted-thumb" loading="lazy" decoding="async" src="'+esc(m.thumb)+'" alt="Video preview — tap to play">';
-      else html+='<div class="hosted-thumb-ph">🎬</div>';
-      html+='<button class="hosted-play" type="button" aria-label="Play video">▶</button>';
+      else html+='<div class="hosted-thumb-ph">'+IC.film+'</div>';
+      html+='<button class="hosted-play" type="button" aria-label="Play video">'+IC.play+'</button>';
       html+='<span class="hosted-dur">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</span>';
       html+='</div>';
       html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
       html+='<div class="progress" style="display:none"><div></div></div>';
     }
   }
-  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?(m.pending?' ⏳':' ✓✓'):'')+'</span></div>';
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(mine?(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>'):'')+'</span></div>';
   wrap.innerHTML=html;
   frag.appendChild(wrap);
   wireMessageButtons(wrap, m);
@@ -1184,6 +1389,7 @@ function syncTransferWraps(){
   for(var mid in hostedDownloads){
     var hd=hostedDownloads[mid];
     if(!hd || !hd.wrap) continue;
+    if(hd._fs) continue;   /* Download started from the fullscreen player: its button lives in the overlay, never in a bubble */
     if(box.contains && !box.contains(hd.wrap)){
       var nw2=null;
       var nodes2=box.querySelectorAll ? box.querySelectorAll('.msg') : [];
@@ -1202,10 +1408,10 @@ function syncTransferWraps(){
   }
 }
 function fileCardHtml(name, size, kind, msgId){
-  var icon = /\.(png|jpe?g|gif|webp)$/i.test(name||'') ? '🖼️'
-           : /\.(mp4|mov|webm|mkv)$/i.test(name||'') ? '🎬'
-           : /\.(mp3|wav|ogg|m4a|webm)$/i.test(name||'') ? '🎵'
-           : /\.(pdf)$/i.test(name||'') ? '📄' : '📁';
+  var icon = /\.(png|jpe?g|gif|webp)$/i.test(name||'') ? IC.image
+           : /\.(mp4|mov|webm|mkv)$/i.test(name||'') ? IC.film
+           : /\.(mp3|wav|ogg|m4a|webm)$/i.test(name||'') ? IC.music
+           : /\.(pdf)$/i.test(name||'') ? IC.doc : IC.file;
   var btn = kind==='inline'
     ? '<button class="dl-btn" data-dl="'+esc(msgId)+'">Download</button>'
     : '<button class="dl-btn" data-p2p="'+esc(msgId)+'">Download</button>';
@@ -1227,11 +1433,14 @@ function wireMessageButtons(wrap, m){
          the download and the player appears in place when it lands. */
       if(downloadedMedia[m.fileId]){
         var media=wrap.querySelector('.offer-media video, .offer-media audio');
-        if(media){ media.play(); return; }
+        if(media){
+          mediaState[m.id]={t:media.currentTime||0, playing:true}; saveMediaState();
+          media.play(); openFsPlayer(m.id); return;
+        }
       }
       var b=wrap.querySelector('[data-p2p]'); if(b && !b.disabled) b.click(); return;
     }
-    if(m.data) window.open(m.data, '_blank');
+    if(m.data) openFsPlayer(m.id);
   });
   var p2p = wrap.querySelector('[data-p2p]');
   if(p2p){
@@ -1269,6 +1478,12 @@ function wireMessageButtons(wrap, m){
   if(cancelBtn) cancelBtn.addEventListener('click', function(){ cancelHostedUpload(m); });
   var retryBtn = wrap.querySelector('[data-retry-upload]');
   if(retryBtn) retryBtn.addEventListener('click', function(){ retryHostedUpload(m); });
+  var pauseBtn = wrap.querySelector('[data-pause-upload]');
+  if(pauseBtn) pauseBtn.addEventListener('click', function(){ pauseHostedUpload(m, false); });
+  var resumeBtn = wrap.querySelector('[data-resume-upload]');
+  if(resumeBtn) resumeBtn.addEventListener('click', function(){ resumeHostedUpload(m); });
+  var repickBtn = wrap.querySelector('[data-repick-upload]');
+  if(repickBtn) repickBtn.addEventListener('click', function(){ repickUpload(m); });
   var directBtn = wrap.querySelector('[data-direct-fallback]');
   if(directBtn) directBtn.addEventListener('click', function(){ fallbackToDirectTransfer(m); });
   /* Tap the thumbnail (or the big play button on it) = play. The
@@ -1278,14 +1493,21 @@ function wireMessageButtons(wrap, m){
   var playWrap = wrap.querySelector('[data-play-hosted]');
   if(playWrap) playWrap.addEventListener('click', function(){
     if(m.hostedExpired) return;
+    /* Click-to-play opens the fullscreen player AND starts the
+       inline bubble copy (muted behind the overlay, so closing the
+       player hands playback straight back without a restart). */
+    mediaState[m.id]={t:(mediaState[m.id] && mediaState[m.id].t)||0, playing:true}; saveMediaState();
     m.playing=true; m.playFailed=false; m._canplay=false; renderAll();
+    openFsPlayer(m.id);
   });
   /* Retry after a playback error or a stall: re-create the video
      element and try again (m.playing stays true, so the player
      branch renders again). Nothing here is persisted as expired. */
   var retryPlayBtn = wrap.querySelector('[data-retry-play]');
   if(retryPlayBtn) retryPlayBtn.addEventListener('click', function(){
+    mediaState[m.id]={t:(mediaState[m.id] && mediaState[m.id].t)||0, playing:true}; saveMediaState();
     m.playFailed=false; m._canplay=false; renderAll();
+    openFsPlayer(m.id);
   });
   var hostedDl = wrap.querySelector('[data-hosted-dl]');
   if(hostedDl) hostedDl.addEventListener('click', function(){ downloadHostedVideo(m, wrap, hostedDl); });
@@ -1322,6 +1544,11 @@ function wireMessageButtons(wrap, m){
   }
   var hv = wrap.querySelector('video.hosted-video-el');
   if(hv){
+    /* Playback position survives re-renders: track this element in
+       the media-state store and restore where it was. */
+    trackMediaState(hv, m);
+    var msSt=mediaState[m.id]||null;
+    if(msSt && msSt.t>0) restoreMediaState(hv, m);
     if(m._stallChecker){ clearInterval(m._stallChecker); m._stallChecker=null; }
     m._playStartedAt=Date.now(); m._lastProgressAt=Date.now();
     hv.addEventListener('progress', function(){ m._lastProgressAt=Date.now(); });
@@ -1341,7 +1568,13 @@ function wireMessageButtons(wrap, m){
       m._canplay=true;
       var ld0=wrap.querySelector('.hosted-loading'); if(ld0) ld0.style.display='none';
     }
-    try{ var pr=hv.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){}
+    /* When the fullscreen player is showing this same video, the
+       bubble copy stays quiet behind it; otherwise resume only if
+       the store says it was playing (a paused video must stay
+       paused across re-renders). */
+    if(!fsOpen || fsMsgId!==m.id){
+      if(!msSt || msSt.playing!==false){ try{ var pr=hv.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){} }
+    }
     m._stallChecker=setInterval(function(){
       if(!m.playing || m.playFailed || m._canplay || m.hostedExpired){ clearInterval(m._stallChecker); m._stallChecker=null; return; }
       var now=Date.now();
@@ -1350,6 +1583,29 @@ function wireMessageButtons(wrap, m){
         m.playFailed=true; renderAll();
       }
     }, 5000);
+  }
+  /* Inline video/audio offers and plain media: the same position
+     memory as hosted videos, so a re-render mid-play does not
+     restart the clip. Tapping a plain inline video opens the
+     fullscreen player (its native controls keep working too). */
+  var mediaEls=wrap.querySelectorAll ? wrap.querySelectorAll('video, audio') : [];
+  for(var mi=0; mi<mediaEls.length; mi++){
+    (function(mel){
+      if(mel.className && mel.className.indexOf('hosted-video-el')!==-1) return;
+      trackMediaState(mel, m);
+      var st2=mediaState[m.id]||null;
+      if(st2 && st2.t>0) restoreMediaState(mel, m);
+      if(st2 && st2.playing && !fsOpen){
+        try{ var pr2=mel.play(); if(pr2 && pr2.catch) pr2.catch(function(){}); }catch(e){}
+      }
+      if(mel.tagName==='VIDEO'){
+        mel.addEventListener('click', function(){
+          if(m.type==='file-offer' && !downloadedMedia[m.fileId]) return;
+          mediaState[m.id]={t:mel.currentTime||0, playing:true}; saveMediaState();
+          openFsPlayer(m.id);
+        });
+      }
+    })(mediaEls[mi]);
   }
 }
 /* 'video' | 'audio' | '' for a file-offer message, from its MIME type
@@ -1378,7 +1634,16 @@ function insertMediaPlayer(wrap, m, url){
   }else{
     el=document.createElement('audio'); el.controls=true; el.preload='metadata';
   }
-  el.src=url; box.appendChild(el); return el;
+  el.src=url; box.appendChild(el);
+  /* Same position memory as hosted videos: a re-render mid-play
+     must not restart the clip. */
+  trackMediaState(el, m);
+  var msI=mediaState[m.id]||null;
+  if(msI && msI.t>0) restoreMediaState(el, m);
+  if(msI && msI.playing && !fsOpen){
+    try{ var prI=el.play(); if(prI && prI.catch) prI.catch(function(){}); }catch(e){}
+  }
+  return el;
 }
 function renderAll(){
   /* Refresh the current window (e.g. ⏳ -> ✓✓ after a publish). The
@@ -1390,6 +1655,363 @@ function renderAll(){
 }
 $('loadOlderBtn').addEventListener('click', loadOlder);
 $('jumpLatestBtn').addEventListener('click', jumpToLatest);
+
+
+/* ---------------- Fullscreen media player (WhatsApp-style) ----------------
+   Tap any video (or photo) and it opens here: black background, the
+   media centred, a top bar (back arrow, file name, Download), a
+   bottom bar for video (play/pause, seek, time), swipe left/right
+   through the chat's photos and videos with a "3 of 12" counter.
+   The bubble's own inline copy keeps playing MUTED behind the
+   overlay, so closing hands playback straight back without a
+   restart — both copies share the media-state store above.
+   Back (browser/Android back button, the player's back arrow, or
+   Escape) closes the player and returns to the chat — it never
+   leaves the website: opening pushes a history state, and closing
+   via back pops it. Closing restores the exact scroll position. */
+var fsOpen=false, fsItems=[], fsIndex=-1, fsMsgId=null, fsEl=null,
+    fsStatePushed=false, fsSavedScroll=0, fsBubbleWasPlaying=false,
+    fsSwipeX0=0, fsSwipeY0=0, fsSwipeT0=0, fsSwipeMoved=false, fsMouseDown=false;
+function buildGallery(){
+  var items=[];
+  for(var i=0;i<messages.length;i++){
+    var m=messages[i]; if(!m) continue;
+    if(m.type==='image' && m.data && !m.mediaDropped){
+      items.push({id:m.id, kind:'image', src:m.data, name:m.fileName||'Photo', m:m});
+    }else if(m.type==='video' && m.data && !m.mediaDropped){
+      items.push({id:m.id, kind:'video', src:m.data, name:m.fileName||'Video', m:m});
+    }else if(m.type==='hosted-video' && !m.hostedExpired && m.url){
+      items.push({id:m.id, kind:'video', src:m.url, name:m.fileName||'Video', m:m, hosted:true});
+    }else if(m.type==='file-offer' && mediaTypeOf(m)==='video'){
+      var d=downloadedMedia[m.fileId];
+      items.push({id:m.id, kind:'video', src:d?d.url:null, name:m.fileName||'Video', m:m, offer:true});
+    }
+  }
+  return items;
+}
+function fsBubbleWrap(){
+  var box=$('messages'); if(!box || !box.querySelector) return null;
+  return box.querySelector('.msg[data-mid="'+fsMsgId+'"]');
+}
+function fsBubbleEl(){
+  var w=fsBubbleWrap();
+  if(!w || !w.querySelector) return null;
+  return w.querySelector('video.hosted-video-el, video.chat-video, audio');
+}
+function openFsPlayer(msgId){
+  var items=buildGallery();
+  var idx=-1;
+  for(var i=0;i<items.length;i++){ if(items[i].id===msgId){ idx=i; break; } }
+  if(idx<0) return;   /* nothing playable for this message (e.g. media dropped) */
+  fsItems=items; fsIndex=idx; fsMsgId=msgId;
+  var box=$('messages'); if(box) fsSavedScroll=box.scrollTop||0;
+  var be=fsBubbleEl();
+  fsBubbleWasPlaying=false;
+  if(be){ fsBubbleWasPlaying=!be.paused; try{ be.muted=true; }catch(e){} }
+  fsOpen=true;
+  var p=$('fsPlayer');
+  if(p){ p.classList.add('open'); p.setAttribute('aria-hidden','false'); p.classList.remove('fs-hide-ui'); }
+  fsShowItem(idx);
+  if(window.history && window.history.pushState && !fsStatePushed){
+    try{ window.history.pushState({fs:1, id:msgId}, ''); fsStatePushed=true; }catch(e){}
+  }
+}
+function fsShowItem(i){
+  if(i<0 || i>=fsItems.length) return;
+  fsIndex=i;
+  var item=fsItems[i]; fsMsgId=item.id;
+  if(fsEl){ try{ fsEl.pause(); }catch(e){} if(fsEl.parentNode) fsEl.parentNode.removeChild(fsEl); fsEl=null; }
+  var stage=$('fsMedia'); if(!stage) return;
+  stage.innerHTML='';
+  var title=$('fsTitle'); if(title) title.textContent=item.name||'';
+  var counter=$('fsCounter'); if(counter) counter.textContent=(i+1)+' of '+fsItems.length;
+  var dl=$('fsDownload');
+  if(dl){ dl.disabled=false; dl.textContent=(item.offer && !item.src) ? 'Download to play' : 'Download'; }
+  var bottom=$('fsBottom'); if(bottom) bottom.style.display=(item.kind==='video') ? '' : 'none';
+  if(item.kind==='image'){
+    var im=document.createElement('img');
+    im.className='fs-img'; im.src=item.src; im.alt=item.name||'Photo';
+    stage.appendChild(im); fsEl=im;
+    updateFsPlayPause();
+    return;
+  }
+  /* video */
+  if(!item.src){
+    /* Offer not downloaded yet: show its thumbnail and a prompt —
+       the Download button starts the fetch. */
+    var th=item.m && item.m.thumb;
+    if(th){ var tim=document.createElement('img'); tim.className='fs-img'; tim.src=th; stage.appendChild(tim); fsEl=tim; }
+    var note=document.createElement('div'); note.className='fs-note';
+    note.textContent='Download the file to play it here.';
+    stage.appendChild(note);
+    updateFsPlayPause();
+    return;
+  }
+  var v=document.createElement('video');
+  v.className='fs-video'; v.src=item.src; v.controls=false; v.playsInline=true; v.preload='auto';
+  v.setAttribute('aria-label', item.name||'Video');
+  stage.appendChild(v); fsEl=v;
+  trackMediaState(v, item.m);
+  restoreMediaState(v, item.m);
+  mediaState[item.id]={t:(mediaState[item.id] && mediaState[item.id].t)||0, playing:true}; saveMediaState();
+  v.addEventListener('play', function(){ updateFsPlayPause(); });
+  v.addEventListener('pause', function(){ updateFsPlayPause(); });
+  v.addEventListener('ended', function(){ updateFsPlayPause(); });
+  v.addEventListener('timeupdate', function(){ updateFsSeek(); });
+  v.addEventListener('loadedmetadata', function(){ updateFsSeek(); });
+  v.addEventListener('error', function(){
+    if(stage.querySelector && stage.querySelector('.fs-note')) return;
+    var n=document.createElement('div'); n.className='fs-note';
+    n.textContent='Couldn’t load this video — tap Download to save it instead.';
+    stage.appendChild(n);
+  });
+  try{ var pr=v.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){}
+  updateFsPlayPause(); updateFsSeek();
+}
+function closeFsPlayer(){
+  if(!fsOpen) return;
+  fsOpen=false;
+  if(fsEl && fsEl.tagName==='VIDEO'){ try{ fsEl.pause(); }catch(e){} }
+  var p=$('fsPlayer');
+  if(p){ p.classList.remove('open'); p.setAttribute('aria-hidden','true'); }
+  if(fsEl && fsEl.parentNode) fsEl.parentNode.removeChild(fsEl);
+  fsEl=null;
+  var box=$('messages');
+  if(box && typeof fsSavedScroll==='number'){ try{ box.scrollTop=fsSavedScroll; }catch(e){} }
+  /* Hand playback back to the bubble copy: unmute it, sync its
+     position from the store, and resume only if it (or the
+     fullscreen player) was playing. */
+  if(fsMsgId){
+    var st=mediaState[fsMsgId];
+    var wasPlaying=fsBubbleWasPlaying || (st && st.playing);
+    var bw=fsBubbleWrap();
+    var be=bw ? bw.querySelector('video.hosted-video-el, video.chat-video') : null;
+    if(be){
+      try{ be.muted=false; }catch(e){}
+      if(st && st.t>0){ try{ be.currentTime=st.t; }catch(e){} }
+      if(wasPlaying){ try{ var pr=be.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){} }
+    }
+  }
+  fsMsgId=null; fsItems=[]; fsIndex=-1; fsStatePushed=false;
+}
+function fsCloseViaBack(){
+  /* The back arrow (and Escape) behave exactly like the browser
+     back button: pop the history state we pushed on open, and the
+     popstate handler closes the player. Never call history.back()
+     from inside closeFsPlayer itself. */
+  if(fsStatePushed && window.history && window.history.back){
+    try{ window.history.back(); return; }catch(e){}
+  }
+  closeFsPlayer();
+}
+function updateFsPlayPause(){
+  var b=$('fsPlayPause'); if(!b) return;
+  var playing=fsEl && fsEl.tagName==='VIDEO' && !fsEl.paused;
+  b.innerHTML=playing ? IC.pause : IC.play;
+}
+function updateFsSeek(){
+  var seek=$('fsSeek'), tm=$('fsTime');
+  if(!fsEl || fsEl.tagName!=='VIDEO') return;
+  var d=fsEl.duration||0, c=fsEl.currentTime||0;
+  if(seek && isFinite(d) && d>0) seek.value=String(c/d*100);
+  if(tm) tm.textContent=fmtDuration(Math.floor(c))+' / '+fmtDuration(Math.floor(d));
+}
+function fsDownloadClick(){
+  var item=fsItems[fsIndex]; if(!item) return;
+  var btn=$('fsDownload'); if(!btn) return;
+  if(item.hosted){
+    if(!hostedDownloads[item.id]){
+      downloadHostedVideo(item.m, $('fsPlayer'), btn);
+      if(hostedDownloads[item.id]) hostedDownloads[item.id]._fs=true;
+    }
+  }else if(item.src){
+    var a=document.createElement('a'); a.href=item.src; a.download=item.name||'file'; a.click();
+  }else if(item.offer){
+    var bw=fsBubbleWrap();
+    var bb=bw ? bw.querySelector('[data-p2p]') : null;
+    if(bw && bb && !bb.disabled){
+      btn.disabled=true; btn.textContent='Downloading…';
+      startDownload(item.m, bw, bb);
+    }else if(!transfers[item.m.fileId]){
+      btn.disabled=true; btn.textContent='Downloading…';
+      startDownload(item.m, $('fsPlayer'), btn);
+    }
+  }
+}
+function fsRefreshForDownload(fileId){
+  if(!fsOpen || !fsItems.length) return;
+  var cur=fsItems[fsIndex]; if(!cur || !cur.offer) return;
+  /* Rebuild the gallery now that the bytes exist, and re-show the
+     current item so its player appears. */
+  var id=cur.id;
+  fsItems=buildGallery();
+  for(var i=0;i<fsItems.length;i++){ if(fsItems[i].id===id){ fsShowItem(i); return; } }
+}
+function fsSwipeEnd(x, y){
+  var dx=x-fsSwipeX0, dy=y-fsSwipeY0;
+  fsSwipeMoved=false;
+  if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5){
+    fsSwipeMoved=true;
+    if(dx<0) fsShowItem(fsIndex+1); else fsShowItem(fsIndex-1);
+  }
+}
+function wireFsPlayer(){
+  var back=$('fsBack');
+  if(back) back.addEventListener('click', function(){ fsCloseViaBack(); });
+  var dl=$('fsDownload');
+  if(dl) dl.addEventListener('click', function(){ fsDownloadClick(); });
+  var pp=$('fsPlayPause');
+  if(pp) pp.addEventListener('click', function(){
+    if(!fsEl || fsEl.tagName!=='VIDEO') return;
+    if(fsEl.paused){ try{ fsEl.play(); }catch(e){} } else { try{ fsEl.pause(); }catch(e){} }
+    updateFsPlayPause();
+  });
+  var seek=$('fsSeek');
+  if(seek) seek.addEventListener('input', function(){
+    if(fsEl && fsEl.tagName==='VIDEO' && isFinite(fsEl.duration) && fsEl.duration>0){
+      try{ fsEl.currentTime=seek.value/100*fsEl.duration; }catch(e){}
+    }
+  });
+  var stage=$('fsStage');
+  if(stage){
+    stage.addEventListener('touchstart', function(e){
+      var t=e.touches && e.touches[0]; if(!t) return;
+      fsSwipeMoved=false; fsSwipeX0=t.clientX; fsSwipeY0=t.clientY; fsSwipeT0=Date.now();
+    });
+    stage.addEventListener('touchend', function(e){
+      var t=e.changedTouches && e.changedTouches[0]; if(!t) return;
+      fsSwipeEnd(t.clientX, t.clientY);
+    });
+    stage.addEventListener('mousedown', function(e){
+      fsMouseDown=true; fsSwipeMoved=false; fsSwipeX0=e.clientX; fsSwipeY0=e.clientY; fsSwipeT0=Date.now();
+    });
+    stage.addEventListener('mouseup', function(e){
+      if(!fsMouseDown) return; fsMouseDown=false;
+      fsSwipeEnd(e.clientX, e.clientY);
+    });
+    stage.addEventListener('click', function(e){
+      if(e.target && e.target.closest && e.target.closest('button, input, a')) return;
+      if(fsSwipeMoved && Date.now()-fsSwipeT0<300) return;   /* the tap that ends a swipe must not toggle the UI */
+      var p=$('fsPlayer'); if(p) p.classList.toggle('fs-hide-ui');
+    });
+  }
+  if(window.addEventListener){
+    window.addEventListener('popstate', function(){ if(fsOpen) closeFsPlayer(); });
+    window.addEventListener('keydown', function(e){ if(e && e.key==='Escape' && fsOpen) fsCloseViaBack(); });
+  }
+  if(document.addEventListener){
+    /* Leaving the chat view pauses any upload in progress; coming
+       back resumes it. Only auto-paused uploads resume — a manual
+       pause stays paused until the user taps Resume. */
+    document.addEventListener('visibilitychange', function(){
+      if(document.hidden){
+        for(var id in pendingUploads){
+          var r=pendingUploads[id];
+          if(r && !r.paused){ var mm=findWarmMessage(id); if(mm) pauseHostedUpload(mm, true); }
+        }
+      }else{
+        for(var id2 in pendingUploads){
+          var r2=pendingUploads[id2];
+          if(r2 && r2.autoPaused){ var mm2=findWarmMessage(id2); if(mm2) resumeHostedUpload(mm2); }
+        }
+      }
+    });
+  }
+  var repick=$('repickInput');
+  if(repick) repick.addEventListener('change', function(){
+    var f=this.files && this.files[0];
+    this.value='';
+    if(!f || !repickMsgId) return;
+    var mid=repickMsgId; repickMsgId=null;
+    var m=null;
+    for(var i=0;i<messages.length;i++){ if(messages[i].id===mid){ m=messages[i]; break; } }
+    if(!m || m.type!=='hosted-video-pending') return;
+    pendingUploads[mid]={file:f, xhr:null, lastStatus:0, lastLen:0, paused:false, autoPaused:false};
+    m.fileName=f.name; m.fileSize=f.size; m.fileType=f.type||'video/mp4';
+    m.uploadState='resuming'; m.uploadPct=0;
+    savePendingUploadRecord(m);
+    renderAll();
+    uploadHostedVideo(m);
+    /* A fresh thumbnail beats the stored one when we can make it. */
+    try{
+      videoThumbAndDuration(f).then(function(meta){
+        if(meta && meta.thumb) m.thumb=meta.thumb;
+        if(meta && meta.duration) m.duration=meta.duration;
+        renderAll();
+      }).catch(function(){});
+    }catch(e){}
+  });
+}
+
+/* ---- Upload pause / resume (within the session) ----
+   Blossom's upload is a single PUT with no byte-range resume, so a
+   true byte-level resume against the host is impossible — and this
+   code never claims one. What pause/resume does: the file stays in
+   memory, the in-flight XHR is aborted, the pending bubble keeps
+   its thumbnail and frozen ring, and resuming restarts the upload
+   cleanly from the preserved bubble state ("Resuming…"). If the tab
+   is closed or reloaded the file bytes are gone (a browser cannot
+   re-read a picked file), so the pending upload is remembered in
+   localStorage as metadata only and comes back as "pick the file
+   again to resume" — never silently dropped. */
+var LS_PENDING_UPLOADS='gc_pending_uploads';
+function pauseHostedUpload(m, auto){
+  var rec=pendingUploads[m.id]; if(!rec) return;
+  /* Bump the generation FIRST: the aborted attempt's promise
+     continuation is a microtask, and it must see that it has been
+     superseded even if a resume clears `paused` before that
+     microtask runs — otherwise the old attempt would report a
+     failure for an upload that is already running again. */
+  rec.gen=(rec.gen||0)+1;
+  if(rec.xhr){ try{ rec.xhr.abort(); }catch(e){} }
+  rec.paused=true; if(auto) rec.autoPaused=true;
+  m.uploadState='paused'; renderAll();
+}
+function resumeHostedUpload(m){
+  var rec=pendingUploads[m.id]; if(!rec || !rec.file) return;
+  rec.paused=false; rec.autoPaused=false;
+  m.uploadState='resuming'; m.uploadPct=0; renderAll();
+  uploadHostedVideo(m);
+}
+function savePendingUploadRecord(m){
+  try{
+    var raw=localStorage.getItem(LS_PENDING_UPLOADS); var arr=raw?JSON.parse(raw):[];
+    if(!arr || !arr.length) arr=[];
+    var rec={id:m.id, fileName:m.fileName, fileSize:m.fileSize, fileType:m.fileType,
+      thumb:m.thumb||'', duration:m.duration||0, ts:m.ts||Date.now()};
+    var found=false;
+    for(var i=0;i<arr.length;i++){ if(arr[i].id===rec.id){ arr[i]=rec; found=true; break; } }
+    if(!found) arr.push(rec);
+    localStorage.setItem(LS_PENDING_UPLOADS, JSON.stringify(arr.slice(-5)));
+  }catch(e){}
+}
+function dropPendingUploadRecord(id){
+  try{
+    var raw=localStorage.getItem(LS_PENDING_UPLOADS); if(!raw) return;
+    var arr=JSON.parse(raw)||[];
+    arr=arr.filter(function(r){ return r.id!==id; });
+    localStorage.setItem(LS_PENDING_UPLOADS, JSON.stringify(arr));
+  }catch(e){}
+}
+function restorePendingUploads(){
+  var arr=null;
+  try{ var raw=localStorage.getItem(LS_PENDING_UPLOADS); arr=raw?JSON.parse(raw):null; }catch(e){}
+  if(!arr || !arr.length) return;
+  for(var i=0;i<arr.length;i++){
+    var r=arr[i]; if(!r || !r.id) continue;
+    var exists=false;
+    for(var j=0;j<messages.length;j++){ if(messages[j].id===r.id){ exists=true; break; } }
+    if(exists || pendingUploads[r.id]) continue;
+    messages.push({type:'hosted-video-pending', v:1, id:r.id, fromId:myId, name:myName, ts:r.ts||Date.now(),
+      fileName:r.fileName||'video', fileSize:r.fileSize||0, fileType:r.fileType||'video/mp4',
+      thumb:r.thumb||'', duration:r.duration||0, uploadState:'needs-file', uploadPct:0, pending:true});
+  }
+}
+var repickMsgId=null;
+function repickUpload(m){
+  repickMsgId=m.id;
+  var inp=$('repickInput'); if(inp) inp.click();
+}
 
 /* ---------------- typing ---------------- */
 var lastTypingSent=0;
@@ -2045,6 +2667,7 @@ async function startHostedVideoUpload(file){
     return;
   }
   addMessage(m);   /* local echo only — saveHistory skips pending uploads, so a reload never resurrects a stuck bubble */
+  savePendingUploadRecord(m);   /* a reload can offer "pick the file again" instead of silently dropping the upload */
   uploadHostedVideo(m);
 }
 /* The upload itself: XMLHttpRequest, because only XHR exposes
@@ -2070,6 +2693,7 @@ function uploadHostedVideo(m){
 async function uploadHostedVideoAsync(m){
   var rec=pendingUploads[m.id];
   if(!rec || !rec.file) return;
+  var gen=rec.gen||0;   /* generation: a pause bumps rec.gen, so a superseded attempt can never fail the resumed one */
   var file=rec.file;
   /* Read the bytes once (FileReader fallback for old browsers)
      and hash them: the auth event needs the sha256, and the same
@@ -2079,7 +2703,8 @@ async function uploadHostedVideoAsync(m){
     if(file.arrayBuffer) buf=await file.arrayBuffer();
     else buf=await new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){ res(r.result); }; r.onerror=rej; r.readAsArrayBuffer(file); });
   }catch(e){ buf=null; }
-  if(!pendingUploads[m.id]) return;   /* cancelled while reading */
+  if(!pendingUploads[m.id] || (pendingUploads[m.id].gen||0)!==gen) return;   /* cancelled, or superseded by a pause+resume */
+  if(pendingUploads[m.id].paused) return;   /* paused while reading: keep the bubble, upload nothing more */
   if(!buf){ uploadFailed(m, 'n/a', 0); return; }
   var hex=null;
   try{
@@ -2088,18 +2713,22 @@ async function uploadHostedVideoAsync(m){
       hex=Array.from(new Uint8Array(d)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
     }
   }catch(e){ hex=null; }
-  if(!pendingUploads[m.id]) return;   /* cancelled while hashing */
+  if(!pendingUploads[m.id] || (pendingUploads[m.id].gen||0)!==gen) return;   /* cancelled, or superseded by a pause+resume */
+  if(pendingUploads[m.id].paused) return;   /* paused while hashing */
   if(!hex){ uploadFailed(m, 'n/a', 0); return; }  /* no secure-context crypto: never upload without the hash */
   var sk=blossomSigningKey();
   if(!sk){ uploadFailed(m, 'n/a', 0); return; }
   m.uploadState='uploading'; m.uploadPct=0;
   for(var i=0;i<BLOSSOM_SERVERS.length;i++){
-    if(!pendingUploads[m.id]) return;   /* cancelled */
+    if(!pendingUploads[m.id] || (pendingUploads[m.id].gen||0)!==gen) return;   /* cancelled, or superseded by a pause+resume */
+    if(pendingUploads[m.id].paused) return;   /* paused: keep the bubble, upload nothing more */
     var done=await uploadToBlossomServer(m, BLOSSOM_SERVERS[i], file, buf, hex, sk);
+    if(!pendingUploads[m.id] || (pendingUploads[m.id].gen||0)!==gen || pendingUploads[m.id].paused) return;   /* paused mid-upload, or superseded by a resume */
     if(done) return;   /* published inside */
     /* otherwise fall through to the next server, if any */
   }
-  if(!pendingUploads[m.id]) return;   /* cancelled */
+  if(!pendingUploads[m.id] || (pendingUploads[m.id].gen||0)!==gen) return;   /* cancelled, or superseded by a pause+resume */
+  if(pendingUploads[m.id].paused) return;   /* paused: not a failure */
   uploadFailed(m, rec.lastStatus, rec.lastLen);
 }
 /* The device's Nostr signing key — the SAME per-device key the
@@ -2145,6 +2774,7 @@ function uploadToBlossomServer(m, server, file, buf, hex, sk){
     try{ auth='Nostr '+bufToB64(new TextEncoder().encode(JSON.stringify(ev)).buffer); }
     catch(e){ resolve(false); return; }
     m.uploadState='uploading'; m.uploadPct=0;
+    renderAll();   /* the bubble may still say "Resuming…" — show Uploading… now that bytes are moving */
     xhr.open('PUT', server+'/upload', true);
     xhr.setRequestHeader('Authorization', auth);
     xhr.setRequestHeader('Content-Type', file.type||'video/mp4');
@@ -2175,6 +2805,7 @@ function uploadToBlossomServer(m, server, file, buf, hex, sk){
         m.type='hosted-video'; m.url=url; m.uploadState='done'; m.uploadPct=100;
         m.pending=!(client && client.connected);
         delete pendingUploads[m.id];
+        dropPendingUploadRecord(m.id);   /* uploaded: no "pick the file again" needed any more */
         saveHistory();
         renderAll();
         queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
@@ -2192,6 +2823,7 @@ function uploadToBlossomServer(m, server, file, buf, hex, sk){
 }
 function uploadFailed(m, status, responseLength){
   if(!pendingUploads[m.id]) return;   /* cancelled, not failed */
+  if(pendingUploads[m.id].paused) return;   /* paused, not failed — the bubble keeps its frozen progress */
   /* Diagnostics only (the bubble copy is unchanged): status 0
      means the request never reached the Blossom server or the
      response could not be read — a network failure, or the CORS
@@ -2216,11 +2848,13 @@ function cancelHostedUpload(m){
   var rec=pendingUploads[m.id];
   if(rec && rec.xhr){ try{ rec.xhr.abort(); }catch(e){} }
   delete pendingUploads[m.id];
+  dropPendingUploadRecord(m.id);
   removeMessageById(m.id);
 }
 function retryHostedUpload(m){
   var rec=pendingUploads[m.id];
   if(!rec || !rec.file) return;
+  rec.paused=false; rec.autoPaused=false;
   m.uploadState='uploading'; m.uploadPct=0;
   renderAll();
   uploadHostedVideo(m);   /* Blossom has no resume: a retry uploads from scratch */
@@ -2230,6 +2864,7 @@ function fallbackToDirectTransfer(m){
   var file=rec && rec.file;
   if(rec && rec.xhr){ try{ rec.xhr.abort(); }catch(e){} }
   delete pendingUploads[m.id];
+  dropPendingUploadRecord(m.id);
   removeMessageById(m.id);
   if(file) offerFile(file, m.thumb||'');
 }
@@ -2325,7 +2960,19 @@ function downloadHostedVideo(m, wrap, btn){
 }
 
 /* ---------------- WebRTC direct transfer (MQTT signalling) ---------------- */
-var rtcConfig={ iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}] };
+/* Free TURN relay (Metered OpenRelay) as a fallback for direct transfers:
+   STUN alone fails behind symmetric NATs / strict firewalls, so when no
+   direct path works the connection relays through this public TURN server.
+   ICE tries host/srflx candidates first, so adding TURN does not slow the
+   normal direct path. Credentials are the vendor's own published public
+   values (openrelayproject / openrelayproject) for the plain browser
+   RTCPeerConnection form at openrelay.metered.ca — the staticauth host +
+   shared secret is server-side HMAC auth (Nextcloud/Prosody), not this.
+   The free quota is shared and limited, so TURN is a fallback only. */
+var rtcConfig={ iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},
+  {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+  {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
+  {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}] };
 
 /* --- receiver side: I tap Download on someone else's offer ---
    Two paths, in order:
@@ -2405,7 +3052,7 @@ function failDownload(state){
   if(state.stallTimer) clearTimeout(state.stallTimer);
   if(state.pc){ try{state.pc.close();}catch(e){} }
   var note=state.wrap.querySelector('.p2p-note');
-  if(note) note.textContent='⚠️ Couldn’t reach the sender — check they are still online, then tap Download again.';
+  if(note) note.innerHTML=IC.alert+' Couldn’t reach the sender — check they are still online, then tap Download again.';
   var bar=state.wrap.querySelector('.progress'); if(bar) bar.style.display='none';
   state.btn.disabled=false; state.btn.textContent='Download';
   delete transfers[state.meta.fileId];
@@ -2538,13 +3185,14 @@ function finishDownload(fileId){
     st.btn.addEventListener('click', function(){
       var a2=document.createElement('a'); a2.href=url; a2.download=st.meta.fileName||'file'; a2.click();
     });
-    if(note) note.textContent='▶ Tap ▶ to play in the chat · Download to save to your device. Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
+    if(note) note.textContent='Tap to play in the chat · Download to save to your device. Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
   }else{
-    st.btn.disabled=false; st.btn.textContent='Saved ✓';
-    if(note) note.textContent='✅ Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
+    st.btn.disabled=false; st.btn.innerHTML='Saved '+IC.check;
+    if(note) note.innerHTML=IC.checkCircle+' Downloaded directly from '+(st.meta.name||'the sender')+'’s device — nothing was stored on any server.';
   }
   if(st.pc){ try{st.pc.close();}catch(e){} }   /* chunked downloads have no pc */
   releaseDownloadSlot();
+  fsRefreshForDownload(fileId);   /* a video that just landed appears in the open player */
   setTimeout(function(){ delete transfers[fileId]; }, 5000);
 }
 
@@ -2649,7 +3297,7 @@ async function toggleMic(){
   var btn=$('micBtn');
   if(recording){
     try{ mediaRecorder.stop(); }catch(e){}
-    recording=false; btn.classList.remove('recording'); btn.textContent='🎤';
+    recording=false; btn.classList.remove('recording'); btn.innerHTML=IC.mic;
     return;
   }
   try{
@@ -2668,7 +3316,7 @@ async function toggleMic(){
       }
     };
     mediaRecorder.start();
-    recording=true; btn.classList.add('recording'); btn.textContent='⏹️';
+    recording=true; btn.classList.add('recording'); btn.innerHTML=IC.stop;
   }catch(e){
     alert('Microphone is not available in this browser. You can still attach an audio file instead.');
   }
@@ -2753,10 +3401,10 @@ function openInvite(){
 $('inviteBtn').addEventListener('click', openInvite);
 $('inviteCloseBtn').addEventListener('click', function(){ $('inviteModalBg').classList.remove('open'); });
 $('copyLinkBtn').addEventListener('click', async function(){
-  try{ await navigator.clipboard.writeText(inviteUrl()); this.textContent='Copied ✓'; }
+  try{ await navigator.clipboard.writeText(inviteUrl()); this.innerHTML='Copied '+IC.check; }
   catch(e){
     var ta=document.createElement('textarea'); ta.value=inviteUrl(); document.body.appendChild(ta);
-    ta.select(); try{document.execCommand('copy'); this.textContent='Copied ✓';}catch(e2){}
+    ta.select(); try{document.execCommand('copy'); this.innerHTML='Copied '+IC.check;}catch(e2){}
     document.body.removeChild(ta);
   }
   var b=this; setTimeout(function(){ b.textContent='Copy invite link'; }, 2000);
@@ -2764,7 +3412,7 @@ $('copyLinkBtn').addEventListener('click', async function(){
 $('shareBtn').addEventListener('click', async function(){
   var text='Join our Global Chat group — no login, just open and chat: '+inviteUrl();
   if(navigator.share){ try{ await navigator.share({title:'Global Chat', text:text, url:inviteUrl()}); }catch(e){} }
-  else{ try{ await navigator.clipboard.writeText(text); this.textContent='Copied ✓'; var b=this; setTimeout(function(){ b.textContent='Share…'; },2000); }catch(e){} }
+  else{ try{ await navigator.clipboard.writeText(text); this.innerHTML='Copied '+IC.check; var b=this; setTimeout(function(){ b.textContent='Share…'; },2000); }catch(e){} }
 });
 
 /* ---------------- composer ---------------- */
@@ -2806,6 +3454,9 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
 /* ---------------- boot ---------------- */
 initTheme();     /* follows the device, unless the user picked a theme */
 renderHeader();
+loadMediaState();        /* playback positions remembered for this session */
+restorePendingUploads(); /* an upload interrupted by a reload comes back as "pick the file again" */
+wireFsPlayer();          /* fullscreen player, swipe, back/Escape, upload pause on hide */
 renderAll();
 renderMembers();
 connect();       /* MQTT, with multi-broker failover */

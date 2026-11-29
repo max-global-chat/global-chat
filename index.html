@@ -70,12 +70,28 @@
   /* 16px+ inputs stop iOS Safari zooming in when the keyboard opens. */
   input,textarea,select{font-size:16px;}
   #app{
-    width:100%; max-width:900px; height:100vh; height:100dvh; height:-webkit-fill-available;
+    /* Height stack, most-supported first: 100vh (fallback) ->
+       -webkit-fill-available (older WebViews) -> 100dvh (tracks
+       the VISIBLE height as the mobile toolbar slides). 100dvh is
+       declared LAST so it wins where supported; it used to be
+       declared before -webkit-fill-available, so engines that
+       support both sized the shell with the fill-available value
+       instead of the dynamic viewport. (iOS standalone PWA cold
+       start is the known exception: there 100dvh can be 59px
+       short — the 100vh fallback covers engines that do not
+       support dvh at all.) */
+    width:100%; max-width:900px; height:100vh; height:-webkit-fill-available; height:100dvh;
     min-height:100vh; min-height:100dvh; background:var(--wa-bg);
     display:flex; flex-direction:column; position:relative; overflow:hidden;
     box-shadow:0 0 24px rgba(0,0,0,.25);
   }
-  /* ---------- Header ---------- */
+  /* ---------- Header ----------
+     The header is the FIRST child of #app (a flex column), then
+     the scrollable #messages, then the composer — in DOM order,
+     in-flow (no position:fixed/bottom, no order, no
+     column-reverse on the shell). That is what keeps it at the
+     top on every device; any of those tricks is a classic cause
+     of a header landing at the bottom. */
   header{
     background:var(--wa-header); color:#fff; display:flex; align-items:center;
     gap:8px; padding:calc(8px + env(safe-area-inset-top)) 8px 8px; flex:0 0 auto; z-index:5;
@@ -109,7 +125,16 @@
   .hdr-btn.primary{background:var(--wa-teal); color:#075e54;}
   /* ---------- Messages ---------- */
   #messages{
-    flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:14px 10px 8px;
+    /* min-height:0 is ESSENTIAL in a flex column: without it the
+       scroll container cannot shrink below its content height,
+       so a tall list overflows the fixed-height shell (and the
+       header/composer get pushed around on engines that do not
+       apply the newer min-height:auto exception). overflow-anchor
+       is left at its default (auto): native scroll anchoring
+       compensates for images/media loading above the viewport —
+       never set it to none on a scroller you also position
+       yourself, or you double-compensate. */
+    flex:1 1 auto; min-height:0; overflow-anchor:auto; overflow-y:auto; overflow-x:hidden; padding:14px 10px 8px;
     background:var(--wa-bg);
     background-image:radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px);
     background-size:18px 18px;
@@ -645,50 +670,9 @@
   .fs-time{font-size:13px; color:#fff; white-space:nowrap; min-width:96px; text-align:right; font-variant-numeric:tabular-nums;}
   #fsSeek{flex:1 1 auto; min-width:0; accent-color:#00a884; height:44px; cursor:pointer;}
   #fsPlayer.fs-hide-ui .fs-top, #fsPlayer.fs-hide-ui .fs-bottom, #fsPlayer.fs-hide-ui .fs-nav, #fsPlayer.fs-hide-ui .fs-counter{opacity:0; pointer-events:none;}
-  /* ---------- 1-to-1 calls ---------- */
-  #callScreen,#callIncoming{
-    position:absolute; inset:0; z-index:40; background:#0b141a; color:#fff;
-    display:flex; flex-direction:column; align-items:center; justify-content:center;
-    opacity:0; pointer-events:none; transition:opacity .18s ease;
-  }
-  #callScreen.open,#callIncoming.open{opacity:1; pointer-events:auto;}
-  .call-top{flex:0 0 auto; text-align:center; padding:calc(16px + env(safe-area-inset-top)) 16px 8px;}
-  .call-peer{font-size:21px; font-weight:600;}
-  .call-status{font-size:14px; color:rgba(255,255,255,.75); margin-top:4px;}
-  .call-stage{flex:1 1 auto; position:relative; width:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; min-height:0;}
-  #callRemoteVideo{width:100%; height:100%; object-fit:cover; background:#000; display:block;}
-  #callLocalVideo{
-    position:absolute; right:12px; top:12px; width:96px; height:128px; object-fit:cover;
-    border-radius:12px; background:#111b21; border:2px solid rgba(255,255,255,.6); display:block;
-  }
-  .call-avatar{
-    width:96px; height:96px; border-radius:50%; background:#128c7e; color:#fff;
-    display:flex; align-items:center; justify-content:center; font-size:40px; font-weight:700;
-  }
-  .call-avatar.big{width:120px; height:120px; font-size:52px;}
-  .call-timer{font-size:14px; font-variant-numeric:tabular-nums; color:rgba(255,255,255,.8); padding:6px 0;}
-  .call-note{font-size:12px; color:rgba(255,255,255,.6); text-align:center; line-height:1.45; padding:0 24px 8px;}
-  .call-controls{display:flex; gap:18px; padding:8px 12px calc(20px + env(safe-area-inset-bottom));}
-  .call-inc-btns{display:flex; gap:28px; margin-top:28px;}
-  .call-btn{
-    width:56px; height:56px; min-width:56px; border-radius:50%; border:none;
-    background:rgba(255,255,255,.16); color:#fff; cursor:pointer;
-    display:flex; align-items:center; justify-content:center;
-  }
-  .call-btn svg{width:26px; height:26px; display:block;}
-  .call-btn.off{background:rgba(255,255,255,.4);}
-  .call-btn.call-end{background:#e5484d;}
-  .call-btn.call-end svg{transform:rotate(135deg);}
-  .call-btn.call-accept{background:#00a884;}
-  .call-btn.call-decline{background:#e5484d;}
-  .call-row{display:flex; align-items:center; gap:8px; min-height:44px; padding:6px 0; border-bottom:1px solid var(--border);}
-  .call-row:last-child{border-bottom:none;}
-  .call-row .admin-name{flex:1 1 auto; min-width:0; font-weight:600;}
-  .call-mini{min-width:44px; min-height:44px; padding:8px;}
-  .call-mini svg{width:22px; height:22px;}
   /* Button-press feedback (WhatsApp's restrained motion): a quick
      shrink on tap, everywhere a button is pressed. */
-  .cbtn:active, #sendBtn:active, .dl-btn:active, .btn:active, .hdr-btn:active, .fs-btn:active, .fs-dl:active, .call-btn:active{transform:scale(.93);}
+  .cbtn:active, #sendBtn:active, .dl-btn:active, .btn:active, .hdr-btn:active, .fs-btn:active, .fs-dl:active{transform:scale(.93);}
   /* ---------- Mobile: 360px phones and up ---------- */
   @media (max-width:640px){
     #app{max-width:100%; box-shadow:none;}
@@ -849,9 +833,6 @@
       <label>Group admins</label>
       <div id="adminSection"></div>
       <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
-      <label>Members — call 1-to-1</label>
-      <div id="memberCallSection"></div>
-      <p class="small">Calls are 1-to-1 only: pick a member to call them directly, voice or video. A call with many people at once needs a server to mix the streams (an SFU), which this free setup doesn't have — so there is no group-call button.</p>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
@@ -932,7 +913,6 @@
     <button id="msgMenuReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Reply</button>
     <button id="msgMenuReact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> React</button>
     <button id="msgMenuForward" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg> Forward</button>
-    <button id="msgMenuCall" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> Call</button>
     <button id="msgMenuPin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg> <span class="menu-label">Pin</span></button>
     <button id="msgMenuStar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span class="menu-label">Star</span></button>
     <button id="msgMenuKeep" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> <span class="menu-label">Keep</span></button>
@@ -1093,36 +1073,6 @@
     </div>
   </div>
 
-  <!-- ===== 1-to-1 calls (voice / video) — see the calls section in the script ===== -->
-  <div id="callScreen" aria-hidden="true">
-    <div class="call-top">
-      <div class="call-peer" id="callPeerName"></div>
-      <div class="call-status" id="callStatus"></div>
-    </div>
-    <div class="call-stage">
-      <video id="callRemoteVideo" autoplay playsinline></video>
-      <div class="call-avatar" id="callAvatar">?</div>
-      <video id="callLocalVideo" autoplay playsinline muted></video>
-    </div>
-    <div class="call-timer" id="callTimer"></div>
-    <div class="call-note">1-to-1 call — group calls with many people need a server to mix the streams (an SFU), which this free setup doesn't have.</div>
-    <div class="call-controls" id="callControls">
-      <button class="call-btn" id="callMuteBtn" type="button" aria-label="Mute or unmute"></button>
-      <button class="call-btn" id="callVideoBtn" type="button" aria-label="Turn camera on or off"></button>
-      <button class="call-btn" id="callSpeakerBtn" type="button" aria-label="Speaker"></button>
-      <button class="call-btn call-end" id="callEndBtn" type="button" aria-label="End call"></button>
-    </div>
-  </div>
-  <div id="callIncoming" aria-hidden="true">
-    <div class="call-avatar big" id="callIncAvatar">?</div>
-    <div class="call-peer" id="callIncName" style="margin-top:16px;"></div>
-    <div class="call-status" id="callIncKind"></div>
-    <div class="call-inc-btns">
-      <button class="call-btn call-decline" id="callDeclineBtn" type="button" aria-label="Decline call"></button>
-      <button class="call-btn call-accept" id="callAcceptBtn" type="button" aria-label="Accept call"></button>
-    </div>
-    <div class="call-note" style="margin-top:24px;">1-to-1 call — group calls with many people need a server (SFU).</div>
-  </div>
   <input type="file" id="repickInput" accept="video/*" hidden>
 
 </div>
@@ -1209,10 +1159,7 @@ var IC = {
   keep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
   shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
-  phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
-  video:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>',
   micOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
-  videoOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
   speaker:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>'
 };
 var BROKERS = [
@@ -1919,6 +1866,7 @@ var hostedDownloads = {};                         /* msgId -> {wrap, btn, _bar, 
    is tracked and restored from it, so playback resumes where it was
    instead of restarting at 0:00. */
 var mediaState={};   /* msgId -> {t, playing} */
+var videoStoppedByBack={};   /* msgId -> true once the user has stopped this clip with Back */
 var MEDIA_STATE_LS='gc_media_state';
 function loadMediaState(){
   try{
@@ -1939,6 +1887,36 @@ function saveMediaState(){
     sessionStorage.setItem(MEDIA_STATE_LS, JSON.stringify(mediaState));
   }catch(e){}
 }
+/* ---- Back stops the video: the stopped-by-back guard ----
+   A clip the user stopped with Back must NEVER auto-resume: not
+   from the fullscreen close, not from a list re-render, not from
+   the warm-up adoption. Every auto-play path checks
+   videoStoppedByBack; it is cleared only by an explicit user
+   play (openFsPlayer, or a real 'play' event on the element —
+   which can only follow a user tap, because every programmatic
+   play() in the app is guard-blocked at its call site). */
+function stopVideoEl(v){
+  /* Pause + tear down the pipeline: pause() alone stops the sound
+     but the browser keeps downloading; removing src and calling
+     load() releases the resources (MDN, Audio and video delivery).
+     Never set src='' — that is treated as a relative URL and
+     starts another download. Blob URLs are NOT revoked here: the
+     bubble copy may share the same object URL. */
+  if(!v) return;
+  try{ v.pause(); }catch(e){}
+  try{ v.removeAttribute('src'); }catch(e){}
+  try{ v.querySelectorAll('source').forEach(function(s){ s.remove(); }); }catch(e){}
+  try{ v.load(); }catch(e){}
+}
+function pauseAllVideos(){
+  /* Safety net (tab hidden / page unloading): pause every media
+     element in the document. The 'pause' listeners in
+     trackMediaState record playing:false, so nothing auto-resumes
+     when the tab comes back. */
+  if(!document.querySelectorAll) return;
+  var els=document.querySelectorAll('video, audio');
+  for(var i=0;i<els.length;i++){ try{ els[i].pause(); }catch(e){} }
+}
 function trackMediaState(el, m){
   if(!el || !m || !m.id || el._msTracked) return;
   el._msTracked=true;
@@ -1950,6 +1928,12 @@ function trackMediaState(el, m){
     }
   });
   el.addEventListener('play', function(){
+    /* A real 'play' event can only follow a user tap here:
+       every programmatic play() in the app is guard-blocked
+       at its call site, so this is the signal that the user
+       explicitly started this clip again — clear the
+       stopped-by-back guard. */
+    delete videoStoppedByBack[m.id];
     var p=mediaState[m.id]||{};
     mediaState[m.id]={t:p.t||el.currentTime||0, playing:true}; saveMediaState();
   });
@@ -1983,6 +1967,11 @@ loadPinClock();       /* newest pin/unpin event seen per message */
 loadPendingPins();    /* pin/unpin events that arrived before their message */
 loadStarred();        /* my personal starred messages */
 loadKept();           /* my personal kept messages — before history loads, so expiry knows what is exempt */
+/* The browser's own scroll restoration fights manual restore
+   on a windowed list (it restores a stale scrollTop against a
+   re-rendered DOM). This app owns the list position itself —
+   see saveFsScroll/restoreFsScroll. */
+try{ if(window.history) window.history.scrollRestoration='manual'; }catch(e){}
 loadViewOnceViewed(); /* View Once messages I already opened — before history loads, so their media is stripped, not shown */
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
@@ -2239,9 +2228,6 @@ function renderMembers(){
   /* You always count as 1, even before the first presence heartbeat succeeds. */
   var n = 1 + others;
   $('memberCount').textContent = peersCapped ? (n + '+ online') : (n + ' online');
-  /* Keep the Group info member list (with call buttons) fresh while
-     the modal is open — members arrive by presence/message. */
-  if($('metaModalBg') && $('metaModalBg').classList.contains('open')) renderMemberCallSection();
 }
 function setConn(live, text, detail){
   $('connDot').className = 'dot' + (live ? ' live' : '');
@@ -2391,6 +2377,12 @@ function scrollBottom(force){
 }
 /* Build (but do not append) one message bubble + its day chip.
    Returns {frag, day} so the caller can place it in the window. */
+/* Reserve the image's space before it loads: width/height
+   attributes let the browser compute the aspect ratio, so a late
+   load cannot shift the bubbles under the user's scroll position. */
+function imgDimsAttrs(m){
+  return (m.imgW && m.imgH) ? ' width="'+m.imgW+'" height="'+m.imgH+'"' : '';
+}
 function buildMessageWrap(m, prevDay){
   var frag=document.createDocumentFragment();
   var day = todayLabel(m.ts||Date.now());
@@ -2427,7 +2419,7 @@ function buildMessageWrap(m, prevDay){
     html+='<span>'+formatHtml(m.text)+'</span>';
   }else if(m.type==='image'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.image+' Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
-    else html+='<img class="chat-img" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="Photo">';
+    else html+='<img class="chat-img" loading="lazy" decoding="async"'+imgDimsAttrs(m)+' src="'+esc(m.data)+'" alt="Photo">';
     if(m.text) html+='<div>'+formatHtml(m.text)+'</div>';
   }else if(m.type==='video'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.film+' Video — not stored on this device. It is in the shared history and loads from the live connection.</div>';
@@ -2538,7 +2530,9 @@ function buildMessageWrap(m, prevDay){
         html+='<div><button class="dl-btn" data-retry-play="'+esc(m.id)+'">Retry</button> <button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
         html+='<div class="progress" style="display:none"><div></div></div>';
       }else{
-        var msAuto=(!mediaState[m.id] || mediaState[m.id].playing!==false) ? ' autoplay' : '';
+        /* A clip the user stopped with Back never auto-plays on
+           re-render — the thumbnail stays until they tap play. */
+        var msAuto=(!videoStoppedByBack[m.id] && (!mediaState[m.id] || mediaState[m.id].playing!==false)) ? ' autoplay' : '';
         html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls'+msAuto+' playsinline preload="auto"></video>';
         html+='<div class="hosted-loading">Loading…</div>';
         html+='<div class="file-size">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</div>';
@@ -2894,6 +2888,20 @@ function wireMessageButtons(wrap, m){
     }
   });
   var img = wrap.querySelector('.chat-img');
+  if(img){
+    /* Learn the image's real size on load (covers photos received
+       from other clients and GIFs, which bypass compression and
+       carry no dims) and persist it, so the next render can
+       reserve the space up front — a late image load must not
+       shift the list under the user's scroll position. */
+    var learnDims=function(){
+      if(img.naturalWidth && img.naturalHeight && (m.imgW!==img.naturalWidth || m.imgH!==img.naturalHeight)){
+        m.imgW=img.naturalWidth; m.imgH=img.naturalHeight; saveHistory();
+      }
+    };
+    img.addEventListener('load', learnDims);
+    if(img.complete) learnDims();
+  }
   if(img) img.addEventListener('click', function(){
     if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
     if(m.type==='file-offer'){
@@ -2970,8 +2978,14 @@ function wireMessageButtons(wrap, m){
     if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
     if(m.hostedExpired) return;
     /* Click-to-play opens the fullscreen player AND starts the
-       inline bubble copy (muted behind the overlay, so closing the
-       player hands playback straight back without a restart). */
+       inline bubble copy (muted behind the overlay, so the two
+       copies stay in sync while the player is open). Closing the
+       player STOPS both copies — back never hands playback back
+       to the bubble (see closeFsPlayer). */
+    /* An explicit tap clears the stopped-by-back guard BEFORE the
+       re-render below, so the bubble copy starts playing again
+       (muted behind the overlay) instead of staying paused. */
+    delete videoStoppedByBack[m.id];
     mediaState[m.id]={t:(mediaState[m.id] && mediaState[m.id].t)||0, playing:true}; saveMediaState();
     m.playing=true; m.playFailed=false; m._canplay=false; renderAll();
     openFsPlayer(m.id);
@@ -2981,6 +2995,9 @@ function wireMessageButtons(wrap, m){
      branch renders again). Nothing here is persisted as expired. */
   var retryPlayBtn = wrap.querySelector('[data-retry-play]');
   if(retryPlayBtn) retryPlayBtn.addEventListener('click', function(){
+    /* An explicit tap clears the stopped-by-back guard BEFORE the
+       re-render below, so the bubble copy starts playing again. */
+    delete videoStoppedByBack[m.id];
     mediaState[m.id]={t:(mediaState[m.id] && mediaState[m.id].t)||0, playing:true}; saveMediaState();
     m.playFailed=false; m._canplay=false; renderAll();
     openFsPlayer(m.id);
@@ -3049,7 +3066,7 @@ function wireMessageButtons(wrap, m){
        the store says it was playing (a paused video must stay
        paused across re-renders). */
     if(!fsOpen || fsMsgId!==m.id){
-      if(!msSt || msSt.playing!==false){ try{ var pr=hv.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){} }
+      if(!videoStoppedByBack[m.id] && (!msSt || msSt.playing!==false)){ try{ var pr=hv.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){} }
     }
     m._stallChecker=setInterval(function(){
       if(!m.playing || m.playFailed || m._canplay || m.hostedExpired){ clearInterval(m._stallChecker); m._stallChecker=null; return; }
@@ -3071,7 +3088,7 @@ function wireMessageButtons(wrap, m){
       trackMediaState(mel, m);
       var st2=mediaState[m.id]||null;
       if(st2 && st2.t>0) restoreMediaState(mel, m);
-      if(st2 && st2.playing && !fsOpen){
+      if(st2 && st2.playing && !fsOpen && !videoStoppedByBack[m.id]){
         try{ var pr2=mel.play(); if(pr2 && pr2.catch) pr2.catch(function(){}); }catch(e){}
       }
       if(mel.tagName==='VIDEO'){
@@ -3117,7 +3134,7 @@ function insertMediaPlayer(wrap, m, url){
   trackMediaState(el, m);
   var msI=mediaState[m.id]||null;
   if(msI && msI.t>0) restoreMediaState(el, m);
-  if(msI && msI.playing && !fsOpen){
+  if(msI && msI.playing && !fsOpen && !videoStoppedByBack[m.id]){
     try{ var prI=el.play(); if(prI && prI.catch) prI.catch(function(){}); }catch(e){}
   }
   return el;
@@ -3140,14 +3157,17 @@ $('jumpLatestBtn').addEventListener('click', jumpToLatest);
    bottom bar for video (play/pause, seek, time), swipe left/right
    through the chat's photos and videos with a "3 of 12" counter.
    The bubble's own inline copy keeps playing MUTED behind the
-   overlay, so closing hands playback straight back without a
-   restart — both copies share the media-state store above.
-   Back (browser/Android back button, the player's back arrow, or
-   Escape) closes the player and returns to the chat — it never
-   leaves the website: opening pushes a history state, and closing
-   via back pops it. Closing restores the exact scroll position. */
+   overlay while the player is open — but it is NOT resumed on
+   close. BACK STOPS THE VIDEO: closing pauses AND tears down
+   both copies of the clip (overlay + bubble), and marks the clip
+   stopped-by-back so no auto-play path can resurrect it — see
+   closeFsPlayer. Back (browser/Android back button, the player's
+   back arrow, or Escape) closes the player and returns to the
+   chat — it never leaves the website: opening pushes a history
+   state, and closing via back pops it. Closing restores the exact
+   scroll position (anchor-based, see saveFsScroll/restoreFsScroll). */
 var fsOpen=false, fsItems=[], fsIndex=-1, fsMsgId=null, fsEl=null,
-    fsStatePushed=false, fsSavedScroll=0, fsBubbleWasPlaying=false,
+    fsStatePushed=false, fsSavedScroll=null,
     fsSwipeX0=0, fsSwipeY0=0, fsSwipeT0=0, fsSwipeMoved=false, fsMouseDown=false,
     fsClosing=false;   /* a history.back() for the player is already in flight */
 function buildGallery(){
@@ -3190,9 +3210,16 @@ function openFsPlayer(msgId){
   for(var i=0;i<items.length;i++){ if(items[i].id===msgId){ idx=i; break; } }
   if(idx<0) return;   /* nothing playable for this message (e.g. media dropped) */
   fsItems=items; fsIndex=idx; fsMsgId=msgId;
+  /* An explicit user tap to play clears the stopped-by-back
+     guard: the clip may play (and auto-play on re-render) again
+     from here. */
+  delete videoStoppedByBack[msgId];
+  /* The bubble copy is muted while the overlay plays, so the two
+     copies never sound at once — but it is NOT resumed on close
+     (see closeFsPlayer): back stops the clip, it does not hand it
+     back to a bubble the user may not be looking at. */
   var be=fsBubbleEl();
-  fsBubbleWasPlaying=false;
-  if(be){ fsBubbleWasPlaying=!be.paused; try{ be.muted=true; }catch(e){} }
+  if(be){ try{ be.muted=true; }catch(e){} }
   fsOpenNow();
 }
 function fsShowItem(i, expectId){
@@ -3212,8 +3239,34 @@ function fsShowItem(i, expectId){
   }
   if(i<0 || i>=fsItems.length) return;
   fsIndex=i;
+  var prevId=fsMsgId;   /* the item being swapped away from */
   var item=fsItems[i]; fsMsgId=item.id;
-  if(fsEl){ try{ fsEl.pause(); }catch(e){} if(fsEl.parentNode) fsEl.parentNode.removeChild(fsEl); fsEl=null; }
+  /* Swapping items (swipe/arrow): the outgoing clip must stop
+     completely — tear down the overlay element AND pause its
+     bubble copy, and mark it stopped-by-back, or its bubble
+     keeps playing muted behind the new item and a later
+     re-render auto-plays it audibly. */
+  if(fsEl){
+    if(fsEl.tagName==='VIDEO') stopVideoEl(fsEl);
+    else { try{ if(fsEl.pause) fsEl.pause(); }catch(e){} }
+    if(fsEl.parentNode) fsEl.parentNode.removeChild(fsEl);
+    fsEl=null;
+  }
+  if(prevId && prevId!==item.id){
+    videoStoppedByBack[prevId]=true;
+    var pst=mediaState[prevId]; if(pst){ pst.playing=false; saveMediaState(); }
+    /* The bubble copy of the outgoing clip lives under its own
+       message id, not the current fsMsgId. */
+    var box2=$('messages');
+    var pbw=box2 ? box2.querySelector('.msg[data-mid="'+prevId+'"]') : null;
+    var pbe=pbw ? pbw.querySelector('video.hosted-video-el, video.chat-video, audio') : null;
+    if(pbe){ try{ pbe.pause(); }catch(e){} }
+    /* The outgoing message goes back to its thumbnail (stopped
+       state) so a later re-render cannot rebuild it as a playing
+       video — a targeted single-bubble re-render, not a full one. */
+    var pm=findMessage(prevId);
+    if(pm && pm.type==='hosted-video' && pm.playing){ pm.playing=false; updateMessageRow(prevId); }
+  }
   var stage=$('fsMedia'); if(!stage) return;
   stage.innerHTML='';
   var title=$('fsTitle'); if(title) title.textContent=item.name||'';
@@ -3268,38 +3321,83 @@ function fsShowItem(i, expectId){
   updateFsPlayPause(); updateFsSeek();
 }
 function closeFsPlayer(){
+  /* THE one close path — every exit lands here: popstate from
+     history.back() (browser/Android back button, the player's
+     back arrow, Escape — all go through fsCloseViaBack →
+     history.back() → popstate), and the direct call when no
+     history state was pushed. Idempotent: a second call after
+     the first is a no-op.
+     BACK STOPS THE VIDEO, IMMEDIATELY — and it must stop BOTH
+     copies of the clip, because the app keeps two <video>
+     elements for the same clip (the bubble's inline copy, muted
+     behind the overlay, and the overlay's own copy). Pausing
+     only the overlay used to leave the bubble copy playing
+     off-screen, unmuted on close — the user heard audio from a
+     video they could not see, and a later re-render auto-played
+     it again. So this function:
+     - marks the clip stopped-by-back (every auto-play path —
+       msAuto, wireMessageButtons, insertMediaPlayer, warm
+       adoption — checks the guard; it is cleared only by an
+       explicit user play),
+     - pauses AND tears down the overlay element (pause() alone
+       leaves the download running — removeAttribute('src') +
+       load() releases the pipeline; blob URLs are NOT revoked
+       here because the bubble copy may share the same object
+       URL),
+     - pauses the bubble copy and any warm-up element for the
+       same clip, and NEVER resumes it (no unmute, no play),
+     - exits native fullscreen / PiP if either is active,
+     - puts the hosted bubble back to its thumbnail (stopped
+       state) with a targeted single-bubble re-render — not a
+       full renderAll, which would rebuild the window and
+       disturb the scroll position,
+     - restores the exact scroll position by anchor (see
+       restoreFsScroll), after any re-render above. */
   if(!fsOpen) return;
   fsOpen=false;
-  if(fsEl && fsEl.tagName==='VIDEO'){ try{ fsEl.pause(); }catch(e){} }
+  var closedId=fsMsgId;
+  if(closedId){
+    videoStoppedByBack[closedId]=true;
+    var st0=mediaState[closedId]; if(st0){ st0.playing=false; saveMediaState(); }
+    var mm0=findMessage(closedId);
+    if(mm0 && mm0.type==='hosted-video' && mm0.playing) mm0.playing=false;
+  }
+  /* Overlay copy: pause + tear down, then drop the element. */
+  if(fsEl){
+    if(fsEl.tagName==='VIDEO') stopVideoEl(fsEl);
+    else { try{ if(fsEl.pause) fsEl.pause(); }catch(e){} }
+    if(fsEl.parentNode) fsEl.parentNode.removeChild(fsEl);
+    fsEl=null;
+  }
+  /* Bubble copy of the same clip (and any warm-up element for
+     it): pause, do not unmute, do not resume. */
+  if(closedId){
+    var be=fsBubbleEl();
+    if(be){ try{ be.pause(); }catch(e){} }
+    var wv=warmVideos[closedId];
+    if(wv && wv.el && wv.el!==be){ try{ wv.el.pause(); }catch(e){} }
+  }
+  if(document.fullscreenElement && document.exitFullscreen){ try{ document.exitFullscreen(); }catch(e){} }
+  if(document.pictureInPictureElement && document.exitPictureInPicture){ try{ document.exitPictureInPicture(); }catch(e){} }
   var p=$('fsPlayer');
   if(p){ p.classList.remove('open'); p.setAttribute('aria-hidden','true'); }
-  if(fsEl && fsEl.parentNode) fsEl.parentNode.removeChild(fsEl);
-  fsEl=null;
-  var box=$('messages');
-  if(box && typeof fsSavedScroll==='number'){ try{ box.scrollTop=fsSavedScroll; }catch(e){} }
-  /* Hand playback back to the bubble copy: unmute it, sync its
-     position from the store, and resume only if it (or the
-     fullscreen player) was playing. */
-  if(fsMsgId){
-    var st=mediaState[fsMsgId];
-    var wasPlaying=fsBubbleWasPlaying || (st && st.playing);
-    var bw=fsBubbleWrap();
-    var be=bw ? bw.querySelector('video.hosted-video-el, video.chat-video') : null;
-    if(be){
-      try{ be.muted=false; }catch(e){}
-      if(st && st.t>0){ try{ be.currentTime=st.t; }catch(e){} }
-      if(wasPlaying){ try{ var pr=be.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){} }
-    }
-  }
   /* View Once: closing the viewer consumes the view. Whatever
      message was showing is marked viewed if it is one, and its
      bytes are stripped from this client's store. Back, Escape and
      the back arrow all land here, so there is no way to open it
      twice — opening it once, even briefly, counts as the view. */
-  if(fsMsgId){
-    var vm=findMessage(fsMsgId);
-    if(vm && vm.viewOnce && !viewOnceViewed[fsMsgId] && !isViewOnceExpired(vm)) markViewOnceViewed(vm);
+  if(closedId){
+    var vm=findMessage(closedId);
+    if(vm && vm.viewOnce && !viewOnceViewed[closedId] && !isViewOnceExpired(vm)) markViewOnceViewed(vm);
   }
+  /* Hosted bubble: show the thumbnail again (stopped state). */
+  if(closedId){
+    var mm2=findMessage(closedId);
+    if(mm2 && mm2.type==='hosted-video' && !mm2.viewOnce) updateMessageRow(closedId);
+  }
+  /* Restore the exact scroll position (anchor-based, after any
+     re-render above and after layout settles). */
+  restoreFsScroll();
   fsMsgId=null; fsItems=[]; fsIndex=-1; fsStatePushed=false; fsClosing=false;
 }
 function fsCloseViaBack(){
@@ -3445,6 +3543,11 @@ function wireFsPlayer(){
        pause stays paused until the user taps Resume. */
     document.addEventListener('visibilitychange', function(){
       if(document.hidden){
+        /* A hidden tab must never keep a video playing — pause
+           every media element. Nothing auto-resumes on visible:
+           the 'pause' listeners record playing:false, and a clip
+           stopped by back stays stopped until the user taps play. */
+        pauseAllVideos();
         for(var id in pendingUploads){
           var r=pendingUploads[id];
           if(r && !r.paused){ var mm=findWarmMessage(id); if(mm) pauseHostedUpload(mm, true); }
@@ -3457,6 +3560,9 @@ function wireFsPlayer(){
       }
     });
   }
+  /* Navigating away (including the Android back button leaving
+     the page) must stop every video. */
+  if(window.addEventListener) window.addEventListener('pagehide', pauseAllVideos);
   var repick=$('repickInput');
   if(repick) repick.addEventListener('change', function(){
     var f=this.files && this.files[0];
@@ -4291,7 +4397,7 @@ function compressImage(file, maxDim, quality){
       var c=document.createElement('canvas'); c.width=cw; c.height=ch;
       c.getContext('2d').drawImage(img,0,0,cw,ch);
       URL.revokeObjectURL(url);
-      c.toBlob(function(b){ b?res(b):rej(new Error('compress failed')); }, 'image/jpeg', quality);
+      c.toBlob(function(b){ if(b){ b._w=cw; b._h=ch; } b?res(b):rej(new Error('compress failed')); }, 'image/jpeg', quality);
     };
     img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('bad image')); };
     img.src=url;
@@ -4347,7 +4453,7 @@ async function handleFile(file){
          (~100KB), so it travels live AND stays in history even
          when MQTT is down. Almost any phone photo fits at 320px. */
       var fit=await compressImageToFit(file);
-      if(fit){ sendMessage({type:'image', data:fit.data, text:'', viewOnce:vo||undefined}); return; }
+      if(fit){ sendMessage({type:'image', data:fit.data, text:'', viewOnce:vo||undefined, imgW:fit.w||undefined, imgH:fit.h||undefined}); return; }
       /* Even the smallest version does not fit (extremely detailed
          photo): send a file offer with a small thumbnail instead of
          an MQTT-only inline photo that would disappear for late
@@ -4389,14 +4495,14 @@ async function handleFile(file){
   }
 }
 /* Try 1280px -> 960px -> 640px -> 480px -> 320px until the data URL
-   fits a Nostr event; returns {data, blob} or null if none fits. */
+   fits a Nostr event; returns {data, blob, w, h} or null if none fits. */
 async function compressImageToFit(file){
   var attempts=[[1280,0.82],[960,0.75],[640,0.65],[480,0.55],[320,0.5]];
   for(var i=0;i<attempts.length;i++){
     try{
       var blob=await compressImage(file, attempts[i][0], attempts[i][1]);
       var data=await fileToDataUrl(blob);
-      if(data.length<=NOSTR_MAX) return {data:data, blob:blob};
+      if(data.length<=NOSTR_MAX) return {data:data, blob:blob, w:blob._w||0, h:blob._h||0};
     }catch(e){ /* try the next size down */ }
   }
   return null;
@@ -5171,11 +5277,6 @@ function handleSignal(d){
     var sigKeys=Object.keys(seenSigIds);
     if(sigKeys.length>500) delete seenSigIds[sigKeys[0]];
   }
-  /* 1-to-1 call signals ride the same channel (see the calls
-     section below sendSignal). Route them before the file-transfer
-     branches — their kinds are distinct, so they can never be
-     mistaken for a file offer/answer/ICE. */
-  if(d.kind && d.kind.indexOf('call-')===0){ handleCallSignal(d); return; }
   if(d.kind==='offer' && offers[d.fileId]){
     var file=offers[d.fileId];
     var pc=new RTCPeerConnection(rtcConfig);
@@ -5247,447 +5348,11 @@ function sendSignal(to, kind, extra){
      transport (MQTT connected, or at least one Nostr relay
      connected). publish() silently returns false when the MQTT
      client is down and nostrPublish resolves false when no relay
-     is up, so without this return value a call-invite could be
-     "sent" into the void while the caller still sees "Calling…"
-     for 30s — that is exactly what the live test showed on
-     29 Nov 2026 (MQTT cycling brokers, Nostr 0 of 2: the invite
-     never left the device and the other browser never rang, while
-     text messages queued in the outbox and flushed later, so the
-     chat looked fine). Callers check the return and show "No
-     connection" instead of ringing into the void. */
+     is up, so without this return value a file-transfer signal
+     could be "sent" into the void while the sender still thinks
+     it went out — callers check the return and report the
+     failure instead of waiting on a transfer that never started. */
   return !!(mqttOk || nostrConnectedRelayCount()>0);
-}
-function callTransportLive(){
-  /* At least one live path for a call signal: MQTT connected, or
-     at least one Nostr relay connected. A call is real-time —
-     unlike a text message it cannot sit in the outbox and flush
-     later — so starting one with no live path would only ring
-     into the void. Checked before the microphone is even asked
-     for, and re-checked after the invite/answer is sent. */
-  return !!((client && client.connected) || nostrConnectedRelayCount()>0);
-}
-
-/* ---------------- 1-to-1 voice / video calls ----------------
-   HONEST LIMIT (WhatsApp does ≤32-person group calls; those need
-   an SFU media server to mix/forward 32 streams plus TURN — a
-   static page + public relay has neither, so a group-call button
-   would be a fake. What IS buildable here is a 1-to-1 call: two
-   browsers connect peer-to-peer over WebRTC, reusing the exact
-   signalling the file transfers already use (MQTT + Nostr
-   'signal', deduped by sigId so a signal arriving on both paths
-   is handled once) and the same rtcConfig (STUN + free public
-   TURN fallback). A mesh beyond 2 people would need one peer
-   connection per participant and collapses quickly — so the app
-   only ever offers 1-to-1, and says so in the UI (Group info →
-   Members, the call screen, and the incoming-call overlay).
-   No call history is stored and nothing is recorded. The camera
-   and microphone are only requested when the user taps to start
-   or accept a call — never before (an incoming invite shows the
-   overlay first; Accept is what asks for permission). */
-var CALL_RING_MS=30000;          /* unanswered invite expires after 30s */
-var CALL_INVITE_MAX_AGE_MS=45000; /* a backfilled invite older than this never rings */
-var CALL_ERROR_MS=2500;          /* a failed-call reason stays on screen this long */
-function showCallError(status, peerName, mode){
-  /* A call that never started, shown ON the call screen itself.
-     LIVE BUG FIXED (29 Nov 2026): the old code reported these
-     failures only with window.alert() — a browser dialog that
-     headless/automated browsers auto-dismiss invisibly — so the
-     live test showed the Group info panel simply closing with no
-     call screen, no prompt and no message at all, while the other
-     browser never rang. The reason now appears in the app, in the
-     same place a "Declined"/"Busy"/"No answer" state appears, and
-     clears by itself after CALL_ERROR_MS. NOTHING is sent to the
-     peer (peerId is null, so endCall can never send a call-end for
-     it): no invite went out, so there is nothing to cancel. */
-  var id='call_'+uid();
-  call={id:id, peerId:null, peerName:peerName||'Someone', mode:(mode==='video'?'video':'voice'),
-    role:'caller', status:status, pc:null, localStream:null, remoteStream:null,
-    startTs:0, ringTimer:null, durTimer:null, muted:false, videoOff:false, pendingIce:[]};
-  renderCallScreen();
-  setTimeout(function(){ if(call && call.id===id && call.status===status){ call=null; renderCallScreen(); } }, CALL_ERROR_MS);
-}
-var call=null;                   /* active/ringing call, or null */
-var incomingCall=null;           /* pending invite not yet answered/declined */
-var ringCtx=null, ringTimer2=null;
-function callIsBusy(){ return !!(call && (call.status==='ringing' || call.status==='active')); }
-function callPeerName(id){
-  var list=seenMembers();
-  for(var i=0;i<list.length;i++){ if(list[i].id===id) return list[i].name; }
-  return 'Someone';
-}
-function callMediaAvailable(){
-  if(typeof navigator==='undefined' || !navigator.mediaDevices ||
-     typeof navigator.mediaDevices.getUserMedia!=='function') return false;
-  return typeof RTCPeerConnection==='function';
-}
-function startRing(){
-  stopRing();
-  try{ if(navigator.vibrate) navigator.vibrate([300,200,300]); }catch(e){}
-  try{
-    if(typeof AudioContext==='undefined') return;
-    ringCtx=new AudioContext();
-    var beep=function(){
-      if(!ringCtx) return;
-      var tone=function(delay){
-        if(!ringCtx) return;
-        try{
-          var o=ringCtx.createOscillator(), g=ringCtx.createGain();
-          o.connect(g); g.connect(ringCtx.destination);
-          o.frequency.value=880; g.gain.value=0.04;
-          o.start(ringCtx.currentTime+delay); o.stop(ringCtx.currentTime+delay+0.18);
-        }catch(e){}
-      };
-      tone(0); tone(0.3);
-    };
-    beep();
-    ringTimer2=setInterval(beep, 2000);
-  }catch(e){}
-}
-function stopRing(){
-  if(ringTimer2){ clearInterval(ringTimer2); ringTimer2=null; }
-  if(ringCtx){ try{ ringCtx.close(); }catch(e){} ringCtx=null; }
-}
-function showIncomingCall(){
-  var box=$('callIncoming'); if(!box || !incomingCall) return;
-  var nm=incomingCall.fromName||callPeerName(incomingCall.from);
-  $('callIncName').textContent=nm;
-  $('callIncAvatar').textContent=(nm.charAt(0)||'S').toUpperCase();
-  $('callIncKind').textContent=incomingCall.mode==='video'?'Incoming video call':'Incoming voice call';
-  box.classList.add('open');
-}
-function hideIncomingCall(){ var box=$('callIncoming'); if(box) box.classList.remove('open'); }
-function updateCallTimer(){
-  var t=$('callTimer'); if(!t) return;
-  if(!call || call.status!=='active' || !call.startTs){ t.textContent=''; return; }
-  var s=Math.floor((Date.now()-call.startTs)/1000);
-  var mm=Math.floor(s/60), ss=s%60;
-  t.textContent=(mm<10?'0':'')+mm+':'+(ss<10?'0':'')+ss;
-}
-function startCallDurationTimer(){
-  if(!call) return;
-  if(call.durTimer) clearInterval(call.durTimer);
-  call.durTimer=setInterval(function(){ updateCallTimer(); }, 1000);
-}
-function renderCallScreen(){
-  var scr=$('callScreen'); if(!scr) return;
-  if(!call){ scr.classList.remove('open'); return; }
-  scr.classList.add('open');
-  $('callPeerName').textContent=call.peerName||'Someone';
-  var st=$('callStatus');
-  if(st){
-    st.textContent = call.status==='ringing' ? (call.role==='caller' ? 'Calling…' : 'Ringing…')
-      : call.status==='active' ? 'Connected'
-      : call.status==='declined' ? 'Declined'
-      : call.status==='busy' ? 'Busy'
-      : call.status==='no-answer' ? 'No answer'
-      : call.status==='ended' ? 'Call ended'
-      : call.status==='no-media' ? 'Microphone unavailable — check browser permission'
-      : call.status==='no-media-video' ? 'Camera & microphone unavailable — check browser permission'
-      : call.status==='no-call-support' ? "Calling isn't available in this browser"
-      : call.status==='offline' ? "No connection — couldn't reach them"
-      : call.status==='failed' ? "Couldn't start the call — try again" : '';
-  }
-  /* A call that never started (no mic/camera, no browser support,
-     no live transport, offer failed) shows its reason on the screen
-     instead of controls: there is nothing to mute or hang up, and
-     the screen clears by itself after a few seconds (see
-     showCallError). The controls come back for a real call. */
-  var ctrls=$('callControls');
-  if(ctrls) ctrls.style.display = (['no-media','no-media-video','no-call-support','offline','failed'].indexOf(call.status)>=0) ? 'none' : '';
-  var isVideo = call.mode==='video';
-  var rv=$('callRemoteVideo'), av=$('callAvatar'), lv=$('callLocalVideo');
-  if(rv) rv.style.display = (isVideo && call.remoteStream) ? '' : 'none';
-  if(av){
-    av.style.display = (isVideo && call.remoteStream) ? 'none' : '';
-    av.textContent=((call.peerName||'S').charAt(0)||'S').toUpperCase();
-  }
-  if(lv){
-    lv.style.display = (isVideo && call.localStream) ? '' : 'none';
-    if(call.localStream && !lv.srcObject){ try{ lv.srcObject=call.localStream; }catch(e){} }
-  }
-  var mb=$('callMuteBtn');
-  if(mb){ mb.innerHTML = call.muted ? IC.micOff : IC.mic; mb.classList.toggle('off', !!call.muted); }
-  var vb=$('callVideoBtn');
-  if(vb){
-    vb.style.display = isVideo ? '' : 'none';
-    vb.innerHTML = call.videoOff ? IC.videoOff : IC.video;
-    vb.classList.toggle('off', !!call.videoOff);
-  }
-  var sb=$('callSpeakerBtn');
-  if(sb){
-    /* Speaker switching needs setSinkId (Chrome/Edge); on browsers
-       without it the button hides instead of pretending to work. */
-    sb.style.display = (rv && typeof rv.setSinkId==='function') ? '' : 'none';
-    sb.innerHTML=IC.speaker;
-  }
-  var eb=$('callEndBtn'); if(eb) eb.innerHTML=IC.phone;
-  updateCallTimer();
-}
-function callRemoteStream(e){
-  if(!call) return;
-  var stream=(e.streams && e.streams[0]) || null;
-  if(!stream) return;
-  call.remoteStream=stream;
-  var rv=$('callRemoteVideo');
-  if(rv){
-    try{ rv.srcObject=stream; }catch(err){}
-    if(rv.play){ try{ var p=rv.play(); if(p && p.catch) p.catch(function(){}); }catch(err){} }
-  }
-  renderCallScreen();
-}
-function flushCallIce(){
-  if(!call || !call.pendingIce || !call.pendingIce.length || !call.pc || !call.pc.remoteDescription) return;
-  var list=call.pendingIce; call.pendingIce=[];
-  list.forEach(function(ice){ try{ call.pc.addIceCandidate(new RTCIceCandidate(ice)).catch(function(){}); }catch(e){} });
-}
-function wireCallPc(pc, peerId, callId){
-  pc.onicecandidate=function(e){ if(e.candidate) sendSignal(peerId,'call-ice',{callId:callId, ice:e.candidate}); };
-  pc.ontrack=function(e){ callRemoteStream(e); };
-}
-async function startCall(peerId, peerName, mode){
-  if(!peerId || peerId===myId) return false;
-  if(callIsBusy()) return false;   /* already in a call — the call screen is open */
-  if(!callMediaAvailable()){ showCallError('no-call-support', peerName, mode); return false; }
-  /* No live path for the invite at all (MQTT down AND no Nostr
-     relay connected): say so now, before asking for the
-     microphone and before any fake 30s ring. A text message can
-     queue in the outbox and flush later; a call invite cannot. */
-  if(!callTransportLive()){ showCallError('offline', peerName, mode); return false; }
-  var id='call_'+uid();
-  var stream;
-  try{ stream=await navigator.mediaDevices.getUserMedia({audio:true, video: mode==='video'}); }
-  catch(e){
-    showCallError(mode==='video' ? 'no-media-video' : 'no-media', peerName, mode);
-    return false;
-  }
-  var pc=new RTCPeerConnection(rtcConfig);
-  call={id:id, peerId:peerId, peerName:peerName||callPeerName(peerId), mode:(mode==='video'?'video':'voice'),
-    role:'caller', status:'ringing', pc:pc, localStream:stream, remoteStream:null,
-    startTs:0, ringTimer:null, durTimer:null, muted:false, videoOff:false, pendingIce:[]};
-  stream.getTracks().forEach(function(t){ pc.addTrack(t, stream); });
-  wireCallPc(pc, peerId, id);
-  try{
-    var offer=await pc.createOffer();
-    await pc.setLocalDescription(offer);
-  }catch(e){
-    /* The invite was never sent, so there is nothing to cancel on
-       the other side — stop the tracks, close the peer connection
-       and show the reason instead of closing silently. (The old
-       code called endCall('failed') here, which sent a 'call-end'
-       for a call the peer never heard of, and showed nothing.) */
-    try{ stream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e2){} }); }catch(e2){}
-    try{ pc.close(); }catch(e2){}
-    call=null; renderCallScreen();
-    showCallError('failed', peerName, mode);
-    return false;
-  }
-  if(!sendSignal(peerId,'call-invite',{callId:id, mode:call.mode, sdp:pc.localDescription, fromName:myName, ts:Date.now()})){
-    /* The transport died between the check above and the send:
-       the invite went nowhere, so do not ring into the void. */
-    try{ stream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e2){} }); }catch(e2){}
-    try{ pc.close(); }catch(e2){}
-    call=null; renderCallScreen();
-    showCallError('offline', peerName, mode);
-    return false;
-  }
-  renderCallScreen();
-  call.ringTimer=setTimeout(function(){
-    if(call && call.id===id && call.status==='ringing'){
-      call.status='no-answer'; renderCallScreen();
-      setTimeout(function(){ if(call && call.id===id && call.status==='no-answer') endCall('no-answer'); }, 1500);
-    }
-  }, CALL_RING_MS);
-  return true;
-}
-async function acceptCall(){
-  var inv=incomingCall; if(!inv) return false;
-  incomingCall=null; stopRing(); hideIncomingCall();
-  if(inv.expireTimer) clearTimeout(inv.expireTimer);
-  if(!callMediaAvailable()){
-    showCallError('no-call-support', inv.fromName, inv.mode);
-    sendSignal(inv.from,'call-decline',{callId:inv.callId, ts:Date.now()});
-    return false;
-  }
-  /* The invite arrived, but the way back may be dead: answering
-     would show "Connected" on this side while the caller never
-     hears it. Say so instead of faking a connection. (No decline
-     is sent here — there is no transport to send it on; the
-     caller's 30s ring timer is the backstop.) */
-  if(!callTransportLive()){ showCallError('offline', inv.fromName, inv.mode); return false; }
-  var stream;
-  try{ stream=await navigator.mediaDevices.getUserMedia({audio:true, video: inv.mode==='video'}); }
-  catch(e){
-    showCallError(inv.mode==='video' ? 'no-media-video' : 'no-media', inv.fromName, inv.mode);
-    sendSignal(inv.from,'call-decline',{callId:inv.callId, ts:Date.now()});
-    return false;
-  }
-  var pc=new RTCPeerConnection(rtcConfig);
-  call={id:inv.callId, peerId:inv.from, peerName:inv.fromName||callPeerName(inv.from), mode:inv.mode,
-    role:'callee', status:'active', pc:pc, localStream:stream, remoteStream:null,
-    startTs:Date.now(), ringTimer:null, durTimer:null, muted:false, videoOff:false, pendingIce:[]};
-  stream.getTracks().forEach(function(t){ pc.addTrack(t, stream); });
-  wireCallPc(pc, inv.from, inv.callId);
-  try{
-    await pc.setRemoteDescription(new RTCSessionDescription(inv.sdp));
-    flushCallIce();
-    var ans=await pc.createAnswer();
-    await pc.setLocalDescription(ans);
-  }catch(e){ endCall('failed'); return false; }
-  if(!sendSignal(inv.from,'call-answer',{callId:inv.callId, sdp:pc.localDescription, ts:Date.now()})){
-    /* The answer went nowhere: do not sit here showing
-       "Connected" while the caller keeps ringing. */
-    endCall('failed');
-    showCallError('offline', inv.fromName, inv.mode);
-    return false;
-  }
-  startCallDurationTimer();
-  renderCallScreen();
-  return true;
-}
-function declineCall(){
-  var inv=incomingCall; incomingCall=null; stopRing(); hideIncomingCall();
-  if(inv){
-    if(inv.expireTimer) clearTimeout(inv.expireTimer);
-    sendSignal(inv.from,'call-decline',{callId:inv.callId, ts:Date.now()});
-  }
-}
-function endCall(reason){
-  /* reason: 'ended' (local tap), 'no-answer', 'failed', 'cancelled'
-     (tab closing) — the other side is told with 'call-end'.
-     'declined' / 'busy' — the other side already ended its side.
-     'remote-ended' — the other side hung up; do not answer a
-     hang-up with another hang-up. */
-  var c=call; call=null;
-  stopRing();
-  if(!c){ renderCallScreen(); return; }
-  if(c.ringTimer) clearTimeout(c.ringTimer);
-  if(c.durTimer) clearInterval(c.durTimer);
-  if(c.localStream){ try{ c.localStream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e){} }); }catch(e){} }
-  if(c.pc){ try{ c.pc.close(); }catch(e){} }
-  var rv=$('callRemoteVideo'); if(rv){ try{ rv.srcObject=null; }catch(e){} }
-  var lv=$('callLocalVideo'); if(lv){ try{ lv.srcObject=null; }catch(e){} }
-  renderCallScreen();
-  /* peerId is null for a call that never started (showCallError):
-     no invite went out, so there is no peer to tell. */
-  if(c.peerId && (reason==='ended' || reason==='no-answer' || reason==='failed' || reason==='cancelled')){
-    sendSignal(c.peerId,'call-end',{callId:c.id, ts:Date.now()});
-  }
-}
-function toggleCallMute(){
-  if(!call || !call.localStream) return;
-  call.muted=!call.muted;
-  call.localStream.getAudioTracks().forEach(function(t){ t.enabled=!call.muted; });
-  renderCallScreen();
-}
-function toggleCallVideo(){
-  if(!call || !call.localStream || call.mode!=='video') return;
-  call.videoOff=!call.videoOff;
-  call.localStream.getVideoTracks().forEach(function(t){ t.enabled=!call.videoOff; });
-  renderCallScreen();
-}
-async function toggleCallSpeaker(){
-  if(!call) return;
-  var rv=$('callRemoteVideo');
-  if(!rv || typeof rv.setSinkId!=='function') return;
-  try{
-    var devs=(navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)
-      ? await navigator.mediaDevices.enumerateDevices() : [];
-    var outs=devs.filter(function(d){ return d.kind==='audiooutput'; });
-    var cur=rv.sinkId||'default';
-    var next=null;
-    for(var i=0;i<outs.length;i++){ if(outs[i].deviceId!==cur){ next=outs[i]; break; } }
-    if(next) await rv.setSinkId(next.deviceId);
-  }catch(e){}
-}
-function handleCallSignal(d){
-  if(!d || !d.callId) return;
-  /* Invites expire: a callee who was offline when the invite was
-     sent must never get a ringing overlay from a backfilled event
-     (Nostr already gates signals at 120s; MQTT has no gate at all,
-     so check here too). */
-  if(d.kind==='call-invite' && typeof d.ts==='number' && Date.now()-d.ts>CALL_INVITE_MAX_AGE_MS) return;
-  if(d.kind==='call-invite'){
-    if(d.to!==myId) return;
-    /* Already in a call, or already ringing on another invite:
-       tell the caller we are busy instead of interrupting. */
-    if(callIsBusy() || incomingCall){ sendSignal(d.from,'call-busy',{callId:d.callId, ts:Date.now()}); return; }
-    if(!d.sdp || !d.from) return;
-    incomingCall={callId:d.callId, from:d.from, fromName:d.fromName||'',
-      mode:(d.mode==='video'?'video':'voice'), sdp:d.sdp, ts:d.ts||Date.now(), expireTimer:null};
-    showIncomingCall();
-    startRing();
-    incomingCall.expireTimer=setTimeout(function(){
-      if(incomingCall && incomingCall.callId===d.callId){ incomingCall=null; stopRing(); hideIncomingCall(); }
-    }, CALL_INVITE_MAX_AGE_MS);
-    return;
-  }
-  /* Every other call signal belongs to one call id — ignore signals
-     for a call that is not ours (an old call, or someone else's). */
-  if(!call || call.id!==d.callId) return;
-  if(d.kind==='call-answer'){
-    if(call.role!=='caller' || call.status!=='ringing' || !d.sdp) return;
-    call.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){
-      flushCallIce();
-      call.status='active'; call.startTs=Date.now();
-      if(call.ringTimer){ clearTimeout(call.ringTimer); call.ringTimer=null; }
-      startCallDurationTimer();
-      renderCallScreen();
-    }).catch(function(){});
-  }else if(d.kind==='call-ice'){
-    if(!d.ice || !call.pc) return;
-    if(call.pc.remoteDescription){ try{ call.pc.addIceCandidate(new RTCIceCandidate(d.ice)).catch(function(){}); }catch(e){} }
-    else call.pendingIce.push(d.ice);
-  }else if(d.kind==='call-decline'){
-    if(call.role==='caller' && call.status==='ringing'){
-      call.status='declined'; renderCallScreen();
-      setTimeout(function(){ if(call && call.status==='declined') endCall('declined'); }, 1500);
-    }
-  }else if(d.kind==='call-busy'){
-    if(call.role==='caller' && call.status==='ringing'){
-      call.status='busy'; renderCallScreen();
-      setTimeout(function(){ if(call && call.status==='busy') endCall('busy'); }, 1500);
-    }
-  }else if(d.kind==='call-end'){
-    endCall('remote-ended');
-  }
-}
-/* Members list with per-member call buttons (Group info). Rendered
-   when the modal opens and refreshed while it stays open. */
-function renderMemberCallSection(){
-  var sec=$('memberCallSection'); if(!sec) return;
-  sec.innerHTML='';
-  var members=seenMembers().filter(function(m){ return m.id!==myId; });
-  if(!members.length){
-    var p=document.createElement('p'); p.className='small';
-    p.textContent='No other members seen yet — members appear here once they have been online or sent a message.';
-    sec.appendChild(p); return;
-  }
-  members.forEach(function(m){
-    var row=document.createElement('div'); row.className='call-row';
-    var nm=document.createElement('span'); nm.className='admin-name'; nm.textContent=m.name;
-    row.appendChild(nm);
-    var vb=document.createElement('button'); vb.type='button'; vb.className='btn ghost call-mini';
-    vb.innerHTML=IC.video; vb.title='Video call '+m.name; vb.setAttribute('aria-label','Video call '+m.name);
-    vb.addEventListener('click', function(){ closeMeta(); startCall(m.id, m.name, 'video'); });
-    row.appendChild(vb);
-    var ab=document.createElement('button'); ab.type='button'; ab.className='btn ghost call-mini';
-    ab.innerHTML=IC.phone; ab.title='Voice call '+m.name; ab.setAttribute('aria-label','Voice call '+m.name);
-    ab.addEventListener('click', function(){ closeMeta(); startCall(m.id, m.name, 'voice'); });
-    row.appendChild(ab);
-    sec.appendChild(row);
-  });
-}
-$('callMuteBtn').addEventListener('click', toggleCallMute);
-$('callVideoBtn').addEventListener('click', toggleCallVideo);
-$('callSpeakerBtn').addEventListener('click', function(){ toggleCallSpeaker(); });
-$('callEndBtn').addEventListener('click', function(){ endCall('ended'); });
-$('callAcceptBtn').addEventListener('click', function(){ acceptCall(); });
-$('callDeclineBtn').addEventListener('click', function(){ declineCall(); });
-if(typeof window!=='undefined' && window.addEventListener){
-  /* Closing the tab mid-call must tell the other side, or their
-     call screen would ring on forever (their own 30s ring timer
-     is the backstop if this signal is lost). */
-  window.addEventListener('pagehide', function(){ if(call) endCall('cancelled'); });
 }
 async function pumpSender(state){
   var file=state.file, dc=state.dc;
@@ -5751,7 +5416,6 @@ function openMeta(){
   $('statusInput').value = live ? live.text : '';
   renderStatusSection();
   renderAdminSection();
-  renderMemberCallSection();
   renderHeader();
   $('metaModalBg').classList.add('open');
 }
@@ -6100,10 +5764,6 @@ function openMsgMenu(m, x, y){
      media stub with no bytes on this device cannot be forwarded). */
   var fw=$('msgMenuForward');
   if(fw) fw.style.display=canForwardMessage(m)?'':'none';
-  /* Call is offered on other members' published messages — not your
-     own, and not a pending upload (it has its own Cancel). */
-  var cl=$('msgMenuCall');
-  if(cl) cl.style.display=(m.fromId!==myId && m.type!=='hosted-video-pending')?'':'none';
   if(pn){
     pn.style.display=pinnable?'':'none';
     var pl=pn.querySelector('.menu-label'); if(pl) pl.textContent=isPinned(m.id)?'Unpin':'Pin';
@@ -6130,7 +5790,6 @@ function openMsgMenu(m, x, y){
 function closeMsgMenu(){ var menu=$('msgMenu'); if(menu) menu.classList.remove('open'); msgMenuMsg=null; }
 $('msgMenuReply').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startReply(m); });
 $('msgMenuForward').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) forwardMessage(m); });
-$('msgMenuCall').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startCall(m.fromId, m.from, 'voice'); });
 $('msgMenuEdit').addEventListener('click', function(){
   var m=msgMenuMsg; closeMsgMenu(); if(!m) return;
   if(m.type==='event' && canEditEvent(m)){ openEventModal(m); return; }   /* events edit in the event modal, not the composer */
@@ -8223,8 +7882,99 @@ function viewOnceHtml(m){
    and a history state is pushed so Back / Escape closes the
    player and returns to the chat. openFsPlayer (gallery) and
    openViewOnce (single View Once item) both end here. */
+/* ---- Exact scroll preservation across the fullscreen player ----
+   A raw scrollTop is meaningless against a re-rendered, windowed
+   list (only ~50 bubbles in the DOM; a re-render rebuilds them),
+   so the position is saved as an ANCHOR: the first visible
+   message (stable id) + its offset inside the list, plus
+   distance-from-bottom and the raw scrollTop/scrollHeight as
+   fallbacks. The browser's own restoration is disabled
+   (history.scrollRestoration='manual', set at boot) because it
+   restores a stale scrollTop against a different DOM.
+   Restore runs in requestAnimationFrame (setTimeout fallback)
+   AFTER any re-render the close caused, and re-checks once more
+   after layout settles; if the anchor is not in the windowed DOM
+   yet, the window is paged to include it first — restoring to a
+   not-yet-rendered anchor would silently clamp to the top/bottom.
+   Native scroll anchoring (overflow-anchor:auto on #messages) is
+   left ON: it compensates for images/media loading above the
+   viewport, and this code never compensates on top of it (that
+   would double-compensate). */
+function fsFirstVisibleMsg(box){
+  var wraps=box.querySelectorAll ? box.querySelectorAll('.msg[data-mid]') : [];
+  if(!wraps || !wraps.length) return null;
+  if(box.getBoundingClientRect){
+    var br=box.getBoundingClientRect();
+    for(var i=0;i<wraps.length;i++){
+      var w=wraps[i];
+      if(!w.getBoundingClientRect) continue;
+      var r=w.getBoundingClientRect();
+      if(r && r.bottom>br.top+1){
+        return {id:w.getAttribute('data-mid'), offset:r.top-br.top};
+      }
+    }
+    var last=wraps[wraps.length-1];
+    return {id:last.getAttribute('data-mid'), offset:0};
+  }
+  /* No layout metrics (e.g. the test harness): the first rendered
+     message is the anchor. */
+  return {id:wraps[0].getAttribute('data-mid'), offset:0};
+}
+function saveFsScroll(){
+  var box=$('messages'); if(!box){ fsSavedScroll=null; return; }
+  var first=fsFirstVisibleMsg(box);
+  fsSavedScroll={
+    anchorId:first?first.id:null, anchorOffset:first?first.offset:0,
+    distanceFromBottom:(box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0),
+    scrollTop:box.scrollTop||0, scrollHeight:box.scrollHeight||0
+  };
+}
+function fsRaf(fn){
+  if(typeof window!=='undefined' && window.requestAnimationFrame){ try{ window.requestAnimationFrame(fn); return; }catch(e){} }
+  setTimeout(fn, 0);
+}
+function ensureAnchorInWindow(id){
+  if(!id) return false;
+  var idx=-1;
+  for(var i=0;i<messages.length;i++){ if(messages[i].id===id){ idx=i; break; } }
+  if(idx<0) return false;
+  var start=Math.max(0, windowEnd-DOM_WINDOW);
+  if(idx<start || idx>=windowEnd){
+    /* Page the window so the anchor is the FIRST message in it
+       (with the following messages below it), so the saved
+       scrollTop can place it exactly — paging it to the last
+       slot would leave nothing below it to scroll against. */
+    windowEnd=Math.min(messages.length, idx+DOM_WINDOW); atLatest=windowEnd>=messages.length; renderWindow();
+  }
+  return true;
+}
+function restoreFsScroll(){
+  var saved=fsSavedScroll; if(!saved) return;
+  function apply(){
+    var b=$('messages'); if(!b) return;
+    if(saved.anchorId){
+      if(ensureAnchorInWindow(saved.anchorId)){
+        var el=b.querySelector('.msg[data-mid="'+saved.anchorId+'"]');
+        if(el && b.getBoundingClientRect && el.getBoundingClientRect){
+          var off=el.getBoundingClientRect().top-b.getBoundingClientRect().top;
+          b.scrollTop += (off-saved.anchorOffset);
+          return;
+        }
+        /* No layout metrics: the anchor is in the DOM, so the
+           saved scrollTop is meaningful again. */
+        b.scrollTop=Math.max(0, Math.min(saved.scrollTop, (b.scrollHeight||0)-(b.clientHeight||0)));
+        return;
+      }
+      /* Anchor not in the store (deleted while the player was
+         open): fall through to the distance/scrollTop fallback. */
+    }
+    if(saved.distanceFromBottom<50){ b.scrollTop=b.scrollHeight||0; return; }
+    b.scrollTop=Math.max(0, Math.min(saved.scrollTop, (b.scrollHeight||0)-(b.clientHeight||0)));
+  }
+  fsRaf(function(){ apply(); fsRaf(apply); });
+}
 function fsOpenNow(){
-  var box=$('messages'); if(box) fsSavedScroll=box.scrollTop||0;
+  saveFsScroll();   /* anchor-based: id + offset + distance-from-bottom */
   fsOpen=true;
   var p=$('fsPlayer');
   if(p){ p.classList.add('open'); p.setAttribute('aria-hidden','false'); p.classList.remove('fs-hide-ui'); }
@@ -8246,7 +7996,6 @@ function openViewOnce(m){
      (see fsShowItem) and the gallery never lists it. */
   fsItems=[{id:m.id, kind:kind, src:src, name:m.fileName||(kind==='image'?'Photo':'Video'), m:m, viewOnce:true}];
   fsIndex=0; fsMsgId=m.id;
-  fsBubbleWasPlaying=false;
   fsOpenNow();
 }
 

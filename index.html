@@ -607,11 +607,6 @@
     padding:9px 11px; font-size:13px; color:var(--only-text); line-height:1.45; margin-top:12px;
   }
   .only-note svg{width:14px; height:14px; vertical-align:-2px;}
-  footer{
-    flex:0 0 auto; background:var(--composer-bg); font-size:11.5px; color:var(--wa-muted); text-align:center;
-    padding:5px 10px calc(4px + env(safe-area-inset-bottom)); line-height:1.4;
-  }
-  footer b{color:var(--text-dim);}
 
   /* ---------- Fullscreen media player (WhatsApp-style) ---------- */
   #fsPlayer{
@@ -689,8 +684,6 @@
     .msg img.chat-img,.msg video.chat-video{max-height:55vh;}
     #composer{gap:2px; padding:6px 6px calc(6px + env(safe-area-inset-bottom));}
     #inputWrap{padding:4px 4px 4px 12px;}
-    footer{font-size:10.5px; padding:4px 8px calc(3px + env(safe-area-inset-bottom));}
-    .footer-long{display:none;}
     .modal{padding:16px;}
     #emojiPanel{grid-template-columns:repeat(7,1fr);}
   }
@@ -790,13 +783,6 @@
   </div>
   <input type="file" id="fileInput" hidden>
   <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
-
-  <footer>
-    <b>One global room · No login · No member limit.</b><br>
-    <span class="footer-long">Code only lives on GitHub — no big files are stored there. Videos are uploaded once and stay watchable even after the sender leaves — kept on Primal's Blossom server with no stated size limit or expiry; other large files go <b>directly between devices</b>
-    (sender must stay online); for a permanent link, paste a Drive / Dropbox link instead.<br></span>
-    <span id="connDetail">Trying to connect…</span>
-  </footer>
 
   <!-- ===== Group info: name & logo, disappearing timer, admins — the ONLY editable settings ===== -->
   <div class="modal-bg" id="metaModalBg">
@@ -2230,9 +2216,15 @@ function renderMembers(){
   $('memberCount').textContent = peersCapped ? (n + '+ online') : (n + ' online');
 }
 function setConn(live, text, detail){
+  /* The header subtitle (connText) is the one place the connection
+     status lives now: the status line that used to sit below the
+     composer was removed 30 Nov 2026, and its detail line went
+     with it. `detail`
+     is kept in the signature (callers still pass it) but no longer
+     written anywhere — the short text already carries the honest
+     relay count ("Live via Nostr · 1 of 2 relays"). */
   $('connDot').className = 'dot' + (live ? ' live' : '');
   $('connText').textContent = text;
-  if($('connDetail')) $('connDetail').textContent = detail || text;
 }
 
 /* ---------------- UI: messages ---------------- */
@@ -2360,7 +2352,7 @@ function flushRenderQueue(){
   }else{
     updatePager();   /* "N new messages" chip — do not yank the view */
   }
-  if(renderScrollPending && atLatest) scrollBottom(true);
+  if(renderScrollPending && atLatest && !fsOpen) scrollBottom(true);
   renderScrollPending=false;
 }
 function showFloodBanner(n){
@@ -2532,7 +2524,14 @@ function buildMessageWrap(m, prevDay){
       }else{
         /* A clip the user stopped with Back never auto-plays on
            re-render — the thumbnail stays until they tap play. */
-        var msAuto=(!videoStoppedByBack[m.id] && (!mediaState[m.id] || mediaState[m.id].playing!==false)) ? ' autoplay' : '';
+        /* While the player is open for THIS clip, its bubble copy
+           must never autoplay: a re-render rebuilds it as a fresh
+           element, and an autoplaying hidden copy is audible
+           behind the overlay (seen live 30 Nov 2026 — a re-render
+           while the player was open rebuilt the bubble as an
+           unmuted autoplaying video). The overlay is the audible
+           copy; the bubble copy stays paused while it is open. */
+        var msAuto=(!videoStoppedByBack[m.id] && !(fsOpen && fsMsgId===m.id) && (!mediaState[m.id] || mediaState[m.id].playing!==false)) ? ' autoplay' : '';
         html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls'+msAuto+' playsinline preload="auto"></video>';
         html+='<div class="hosted-loading">Loading…</div>';
         html+='<div class="file-size">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</div>';
@@ -2580,7 +2579,10 @@ function renderWindow(){
   syncTransferWraps();
   observeWarmTargets();
   updatePager();
-  if(atLatest) scrollBottom(true);
+  /* Never move the list while the fullscreen player is open: the
+     user is not looking at it, and any scroll here would fight
+     the anchor restore on close (see saveFsScroll). */
+  if(atLatest && !fsOpen) scrollBottom(true);
 }
 /* ---- Hosted-video warm-up: make the FIRST tap play fast ----
    The first play used to buffer ~20-60 s on a 33 MB clip, because
@@ -3024,7 +3026,13 @@ function wireMessageButtons(wrap, m){
       var cur=wrap.querySelector('video.hosted-video-el');
       if(cur && cur.parentNode){
         wel.className='chat-video hosted-video-el';
-        wel.controls=true; wel.autoplay=true; wel.playsInline=true; wel.preload='auto'; wel.muted=false;
+        wel.controls=true; wel.playsInline=true; wel.preload='auto';
+        /* Same guard as msAuto above: while the player is open for
+           this clip, the adopted warm element stays muted and does
+           not autoplay — adopting it unmuted would make the hidden
+           copy audible behind the overlay. */
+        if(fsOpen && fsMsgId===m.id){ wel.autoplay=false; wel.muted=true; }
+        else { wel.autoplay=true; wel.muted=false; }
         cur.parentNode.replaceChild(wel, cur);
       }else{
         /* Placeholder missing (should not happen): put the warmed
@@ -3077,6 +3085,10 @@ function wireMessageButtons(wrap, m){
       }
     }, 5000);
   }
+  /* Belt and braces with the msAuto guard above: while the player
+     is open for this clip, its bubble copy is always muted, so no
+     re-render path can leave an audible copy behind the overlay. */
+  if(hv && fsOpen && fsMsgId===m.id){ try{ hv.muted=true; }catch(e){} }
   /* Inline video/audio offers and plain media: the same position
      memory as hosted videos, so a re-render mid-play does not
      restart the clip. Tapping a plain inline video opens the
@@ -3149,6 +3161,30 @@ function renderAll(){
 }
 $('loadOlderBtn').addEventListener('click', loadOlder);
 $('jumpLatestBtn').addEventListener('click', jumpToLatest);
+/* ---- atLatest must track the REAL scroll position ----
+   atLatest used to be maintained only by paging (loadOlder /
+   jumpToLatest / jumpToMessage): a user who scrolled up by touch
+   or mouse left it true, so the next renderAll — e.g. the
+   hosted-video tap handler, which re-renders BEFORE opening the
+   player — called scrollBottom(true) and yanked the list to the
+   bottom, and saveFsScroll then saved the BOTTOM as the anchor,
+   so closing "restored" the bottom (seen live 30 Nov 2026: the
+   chat behind the player was already at the bottom while the
+   player was open). A scroll listener keeps it truthful (same
+   220px near-bottom threshold as scrollBottom), rAF-throttled,
+   and updatePager keeps the "Jump to latest" chip accurate. */
+var _atLatestRaf=false;
+(function(){
+  var box=$('messages'); if(!box || !box.addEventListener) return;
+  box.addEventListener('scroll', function(){
+    if(_atLatestRaf) return; _atLatestRaf=true;
+    fsRaf(function(){
+      _atLatestRaf=false;
+      atLatest=((box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0))<220;
+      updatePager();
+    });
+  }, {passive:true});
+})();
 
 
 /* ---------------- Fullscreen media player (WhatsApp-style) ----------------
@@ -3320,6 +3356,50 @@ function fsShowItem(i, expectId){
   try{ var pr=v.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){}
   updateFsPlayPause(); updateFsSeek();
 }
+function stopFsClipNow(){
+  /* Pause + tear down every copy of the clip the player is
+     showing, SYNCHRONOUSLY. This is the part of the close that
+     must happen at tap time: the "Back to chat" button goes
+     through history.back(), whose popstate fires asynchronously,
+     and the clip kept sounding until then (seen live 30 Nov 2026:
+     a few seconds of audio slipped through the round-trip).
+     Idempotent — closeFsPlayer calls this too, so the popstate
+     that follows is a safe no-op for the media. It does NOT close
+     the player UI or restore the scroll; that stays in
+     closeFsPlayer. Marks the clip stopped-by-back, so no
+     auto-play path can resurrect it (cleared only by an explicit
+     user play). */
+  var id=fsMsgId;
+  if(id){
+    videoStoppedByBack[id]=true;
+    var st=mediaState[id]; if(st){ st.playing=false; saveMediaState(); }
+    var mm=findMessage(id);
+    if(mm && mm.type==='hosted-video' && mm.playing) mm.playing=false;
+  }
+  /* Overlay copy: pause + tear down the pipeline (pause() alone
+     leaves the download running — removeAttribute('src') + load()
+     releases it), then drop the element. Blob URLs are NOT revoked
+     here because the bubble copy may share the same object URL. */
+  if(fsEl){
+    if(fsEl.tagName==='VIDEO') stopVideoEl(fsEl);
+    else { try{ if(fsEl.pause) fsEl.pause(); }catch(e){} }
+    if(fsEl.parentNode) fsEl.parentNode.removeChild(fsEl);
+    fsEl=null;
+  }
+  /* Bubble copy of the same clip (and any warm-up element for
+     it): pause, do not unmute, do not resume. */
+  if(id){
+    var be=fsBubbleEl();
+    if(be){ try{ be.pause(); }catch(e){} }
+    var wv=warmVideos[id];
+    if(wv && wv.el && wv.el!==be){ try{ wv.el.pause(); }catch(e){} }
+  }
+  /* The player's seek/time display is static chrome, not the video
+     element — reset it, or a stale "0:24 / 0:45" lingers in the DOM
+     after exit (seen live 30 Nov 2026). */
+  var sk=$('fsSeek'); if(sk) sk.value='0';
+  var tm=$('fsTime'); if(tm) tm.textContent='';
+}
 function closeFsPlayer(){
   /* THE one close path — every exit lands here: popstate from
      history.back() (browser/Android back button, the player's
@@ -3334,18 +3414,17 @@ function closeFsPlayer(){
      only the overlay used to leave the bubble copy playing
      off-screen, unmuted on close — the user heard audio from a
      video they could not see, and a later re-render auto-played
-     it again. So this function:
-     - marks the clip stopped-by-back (every auto-play path —
-       msAuto, wireMessageButtons, insertMediaPlayer, warm
-       adoption — checks the guard; it is cleared only by an
-       explicit user play),
-     - pauses AND tears down the overlay element (pause() alone
-       leaves the download running — removeAttribute('src') +
-       load() releases the pipeline; blob URLs are NOT revoked
-       here because the bubble copy may share the same object
-       URL),
-     - pauses the bubble copy and any warm-up element for the
-       same clip, and NEVER resumes it (no unmute, no play),
+     it again. The stop itself lives in stopFsClipNow (called
+     here and, synchronously, from fsCloseViaBack before
+     history.back()): it marks the clip stopped-by-back (every
+     auto-play path checks the guard; cleared only by an explicit
+     user play), pauses AND tears down the overlay element
+     (pause() alone leaves the download running — src removal +
+     load() releases the pipeline; blob URLs are NOT revoked
+     because the bubble copy may share the same object URL),
+     pauses the bubble copy and any warm-up element for the same
+     clip, and NEVER resumes it (no unmute, no play). This
+     function then:
      - exits native fullscreen / PiP if either is active,
      - puts the hosted bubble back to its thumbnail (stopped
        state) with a targeted single-bubble re-render — not a
@@ -3356,27 +3435,8 @@ function closeFsPlayer(){
   if(!fsOpen) return;
   fsOpen=false;
   var closedId=fsMsgId;
-  if(closedId){
-    videoStoppedByBack[closedId]=true;
-    var st0=mediaState[closedId]; if(st0){ st0.playing=false; saveMediaState(); }
-    var mm0=findMessage(closedId);
-    if(mm0 && mm0.type==='hosted-video' && mm0.playing) mm0.playing=false;
-  }
-  /* Overlay copy: pause + tear down, then drop the element. */
-  if(fsEl){
-    if(fsEl.tagName==='VIDEO') stopVideoEl(fsEl);
-    else { try{ if(fsEl.pause) fsEl.pause(); }catch(e){} }
-    if(fsEl.parentNode) fsEl.parentNode.removeChild(fsEl);
-    fsEl=null;
-  }
-  /* Bubble copy of the same clip (and any warm-up element for
-     it): pause, do not unmute, do not resume. */
-  if(closedId){
-    var be=fsBubbleEl();
-    if(be){ try{ be.pause(); }catch(e){} }
-    var wv=warmVideos[closedId];
-    if(wv && wv.el && wv.el!==be){ try{ wv.el.pause(); }catch(e){} }
-  }
+  /* Stop the media first (synchronous, idempotent). */
+  stopFsClipNow();
   if(document.fullscreenElement && document.exitFullscreen){ try{ document.exitFullscreen(); }catch(e){} }
   if(document.pictureInPictureElement && document.exitPictureInPicture){ try{ document.exitPictureInPicture(); }catch(e){} }
   var p=$('fsPlayer');
@@ -3411,8 +3471,16 @@ function fsCloseViaBack(){
      used to issue history.back() TWICE, popping an extra entry
      below the player's and taking the user a page further back
      than the player. fsClosing blocks the second tap while the
-     first close is still in flight. */
+     first close is still in flight.
+     The audio, however, must stop AT TAP TIME, not when the
+     popstate eventually fires: stopFsClipNow() runs first, so a
+     slow history round-trip can never let the clip keep sounding
+     (seen live 30 Nov 2026 — a few seconds of audio slipped
+     through). closeFsPlayer (via popstate) repeats the same stop
+     idempotently and does the rest of the close. */
   if(!fsOpen || fsClosing) return;
+  /* Stop the media synchronously, before the async history hop. */
+  stopFsClipNow();
   if(fsStatePushed && window.history && window.history.back){
     fsClosing=true;
     try{ window.history.back(); return; }catch(e){ fsClosing=false; }

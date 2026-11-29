@@ -326,9 +326,14 @@
     padding:9px 14px; font-size:14px; font-weight:600; cursor:pointer; min-height:44px; white-space:nowrap;
   }
   .fs-dl:disabled{opacity:.55; cursor:default;}
-  .fs-stage{flex:1 1 auto; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; min-height:0;}
+  .fs-stage{flex:1 1 auto; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; min-height:0; touch-action:pan-y;}
   .fs-media{width:100%; height:100%; display:flex; align-items:center; justify-content:center;}
   .fs-video,.fs-img{max-width:100%; max-height:100%; object-fit:contain; display:block;}
+  /* Gallery images must never start the browser's native image drag:
+     a drag that begins on an <img> swallows the mouseup/touchend the
+     swipe logic waits for, so after the first swipe onto a photo every
+     further swipe (and the arrows, which were unwired) did nothing. */
+  .fs-img{user-select:none; -webkit-user-drag:none; -webkit-touch-callout:none;}
   .fs-video{width:100%; height:100%; background:#000;}
   .fs-note{
     position:absolute; left:16px; right:16px; bottom:18%; text-align:center; color:#fff;
@@ -1730,7 +1735,7 @@ function fsShowItem(i){
   var bottom=$('fsBottom'); if(bottom) bottom.style.display=(item.kind==='video') ? '' : 'none';
   if(item.kind==='image'){
     var im=document.createElement('img');
-    im.className='fs-img'; im.src=item.src; im.alt=item.name||'Photo';
+    im.className='fs-img'; im.src=item.src; im.alt=item.name||'Photo'; im.draggable=false;
     stage.appendChild(im); fsEl=im;
     updateFsPlayPause();
     return;
@@ -1740,7 +1745,7 @@ function fsShowItem(i){
     /* Offer not downloaded yet: show its thumbnail and a prompt —
        the Download button starts the fetch. */
     var th=item.m && item.m.thumb;
-    if(th){ var tim=document.createElement('img'); tim.className='fs-img'; tim.src=th; stage.appendChild(tim); fsEl=tim; }
+    if(th){ var tim=document.createElement('img'); tim.className='fs-img'; tim.src=th; tim.draggable=false; stage.appendChild(tim); fsEl=tim; }
     var note=document.createElement('div'); note.className='fs-note';
     note.textContent='Download the file to play it here.';
     stage.appendChild(note);
@@ -1872,6 +1877,13 @@ function wireFsPlayer(){
       try{ fsEl.currentTime=seek.value/100*fsEl.duration; }catch(e){}
     }
   });
+  /* Gallery arrows: these buttons existed in the HTML but were never
+     wired, so tapping them did nothing at all — a live retest found
+     the player stuck on one photo after five navigation attempts. */
+  var prev=$('fsPrev');
+  if(prev) prev.addEventListener('click', function(){ fsShowItem(fsIndex-1); });
+  var next=$('fsNext');
+  if(next) next.addEventListener('click', function(){ fsShowItem(fsIndex+1); });
   var stage=$('fsStage');
   if(stage){
     stage.addEventListener('touchstart', function(e){
@@ -1889,6 +1901,12 @@ function wireFsPlayer(){
       if(!fsMouseDown) return; fsMouseDown=false;
       fsSwipeEnd(e.clientX, e.clientY);
     });
+    /* A drag that begins on a gallery image must never become the
+       browser's native image drag: it swallows the mouseup the swipe
+       waits for, so the gallery froze after the first swipe onto a
+       photo. (Images are also created with draggable=false, and the
+       CSS disables user-drag; this is the belt to those braces.) */
+    stage.addEventListener('dragstart', function(e){ if(e && e.preventDefault) e.preventDefault(); return false; });
     stage.addEventListener('click', function(e){
       if(e.target && e.target.closest && e.target.closest('button, input, a')) return;
       if(fsSwipeMoved && Date.now()-fsSwipeT0<300) return;   /* the tap that ends a swipe must not toggle the UI */
@@ -1898,6 +1916,15 @@ function wireFsPlayer(){
   if(window.addEventListener){
     window.addEventListener('popstate', function(){ if(fsOpen) closeFsPlayer(); });
     window.addEventListener('keydown', function(e){ if(e && e.key==='Escape' && fsOpen) fsCloseViaBack(); });
+    window.addEventListener('mouseup', function(e){
+      /* Safety net: a drag that ends outside the stage (or whose
+         stage mouseup was swallowed) must still end the swipe —
+         otherwise fsMouseDown stays stuck and the next drag never
+         completes. The stage handler runs first for on-stage
+         releases and clears fsMouseDown, so this is a no-op then. */
+      if(!fsMouseDown || !fsOpen) return; fsMouseDown=false;
+      fsSwipeEnd(e.clientX, e.clientY);
+    });
   }
   if(document.addEventListener){
     /* Leaving the chat view pauses any upload in progress; coming
@@ -2884,22 +2911,32 @@ function markHostedExpired(m){
 /* Receiver taps Download on a hosted video: fetch the hosted file
    with visible progress and save it under its original name. A
    bare <a download> to a cross-origin URL is ignored by browsers
-   (it would just open the video), so the bytes come through XHR
-   into a blob instead. Blossom serves its direct
+   (it would just open the video), so the bytes come through a
+   fetch into a blob instead. Blossom serves its direct
    blossom.primal.net links straight to browsers with
    Access-Control-Allow-Origin: * (verified from a test client:
-   Range requests answer 206 video/mp4, no content-disposition),
-   so the XHR fetch works; if it ever does not, the fallback
-   below still lets the user open the video and save it from
-   there. */
+   Range requests answer 206 video/mp4, no content-disposition;
+   the final response also carries Content-Length), so the fetch
+   works; if it ever does not, the fallback below still lets the
+   user open the video and save it from there.
+   The transfer reads the response through a streaming reader and
+   counts the bytes each chunk yields, instead of depending on XHR
+   progress events: a live retest showed those events can go
+   missing entirely (button stuck on "Downloading…" for ~30 s,
+   twice) when the file had just been played in the same browser,
+   i.e. when the response is served from cache in a burst. A
+   streaming reader still yields the burst as chunks, so the
+   percentage appears and the save follows; when the response
+   streams normally the percentage rises chunk by chunk, exactly
+   like before. XHR stays as the fallback for environments
+   without fetch/streaming. */
 function downloadHostedVideo(m, wrap, btn){
   if(!m.url || m.hostedExpired) return;
   if(hostedDownloads[m.id]) return;   /* already downloading */
   var bar=wrap.querySelector('.progress'), fill=wrap.querySelector('.progress > div');
   if(bar) bar.style.display='block';
   btn.disabled=true; btn.textContent='Downloading…';
-  var xhr=new XMLHttpRequest();
-  hostedDownloads[m.id]={wrap:wrap, btn:btn, _bar:bar, _fill:fill, xhr:xhr, _lastText:'Downloading…'};
+  hostedDownloads[m.id]={wrap:wrap, btn:btn, _bar:bar, _fill:fill, xhr:null, _lastText:'Downloading…'};
   /* The message list is windowed: any re-render replaces the bubble
      nodes, and syncTransferWraps then re-points this record at the
      fresh button. The handlers below must therefore always write to
@@ -2913,49 +2950,87 @@ function downloadHostedVideo(m, wrap, btn){
   function dlBar(){ var r=hostedDownloads[m.id]; return (r && r._bar) || bar; }
   function setDlText(t){ dlBtn().textContent=t; var r=hostedDownloads[m.id]; if(r) r._lastText=t; }
   function setDlPct(p){ var f=dlFill(); if(f) f.style.width=p+'%'; var r=hostedDownloads[m.id]; if(r) r._lastPct=p; }
-  xhr.open('GET', m.url, true);
-  xhr.responseType='blob';
-  xhr.onprogress=function(e){
-    /* Blossom does not send a Content-Length, so e.lengthComputable
-       is false and the percentage used to never appear — the button
-       stayed on "Downloading…" for the whole file. Fall back to the
-       size the message already knows (the bubble shows it), so the
-       percentage works on hosts that never declare a total. */
-    var total=(e.lengthComputable && e.total) ? e.total : (m.fileSize||0);
+  /* One progress reporter for both transports: the total is the size
+     the server declared, falling back to the size the message
+     already knows (the bubble shows it), so the percentage works on
+     hosts that never declare a total. */
+  function reportProgress(loaded, total){
+    total=total||(m.fileSize||0);
     if(total>0){
-      var pct=Math.max(0, Math.min(100, Math.round(e.loaded/total*100)));
+      var pct=Math.max(0, Math.min(100, Math.round(loaded/total*100)));
       setDlPct(pct);
-      setDlText('Downloading '+pct+'% · '+fmtSize(e.loaded)+' of '+fmtSize(total));
-    }else if(e.loaded>0){
-      setDlText('Downloading '+fmtSize(e.loaded)+'…');
+      setDlText('Downloading '+pct+'% · '+fmtSize(loaded)+' of '+fmtSize(total));
+    }else if(loaded>0){
+      setDlText('Downloading '+fmtSize(loaded)+'…');
     }
-  };
-  xhr.onload=function(){
-    /* Resolve the live button/bar BEFORE deleting the record, so the
-       reset lands on the node the user actually sees. */
+  }
+  /* Resolve the live button/bar BEFORE deleting the record, so the
+     reset lands on the node the user actually sees. */
+  function resetDl(){
     var b=dlBtn(), br=dlBar();
     delete hostedDownloads[m.id];
-    if(xhr.status>=200 && xhr.status<300 && xhr.response){
-      var url=URL.createObjectURL(xhr.response);
-      var a=document.createElement('a'); a.href=url; a.download=m.fileName||'video.mp4'; a.click();
-      b.disabled=false; b.textContent='Download';
-      if(br) br.style.display='none';
-    }else{
-      b.disabled=false; b.textContent='Download';
-      if(br) br.style.display='none';
-      if(xhr.status===404 || xhr.status===410) markHostedExpired(m);
-    }
-  };
-  xhr.onerror=function(){
-    var b2=dlBtn(), br2=dlBar();
-    delete hostedDownloads[m.id];
-    b2.disabled=false; b2.textContent='Download';
-    if(br2) br2.style.display='none';
+    b.disabled=false; b.textContent='Download';
+    if(br) br.style.display='none';
+  }
+  function saveBlob(blob){
+    resetDl();
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a'); a.href=url; a.download=m.fileName||'video.mp4'; a.click();
+  }
+  function failDl(status){
+    resetDl();
+    if(status===404 || status===410) markHostedExpired(m);
+  }
+  function errDl(){
+    resetDl();
     /* CORS or network failure on the fetch: still give the user a
        way to get the file — opening the hosted URL lets them watch
        it and save it from the browser's own video menu. */
     var a2=document.createElement('a'); a2.href=m.url; a2.target='_blank'; a2.click();
+  }
+  if(typeof fetch==='function'){
+    var totalHint=0;
+    fetch(m.url).then(function(resp){
+      if(!resp || typeof resp.status!=='number') throw new Error('bad response');
+      if(!resp.ok){ failDl(resp.status); return null; }
+      try{
+        var cl=resp.headers && resp.headers.get ? resp.headers.get('Content-Length') : null;
+        totalHint=cl ? parseInt(cl, 10)||0 : 0;
+      }catch(e){ totalHint=0; }
+      if(resp.body && typeof resp.body.getReader==='function'){
+        var reader=resp.body.getReader();
+        var chunks=[], loaded=0;
+        var pump=function(){
+          return reader.read().then(function(r){
+            if(r.done){ saveBlob(new Blob(chunks)); return; }
+            if(r.value){ chunks.push(r.value); loaded+=(r.value.length||0); reportProgress(loaded, totalHint); }
+            return pump();
+          });
+        };
+        return pump();
+      }
+      return resp.blob().then(function(blob){ saveBlob(blob); });
+    }).catch(function(){ errDl(); });
+    return;
+  }
+  /* Fallback for environments without fetch: the original XHR path,
+     same behaviour (progress events, 404/410 expiry, error fallback). */
+  var xhr=new XMLHttpRequest();
+  hostedDownloads[m.id].xhr=xhr;
+  xhr.open('GET', m.url, true);
+  xhr.responseType='blob';
+  xhr.onprogress=function(e){
+    var total=(e.lengthComputable && e.total) ? e.total : 0;
+    reportProgress(e.loaded, total);
   };
+  xhr.onload=function(){
+    if(xhr.status>=200 && xhr.status<300 && xhr.response){
+      saveBlob(xhr.response);
+    }else{
+      failDl(xhr.status);
+    }
+  };
+  xhr.onerror=function(){ errDl(); };
   xhr.send();
 }
 

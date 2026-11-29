@@ -1098,6 +1098,32 @@ function setConn(live, text, detail){
 }
 
 /* ---------------- UI: messages ---------------- */
+/* ---------- Message store ordering ----------
+   `messages` is kept in chronological (ascending ts) order at all
+   times. That invariant is what the windowing depends on: Nostr
+   backfill arrives newest-first while the localStorage stubs are
+   chronological, so a plain push would leave the store mixed-order
+   — renderWindow's "latest 50" slice would then exclude the newest
+   messages, the front-prune would drop new messages instead of old
+   ones, and the visible list would read out of order (all observed
+   live 29 Nov 2026: a message with ✓✓ on the sender never appeared
+   for the receiver, whose list was also visibly non-chronological).
+   Sorted insertion scans from the end — live arrivals carry the
+   newest ts, so the common case is O(1) — and inserts after the
+   last message with ts <= the new one, keeping arrival order stable
+   for equal timestamps. A message with no usable ts is treated as
+   now, so it stays visible instead of sinking to the front.
+   Inserting before the current window end shifts the indices after
+   it, so windowEnd moves with the insertion to keep pointing at
+   the same message boundary. */
+function insertMessageSorted(m){
+  var mts=(m && typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : Date.now();
+  var i=messages.length;
+  while(i>0 && ((messages[i-1].ts||0)>mts)) i--;
+  messages.splice(i, 0, m);
+  if(i<windowEnd) windowEnd++;
+  return i;
+}
 function addMessage(m, opts){
   opts = opts || {};
   if(!m || !m.id) return;
@@ -1112,7 +1138,7 @@ function addMessage(m, opts){
     }
   }
   if(noteSeen(m.id)) return;
-  messages.push(m);
+  insertMessageSorted(m);
   if(messages.length>MAX_HISTORY){
     var drop=messages.length-MAX_HISTORY;
     messages.splice(0, drop);
@@ -2194,7 +2220,11 @@ function restorePendingUploads(){
     var exists=false;
     for(var j=0;j<messages.length;j++){ if(messages[j].id===r.id){ exists=true; break; } }
     if(exists || pendingUploads[r.id]) continue;
-    messages.push({type:'hosted-video-pending', v:1, id:r.id, fromId:myId, name:myName, ts:r.ts||Date.now(),
+    /* Sorted like every other insert: a restored pending bubble can
+       carry an old ts from an earlier session, and a plain push
+       would break the store's chronological order (see
+       insertMessageSorted). */
+    insertMessageSorted({type:'hosted-video-pending', v:1, id:r.id, fromId:myId, name:myName, ts:r.ts||Date.now(),
       fileName:r.fileName||'video', fileSize:r.fileSize||0, fileType:r.fileType||'video/mp4',
       thumb:r.thumb||'', duration:r.duration||0, uploadState:'needs-file', uploadPct:0, pending:true,
       replyTo:r.replyTo||undefined});

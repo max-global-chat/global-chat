@@ -328,6 +328,57 @@
   .mention-sub{font-size:13px; color:var(--wa-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   /* A mention inside a message renders WhatsApp-style: coloured, distinct from plain text. */
   .mention{color:var(--mention); font-weight:600;}
+  /* ---------- Polls (WhatsApp parity) ---------- */
+  .poll-card{margin:2px 0;}
+  .poll-q{font-weight:700; font-size:15px; line-height:1.35; margin-bottom:8px; overflow-wrap:anywhere;}
+  .poll-opt{
+    position:relative; display:block; width:100%; text-align:left; overflow:hidden;
+    border:1px solid var(--border); background:transparent; color:var(--wa-text);
+    border-radius:8px; padding:9px 12px; min-height:44px; cursor:pointer; margin-bottom:6px;
+  }
+  .poll-opt:disabled{cursor:default;}
+  .poll-fill{position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(0,168,132,.22);}
+  .poll-opt-row{position:relative; display:flex; align-items:center; gap:8px;}
+  .poll-opt-text{flex:1 1 auto; font-size:14.5px; overflow-wrap:anywhere;}
+  .poll-opt-check{flex:0 0 auto; width:20px; height:20px; color:var(--wa-green-light); display:flex; align-items:center;}
+  .poll-opt-check svg{width:18px; height:18px; display:block;}
+  .poll-opt-meta{position:relative; display:block; font-size:12px; color:var(--text-dim); margin-top:2px;}
+  .poll-opt.mine{border-color:var(--wa-green-light);}
+  .poll-foot{display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; font-size:12.5px; color:var(--text-dim); margin-top:2px;}
+  .poll-foot .poll-ended{font-weight:600;}
+  .poll-view-btn,.poll-end-btn{
+    border:none; background:none; color:var(--wa-green-light); font-size:13px; font-weight:700;
+    cursor:pointer; padding:8px 4px; min-height:36px;
+  }
+  .poll-end-btn{color:var(--danger);}
+  /* Attach menu (file / poll) — same popup idiom as the message menu. */
+  #attachMenu{
+    position:absolute; z-index:30; display:none; min-width:200px;
+    background:var(--modal-bg); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.3);
+    padding:6px; flex-direction:column; gap:2px;
+  }
+  #attachMenu.open{display:flex;}
+  #attachMenu button{
+    display:flex; align-items:center; gap:10px; min-height:44px; border:none; background:none;
+    color:var(--wa-text); font-size:15px; font-weight:600; text-align:left; cursor:pointer;
+    padding:8px 12px; border-radius:8px;
+  }
+  #attachMenu button:hover{background:var(--surface-2);}
+  #attachMenu button svg{width:20px; height:20px; color:var(--text-dim);}
+  /* Poll creator modal rows. */
+  .poll-opt-row2{display:flex; gap:8px; align-items:center; margin-bottom:8px;}
+  .poll-opt-row2 input[type=text]{flex:1 1 auto; min-width:0;}
+  .poll-opt-remove{
+    width:40px; height:40px; min-width:40px; border:none; background:var(--surface-2);
+    color:var(--text-dim); border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  }
+  .poll-opt-remove svg{width:18px; height:18px; display:block;}
+  .poll-toggle{display:flex; align-items:center; gap:10px; min-height:44px; font-size:15px; font-weight:400; cursor:pointer;}
+  .poll-toggle input{width:20px; height:20px; accent-color:var(--wa-green-light);}
+  .modal select{
+    width:100%; border:1px solid var(--border); border-radius:8px; padding:11px 12px;
+    font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text);
+  }
   /* ---------- Modals ---------- */
   .modal-bg{
     position:absolute; inset:0; background:rgba(0,0,0,.5); display:none;
@@ -525,6 +576,12 @@
   <!-- ===== Mention picker (@name / @all) — filled by JS while typing @ ===== -->
   <div id="mentionPicker" aria-hidden="true"></div>
 
+  <!-- ===== Attach menu (file / poll) ===== -->
+  <div id="attachMenu" role="menu">
+    <button id="attachFileBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg> Attach a file</button>
+    <button id="attachPollBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Create a poll</button>
+  </div>
+
   <!-- ===== Composer ===== -->
   <div id="composer">
     <button class="cbtn" id="emojiBtn" title="Emoji">😊</button>
@@ -652,6 +709,46 @@
     </div>
   </div>
 
+  <!-- ===== Create a poll ===== -->
+  <div class="modal-bg" id="pollModalBg">
+    <div class="modal">
+      <h2>Create a poll</h2>
+      <label for="pollQuestionInput">Question</label>
+      <input type="text" id="pollQuestionInput" maxlength="255" placeholder="Ask a question" autocomplete="off">
+      <label>Options (2–12)</label>
+      <div id="pollOptions"></div>
+      <div class="row" style="margin-top:0;">
+        <button class="btn ghost" id="pollAddOptionBtn" type="button">+ Add option</button>
+      </div>
+      <label class="poll-toggle"><input type="checkbox" id="pollMultiToggle" checked> Allow multiple answers</label>
+      <label class="poll-toggle"><input type="checkbox" id="pollHideToggle"> Hide voter names</label>
+      <label for="pollEndSelect">End time</label>
+      <select id="pollEndSelect">
+        <option value="0">No end time</option>
+        <option value="3600000">In 1 hour</option>
+        <option value="86400000">In 1 day</option>
+        <option value="604800000">In 1 week</option>
+      </select>
+      <p class="small" id="pollError" style="display:none;color:var(--danger);margin-top:12px;"></p>
+      <div class="row">
+        <button class="btn ghost" id="pollCancelBtn">Cancel</button>
+        <button class="btn primary" id="pollCreateBtn">Create poll</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Who voted (poll results) ===== -->
+  <div class="modal-bg" id="voteModalBg">
+    <div class="modal">
+      <h2 id="voteTitle">Votes</h2>
+      <div class="rxn-tabs" id="voteTabs"></div>
+      <div id="voteList"></div>
+      <div class="row">
+        <button class="btn ghost" id="voteCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== Fullscreen media player (WhatsApp-style) ===== -->
   <div id="fsPlayer" aria-hidden="true">
     <div class="fs-top">
@@ -737,6 +834,7 @@ var IC = {
   shuffle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>',
   image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
   film:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></svg>',
+  poll:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
   music:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
   doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
@@ -808,6 +906,11 @@ var T_SIGNAL     = TOPIC_BASE + '/signal';
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
+var T_VOTE       = TOPIC_BASE + '/votes';       /* poll vote + poll-end sync events (see sendVote) */
+var POLL_Q_MAX   = 255;    /* WhatsApp: poll question ≤255 chars */
+var POLL_OPT_MAX = 100;    /* WhatsApp: each poll option ≤100 chars */
+var POLL_OPT_MIN = 2;      /* WhatsApp: a poll needs 2–12 options */
+var POLL_OPT_LIMIT = 12;
 var EDIT_WINDOW_MS   = 15*60*1000;        /* WhatsApp: a text message can be edited for 15 minutes */
 var DELETE_WINDOW_MS = 2*24*60*60*1000;   /* WhatsApp: delete-for-everyone works for ~2 days */
 /* ---- Edit & delete state (see the "Edit & delete" section) ----
@@ -823,6 +926,19 @@ var pendingEditsOut=[], pendingDeletesOut=[];   /* edit/delete events made while
 var LS_DELETED_ME='gc_deleted_me_v1';
 var LS_PENDING_EDITS='gc_pending_edits_v1';
 var LS_PENDING_DELETES='gc_pending_deletes_v1';
+/* Poll state (declared here, beside the edit/delete state, for the
+   same reason: the boot history load below calls applyPendingVotes,
+   so both the map and its loader must be initialised BEFORE the
+   history block runs — a var declared later in the file is still
+   undefined at that point, and the try/catch around the history load
+   would swallow the whole saved history. pollVotes itself is defined
+   in the polls section below; the maps are here.) */
+var pollVotes={};   /* pollId -> { byId -> {options:[idx...], name, ts} } */
+var LS_POLL_VOTES='gc_poll_votes_v1';
+var pendingVotes={};   /* pollId -> [vote / poll-end events that arrived before their poll] */
+var LS_PENDING_VOTES='gc_pending_votes_v1';
+var pendingVotesOut=[];   /* vote / poll-end events made while offline — sent when Live again */
+var POLL_VOTES_MAX_POLLS=100;   /* polls remembered in the pending-votes map */
 function loadDeletedForMe(){
   try{ var o=JSON.parse(localStorage.getItem(LS_DELETED_ME)||'{}'); if(o && typeof o==='object') deletedForMe=o; }catch(e){}
 }
@@ -1079,6 +1195,8 @@ function restoreMediaState(el, m){
 
 loadDeletedForMe();   /* before history loads: a message deleted for me must not come back on boot */
 loadPendingEdits();   /* edit/delete events that arrived before their message */
+loadPollVotes();      /* poll results remembered on this device */
+loadPendingVotes();   /* poll votes that arrived before their poll */
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
@@ -1104,7 +1222,7 @@ try{
        localStorage) are applied to the messages they belong to now
        that the store is loaded — otherwise a pending edit would sit
        unapplied until the message happened to arrive again live. */
-    messages.forEach(function(m){ applyPendingEdits(m); });
+    messages.forEach(function(m){ applyPendingEdits(m); applyPendingVotes(m); });
     /* Messages saved without their media (see saveHistory) are stubs:
        keep them, but let the live history backfill the media — the
        de-dupe in addMessage replaces a stub when the full event
@@ -1277,6 +1395,7 @@ function addMessage(m, opts){
         saveHistory(); renderWindow();
       }
       applyPendingEdits(messages[i]);
+      applyPendingVotes(messages[i]);
       return;
     }
   }
@@ -1288,8 +1407,10 @@ function addMessage(m, opts){
     messages.splice(0, drop);
     windowEnd=Math.max(0, windowEnd-drop);   /* indices shifted by the prune */
     pruneReactions();   /* reactions for messages that just left the store go too */
+    prunePollVotes();   /* votes for messages that just left the store go too */
   }
   applyPendingEdits(m);
+  applyPendingVotes(m);
   saveHistory();
   /* Do NOT render synchronously: a burst of arrivals would cost one
      DOM write each. Collect and flush at most every RENDER_BATCH_MS. */
@@ -1471,6 +1592,8 @@ function buildMessageWrap(m, prevDay){
       html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
       html+='<div class="progress" style="display:none"><div></div></div>';
     }
+  }else if(m.type==='poll'){
+    html+=pollHtml(m);
   }
   } /* end of non-deleted content */
   /* The time (and ticks) stay on a deleted placeholder, like WhatsApp; an edited text message says so next to its time. */
@@ -1736,6 +1859,22 @@ function wireMessageButtons(wrap, m){
       chip.addEventListener('click', function(){ openRxnPanel(m.id, chip.getAttribute('data-rxn-emoji')||'All'); });
     })(chips[ci]);
   }
+  /* ---- Polls: tap an option to vote / un-vote, View votes, End poll ---- */
+  var pOpts=wrap.querySelectorAll('[data-poll-vote]');
+  for(var pi=0; pi<pOpts.length; pi++){
+    (function(btn){
+      btn.addEventListener('click', function(){
+        if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
+        var idx=parseInt(btn.getAttribute('data-poll-idx'), 10);
+        if(!isFinite(idx)) return;
+        toggleVote(btn.getAttribute('data-poll-vote'), idx);
+      });
+    })(pOpts[pi]);
+  }
+  var pView=wrap.querySelector('[data-poll-view]');
+  if(pView) pView.addEventListener('click', function(){ openVotePanel(pView.getAttribute('data-poll-view'), 'All'); });
+  var pEnd=wrap.querySelector('[data-poll-end]');
+  if(pEnd) pEnd.addEventListener('click', function(){ sendPollEnd(pEnd.getAttribute('data-poll-end')); });
   var dl = wrap.querySelector('[data-dl]');
   if(dl) dl.addEventListener('click', function(){
     var a=document.createElement('a'); a.href=m.data; a.download=m.fileName||'file'; a.click();
@@ -2505,7 +2644,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE], {qos:0}, function(){});
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE, T_VOTE], {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* Do NOT publish group meta here: the retained meta message arrives
@@ -2560,15 +2699,18 @@ function connectToBroker(index){
       applyEdit(data);
     }else if(topic===T_DELETE){
       applyDelete(data);
+    }else if(topic===T_VOTE){
+      applyVoteEvent(data);
     }
   });
 }
 function connect(){ connectToBroker(0); }   /* boot entry point — always starts at EMQX */
 function flushOutbox(){
-  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length) return;
+  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length) return;
   flushPendingReactions();   /* reactions queued while offline go out too */
   flushPendingEditsOut();
   flushPendingDeletesOut();
+  flushPendingVotesOut();
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
   queued.forEach(function(m){
@@ -2681,6 +2823,7 @@ function handleNostrEvent(ev){
   else if(chan==='reaction'){ applyReaction(data); }
   else if(chan==='edit'){ applyEdit(data); }
   else if(chan==='delete'){ applyDelete(data); }
+  else if(chan==='vote'){ applyVoteEvent(data); }
 }
 function nostrConnect(){
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
@@ -2714,6 +2857,10 @@ function nostrConnect(){
          live events stream in after. Same limit as reactions. */
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['edit'], limit:100},
       {kinds:[1], '#g':[TOPIC_BASE], '#c':['delete'], limit:100},
+      /* Poll votes and poll-end events: a joiner loads the recent
+         ones so results are already on the cards; live votes stream
+         in after. Same limit as reactions/edits. */
+      {kinds:[1], '#g':[TOPIC_BASE], '#c':['vote'], limit:100},
       /* 'chunk' events carry the pieces of a file being fetched in
          small Nostr chunks (see startDownload). limit only bounds
          the initial history sync — live chunks stream in afterwards.
@@ -3952,6 +4099,7 @@ var longPressFiredAt=0;
 function justLongPressed(){ return Date.now()-longPressFiredAt<700; }
 function replySnippet(m){
   if(!m) return '';
+  if(m.type==='poll') return String(m.question||'Poll').replace(/\s+/g,' ').slice(0,120);
   if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
   if(m.type==='image') return 'Photo';
   if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.fileName||'Video';
@@ -4155,7 +4303,7 @@ function openMsgMenu(m, x, y){
      inside the 15-minute window, Delete on any of my own messages
      (a pending upload has its own Cancel instead). */
   var ed=$('msgMenuEdit'), dl=$('msgMenuDelete');
-  if(ed) ed.style.display=canEditMessage(m)?'':'none';
+  if(ed) ed.style.display=(canEditMessage(m)||canEditPollQuestion(m))?'':'none';
   if(dl) dl.style.display=canDeleteMessage(m)?'':'none';
   positionPopup(menu, x, y);
   menu.classList.add('open');
@@ -4176,9 +4324,10 @@ $('replyCancelBtn').addEventListener('click', cancelReply);
    that tap, so it does not also open the player under it. */
 if(document.addEventListener){
   document.addEventListener('click', function(e){
-    var menu=$('msgMenu'), picker=$('rxnPicker');
+    var menu=$('msgMenu'), picker=$('rxnPicker'), attach=$('attachMenu');
     var menuOpen=menu && menu.classList.contains('open');
     var pickerOpen=picker && picker.classList.contains('open');
+    var attachOpen=attach && attach.classList.contains('open');
     /* A tap outside the mention picker closes it — but the tap itself
        still goes through (e.g. Send still sends). */
     var mp=$('mentionPicker');
@@ -4186,10 +4335,10 @@ if(document.addEventListener){
       var t0=e && e.target;
       if(!(t0 && t0.closest && (t0.closest('#mentionPicker') || t0.closest('#msgInput')))) closeMentionPicker();
     }
-    if(!menuOpen && !pickerOpen) return;
+    if(!menuOpen && !pickerOpen && !attachOpen) return;
     var t=e && e.target;
-    if(t && t.closest && (t.closest('#msgMenu') || t.closest('#rxnPicker'))) return;
-    closeMsgMenu(); closeRxnPicker();
+    if(t && t.closest && (t.closest('#msgMenu') || t.closest('#rxnPicker') || t.closest('#attachMenu'))) return;
+    closeMsgMenu(); closeRxnPicker(); closeAttachMenu();
     if(e && e.stopPropagation) e.stopPropagation();
   }, true);
 }
@@ -4352,10 +4501,10 @@ function updateMessageRow(mid){
 /* ---- edit mode ---- */
 var editTarget=null;   /* message being edited, or null */
 function startEdit(m){
-  if(!canEditMessage(m)) return;
+  if(!canEditMessage(m) && !canEditPollQuestion(m)) return;
   cancelReply();
   editTarget=m;
-  $('msgInput').value=m.text||'';
+  $('msgInput').value=(m.type==='poll' ? (m.question||'') : (m.text||''));
   renderEditBar();
   autoGrow();
   try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
@@ -4368,7 +4517,8 @@ function renderEditBar(){
   var bar=$('editBar'); if(!bar) return;
   if(editTarget){
     bar.style.display='flex';
-    $('editBarText').textContent=String(editTarget.text||'').replace(/\s+/g,' ').slice(0,120);
+    var orig=editTarget.type==='poll' ? (editTarget.question||'') : (editTarget.text||'');
+    $('editBarText').textContent=String(orig).replace(/\s+/g,' ').slice(0,120);
   }else{
     bar.style.display='none';
   }
@@ -4383,6 +4533,14 @@ function confirmEdit(){
   $('msgInput').value=''; autoGrow(); closeMentionPicker();
   emojiPanelMode=null; rxnTarget=null;
   cancelEdit();
+  if(m.type==='poll'){
+    /* A poll question edit rides the same 'edit' event with a
+       question field instead of text (see sendPollQuestionEdit). */
+    if(!t || t===m.question) return;   /* empty or unchanged: nothing to send */
+    if(!canEditPollQuestion(m)) return; /* the window closed while typing */
+    sendPollQuestionEdit(m.id, t);
+    return;
+  }
   if(!t || t===m.text) return;   /* empty or unchanged: nothing to send */
   if(!canEditMessage(m)) return; /* the window closed while typing */
   sendEdit(m.id, t);
@@ -4393,9 +4551,24 @@ function sendEdit(targetId, text){
   publishEdit(e);
 }
 function applyEdit(e){
-  if(!e || !e.targetId || typeof e.text!=='string') return;
+  if(!e || !e.targetId || (typeof e.text!=='string' && typeof e.question!=='string')) return;
   var m=findMessage(e.targetId);
   if(!m){ storePendingEdit(e); return; }
+  if(typeof e.question==='string'){
+    /* A poll question edit: same event, a question field instead of
+       text. Only the author, inside the 15-minute window, and only
+       while the poll is still open. */
+    if(m.deleted || m.type!=='poll' || e.byId!==m.fromId) return;
+    var mts2=usableTs(m); if(mts2===null) return;
+    if((e.ts||0)-mts2 > EDIT_WINDOW_MS) return;   /* outside the 15-minute window */
+    if(m.editedTs && e.ts<=m.editedTs) return;   /* an older edit arriving late */
+    if(m.edited && m.question===e.question) return;
+    m.question=String(e.question).slice(0,POLL_Q_MAX);
+    m.edited=true; m.editedTs=e.ts;
+    saveHistory();
+    updateMessageRow(m.id);
+    return;
+  }
   if(m.deleted || m.type!=='text' || e.byId!==m.fromId) return;
   var mts=usableTs(m); if(mts===null) return;
   if((e.ts||0)-mts > EDIT_WINDOW_MS) return;   /* outside the 15-minute window */
@@ -4550,6 +4723,385 @@ function flushPendingDeletesOut(){
   var q=pendingDeletesOut.slice(); pendingDeletesOut=[];
   q.forEach(function(d){ publishDelete(d); });
 }
+
+/* ---------------- Polls (WhatsApp parity) --------------
+   WhatsApp behaviour (Help Center + Aug 2026 group upgrades):
+   attach → Poll; question ≤255 chars, 2–12 options of ≤100 chars
+   each; "Allow multiple answers" ON by default (off = one vote
+   each); "Hide voter names" — when on, nobody, creator included,
+   sees who voted for what, only counts show; an end time locks
+   voting at the chosen time; settings cannot be changed after
+   sending (delete + recreate), only the question can be edited,
+   within 15 minutes. Tap an option to vote, tap again to un-vote;
+   results update live; View votes lists who voted for each option.
+   A poll is a message (type 'poll' with {question, options[],
+   allowMultiple, hideVoters, endAt, ended}) travelling over the
+   existing MQTT + Nostr message path, so it arrives live and in
+   history like any message and an older client just ignores the
+   unknown type. A vote is a small event {kind:'vote', pollId,
+   optionIdx, byId, byName, ts} — an un-vote is the same event with
+   remove:true — on its own channel (MQTT topic + Nostr 'vote'
+   channel, same pattern as reactions/edits), applied by poll id,
+   idempotent by poll+option+voter, applied locally first, stored
+   when the poll has not loaded yet, persisted in localStorage.
+   Ending a poll early is a {kind:'poll-end', ...} event on the
+   same channel, sent only by the creator. Votes are tallied
+   client-side in pollVotes (a map keyed by poll id, never only on
+   DOM nodes), so they survive re-renders of the windowed list.
+   HONEST LIMIT (no server, no authentication): vote integrity
+   cannot be enforced — a malicious client could vote many times
+   or in another's name, and end-time locking is client-voluntary.
+   The honest-client behaviour is what is built here; a
+   trustworthy poll needs an authenticated server. */
+/* (Poll state — pollVotes / pendingVotes / pendingVotesOut — is
+   declared up beside the edit/delete state, before the boot
+   history load, so the history block can apply pending votes.) */
+function loadPollVotes(){
+  try{
+    var raw=localStorage.getItem(LS_POLL_VOTES);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object') pollVotes=o; }
+  }catch(e){}
+}
+function savePollVotes(){
+  try{ localStorage.setItem(LS_POLL_VOTES, JSON.stringify(pollVotes)); }catch(e){}
+}
+function loadPendingVotes(){
+  try{
+    var raw=localStorage.getItem(LS_PENDING_VOTES);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object') pendingVotes=o; }
+  }catch(e){}
+}
+function savePendingVotes(){
+  try{ localStorage.setItem(LS_PENDING_VOTES, JSON.stringify(pendingVotes)); }catch(e){}
+}
+function prunePollVotes(){
+  var ids={}; messages.forEach(function(m){ if(m && m.id) ids[m.id]=1; });
+  for(var pid in pollVotes){ if(!ids[pid]) delete pollVotes[pid]; }
+  for(var pid2 in pendingVotes){ if(!ids[pid2]) delete pendingVotes[pid2]; }
+  savePollVotes(); savePendingVotes();
+}
+/* A poll is ended once the creator ends it early, or once its end
+   time passes — either way voting locks. Computed live, so a poll
+   whose end time passes while the page is open stops taking votes
+   without any event. */
+function pollEnded(m){
+  if(!m) return true;
+  if(m.ended) return true;
+  if(m.endAt && m.endAt>0 && Date.now()>=m.endAt) return true;
+  return false;
+}
+function pollAgg(pollId){
+  var m=findMessage(pollId);
+  var n=(m && Array.isArray(m.options)) ? m.options.length : 0;
+  var counts=[]; for(var i=0;i<n;i++) counts.push(0);
+  var map=pollVotes[pollId]||{};
+  var voters=0, totalVotes=0, myVotes=[];
+  for(var by in map){
+    var v=map[by]; if(!v || !Array.isArray(v.options)) continue;
+    var valid=[];
+    v.options.forEach(function(x){ if(typeof x==='number' && x>=0 && x<n && valid.indexOf(x)<0) valid.push(x); });
+    if(!valid.length) continue;
+    voters++;
+    valid.forEach(function(x){ counts[x]++; totalVotes++; });
+    if(by===myId) myVotes=valid.slice();
+  }
+  return {counts:counts, totalVoters:voters, totalVotes:totalVotes, myVotes:myVotes};
+}
+function pollHtml(m){
+  var agg=pollAgg(m.id);
+  var ended=pollEnded(m);
+  var total=agg.totalVotes;
+  var html='<div class="poll-card" data-poll="'+esc(m.id)+'">';
+  html+='<div class="poll-q">'+mentionHtml(m.question||'')+'</div>';
+  (m.options||[]).forEach(function(opt, i){
+    var c=agg.counts[i]||0;
+    var pct=total>0?Math.round(100*c/total):0;
+    var mine=agg.myVotes.indexOf(i)>=0;
+    html+='<button type="button" class="poll-opt'+(mine?' mine':'')+'" data-poll-vote="'+esc(m.id)+'" data-poll-idx="'+i+'"'+(ended?' disabled':'')+' aria-label="Vote for '+esc(opt)+'">';
+    html+='<span class="poll-fill" style="width:'+pct+'%"></span>';
+    html+='<span class="poll-opt-row"><span class="poll-opt-text">'+esc(opt)+'</span><span class="poll-opt-check">'+(mine?IC.check:'')+'</span></span>';
+    html+='<span class="poll-opt-meta">'+c+' vote'+(c===1?'':'s')+' · '+pct+'%</span>';
+    html+='</button>';
+  });
+  html+='<div class="poll-foot"><span>'+agg.totalVotes+' vote'+(agg.totalVotes===1?'':'s')+' · '+agg.totalVoters+' voter'+(agg.totalVoters===1?'':'s')+'</span>';
+  if(ended){
+    html+='<span class="poll-ended">Poll ended</span>';
+  }else if(m.endAt && m.endAt>0){
+    html+='<span>Ends '+fmtTime(m.endAt)+'</span>';
+  }
+  if(!m.hideVoters) html+='<button type="button" class="poll-view-btn" data-poll-view="'+esc(m.id)+'">View votes</button>';
+  if(!ended && m.fromId===myId) html+='<button type="button" class="poll-end-btn" data-poll-end="'+esc(m.id)+'">End poll</button>';
+  html+='</div></div>';
+  return html;
+}
+function applyVoteEvent(v){
+  if(!v) return;
+  if(v.kind==='poll-end') applyPollEnd(v);
+  else if(v.kind==='vote') applyVote(v);
+}
+function applyVote(v){
+  if(!v || !v.pollId || !v.byId) return;
+  var m=findMessage(v.pollId);
+  if(!m){ storePendingVote(v); return; }
+  if(m.deleted || m.type!=='poll') return;
+  var n=Array.isArray(m.options)?m.options.length:0;
+  if(typeof v.optionIdx!=='number' || !isFinite(v.optionIdx) || v.optionIdx<0 || v.optionIdx>=n) return;
+  if(v.remove){
+    /* Un-vote: drop just that option from this voter's set. */
+    var map=pollVotes[v.pollId]; if(!map) return;
+    var mine=map[v.byId]; if(!mine || !Array.isArray(mine.options)) return;
+    var i=mine.options.indexOf(v.optionIdx);
+    if(i<0) return;
+    mine.options.splice(i,1);
+    if(!mine.options.length) delete map[v.byId];
+    if(!Object.keys(map).length) delete pollVotes[v.pollId];
+    savePollVotes(); updateMessageRow(v.pollId);
+    if(votePanelPollId===v.pollId) renderVotePanel();
+    return;
+  }
+  /* A vote cast after the poll ended does not count — the vote's own
+     timestamp decides, so a vote cast in time but delivered late
+     still counts. */
+  if(m.ended && (v.ts||0)>(m.endedTs||0)) return;
+  if(m.endAt && m.endAt>0 && (v.ts||0)>m.endAt) return;
+  var map2=pollVotes[v.pollId]; if(!map2) map2=pollVotes[v.pollId]={};
+  var mine2=map2[v.byId];
+  if(!mine2){ mine2=map2[v.byId]={options:[], name:v.byName||'Someone', ts:v.ts||Date.now()}; }
+  mine2.name=v.byName||mine2.name||'Someone';
+  mine2.ts=Math.max(mine2.ts||0, v.ts||0);
+  if(m.allowMultiple===false){
+    mine2.options=[v.optionIdx];   /* one answer only: the vote moves */
+  }else if(mine2.options.indexOf(v.optionIdx)<0){
+    mine2.options.push(v.optionIdx);
+  }
+  savePollVotes(); updateMessageRow(v.pollId);
+  if(votePanelPollId===v.pollId) renderVotePanel();
+}
+function storePendingVote(v){
+  var q=pendingVotes[v.pollId]; if(!q) q=pendingVotes[v.pollId]=[];
+  for(var i=0;i<q.length;i++){ if(q[i].id===v.id) return; }
+  q.push(v);
+  var ks=Object.keys(pendingVotes);
+  if(ks.length>POLL_VOTES_MAX_POLLS) delete pendingVotes[ks[0]];
+  savePendingVotes();
+}
+function applyPendingVotes(m){
+  if(!m || !m.id) return;
+  var q=pendingVotes[m.id];
+  if(q && q.length){ delete pendingVotes[m.id]; savePendingVotes(); q.forEach(function(v){ applyVoteEvent(v); }); }
+}
+function toggleVote(pollId, optionIdx){
+  var m=findMessage(pollId); if(!m || m.deleted || m.type!=='poll') return;
+  if(pollEnded(m)) return;   /* ended polls take no more votes */
+  var mine=(pollVotes[pollId]||{})[myId];
+  var has=!!(mine && Array.isArray(mine.options) && mine.options.indexOf(optionIdx)>=0);
+  var v={kind:'vote', v:1, id:'v_'+uid(), pollId:pollId, optionIdx:optionIdx, remove:has, byId:myId, byName:myName, ts:Date.now()};
+  applyVote(v);
+  publishVote(v);
+}
+function publishVote(v){
+  var mqttOk=!!(client && client.connected);
+  var eligible=isNostrEligible(v);
+  if(mqttOk){
+    var okPub=publish(T_VOTE, v);
+    if(eligible) nostrPublish('vote', v);
+    if(!okPub) queuePendingVoteOut(v);
+    return;
+  }
+  if(eligible && nostrPool){
+    nostrPublish('vote', v).then(function(ok){ if(!ok) queuePendingVoteOut(v); });
+  }else{
+    queuePendingVoteOut(v);
+  }
+}
+function queuePendingVoteOut(v){
+  if(pendingVotesOut.length>=50) return;
+  for(var i=0;i<pendingVotesOut.length;i++){ if(pendingVotesOut[i].id===v.id) return; }
+  pendingVotesOut.push(v);
+}
+function flushPendingVotesOut(){
+  if(!pendingVotesOut.length) return;
+  var q=pendingVotesOut.slice(); pendingVotesOut=[];
+  q.forEach(function(v){ publishVote(v); });
+}
+/* ---- ending a poll early (creator only) ---- */
+function sendPollEnd(pollId){
+  var m=findMessage(pollId); if(!m || m.type!=='poll' || m.fromId!==myId || m.deleted || pollEnded(m)) return;
+  var e={kind:'poll-end', v:1, id:'pe_'+uid(), pollId:pollId, byId:myId, byName:myName, ts:Date.now()};
+  applyPollEnd(e);
+  publishVote(e);   /* same channel as votes */
+}
+function applyPollEnd(e){
+  if(!e || !e.pollId || !e.byId) return;
+  var m=findMessage(e.pollId);
+  if(!m){ storePendingVote(e); return; }
+  if(m.deleted || m.type!=='poll') return;
+  if(e.byId!==m.fromId) return;   /* only the creator ends the poll early */
+  if(m.ended) return;
+  m.ended=true; m.endedTs=e.ts||Date.now();
+  saveHistory(); updateMessageRow(m.id);
+}
+/* ---- editing a poll question (same 15-minute window as text edits) ---- */
+function canEditPollQuestion(m){
+  if(!m || m.deleted || m.type!=='poll' || m.fromId!==myId) return false;
+  if(pollEnded(m)) return false;
+  var t=usableTs(m); if(t===null) return false;
+  return (Date.now()-t)<=EDIT_WINDOW_MS;
+}
+function sendPollQuestionEdit(targetId, question){
+  var e={kind:'edit', v:1, id:'e_'+uid(), targetId:targetId, question:String(question).slice(0,POLL_Q_MAX), byId:myId, byName:myName, ts:Date.now()};
+  applyEdit(e);
+  publishEdit(e);
+}
+/* ---- View votes panel (like the who-reacted panel) ---- */
+var votePanelPollId=null, votePanelTab='All';
+function openVotePanel(pollId, tab){
+  var m=findMessage(pollId); if(!m || m.type!=='poll' || m.hideVoters) return;
+  votePanelPollId=pollId; votePanelTab=tab||'All';
+  renderVotePanel();
+  $('voteModalBg').classList.add('open');
+}
+function closeVotePanel(){ $('voteModalBg').classList.remove('open'); votePanelPollId=null; }
+function renderVotePanel(){
+  if(!votePanelPollId) return;
+  var m=findMessage(votePanelPollId); if(!m || m.type!=='poll') return;
+  var agg=pollAgg(votePanelPollId);
+  var title=$('voteTitle'); if(title) title.textContent='Votes · '+agg.totalVotes;
+  var tabs=$('voteTabs'); if(tabs) tabs.innerHTML='';
+  var tabNames=['All'];
+  (m.options||[]).forEach(function(o,i){ tabNames.push(String(i)); });
+  if(tabNames.indexOf(votePanelTab)<0) votePanelTab='All';
+  if(tabs){
+    tabNames.forEach(function(t){
+      var b=document.createElement('button');
+      b.type='button';
+      b.className='rxn-tab'+(t===votePanelTab?' active':'');
+      if(t==='All'){ b.textContent='All'; }
+      else{
+        var oi=parseInt(t,10);
+        var label=String((m.options||[])[oi]||'').slice(0,14);
+        b.textContent=label+' '+(agg.counts[oi]||0);
+      }
+      b.addEventListener('click', function(){ votePanelTab=t; renderVotePanel(); });
+      tabs.appendChild(b);
+    });
+  }
+  var list=$('voteList'); if(!list) return;
+  list.innerHTML='';
+  var rows=[];
+  var map=pollVotes[votePanelPollId]||{};
+  for(var by in map){
+    var v=map[by]; if(!v || !Array.isArray(v.options) || !v.options.length) continue;
+    if(votePanelTab!=='All'){
+      var want=parseInt(votePanelTab,10);
+      if(v.options.indexOf(want)<0) continue;
+    }
+    var picked=v.options.map(function(i){ return String((m.options||[])[i]||''); }).filter(function(s){ return s; }).join(', ');
+    rows.push({by:by, name:v.name||'Someone', ts:v.ts||0, picked:picked});
+  }
+  rows.sort(function(a,b){ return b.ts-a.ts; });
+  if(!rows.length){ list.innerHTML='<p class="small">No votes yet.</p>'; return; }
+  rows.forEach(function(row){
+    var d=document.createElement('div'); d.className='rxn-row';
+    var nm=document.createElement('span'); nm.className='rxn-row-name'; nm.textContent=(row.by===myId?'You':row.name);
+    d.appendChild(nm);
+    var pk=document.createElement('span'); pk.className='small'; pk.textContent=row.picked;
+    d.appendChild(pk);
+    list.appendChild(d);
+  });
+}
+$('voteCloseBtn').addEventListener('click', closeVotePanel);
+/* ---- poll creator modal ---- */
+function openPollModal(){
+  closeAttachMenu();
+  $('pollQuestionInput').value='';
+  $('pollMultiToggle').checked=true;
+  $('pollHideToggle').checked=false;
+  $('pollEndSelect').value='0';
+  $('pollError').style.display='none';
+  renderPollOptions(['','']);
+  updatePollCreateBtn();
+  $('pollModalBg').classList.add('open');
+  try{ $('pollQuestionInput').focus(); }catch(e){}
+}
+function closePollModal(){ $('pollModalBg').classList.remove('open'); }
+function pollOptionInputs(){ return Array.prototype.slice.call($('pollOptions').querySelectorAll('input')); }
+function pollOptionValues(){ return pollOptionInputs().map(function(inp){ return inp.value; }); }
+function renderPollOptions(values){
+  var box=$('pollOptions'); if(!box) return;
+  box.innerHTML='';
+  values.forEach(function(val, i){
+    var row=document.createElement('div'); row.className='poll-opt-row2';
+    var inp=document.createElement('input');
+    inp.type='text'; inp.maxLength=POLL_OPT_MAX; inp.placeholder='Option '+(i+1); inp.value=val||'';
+    inp.setAttribute('aria-label','Poll option '+(i+1));
+    inp.addEventListener('input', updatePollCreateBtn);
+    row.appendChild(inp);
+    if(values.length>POLL_OPT_MIN){
+      var rm=document.createElement('button');
+      rm.type='button'; rm.className='poll-opt-remove'; rm.setAttribute('aria-label','Remove option '+(i+1));
+      rm.innerHTML=IC.close;
+      rm.addEventListener('click', function(){
+        var cur=pollOptionValues(); cur.splice(i,1); renderPollOptions(cur); updatePollCreateBtn();
+      });
+      row.appendChild(rm);
+    }
+    box.appendChild(row);
+  });
+  $('pollAddOptionBtn').disabled = values.length>=POLL_OPT_LIMIT;
+}
+function pollFormValues(){
+  var q=$('pollQuestionInput').value.trim();
+  var opts=pollOptionValues().map(function(s){ return String(s||'').trim(); }).filter(function(s){ return s.length>0; });
+  return {question:q, options:opts};
+}
+function pollFormValid(){
+  var v=pollFormValues();
+  return v.question.length>0 && v.question.length<=POLL_Q_MAX &&
+    v.options.length>=POLL_OPT_MIN && v.options.length<=POLL_OPT_LIMIT &&
+    v.options.every(function(o){ return o.length<=POLL_OPT_MAX; });
+}
+function updatePollCreateBtn(){
+  $('pollCreateBtn').disabled=!pollFormValid();
+  $('pollError').style.display='none';
+}
+function showPollError(t){ var e=$('pollError'); if(e){ e.textContent=t; e.style.display='block'; } }
+function createPoll(){
+  var v=pollFormValues();
+  if(!v.question){ showPollError('Add a question for the poll.'); return; }
+  if(v.options.length<POLL_OPT_MIN){ showPollError('Add at least two options.'); return; }
+  var endSel=parseInt($('pollEndSelect').value, 10)||0;
+  var endAt=endSel>0?Date.now()+endSel:0;
+  var m={type:'poll',
+    question:v.question.slice(0,POLL_Q_MAX),
+    options:v.options.slice(0,POLL_OPT_LIMIT).map(function(o){ return o.slice(0,POLL_OPT_MAX); }),
+    allowMultiple:$('pollMultiToggle').checked,
+    hideVoters:$('pollHideToggle').checked,
+    endAt:endAt, ended:false};
+  closePollModal();
+  sendMessage(m);
+}
+$('pollAddOptionBtn').addEventListener('click', function(){
+  var cur=pollOptionValues();
+  if(cur.length>=POLL_OPT_LIMIT) return;
+  cur.push('');
+  renderPollOptions(cur);
+  updatePollCreateBtn();
+  var inputs=pollOptionInputs(); var last=inputs[inputs.length-1];
+  if(last){ try{ last.focus(); }catch(e){} }
+});
+$('pollQuestionInput').addEventListener('input', updatePollCreateBtn);
+$('pollCreateBtn').addEventListener('click', createPoll);
+$('pollCancelBtn').addEventListener('click', closePollModal);
+/* ---- attach menu (file / poll) ---- */
+function openAttachMenu(x, y){
+  var menu=$('attachMenu'); if(!menu) return;
+  positionPopup(menu, x, y);
+  menu.classList.add('open');
+}
+function closeAttachMenu(){ var menu=$('attachMenu'); if(menu) menu.classList.remove('open'); }
+$('attachFileBtn').addEventListener('click', function(){ closeAttachMenu(); $('fileInput').click(); });
+$('attachPollBtn').addEventListener('click', function(){ openPollModal(); });
 
 /* ---------------- mentions (@name / @all) ----------------
    WhatsApp behaviour: type @ in the composer and pick a member (or
@@ -4723,7 +5275,13 @@ $('msgInput').addEventListener('keydown', function(e){
   if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
 });
 $('sendBtn').addEventListener('click', sendText);
-$('attachBtn').addEventListener('click', function(){ $('fileInput').click(); });
+$('attachBtn').addEventListener('click', function(){
+  var menu=$('attachMenu');
+  if(menu && menu.classList.contains('open')){ closeAttachMenu(); return; }
+  var r=null, b=$('attachBtn');
+  if(b && b.getBoundingClientRect){ try{ r=b.getBoundingClientRect(); }catch(e){} }
+  openAttachMenu(r ? r.left : undefined, r ? r.top : undefined);
+});
 $('fileInput').addEventListener('change', function(){
   var files=this.files;
   for(var i=0;i<files.length;i++) handleFile(files[i]);

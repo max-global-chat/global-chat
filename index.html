@@ -362,7 +362,7 @@
 
   <footer>
     <b>One global room · No login · No member limit.</b><br>
-    <span class="footer-long">Code only lives on GitHub — no big files are stored there. Videos are uploaded once (up to 200 MB) and stay watchable even after the sender leaves — kept on catbox with no stated expiry; other large files go <b>directly between devices</b>
+    <span class="footer-long">Code only lives on GitHub — no big files are stored there. Videos are uploaded once and stay watchable even after the sender leaves — kept on Primal's Blossom server with no stated size limit or expiry; other large files go <b>directly between devices</b>
     (sender must stay online); for a permanent link, paste a Drive / Dropbox link instead.<br></span>
     <span id="connDetail">Trying to connect…</span>
   </footer>
@@ -461,7 +461,7 @@
      and kept only in this browser's localStorage — it is not a login.
    - GitHub holds ONLY this code file. No large files are ever stored
      on GitHub. Videos too big for a relay event are uploaded once
-     to catbox.moe (no account; up to 200 MB — see CATBOX_*
+     to a Blossom server (Primal — no account; see BLOSSOM_*
      constants and startHostedVideoUpload) so they stay watchable
      after the sender leaves. Other large files move directly between
      devices over WebRTC data channels — and files up to ~2 MB can
@@ -480,37 +480,47 @@ var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nos
 var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, safely under the ~100 KB relay event limit */
 /* ---- WhatsApp-style hosted video (see startHostedVideoUpload) ----
    Videos too big to fit a relay event are uploaded ONCE, straight
-   from the sender's browser, to catbox.moe — no account, no API
-   key. Upload: multipart/form-data POST to
-   https://catbox.moe/user/api.php with fields reqtype=fileupload
-   and fileToUpload=<the file>. The API answers with the direct URL
-   as plain text (e.g. https://files.catbox.moe/xxxxxx.mp4), and
-   that URL serves the file directly to browsers — verified live in
-   a cloud browser 29 Nov 2026: an 82 KB MP4 uploaded with no
-   sign-in, and its files.catbox.moe link opened the browser's
-   native video player inline and played through, with no warning
-   page and no forced download (that is exactly what filebin failed
-   at: filebin answers browsers with a "Heads up!" interstitial
-   HTML page instead of the video, which is why this app switched
-   hosts). One upload serves the whole group: after it completes
-   the sender can go offline and everyone can still watch.
-   HONEST LIMITS: catbox publishes no expiry for its files, so
-   videos are kept "with no stated expiry" — but it is a free
-   third-party host, not our server, so availability is not
-   guaranteed forever. Catbox allows uploads up to 200 MB; bigger
-   videos are never attempted and fall back to direct transfer.
-   Whether catbox's API sends CORS headers (so browser JS can read
-   the upload response) could NOT be verified from the VM — its
-   egress proxy blocks catbox.moe entirely — so the upload treats
-   an empty/unreadable response as a failure with Retry, and never
-   publishes a message with a missing/invalid URL; the live retest
-   settles it. catbox has no resumable upload, so a failed upload
-   retries from scratch. Hosted videos are public URLs — anyone with
-   the link can watch — but the room itself is public anyway, and
-   nothing here is end-to-end encrypted. */
-var CATBOX_API   = 'https://catbox.moe/user/api.php';
-var CATBOX_FILES = 'https://files.catbox.moe/';   /* a valid upload answer must start with this */
-var CATBOX_MAX   = 200 * 1024 * 1024;            /* catbox homepage: "Uploads up to 200 MB are allowed" */
+   from the sender's browser, to a Blossom server (Primal) — no
+   account, no API key. Upload: HTTP PUT of the raw file bytes to
+   https://blossom.primal.net/upload with a Nostr-signed BUD-01
+   auth event in the Authorization header (kind 24242, tags
+   t=upload, x=<sha256 of the file>, expiration) — signed with the
+   same per-device Nostr key the app already uses for its relay
+   events (see nostrConnect / blossomSigningKey). The server
+   answers with JSON {"url":"https://blossom.primal.net/<sha256>.mp4",
+   "sha256":...,"size":...,"type":...}; the URL IS the file's
+   fingerprint, so the upload is only trusted when the sha256 in
+   the URL matches the hash computed locally. That URL serves the
+   file directly to browsers — verified end-to-end from a test
+   client 29 Nov 2026: an 82 KB MP4 AND the 33 MB test video both
+   uploaded (HTTP 200), and the returned URL answered Range
+   requests with HTTP 206, video/mp4, Access-Control-Allow-Origin: *
+   and no content-disposition, i.e. it plays inline in a <video>
+   tag with no warning page and no forced download. The upload
+   endpoint's CORS preflight answers Access-Control-Allow-Origin: *
+   with Authorization allowed, so a browser PUT with the auth
+   header passes preflight (that is exactly what catbox failed
+   at: its API never let browser JS read the upload answer, so
+   every upload failed instantly in live tests; and filebin before
+   it answered browsers with a "Heads up!" interstitial HTML page
+   instead of the video). One upload serves the whole group: after
+   it completes the sender can go offline and everyone can still
+   watch.
+   HONEST LIMITS: Primal publishes no size limit and no expiry for
+   its Blossom files, so videos are kept "with no stated size limit
+   or expiry" — but it is a free third-party service, not our
+   server, so availability is not guaranteed forever. The 33 MB
+   video is the largest size verified; larger files are attempted
+   (the app only refuses videos over 2 GB outright) but are not
+   verified live. A second Blossom server (cdn.nostrcheck.me) was
+   checked as a fallback on 29 Nov 2026 but its upload request
+   hung from the test client and could not be verified, so this
+   build uses Primal only. Blossom has no resumable upload, so a
+   failed upload retries from scratch. Hosted videos are public
+   URLs — anyone with the link can watch — but the room itself is
+   public anyway, and nothing here is end-to-end encrypted. */
+var BLOSSOM_SERVERS = ['https://blossom.primal.net'];  /* tried in order — currently Primal only (see note above) */
+var BLOSSOM_MAX     = 2 * 1024 * 1024 * 1024;         /* videos over 2 GB are never attempted — direct transfer instead */
 var HOSTED_THUMB_LS_MAX = 18000;           /* keep the hosted-video thumbnail small enough to survive the 20 KB localStorage cap */
 var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
 var TOPIC_BASE   = 'max-global-chat-v1';
@@ -926,7 +936,7 @@ function buildMessageWrap(m, prevDay){
     if(m.uploadState==='failed'){
       html+='<div class="hosted-err">⚠️ Couldn’t upload — tap Retry to try again, or send it as a direct transfer instead.</div>';
     }else if(m.uploadState==='toobig'){
-      html+='<div class="hosted-err">⚠️ This video is over 200 MB — it can’t be uploaded. Send it as a direct transfer instead (the sender must stay online while someone downloads it).</div>';
+      html+='<div class="hosted-err">⚠️ This video is over 2 GB — it can’t be uploaded. Send it as a direct transfer instead (the sender must stay online while someone downloads it).</div>';
     }else{
       var pct=Math.max(0, Math.min(100, m.uploadPct||0));
       var off=(163.36*(1-pct/100)).toFixed(1);
@@ -1792,15 +1802,16 @@ function offerFile(file, thumb){
      claim to do that). One upload serves the whole group, and after
      it completes the sender can go offline.
    - WhatsApp compresses before upload and supports resumable
-     uploads for files >= 5 MiB. Neither is possible with catbox:
+     uploads for files >= 5 MiB. Neither is possible with Blossom:
      no resume exists, so a retry starts from scratch (said here
      and in the README, not in the UI). No compression is applied
      either — the video is uploaded as picked, so a very large
      phone video takes as long as its size and connection allow.
-   Storage: catbox.moe, no account/key (see the CATBOX_* constants
-   at the top). Catbox publishes no expiry for its files, so a
-   hosted video is kept with no stated expiry — but catbox is a
-   free third-party host, not our server, so availability is not
+   Storage: Primal's Blossom server, no account/key (see the
+   BLOSSOM_* constants at the top). Primal publishes no size limit
+   or expiry for its Blossom files, so a hosted video is kept with
+   no stated size limit or expiry — but Blossom is a free
+   third-party service, not our server, so availability is not
    guaranteed forever. */
 /* First frame (320px JPEG) + duration from a video file, in one
    pass — the thumbnail rides inside the published message so the
@@ -1858,11 +1869,11 @@ async function startHostedVideoUpload(file){
   var m={type:'hosted-video-pending', v:1, id:'m_'+uid(), fromId:myId, name:myName, ts:Date.now(),
     fileName:file.name, fileSize:file.size, fileType:file.type||'video/mp4',
     thumb:meta.thumb||'', duration:meta.duration||0, uploadState:'uploading', uploadPct:0, pending:true};
-  pendingUploads[m.id]={file:file, xhr:null};
-  if(file.size>CATBOX_MAX){
-    /* Over catbox's 200 MB cap: never attempt the upload — the
-       bubble says so plainly and offers the direct-transfer
-       fallback instead. The 1 GB+ case stays direct-transfer-only. */
+  pendingUploads[m.id]={file:file, xhr:null, lastStatus:0, lastLen:0};
+  if(file.size>BLOSSOM_MAX){
+    /* Over the 2 GB guard: never attempt the upload — the bubble
+       says so plainly and offers the direct-transfer fallback
+       instead. Very large files stay direct-transfer-only. */
     m.uploadState='toobig';
     addMessage(m);   /* local echo only — saveHistory skips pending uploads */
     return;
@@ -1872,69 +1883,155 @@ async function startHostedVideoUpload(file){
 }
 /* The upload itself: XMLHttpRequest, because only XHR exposes
    upload progress events (fetch does not, in this browser).
-   The body is a FormData multipart/form-data POST — a CORS
-   "simple request", so NO custom headers are set at all and no
-   preflight is triggered. (The earlier filebin build learned this
-   the hard way: setting a custom Content-Type header forced a
-   preflight filebin could not answer, and the POST was blocked
-   before any bytes left. Zero custom-header calls remain in
-   this file — keep it that way.)
-   The API answers with the direct URL as plain text. That answer
-   is only trusted if it starts with CATBOX_FILES; anything else
-   — an empty body, an HTML error page, a wrong host — is a
-   failure with Retry, and nothing is published. The empty-body
-   case matters: whether catbox's API sends CORS headers could
-   NOT be verified from the VM (its egress proxy blocks catbox
-   entirely), so a browser that cannot read the response gets
-   status 200 with an empty body here — the diagnostic log tells
-   a live test that apart from a real server error. */
+   Blossom (BUD-01): the file's SHA-256 is computed first, then a
+   Nostr auth event (kind 24242) is signed with the device's own
+   key and sent as the Authorization header, and the raw bytes go
+   up with an HTTP PUT. The Authorization + Content-Type headers
+   ARE custom headers, so the browser sends a CORS preflight —
+   that is expected, and Primal answers it (Access-Control-Allow-
+   Origin: *, Authorization allowed; verified from a test client).
+   The server answers with JSON {"url":...,"sha256":...}; the URL
+   is only trusted when its host is the server just used AND the
+   sha256 in it matches the hash computed locally — the link IS
+   the file's fingerprint. Anything else — an empty body, invalid
+   JSON, a wrong host, a hash mismatch, a 4xx/5xx — is a failure
+   with Retry, and nothing is published. */
 function uploadHostedVideo(m){
+  /* fire-and-forget: the async body never rejects (its own catch
+     turns an unexpected error into the same failed state). */
+  uploadHostedVideoAsync(m).catch(function(){ uploadFailed(m, 'n/a', 0); });
+}
+async function uploadHostedVideoAsync(m){
   var rec=pendingUploads[m.id];
   if(!rec || !rec.file) return;
   var file=rec.file;
-  var xhr=new XMLHttpRequest();
-  rec.xhr=xhr;
+  /* Read the bytes once (FileReader fallback for old browsers)
+     and hash them: the auth event needs the sha256, and the same
+     bytes are the PUT body. */
+  var buf=null;
+  try{
+    if(file.arrayBuffer) buf=await file.arrayBuffer();
+    else buf=await new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){ res(r.result); }; r.onerror=rej; r.readAsArrayBuffer(file); });
+  }catch(e){ buf=null; }
+  if(!pendingUploads[m.id]) return;   /* cancelled while reading */
+  if(!buf){ uploadFailed(m, 'n/a', 0); return; }
+  var hex=null;
+  try{
+    if(window.crypto && crypto.subtle && crypto.subtle.digest){
+      var d=await crypto.subtle.digest('SHA-256', buf);
+      hex=Array.from(new Uint8Array(d)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+    }
+  }catch(e){ hex=null; }
+  if(!pendingUploads[m.id]) return;   /* cancelled while hashing */
+  if(!hex){ uploadFailed(m, 'n/a', 0); return; }  /* no secure-context crypto: never upload without the hash */
+  var sk=blossomSigningKey();
+  if(!sk){ uploadFailed(m, 'n/a', 0); return; }
   m.uploadState='uploading'; m.uploadPct=0;
-  var fd=new FormData();
-  fd.append('reqtype','fileupload');
-  fd.append('fileToUpload', file);
-  xhr.open('POST', CATBOX_API, true);
-  xhr.upload.onprogress=function(e){
-    if(e.lengthComputable && e.total){
-      m.uploadPct=Math.min(100, Math.round(e.loaded/e.total*100));
-      updateUploadRing(m);
-    }
-  };
-  xhr.onload=function(){
-    var url=(xhr.responseText||'').trim();
-    if(xhr.status>=200 && xhr.status<300 && url.indexOf(CATBOX_FILES)===0){
-      /* Upload done: NOW the message exists for everyone. The
-         hosted URL is the same for sender and receivers, so the
-         sender plays from the hosted copy too — one copy, and it
-         stays watchable after the sender goes offline. */
-      m.type='hosted-video'; m.url=url; m.uploadState='done'; m.uploadPct=100;
-      m.pending=!(client && client.connected);
-      delete pendingUploads[m.id];
-      saveHistory();
-      renderAll();
-      queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
+  for(var i=0;i<BLOSSOM_SERVERS.length;i++){
+    if(!pendingUploads[m.id]) return;   /* cancelled */
+    var done=await uploadToBlossomServer(m, BLOSSOM_SERVERS[i], file, buf, hex, sk);
+    if(done) return;   /* published inside */
+    /* otherwise fall through to the next server, if any */
+  }
+  if(!pendingUploads[m.id]) return;   /* cancelled */
+  uploadFailed(m, rec.lastStatus, rec.lastLen);
+}
+/* The device's Nostr signing key — the SAME per-device key the
+   relay events use (localStorage 'gc_nostr_sk'), loaded here on
+   demand so a video upload works even if the relay connection
+   never came up. This is not a second identity and not a login:
+   the key is generated once, kept only in this browser, and
+   Blossom only uses it to prove the uploader owns the file. */
+function blossomSigningKey(){
+  if(nostrSk) return nostrSk;
+  if(typeof NostrTools==='undefined' || !NostrTools.generateSecretKey) return null;
+  try{
+    var skHex=null;
+    try{ skHex=localStorage.getItem('gc_nostr_sk'); }catch(e){}
+    var sk;
+    if(skHex && /^[0-9a-f]{64}$/.test(skHex)){
+      sk=new Uint8Array(skHex.match(/../g).map(function(h){ return parseInt(h,16); }));
     }else{
-      uploadFailed(m, xhr.status, (xhr.responseText||'').length);
+      sk=NostrTools.generateSecretKey();
+      skHex=Array.from(sk).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+      try{ localStorage.setItem('gc_nostr_sk', skHex); }catch(e){}
     }
-  };
-  xhr.onerror=function(){ uploadFailed(m, xhr.status, 0); };
-  xhr.onabort=function(){ /* cancelled by the user — the bubble was already removed */ };
-  try{ xhr.send(fd); }
-  catch(e){ uploadFailed(m, xhr.status, 0); }
+    nostrSk=sk;
+    return sk;
+  }catch(e){ return null; }
+}
+/* One PUT attempt to one Blossom server. Resolves true once the
+   message has been published (hosted-video), false on any
+   failure — the caller then tries the next server or fails. */
+function uploadToBlossomServer(m, server, file, buf, hex, sk){
+  return new Promise(function(resolve){
+    var rec=pendingUploads[m.id];
+    if(!rec){ resolve(false); return; }
+    var xhr=new XMLHttpRequest();
+    rec.xhr=xhr;
+    var now=Math.floor(Date.now()/1000);
+    var ev;
+    try{
+      ev=NostrTools.finalizeEvent({kind:24242, created_at:now,
+        tags:[['t','upload'],['x',hex],['expiration',String(now+300)]], content:''}, sk);
+    }catch(e){ resolve(false); return; }
+    var auth;
+    try{ auth='Nostr '+bufToB64(new TextEncoder().encode(JSON.stringify(ev)).buffer); }
+    catch(e){ resolve(false); return; }
+    m.uploadState='uploading'; m.uploadPct=0;
+    xhr.open('PUT', server+'/upload', true);
+    xhr.setRequestHeader('Authorization', auth);
+    xhr.setRequestHeader('Content-Type', file.type||'video/mp4');
+    xhr.upload.onprogress=function(e){
+      if(e.lengthComputable && e.total){
+        m.uploadPct=Math.min(100, Math.round(e.loaded/e.total*100));
+        updateUploadRing(m);
+      }
+    };
+    xhr.onload=function(){
+      var j=null;
+      try{ j=JSON.parse(xhr.responseText||''); }catch(e){ j=null; }
+      var url=(j && typeof j.url==='string') ? j.url : '';
+      var ok=xhr.status>=200 && xhr.status<300 && url.indexOf(server+'/')===0;
+      if(ok){
+        /* the sha256 in the URL must be the hash we computed —
+           the link is the file's fingerprint */
+        var rest=url.slice(server.length+1);
+        ok=rest.indexOf(hex+'.')===0 && rest.indexOf('/')===-1;
+        if(ok && typeof j.sha256==='string' && j.sha256!==hex) ok=false;
+      }
+      if(ok){
+        if(!pendingUploads[m.id]){ resolve(false); return; }  /* cancelled while uploading */
+        /* Upload done: NOW the message exists for everyone. The
+           hosted URL is the same for sender and receivers, so the
+           sender plays from the hosted copy too — one copy, and it
+           stays watchable after the sender goes offline. */
+        m.type='hosted-video'; m.url=url; m.uploadState='done'; m.uploadPct=100;
+        m.pending=!(client && client.connected);
+        delete pendingUploads[m.id];
+        saveHistory();
+        renderAll();
+        queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
+        resolve(true);
+      }else{
+        rec.lastStatus=xhr.status; rec.lastLen=(xhr.responseText||'').length;
+        resolve(false);
+      }
+    };
+    xhr.onerror=function(){ rec.lastStatus=xhr.status||0; rec.lastLen=0; resolve(false); };
+    xhr.onabort=function(){ resolve(false); };
+    try{ xhr.send(buf); }
+    catch(e){ rec.lastStatus=0; rec.lastLen=0; resolve(false); }
+  });
 }
 function uploadFailed(m, status, responseLength){
   if(!pendingUploads[m.id]) return;   /* cancelled, not failed */
   /* Diagnostics only (the bubble copy is unchanged): status 0
-     means the request never reached catbox or the response could
-     not be read — a network failure, or catbox's API not sending
-     CORS headers so the browser blocks the read (then a 200
-     arrives with an empty body: responseLength 0). A 4xx/5xx
-     means catbox itself refused it. */
+     means the request never reached the Blossom server or the
+     response could not be read — a network failure, or the CORS
+     preflight being refused (then a 200 arrives with an empty
+     body: responseLength 0). A 4xx/5xx means the server itself
+     refused it (401 = bad auth event, 413 = too large). */
   try{ console.warn('hosted video upload failed', {msgId:m.id, status:(typeof status==='number'?status:'n/a'), responseLength:(typeof responseLength==='number'?responseLength:'n/a')}); }catch(e){}
   m.uploadState='failed'; m.uploadPct=0;
   renderAll();
@@ -1960,7 +2057,7 @@ function retryHostedUpload(m){
   if(!rec || !rec.file) return;
   m.uploadState='uploading'; m.uploadPct=0;
   renderAll();
-  uploadHostedVideo(m);   /* catbox has no resume: a retry uploads from scratch */
+  uploadHostedVideo(m);   /* Blossom has no resume: a retry uploads from scratch */
 }
 function fallbackToDirectTransfer(m){
   var rec=pendingUploads[m.id];
@@ -1987,14 +2084,13 @@ function markHostedExpired(m){
    with visible progress and save it under its original name. A
    bare <a download> to a cross-origin URL is ignored by browsers
    (it would just open the video), so the bytes come through XHR
-   into a blob instead. catbox serves its direct files.catbox.moe
-   links straight to browsers (verified live in a cloud browser:
-   an uploaded MP4 opened the native video player inline and
-   played through, no warning page). The XHR Download path needs
-   catbox to send Access-Control-Allow-Origin on the file — that
-   could not be verified from the VM, so if it does not, the
-   fallback below still lets the user open the video and save it
-   from there. */
+   into a blob instead. Blossom serves its direct
+   blossom.primal.net links straight to browsers with
+   Access-Control-Allow-Origin: * (verified from a test client:
+   Range requests answer 206 video/mp4, no content-disposition),
+   so the XHR fetch works; if it ever does not, the fallback
+   below still lets the user open the video and save it from
+   there. */
 function downloadHostedVideo(m, wrap, btn){
   if(!m.url || m.hostedExpired) return;
   if(hostedDownloads[m.id]) return;   /* already downloading */

@@ -1106,7 +1106,7 @@
     </div>
     <div class="call-timer" id="callTimer"></div>
     <div class="call-note">1-to-1 call — group calls with many people need a server to mix the streams (an SFU), which this free setup doesn't have.</div>
-    <div class="call-controls">
+    <div class="call-controls" id="callControls">
       <button class="call-btn" id="callMuteBtn" type="button" aria-label="Mute or unmute"></button>
       <button class="call-btn" id="callVideoBtn" type="button" aria-label="Turn camera on or off"></button>
       <button class="call-btn" id="callSpeakerBtn" type="button" aria-label="Speaker"></button>
@@ -5241,8 +5241,30 @@ function flushPendingIce(st){
 function sendSignal(to, kind, extra){
   var msg={to:to, from:myId, kind:kind, sigId:'s_'+uid()};
   for(var k in extra) msg[k]=extra[k];
-  publish(T_SIGNAL, msg);
+  var mqttOk=publish(T_SIGNAL, msg);
   nostrPublish('signal', msg);
+  /* Returns true when the signal went out on at least one live
+     transport (MQTT connected, or at least one Nostr relay
+     connected). publish() silently returns false when the MQTT
+     client is down and nostrPublish resolves false when no relay
+     is up, so without this return value a call-invite could be
+     "sent" into the void while the caller still sees "Calling…"
+     for 30s — that is exactly what the live test showed on
+     29 Nov 2026 (MQTT cycling brokers, Nostr 0 of 2: the invite
+     never left the device and the other browser never rang, while
+     text messages queued in the outbox and flushed later, so the
+     chat looked fine). Callers check the return and show "No
+     connection" instead of ringing into the void. */
+  return !!(mqttOk || nostrConnectedRelayCount()>0);
+}
+function callTransportLive(){
+  /* At least one live path for a call signal: MQTT connected, or
+     at least one Nostr relay connected. A call is real-time —
+     unlike a text message it cannot sit in the outbox and flush
+     later — so starting one with no live path would only ring
+     into the void. Checked before the microphone is even asked
+     for, and re-checked after the invite/answer is sent. */
+  return !!((client && client.connected) || nostrConnectedRelayCount()>0);
 }
 
 /* ---------------- 1-to-1 voice / video calls ----------------
@@ -5264,6 +5286,26 @@ function sendSignal(to, kind, extra){
    overlay first; Accept is what asks for permission). */
 var CALL_RING_MS=30000;          /* unanswered invite expires after 30s */
 var CALL_INVITE_MAX_AGE_MS=45000; /* a backfilled invite older than this never rings */
+var CALL_ERROR_MS=2500;          /* a failed-call reason stays on screen this long */
+function showCallError(status, peerName, mode){
+  /* A call that never started, shown ON the call screen itself.
+     LIVE BUG FIXED (29 Nov 2026): the old code reported these
+     failures only with window.alert() — a browser dialog that
+     headless/automated browsers auto-dismiss invisibly — so the
+     live test showed the Group info panel simply closing with no
+     call screen, no prompt and no message at all, while the other
+     browser never rang. The reason now appears in the app, in the
+     same place a "Declined"/"Busy"/"No answer" state appears, and
+     clears by itself after CALL_ERROR_MS. NOTHING is sent to the
+     peer (peerId is null, so endCall can never send a call-end for
+     it): no invite went out, so there is nothing to cancel. */
+  var id='call_'+uid();
+  call={id:id, peerId:null, peerName:peerName||'Someone', mode:(mode==='video'?'video':'voice'),
+    role:'caller', status:status, pc:null, localStream:null, remoteStream:null,
+    startTs:0, ringTimer:null, durTimer:null, muted:false, videoOff:false, pendingIce:[]};
+  renderCallScreen();
+  setTimeout(function(){ if(call && call.id===id && call.status===status){ call=null; renderCallScreen(); } }, CALL_ERROR_MS);
+}
 var call=null;                   /* active/ringing call, or null */
 var incomingCall=null;           /* pending invite not yet answered/declined */
 var ringCtx=null, ringTimer2=null;
@@ -5338,8 +5380,20 @@ function renderCallScreen(){
       : call.status==='declined' ? 'Declined'
       : call.status==='busy' ? 'Busy'
       : call.status==='no-answer' ? 'No answer'
-      : call.status==='ended' ? 'Call ended' : '';
+      : call.status==='ended' ? 'Call ended'
+      : call.status==='no-media' ? 'Microphone unavailable — check browser permission'
+      : call.status==='no-media-video' ? 'Camera & microphone unavailable — check browser permission'
+      : call.status==='no-call-support' ? "Calling isn't available in this browser"
+      : call.status==='offline' ? "No connection — couldn't reach them"
+      : call.status==='failed' ? "Couldn't start the call — try again" : '';
   }
+  /* A call that never started (no mic/camera, no browser support,
+     no live transport, offer failed) shows its reason on the screen
+     instead of controls: there is nothing to mute or hang up, and
+     the screen clears by itself after a few seconds (see
+     showCallError). The controls come back for a real call. */
+  var ctrls=$('callControls');
+  if(ctrls) ctrls.style.display = (['no-media','no-media-video','no-call-support','offline','failed'].indexOf(call.status)>=0) ? 'none' : '';
   var isVideo = call.mode==='video';
   var rv=$('callRemoteVideo'), av=$('callAvatar'), lv=$('callLocalVideo');
   if(rv) rv.style.display = (isVideo && call.remoteStream) ? '' : 'none';
@@ -5393,12 +5447,17 @@ function wireCallPc(pc, peerId, callId){
 async function startCall(peerId, peerName, mode){
   if(!peerId || peerId===myId) return false;
   if(callIsBusy()) return false;   /* already in a call — the call screen is open */
-  if(!callMediaAvailable()){ alert('Calling is not available in this browser.'); return false; }
+  if(!callMediaAvailable()){ showCallError('no-call-support', peerName, mode); return false; }
+  /* No live path for the invite at all (MQTT down AND no Nostr
+     relay connected): say so now, before asking for the
+     microphone and before any fake 30s ring. A text message can
+     queue in the outbox and flush later; a call invite cannot. */
+  if(!callTransportLive()){ showCallError('offline', peerName, mode); return false; }
   var id='call_'+uid();
   var stream;
   try{ stream=await navigator.mediaDevices.getUserMedia({audio:true, video: mode==='video'}); }
   catch(e){
-    alert('Could not access the '+(mode==='video'?'camera and microphone':'microphone')+'. Check the browser permission and try again.');
+    showCallError(mode==='video' ? 'no-media-video' : 'no-media', peerName, mode);
     return false;
   }
   var pc=new RTCPeerConnection(rtcConfig);
@@ -5410,8 +5469,27 @@ async function startCall(peerId, peerName, mode){
   try{
     var offer=await pc.createOffer();
     await pc.setLocalDescription(offer);
-  }catch(e){ endCall('failed'); return false; }
-  sendSignal(peerId,'call-invite',{callId:id, mode:call.mode, sdp:pc.localDescription, fromName:myName, ts:Date.now()});
+  }catch(e){
+    /* The invite was never sent, so there is nothing to cancel on
+       the other side — stop the tracks, close the peer connection
+       and show the reason instead of closing silently. (The old
+       code called endCall('failed') here, which sent a 'call-end'
+       for a call the peer never heard of, and showed nothing.) */
+    try{ stream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e2){} }); }catch(e2){}
+    try{ pc.close(); }catch(e2){}
+    call=null; renderCallScreen();
+    showCallError('failed', peerName, mode);
+    return false;
+  }
+  if(!sendSignal(peerId,'call-invite',{callId:id, mode:call.mode, sdp:pc.localDescription, fromName:myName, ts:Date.now()})){
+    /* The transport died between the check above and the send:
+       the invite went nowhere, so do not ring into the void. */
+    try{ stream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e2){} }); }catch(e2){}
+    try{ pc.close(); }catch(e2){}
+    call=null; renderCallScreen();
+    showCallError('offline', peerName, mode);
+    return false;
+  }
   renderCallScreen();
   call.ringTimer=setTimeout(function(){
     if(call && call.id===id && call.status==='ringing'){
@@ -5425,11 +5503,21 @@ async function acceptCall(){
   var inv=incomingCall; if(!inv) return false;
   incomingCall=null; stopRing(); hideIncomingCall();
   if(inv.expireTimer) clearTimeout(inv.expireTimer);
-  if(!callMediaAvailable()){ alert('Calling is not available in this browser.'); return false; }
+  if(!callMediaAvailable()){
+    showCallError('no-call-support', inv.fromName, inv.mode);
+    sendSignal(inv.from,'call-decline',{callId:inv.callId, ts:Date.now()});
+    return false;
+  }
+  /* The invite arrived, but the way back may be dead: answering
+     would show "Connected" on this side while the caller never
+     hears it. Say so instead of faking a connection. (No decline
+     is sent here — there is no transport to send it on; the
+     caller's 30s ring timer is the backstop.) */
+  if(!callTransportLive()){ showCallError('offline', inv.fromName, inv.mode); return false; }
   var stream;
   try{ stream=await navigator.mediaDevices.getUserMedia({audio:true, video: inv.mode==='video'}); }
   catch(e){
-    alert('Could not access the '+(inv.mode==='video'?'camera and microphone':'microphone')+'. Check the browser permission and try again.');
+    showCallError(inv.mode==='video' ? 'no-media-video' : 'no-media', inv.fromName, inv.mode);
     sendSignal(inv.from,'call-decline',{callId:inv.callId, ts:Date.now()});
     return false;
   }
@@ -5445,7 +5533,13 @@ async function acceptCall(){
     var ans=await pc.createAnswer();
     await pc.setLocalDescription(ans);
   }catch(e){ endCall('failed'); return false; }
-  sendSignal(inv.from,'call-answer',{callId:inv.callId, sdp:pc.localDescription, ts:Date.now()});
+  if(!sendSignal(inv.from,'call-answer',{callId:inv.callId, sdp:pc.localDescription, ts:Date.now()})){
+    /* The answer went nowhere: do not sit here showing
+       "Connected" while the caller keeps ringing. */
+    endCall('failed');
+    showCallError('offline', inv.fromName, inv.mode);
+    return false;
+  }
   startCallDurationTimer();
   renderCallScreen();
   return true;
@@ -5473,7 +5567,9 @@ function endCall(reason){
   var rv=$('callRemoteVideo'); if(rv){ try{ rv.srcObject=null; }catch(e){} }
   var lv=$('callLocalVideo'); if(lv){ try{ lv.srcObject=null; }catch(e){} }
   renderCallScreen();
-  if(reason==='ended' || reason==='no-answer' || reason==='failed' || reason==='cancelled'){
+  /* peerId is null for a call that never started (showCallError):
+     no invite went out, so there is no peer to tell. */
+  if(c.peerId && (reason==='ended' || reason==='no-answer' || reason==='failed' || reason==='cancelled')){
     sendSignal(c.peerId,'call-end',{callId:c.id, ts:Date.now()});
   }
 }

@@ -33,7 +33,7 @@
     --wa-green:#075e54; --wa-green-light:#128c7e; --wa-teal:#25d366;
     --wa-bg:#ece5dd; --wa-bubble-out:#dcf8c6; --wa-bubble-in:#ffffff;
     --wa-header:#075e54; --wa-text:#111b21; --wa-muted:#8696a0;
-    --wa-input:#f0f2f5; --danger:#d93025;
+    --wa-input:#f0f2f5; --danger:#d93025; --mention:#027eb5;
     /* theme surfaces (light defaults) */
     --page-bg:#d1d7db; --surface:#ffffff; --surface-2:#f0f2f5;
     --composer-bg:#f0f2f5; --input-bg:#ffffff; --modal-bg:#ffffff;
@@ -50,7 +50,7 @@
     --wa-green:#00a884; --wa-green-light:#00a884; --wa-teal:#25d366;
     --wa-bg:#0b141a; --wa-bubble-out:#005c4b; --wa-bubble-in:#202c33;
     --wa-header:#202c33; --wa-text:#e9edef; --wa-muted:#8696a0;
-    --wa-input:#2a3942; --danger:#f15c6d;
+    --wa-input:#2a3942; --danger:#f15c6d; --mention:#53bdeb;
     --page-bg:#000000; --surface:#202c33; --surface-2:#2a3942;
     --composer-bg:#202c33; --input-bg:#2a3942; --modal-bg:#111b21;
     --border:#374045; --text-dim:#aebac1; --chip-bg:#202c33;
@@ -303,6 +303,25 @@
   #emojiPanel.open{display:grid;}
   #emojiPanel button{border:none; background:none; font-size:24px; cursor:pointer; padding:4px; border-radius:8px; min-height:44px;}
   #emojiPanel button:hover{background:var(--surface-2);}
+  /* ---------- Mention picker (@name / @all) ---------- */
+  #mentionPicker{
+    display:none; flex:0 0 auto; background:var(--surface); border-top:1px solid var(--border);
+    max-height:220px; overflow-y:auto; padding:4px 0;
+  }
+  #mentionPicker.open{display:block;}
+  .mention-row{
+    display:flex; align-items:center; gap:10px; width:100%; border:none; background:none;
+    padding:6px 14px; min-height:44px; cursor:pointer; text-align:left; color:var(--wa-text); font-size:15px;
+  }
+  .mention-row:hover,.mention-row.active{background:var(--surface-2);}
+  .mention-avatar{
+    width:32px; height:32px; min-width:32px; border-radius:50%; background:var(--wa-green-light); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:15px;
+  }
+  .mention-name{font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .mention-sub{font-size:13px; color:var(--wa-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  /* A mention inside a message renders WhatsApp-style: coloured, distinct from plain text. */
+  .mention{color:var(--mention); font-weight:600;}
   /* ---------- Modals ---------- */
   .modal-bg{
     position:absolute; inset:0; background:rgba(0,0,0,.5); display:none;
@@ -486,6 +505,9 @@
     </div>
     <button class="cbtn" id="replyCancelBtn" type="button" title="Cancel reply" aria-label="Cancel reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
+
+  <!-- ===== Mention picker (@name / @all) — filled by JS while typing @ ===== -->
+  <div id="mentionPicker" aria-hidden="true"></div>
 
   <!-- ===== Composer ===== -->
   <div id="composer">
@@ -1247,11 +1269,11 @@ function buildMessageWrap(m, prevDay){
      the quote jumps to the original (see jumpToMessage). */
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.type==='text'){
-    html+='<span>'+esc(m.text).replace(/\n/g,'<br>')+'</span>';
+    html+='<span>'+mentionHtml(m.text)+'</span>';
   }else if(m.type==='image'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.image+' Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else html+='<img class="chat-img" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="Photo">';
-    if(m.text) html+='<div>'+esc(m.text)+'</div>';
+    if(m.text) html+='<div>'+mentionHtml(m.text)+'</div>';
   }else if(m.type==='video'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.film+' Video — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else{
@@ -1259,7 +1281,7 @@ function buildMessageWrap(m, prevDay){
       /* Inline video AND a Download button in the same bubble. */
       html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
     }
-    if(m.text) html+='<div>'+esc(m.text)+'</div>';
+    if(m.text) html+='<div>'+mentionHtml(m.text)+'</div>';
   }else if(m.type==='audio'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.music+' Voice note — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else{
@@ -2744,7 +2766,7 @@ function sendMessage(m){
 function sendText(){
   var t=$('msgInput').value.trim();
   if(!t) return;
-  $('msgInput').value=''; autoGrow(); $('emojiPanel').classList.remove('open');
+  $('msgInput').value=''; autoGrow(); $('emojiPanel').classList.remove('open'); closeMentionPicker();
   emojiPanelMode=null; rxnTarget=null;   /* a send ends reaction picking too */
   sendMessage({type:'text', text:t});
 }
@@ -3835,7 +3857,7 @@ function replySnippet(m){
   return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
 }
 function quoteHtml(rt){
-  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||'Someone')+'</div><div class="quote-text">'+esc(rt.snippet||'')+'</div></div>';
+  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||'Someone')+'</div><div class="quote-text">'+mentionHtml(rt.snippet||'')+'</div></div>';
 }
 function startReply(m){
   if(!m || !m.id) return;
@@ -4043,6 +4065,13 @@ if(document.addEventListener){
     var menu=$('msgMenu'), picker=$('rxnPicker');
     var menuOpen=menu && menu.classList.contains('open');
     var pickerOpen=picker && picker.classList.contains('open');
+    /* A tap outside the mention picker closes it — but the tap itself
+       still goes through (e.g. Send still sends). */
+    var mp=$('mentionPicker');
+    if(mp && mp.classList.contains('open')){
+      var t0=e && e.target;
+      if(!(t0 && t0.closest && (t0.closest('#mentionPicker') || t0.closest('#msgInput')))) closeMentionPicker();
+    }
     if(!menuOpen && !pickerOpen) return;
     var t=e && e.target;
     if(t && t.closest && (t.closest('#msgMenu') || t.closest('#rxnPicker'))) return;
@@ -4150,6 +4179,136 @@ function renderRxnPanel(){
 }
 $('rxnCloseBtn').addEventListener('click', closeRxnPanel);
 
+/* ---------------- mentions (@name / @all) ----------------
+   WhatsApp behaviour: type @ in the composer and pick a member (or
+   @all) from the picker; the mention travels as plain text inside
+   the message JSON, so it syncs live and into history over the
+   existing transports and an older client just shows the text.
+   Rendering highlights @Name only when the name belongs to a member
+   this client has seen, so an @ in ordinary text (an email address)
+   is never highlighted by mistake.
+   Honest limits: WhatsApp restricts @all to admins in groups over
+   32 members — this room has no admin model and no server to enforce
+   one, so @all is available to everyone here; and there is no push
+   notification, so a mention highlights in the chat but does not
+   alert the person mentioned. */
+var mentionQuery=null;   /* null = picker closed; otherwise the query after the @ being typed */
+var mentionAtPos=-1;     /* caret index of the @ that opened the picker */
+var mentionList=[];      /* current filtered candidates: [{name, all}] */
+var mentionActive=0;     /* highlighted row index for keyboard navigation */
+function knownMemberNames(){
+  /* Members this client has seen, most recently active first:
+     live presence peers, then senders in the message store, then my
+     own name. De-duplicated case-insensitively and capped so the
+     picker stays short in a huge room. */
+  var out=[], seen={};
+  function add(name){
+    if(!name) return;
+    name=String(name).trim();
+    if(!name) return;
+    var k=name.toLowerCase();
+    if(seen[k]) return;
+    seen[k]=true; out.push(name);
+  }
+  var pids=Object.keys(peers||{});
+  pids.sort(function(a,b){ return (peers[b].lastSeen||0)-(peers[a].lastSeen||0); });
+  pids.forEach(function(id){ if(peers[id]) add(peers[id].name); });
+  var recent=(messages||[]).slice(-100);
+  for(var i=recent.length-1;i>=0;i--){ add(recent[i].name); }
+  add(myName);
+  return out.slice(0, 50);
+}
+function mentionHtml(text){
+  /* Escape the text, then wrap @Name / @all in a highlight span —
+     but only when the name belongs to a member this client has seen
+     (word-boundary aware), so "mail@someone.com" stays plain text. */
+  var raw=String(text==null?'':text);
+  var cands=knownMemberNames();
+  var hasAll=false;
+  for(var i=0;i<cands.length;i++){ if(cands[i].toLowerCase()==='all') hasAll=true; }
+  if(!hasAll) cands.push('all');
+  cands.sort(function(a,b){ return b.length-a.length; });  /* longest first, so "John Doe" wins over "John" */
+  var alt=cands.map(function(n){ return n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }).join('|');
+  var out='', last=0;
+  var re=new RegExp('(^|[^\\w@])@('+alt+')(?![\\w-])','g');
+  var mm;
+  while((mm=re.exec(raw))){
+    var atIdx=mm.index+mm[1].length;
+    out+=esc(raw.slice(last, atIdx));
+    out+='<span class="mention">@'+esc(mm[2])+'</span>';
+    last=atIdx+1+mm[2].length;
+  }
+  out+=esc(raw.slice(last));
+  return out.replace(/\n/g,'<br>');
+}
+function mentionAtQuery(){
+  var inp=$('msgInput'); if(!inp) return null;
+  var v=inp.value||'';
+  var caret=(typeof inp.selectionStart==='number') ? inp.selectionStart : v.length;
+  var before=v.slice(0, caret);
+  var m=before.match(/(?:^|\s)@([^\s@]*)$/);
+  if(!m) return null;
+  return {query:m[1], at:caret-m[1].length-1};
+}
+function updateMentionPicker(){
+  var q=mentionAtQuery();
+  if(!q){ closeMentionPicker(); return; }
+  mentionQuery=q.query; mentionAtPos=q.at;
+  var ql=q.query.toLowerCase();
+  var names=knownMemberNames();
+  var list=[];
+  if('all'.indexOf(ql)===0) list.push({name:'all', all:true});
+  for(var i=0;i<names.length;i++){
+    if(names[i].toLowerCase().indexOf(ql)===0) list.push({name:names[i], all:false});
+  }
+  mentionList=list.slice(0, 8);
+  mentionActive=0;
+  if(!mentionList.length){ closeMentionPicker(); return; }
+  renderMentionPicker();
+}
+function renderMentionPicker(){
+  var p=$('mentionPicker'); if(!p) return;
+  p.innerHTML='';
+  mentionList.forEach(function(c, idx){
+    var b=document.createElement('button');
+    b.type='button';
+    b.className='mention-row'+(idx===mentionActive?' active':'');
+    b.setAttribute('data-mention', c.name);
+    var av=document.createElement('span');
+    av.className='mention-avatar';
+    av.textContent=c.all?'@':(c.name.charAt(0)||'?').toUpperCase();
+    var nm=document.createElement('span');
+    nm.className='mention-name';
+    nm.textContent=c.all?'@all':c.name;
+    b.appendChild(av); b.appendChild(nm);
+    if(c.all){
+      var sub=document.createElement('span');
+      sub.className='mention-sub'; sub.textContent='Everyone in the group';
+      b.appendChild(sub);
+    }
+    b.addEventListener('click', function(){ insertMention(c.name); });
+    p.appendChild(b);
+  });
+  p.classList.add('open');
+  p.setAttribute('aria-hidden','false');
+}
+function closeMentionPicker(){
+  mentionQuery=null; mentionAtPos=-1; mentionList=[]; mentionActive=0;
+  var p=$('mentionPicker'); if(p){ p.classList.remove('open'); p.setAttribute('aria-hidden','true'); }
+}
+function insertMention(name){
+  var inp=$('msgInput'); if(!inp || mentionAtPos<0){ closeMentionPicker(); return; }
+  var v=inp.value||'';
+  var caret=(typeof inp.selectionStart==='number') ? inp.selectionStart : v.length;
+  var insert='@'+name+' ';
+  inp.value=v.slice(0, mentionAtPos)+insert+v.slice(caret);
+  var pos=mentionAtPos+insert.length;
+  try{ inp.selectionStart=pos; inp.selectionEnd=pos; }catch(e){}
+  closeMentionPicker();
+  try{ inp.focus(); }catch(e){}
+  autoGrow(); sendTyping();
+}
+
 /* ---------------- composer ---------------- */
 var EMOJIS=['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👏','🙏','❤️','🔥','🎉','👋','🤔','😴','🤣','😅','🙌','💪','🌍','🎵','📷','✈️','🍕','☕','⚽','🎂','💡','✅','❌','⭐','💯'];
 var emojiPanel=$('emojiPanel');
@@ -4170,6 +4329,7 @@ EMOJIS.forEach(function(e){
   emojiPanel.appendChild(b);
 });
 $('emojiBtn').addEventListener('click', function(){
+  closeMentionPicker();
   var p=$('emojiPanel');
   p.classList.toggle('open');
   if(!p.classList.contains('open')){ emojiPanelMode=null; rxnTarget=null; }
@@ -4177,8 +4337,17 @@ $('emojiBtn').addEventListener('click', function(){
 function autoGrow(){
   var inp=$('msgInput'); inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,110)+'px';
 }
-$('msgInput').addEventListener('input', function(){ autoGrow(); sendTyping(); });
+$('msgInput').addEventListener('input', function(){ autoGrow(); sendTyping(); updateMentionPicker(); });
 $('msgInput').addEventListener('keydown', function(e){
+  if(mentionQuery!==null){
+    if(e.key==='Escape'){ e.preventDefault(); if(e.stopPropagation) e.stopPropagation(); closeMentionPicker(); return; }
+    if(e.key==='ArrowDown'){ e.preventDefault(); if(mentionList.length) mentionActive=Math.min(mentionList.length-1, mentionActive+1); renderMentionPicker(); return; }
+    if(e.key==='ArrowUp'){ e.preventDefault(); mentionActive=Math.max(0, mentionActive-1); renderMentionPicker(); return; }
+    if((e.key==='Enter' || e.key==='Tab') && !e.shiftKey){
+      var c=mentionList[mentionActive];
+      if(c){ e.preventDefault(); insertMention(c.name); return; }
+    }
+  }
   if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
 });
 $('sendBtn').addEventListener('click', sendText);

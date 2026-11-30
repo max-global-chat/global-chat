@@ -1321,13 +1321,11 @@ function saveStarred(){
    It rides inside the group meta object (see publishMeta/applyMeta),
    so it syncs like the group name/logo — retained MQTT + Nostr
    'meta' — and a new joiner sees the current setting on join.
-   While it is on, every new message carries expiresAt = ts +
-   disappearMs (stamped in sendMessage, and at hosted-upload
-   completion — see stampExpiry); each client purges expired
-   messages from its own store/history (see purgeExpired). A
-   message sent BEFORE the timer was turned on has no expiresAt
-   and never disappears; changing the timer never deletes old
-   messages.
+   While it is on, the timer can make a message expire sooner than
+   the room's 30-day retention rule (see stampExpiry); changing
+   the timer never deletes messages sent before the change. The
+   30-day rule is separate and always on: every message expires
+   30 days after it was sent, timer or no timer (see MSG_TTL).
    Kept messages are PERSONAL, like stars: kept[id] lives only on
    this device in localStorage, and a kept message is exempt from
    the purge. WhatsApp's kept messages are shared (the sender is
@@ -1341,6 +1339,7 @@ function saveStarred(){
    View Once (see below) is the same: best-effort on honest
    clients, not a guarantee. */
 var DISAPPEAR_MS=[0, 24*60*60*1000, 7*24*60*60*1000, 90*24*60*60*1000];
+var MSG_TTL=30*24*60*60*1000;   /* 30-day retention: every message expires 30 days after it was sent (see stampExpiry / isExpired) */
 var disappearMs=0;   /* current room timer (0 = off) */
 function disappearLabel(ms){
   if(ms===DISAPPEAR_MS[1]) return '24 hours';
@@ -1523,6 +1522,23 @@ function setMyName(raw){
 var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
 var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
 var lastDisappearTs = 0;   /* timestamp of the last disappearing-timer change this client knows about (see applyMeta) */
+/* ---- 30-day retention + one-time history wipe (1 Dec 2026) ----
+   ROOM_RESET_AT is the one-time wipe: every message older than it
+   is hidden and purged by every client on the new build (see
+   isPreReset / purgeExpired). It is a fixed literal, the time of
+   this build — the wipe must be the same for every client, and it
+   must not depend on any one client publishing it first. The reset
+   also rides in the group meta with its OWN clock (resetAt +
+   resetTs, same discipline as the timer/admins/wallpaper/status):
+   a stale publish can never undo a newer reset, and the cutoff
+   only ever moves forward. roomResetAt is the effective cutoff
+   (the constant, or a newer value learned from the meta); it is a
+   plain var so tests can set/override it — the harness fake clock
+   sits ~5 weeks before this build, so without an override every
+   test message would read as pre-reset. */
+var ROOM_RESET_AT=1796068800000;   /* 2026-11-30 20:00 UTC (1 Dec 2026, ~03:00 +07): the wipe cutoff, fixed at build time */
+var roomResetAt=ROOM_RESET_AT;     /* effective wipe cutoff (ms since epoch); 0 = no wipe */
+var lastResetTs=ROOM_RESET_AT;     /* timestamp of the last reset change this client knows */
 var admins=[];               /* [{id, name}] — room admin list, synced in the group meta */
 var lastAdminsTs=0;          /* timestamp of the last admin-list change this client knows */
 var lastAdminsBy='';         /* device id that made the last admin-list change */
@@ -1607,6 +1623,12 @@ try{
     lastStatusTs = (typeof savedMeta.statusTs==='number' && isFinite(savedMeta.statusTs)) ? savedMeta.statusTs : (savedMeta.ts || 0);
     if(typeof savedMeta.wallpaper==='string' && WALLPAPERS[savedMeta.wallpaper]) sharedWallpaper=savedMeta.wallpaper;
     lastWallpaperTs = (typeof savedMeta.wallpaperTs==='number' && isFinite(savedMeta.wallpaperTs)) ? savedMeta.wallpaperTs : (savedMeta.ts || 0);
+    /* The wipe cutoff restores from the saved meta when it carries
+       one (a newer reset learned from the room wins over the shipped
+       constant); a saved meta with no reset field keeps the constant.
+       A saved resetAt of 0 means "no wipe" (used by tests). */
+    if(typeof savedMeta.resetAt==='number' && isFinite(savedMeta.resetAt)) roomResetAt=savedMeta.resetAt;
+    lastResetTs = (typeof savedMeta.resetTs==='number' && isFinite(savedMeta.resetTs)) ? savedMeta.resetTs : (savedMeta.ts || ROOM_RESET_AT);
   }
 }catch(e){}
 /* ---------------- admins (WhatsApp parity) ----------------
@@ -1648,7 +1670,7 @@ function cleanAdminList(list){
   return out.slice(0,50);
 }
 function saveMetaLocal(){
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs})); }catch(e){}
 }
 function isAdminById(id){
   if(!id) return false;
@@ -1790,7 +1812,25 @@ function applyMeta(data, ts){
       }
     }
   }
-  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper) return;
+  /* The history wipe has its own clock (data.resetTs), like the
+     timer's and the admin list's. The cutoff only ever moves
+     forward: a resetAt older than the one this client already
+     knows is ignored even with a fresh clock, so a stale or
+     forged meta can never un-wipe the room. A missing resetAt
+     (older clients) leaves the cutoff alone. */
+  var appliedReset=false, resetChanged=false;
+  if(typeof data.resetAt==='number' && isFinite(data.resetAt)){
+    var rts = (typeof data.resetTs==='number' && isFinite(data.resetTs)) ? data.resetTs : gts;
+    if(rts >= lastResetTs && data.resetAt >= roomResetAt){
+      appliedReset=true;
+      if(data.resetAt!==roomResetAt){
+        roomResetAt=data.resetAt; lastResetTs=rts; resetChanged=true;
+      }else if(rts>lastResetTs){
+        lastResetTs=rts;
+      }
+    }
+  }
+  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper && !appliedReset) return;
   saveMetaLocal();
   renderHeader();
   if(appliedAdmins && adminsChanged){
@@ -1803,6 +1843,7 @@ function applyMeta(data, ts){
   }
   if(statusChanged) renderStatusSection();
   if(wallpaperChanged) applyChatTheme();
+  if(resetChanged){ purgeExpired(); showResetNotice(); }   /* a live reset wipes the store now, and the room is told once */
 }
 var messages = [];                                /* in-memory history, capped at MAX_HISTORY */
 var peers = {};                                   /* id -> {name, lastSeen}, capped at PEER_CAP */
@@ -1970,7 +2011,13 @@ try{
        the other browser had received none of them). The ✓✓ tick is
        the delivery signal, and it now means "accepted by at least
        one relay" (see nostrPublishEventToRelays), not "queued". */
-    messages = saved.slice(-LS_HISTORY_MAX).filter(function(m){ return m && m.id && !deletedForMe[m.id] && !isExpired(m); });
+    var windowed=saved.slice(-LS_HISTORY_MAX);
+    messages = windowed.filter(function(m){ return m && m.id && !deletedForMe[m.id] && !isExpired(m) && !isPreReset(m); });
+    /* Entries the filter just dropped (expired, or older than the
+       wipe cutoff) leave localStorage too, not just the store —
+       otherwise they would sit there forever, filtered on every
+       boot but never gone. */
+    if(messages.length!==windowed.length) saveHistory();
     /* A saved View Once I already opened (or one past its 14-day
        window) keeps its placeholder but not its bytes — the media
        was stripped when it was viewed, and a re-saved full event
@@ -2271,10 +2318,11 @@ function addMessage(m, opts){
      stripped before the message ever reaches the store, so a
      re-delivered full event cannot put it back. */
   if(m.viewOnce && (viewOnceViewed[m.id] || isViewOnceExpired(m))) stripViewOnceMedia(m);
-  /* A message already past its expiry must never appear — not
-     live, not from backfill. Any stub with the same id carries
-     the same expiresAt, so it goes too. */
-  if(isExpired(m)){
+  /* A message already past its expiry — or older than the room's
+     wipe cutoff — must never appear, not live, not from backfill.
+     Any stub with the same id carries the same expiresAt / ts, so
+     it goes too. */
+  if(isExpired(m) || isPreReset(m)){
     for(var ei=0;ei<messages.length;ei++){
       if(messages[ei].id===m.id){ messages.splice(ei,1); if(ei<windowEnd) windowEnd--; saveHistory(); renderAll(); break; }
     }
@@ -4178,7 +4226,7 @@ function onNostrRelayReady(url){
      fresh envelope created_at. */
   if(!nostrMetaRepublished && lastMetaTs>0){
     nostrMetaRepublished=true;
-    nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy});
+    nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, resetAt:roomResetAt, resetTs:lastResetTs});
   }
 }
 function nostrSubscribeRelay(url){
@@ -4244,10 +4292,99 @@ function nostrPublish(chan, obj){
   if(str.length > NOSTR_MAX) return Promise.resolve(false);
   var ev;
   try{
+    var tags=[['g',TOPIC_BASE],['c',chan]];
+    /* NIP-40: a message event carries its expiry, so a relay that
+       honours expiration can drop it after 30 days (nos.lol
+       advertises NIP-40; a relay that does not know the tag ignores
+       it — tags are opaque to relays). The tag is the message's own
+       expiresAt when stamped, else ts + 30 days — the same rule
+       isExpired judges by. Notices are not content and never expire,
+       so they carry no tag; the group meta must never expire either,
+       so only 'messages' gets the tag. */
+    if(chan==='messages' && obj && obj.type!=='notice'){
+      var exp=(typeof obj.expiresAt==='number' && isFinite(obj.expiresAt)) ? obj.expiresAt : ((typeof obj.ts==='number' && isFinite(obj.ts)) ? obj.ts+MSG_TTL : null);
+      if(exp!==null) tags.push(['expiration', String(Math.floor(exp/1000))]);
+    }
     ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
-      tags:[['g',TOPIC_BASE],['c',chan]], content:str}, nostrSk);
+      tags:tags, content:str}, nostrSk);
+    /* Remember which Nostr event carried this message, so an own
+       message can later be deletion-requested (NIP-09) when it is
+       purged as expired — see requestNostrDeletion. */
+    if(obj && obj.id && ev && ev.id) recordNostrEventId(obj.id, ev.id);
   }catch(e){ return Promise.resolve(false); }
   return nostrPublishEventToRelays(ev, NOSTR_RELAYS);
+}
+/* ---- Nostr event ids for later deletion requests (NIP-09) ----
+   app message id -> Nostr event id, for messages this device
+   published. Only the original author's key can request a relay
+   deletion, so the id must be remembered at publish time; it is
+   persisted (capped at 200, oldest evicted) because expiry happens
+   ~30 days after sending — almost never in the same session. */
+var nostrEventIds={};
+var LS_NOSTR_EIDS='gc_nostr_eids_v1';
+function loadNostrEventIds(){
+  try{ var o=JSON.parse(localStorage.getItem(LS_NOSTR_EIDS)||'null'); if(o && typeof o==='object') nostrEventIds=o; }catch(e){}
+}
+function saveNostrEventIds(){
+  try{
+    var keys=Object.keys(nostrEventIds);
+    while(keys.length>200){ delete nostrEventIds[keys.shift()]; }
+    localStorage.setItem(LS_NOSTR_EIDS, JSON.stringify(nostrEventIds));
+  }catch(e){}
+}
+function recordNostrEventId(msgId, evId){
+  if(!msgId || !evId) return;
+  nostrEventIds[msgId]=evId;
+  saveNostrEventIds();
+}
+function requestNostrDeletion(eventIds){
+  /* Best-effort NIP-09: ask the relays to delete the listed kind-1
+     events. Only the original author can request it — the event is
+     signed with this device's own key — and a relay is free to
+     ignore the request, keep its copies, or never have received
+     the kind-5 at all; other relays, clients, archives and
+     downloads are untouched. So this is a polite request, never a
+     guarantee, and the UI/README must never say otherwise. */
+  if(!eventIds || !eventIds.length) return false;
+  if(!nostrPool || !nostrSk || typeof NostrTools==='undefined' || !NostrTools.finalizeEvent) return false;
+  var tags=[];
+  for(var i=0;i<eventIds.length;i++){ if(eventIds[i]) tags.push(['e', eventIds[i]]); }
+  if(!tags.length) return false;
+  var ev;
+  try{
+    ev=NostrTools.finalizeEvent({kind:5, created_at:Math.floor(Date.now()/1000), tags:tags, content:'deleted by the author'}, nostrSk);
+  }catch(e){ return false; }
+  nostrPublishEventToRelays(ev, NOSTR_RELAYS);
+  return true;
+}
+function requestBlossomDelete(m){
+  /* Best-effort BUD-02: ask Primal to delete one blob this device
+     uploaded. Only the uploader's key can authorise it (a kind-24242
+     auth event with t=delete, like the upload's t=upload), and the
+     server may keep mirrors or copies made via BUD-04, and the
+     Nostr events linking to the URL stay (now dangling) — so this
+     too is a request, never a guarantee. Only ever this device's
+     own hosted videos, and only the Blossom host the app uses. */
+  if(!m || m.type!=='hosted-video' || m.fromId!==myId) return false;
+  var mm=/^https:\/\/blossom\.primal\.net\/([0-9a-f]{64})\./.exec(String(m.url||''));
+  if(!mm) return false;
+  var hex=mm[1];
+  var sk=blossomSigningKey();
+  if(!sk || typeof NostrTools==='undefined' || !NostrTools.finalizeEvent) return false;
+  var now=Math.floor(Date.now()/1000), ev;
+  try{
+    ev=NostrTools.finalizeEvent({kind:24242, created_at:now, tags:[['t','delete'],['x',hex],['expiration',String(now+300)]], content:''}, sk);
+  }catch(e){ return false; }
+  var auth;
+  try{ auth='Nostr '+bufToB64(new TextEncoder().encode(JSON.stringify(ev)).buffer); }
+  catch(e){ return false; }
+  try{
+    var xhr=new XMLHttpRequest();
+    xhr.open('DELETE', 'https://blossom.primal.net/'+hex, true);
+    xhr.setRequestHeader('Authorization', auth);
+    xhr.send();
+    return true;
+  }catch(e){ return false; }
 }
 function nostrPublishEventToRelays(ev, relays){
   /* Returns a promise of true when at least one relay ACKed the
@@ -4338,7 +4475,7 @@ function publishMeta(retained){
      timer's own clock (see applyMeta): a name/logo change must not
      re-stamp the timer, or a stale client renaming the group would
      wipe a newer timer with a fresh overall ts. */
-  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs};
+  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs};
   lastMetaTs = meta.ts;
   saveMetaLocal();
   publish(T_META, meta, {retain: retained!==false, qos:0});
@@ -7668,17 +7805,30 @@ $('searchNextBtn').addEventListener('click', function(){ searchGo(1); });
 $('searchCloseBtn').addEventListener('click', closeSearch);
 
 /* ---------------- Disappearing messages + kept messages + View Once (WhatsApp parity) ----
-   Disappearing: while the room timer is on, stampExpiry gives every
-   new message an expiresAt (text, media, polls, file offers — all of
-   them; a system notice and a View Once message are the exceptions,
-   for different reasons: a notice is about the timer itself, and a
-   View Once is governed by its single view, not the timer).
+   Disappearing: stampExpiry gives every new message an expiresAt —
+   the room's 30-day retention rule (sentAt + 30 days), or the
+   disappearing timer's duration when that is sooner (text, media,
+   polls, file offers — all of them; a system notice is the only
+   exception, because a notice is about the room itself, not
+   content). A View Once message carries no expiresAt — the timer never
+   governs it (see vo5) — but its media still strips at 14 days /
+   on view, and the placeholder itself ages out at 30 days via
+   the fallback in msgExpiresAt, like everything else. Messages sent
+   before this build have no expiresAt and fall back to sentAt +
+   30 days (see msgExpiresAt), so old content ages out under the
+   same rule.
    purgeExpired removes expired messages from the store and from
    history — on boot, every 60 seconds while open, and whenever a
    message arrives that is already expired (a late joiner loading
    old history must not see it). The purge also drops the message's
    in-memory media bytes, its pin, its star, its reactions and its
    poll votes, so nothing of it lingers. A kept message is exempt.
+   The same purge also removes everything older than the room's
+   one-time wipe cutoff (roomResetAt — see isPreReset), and for
+   purged messages that are this device's own it asks the network
+   to delete them too (NIP-09 kind-5 for relay events, BUD-02
+   DELETE for hosted videos): best effort only, never a
+   guarantee — see requestNostrDeletion / requestBlossomDelete.
    The timer itself is room state (see publishMeta/applyMeta): a
    change posts a notice in the chat for everyone, and changing it
    never touches messages sent before the change.
@@ -7690,32 +7840,81 @@ $('searchCloseBtn').addEventListener('click', closeSearch);
 function stampExpiry(m){
   /* Called for every message this client sends — sendMessage, and
      the hosted-video completion path (which publishes directly,
-     bypassing sendMessage). Notices and View Once are exempt. */
+     bypassing sendMessage). The 30-day retention rule is the
+     default: expiresAt = sentAt + 30 days. The disappearing timer
+     only ever makes it sooner (24h / 7d), never later (90d loses
+     to the 30-day rule). Notices are exempt: they are about the
+     room itself, not content, and they never expire. A View Once
+     message is exempt too: it is governed by its single view
+     (and its 14-day window), never by the timer — so it carries
+     no expiresAt field at all (see vo5). It still ages out at
+     30 days: msgExpiresAt falls back to sentAt + 30 days for any
+     message without the field. */
   if(!m || m.type==='notice' || m.viewOnce) return;
-  if(disappearMs>0) m.expiresAt=(m.ts||Date.now())+disappearMs;
+  var ttl=MSG_TTL;
+  if(disappearMs>0 && disappearMs<ttl) ttl=disappearMs;
+  m.expiresAt=(m.ts||Date.now())+ttl;
+}
+function msgExpiresAt(m){
+  /* When a message expires, in ms. A message stamped by this build
+     carries expiresAt; an older message without the field falls back
+     to sentAt + 30 days, so content from before this build ages out
+     under the same rule. Notices never expire (they are not content);
+     a message with no usable timestamp cannot be judged. */
+  if(!m || m.type==='notice') return null;
+  if(typeof m.expiresAt==='number' && isFinite(m.expiresAt)) return m.expiresAt;
+  var t=usableTs(m);
+  return (t!==null) ? t+MSG_TTL : null;
 }
 function isExpired(m, now){
-  if(!m || !m.expiresAt || typeof m.expiresAt!=='number') return false;
+  if(!m) return false;
   if(kept[m.id]) return false;   /* a kept message never disappears */
-  return (now||Date.now())>=m.expiresAt;
+  var exp=msgExpiresAt(m);
+  if(exp===null) return false;
+  return (now||Date.now())>=exp;
+}
+function isPreReset(m){
+  /* True when a message predates the room's one-time wipe cutoff:
+     it must never be shown, stored or re-delivered (see
+     purgeExpired, addMessage, and the boot history load). A message
+     with no usable timestamp cannot be judged, so it is kept. */
+  if(!roomResetAt) return false;
+  var t=usableTs(m);
+  return t!==null && t<roomResetAt;
+}
+var LS_RESET_NOTICE='gc_reset_notice_v1';
+function showResetNotice(){
+  /* The one-time wipe notice: a centred system chip saying the
+     history was cleared and messages now disappear after 30 days.
+     Local only — never published, so every device shows exactly
+     one, and the flag (keyed by the reset cutoff) means it is
+     never posted twice, even across reloads. */
+  if(!roomResetAt) return;
+  var shown=null;
+  try{ shown=localStorage.getItem(LS_RESET_NOTICE); }catch(e){}
+  if(shown===String(roomResetAt)) return;
+  try{ localStorage.setItem(LS_RESET_NOTICE, String(roomResetAt)); }catch(e){}
+  addMessage({type:'notice', id:'reset-notice-'+roomResetAt, fromId:myId, name:myName, ts:roomResetAt, text:'Chat history was cleared — messages now disappear after 30 days'});
 }
 function purgeExpired(){
   var now=Date.now(), removed=false;
-  for(var i=messages.length-1;i>=0;i--){
+  /* Own messages purged here are also deletion-requested from the
+     network (best effort — see requestNostrDeletion /
+     requestBlossomDelete): their Nostr event ids and hosted-video
+     blobs are collected first, then requested once, after the
+     store is clean. Never anyone else's items. */
+  var delEventIds=[], delVideos=[];
+  function dropMessage(i){
     var m=messages[i];
-    if(!m) continue;
-    if(m.viewOnce && !viewOnceViewed[m.id] && isViewOnceExpired(m, now)){
-      /* Unopened View Once past its 14-day window: the media is
-         gone, the placeholder stays as "Expired" (see
-         viewOnceHtml). Nothing is removed from the store. */
-      if(m.data || m.url || m.thumb){ stripViewOnceMedia(m); removed=true; }
-      continue;
-    }
-    if(!isExpired(m, now)) continue;
     /* Drop the message and everything attached to it: in-memory
        media bytes, warm-up, playback position, reactions, pin,
        star, and any pending pin for it. Poll votes and reactions
        for messages no longer in the store are pruned below. */
+    if(m.fromId===myId){
+      var eid=nostrEventIds[m.id];
+      if(eid) delEventIds.push(eid);
+      if(m.type==='hosted-video') delVideos.push(m);
+    }
     if(m.type==='file-offer' && m.fileId){
       if(downloadedMedia[m.fileId]) delete downloadedMedia[m.fileId];
       if(ownMediaUrls[m.fileId]) delete ownMediaUrls[m.fileId];
@@ -7729,6 +7928,27 @@ function purgeExpired(){
     if(i<windowEnd) windowEnd--;
     removed=true;
   }
+  for(var i=messages.length-1;i>=0;i--){
+    var m=messages[i];
+    if(!m) continue;
+    /* The wipe cutoff first: a pre-reset message goes entirely,
+       placeholder and all — even an unopened View Once (its
+       14-day strip below would otherwise leave the placeholder
+       behind forever). */
+    if(isPreReset(m)){ dropMessage(i); continue; }
+    /* Past the 30-day retention (or the sooner timer expiry) the
+       whole message goes — a View Once placeholder included, so
+       nothing lingers past 30 days. */
+    if(isExpired(m, now)){ dropMessage(i); continue; }
+    if(m.viewOnce && !viewOnceViewed[m.id] && isViewOnceExpired(m, now)){
+      /* Unopened View Once past its 14-day window, still inside
+         the 30-day window: the media is gone, the placeholder
+         stays as "Expired" (see viewOnceHtml). Nothing is removed
+         from the store yet. */
+      if(m.data || m.url || m.thumb){ stripViewOnceMedia(m); removed=true; }
+      continue;
+    }
+  }
   if(removed){
     pruneReactions();   /* reactions for messages that just left the store go too */
     prunePollVotes();   /* votes for messages that just left the store go too */
@@ -7736,6 +7956,8 @@ function purgeExpired(){
     saveHistory();
     renderAll();
   }
+  if(delEventIds.length) requestNostrDeletion(delEventIds);
+  for(var d=0;d<delVideos.length;d++) requestBlossomDelete(delVideos[d]);
   /* Group status expiry (24h): the header hides it as soon as its
      life is up — no publish needed, the clock decides everywhere.
      statusShown (set by renderHeader) is what the header is
@@ -8266,7 +8488,9 @@ loadChatTheme(); applyChatTheme();   /* personal wallpaper + bubble colour, or t
 renderHeader();
 loadMediaState();        /* playback positions remembered for this session */
 loadReactions();         /* reaction chips remembered on this device */
+loadNostrEventIds();     /* own messages' Nostr event ids, so a purge can deletion-request them (NIP-09) */
 purgeExpired();          /* messages whose timer ran out while this tab was closed go now (their reactions/votes/pins go too) */
+showResetNotice();       /* one-time notice for the history wipe, once per device */
 setInterval(purgeExpired, 60000);   /* and every minute while open */
 restorePendingUploads(); /* an upload interrupted by a reload comes back as "pick the file again" */
 wireFsPlayer();          /* fullscreen player, swipe, back/Escape, upload pause on hide */

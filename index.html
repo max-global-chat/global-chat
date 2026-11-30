@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#075e54" id="themeColorMeta">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -72,7 +72,7 @@
     --shadow:0 1px 1px rgba(0,0,0,.4);
   }
   *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
-  html,body{height:100%;}
+  html,body{height:100%; overflow:hidden;}
   html{height:100dvh;}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -91,10 +91,22 @@
        instead of the dynamic viewport. (iOS standalone PWA cold
        start is the known exception: there 100dvh can be 59px
        short — the 100vh fallback covers engines that do not
-       support dvh at all.) */
-    width:100%; max-width:900px; height:100vh; height:-webkit-fill-available; height:100dvh;
-    min-height:100vh; min-height:100dvh; background:var(--wa-bg);
+       support dvh at all.)
+       Keyboard: height/min-height use var(--app-height, 100dvh)
+       instead of a bare 100dvh — JS sets --app-height from
+       visualViewport.height when the on-screen keyboard opens, so
+       the shell shrinks with the visible viewport and the header
+       stays at the visible top while the composer sits just above
+       the keyboard. translateY(var(--vv-top)) undoes iOS's panning
+       of the visual viewport, which would otherwise push the header
+       off the top. With the keyboard closed the variables are just
+       the full viewport, so nothing changes. NO transition on
+       height/transform here — it would fight the keyboard
+       animation. */
+    width:100%; max-width:900px; height:100vh; height:-webkit-fill-available; height:var(--app-height, 100dvh);
+    min-height:100vh; min-height:var(--app-height, 100dvh); background:var(--wa-bg);
     display:flex; flex-direction:column; position:relative; overflow:hidden;
+    transform:translateY(var(--vv-top, 0px));
     box-shadow:0 0 24px rgba(0,0,0,.25);
   }
   /* ---------- Header ----------
@@ -409,6 +421,23 @@
     flex:0 0 auto; display:flex; align-items:flex-end; gap:4px; padding:8px 8px calc(8px + env(safe-area-inset-bottom));
     background:var(--composer-bg);
   }
+  /* While the keyboard is open the shell already sits above it (see
+     the visualViewport fit in JS), so the safe-area bottom padding
+     would double up — drop it; the base 8px stays. */
+  html.kb-open #composer{padding-bottom:8px;}
+  /* ---------- Toast (share / copy confirmations) ----------
+     Absolutely positioned inside #app (position:relative), above the
+     composer; shown for ~2.6 s by showToast(). */
+  #toast{
+    position:absolute; left:50%; bottom:84px; transform:translateX(-50%);
+    max-width:calc(100% - 32px); background:#111b21; color:#fff; font-size:14px;
+    padding:10px 16px; border-radius:22px; box-shadow:0 2px 10px rgba(0,0,0,.35);
+    display:none; z-index:40; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  html[data-theme="dark"] #toast{background:#e9edef; color:#111b21;}
+  /* Steps of the install instructions sheet (plain list, roomy). */
+  #installSheetSteps{margin:10px 0 10px 20px; line-height:1.55;}
+  #installSheetSteps li{margin-bottom:8px;}
   .cbtn{
     width:44px; height:44px; min-width:44px; border-radius:50%; border:none; background:transparent;
     font-size:21px; cursor:pointer; flex:0 0 auto; display:flex; align-items:center; justify-content:center;
@@ -691,11 +720,16 @@
     .hdr-btn{padding:8px 10px; font-size:13px;}
     .hdr-btn .lbl-long{display:none;}
     .hdr-btn.primary svg{margin-right:0;}
+    /* The Share button keeps its label on mobile: it is the one
+       visible share action, so it must read "Share" at every width
+       (its span is .lbl-share, not .lbl-long). */
+    #shareHeaderBtn svg{margin-right:4px;}
     #messages{padding:10px 8px 6px;}
     .msg{max-width:88%;}
     .bubble{font-size:15px;}
     .msg img.chat-img,.msg video.chat-video{max-height:55vh;}
     #composer{gap:2px; padding:6px 6px calc(6px + env(safe-area-inset-bottom));}
+    html.kb-open #composer{padding-bottom:6px;}
     #inputWrap{padding:4px 4px 4px 12px;}
     .modal{padding:16px;}
     #emojiPanel{grid-template-columns:repeat(7,1fr);}
@@ -727,7 +761,7 @@
     <button class="hdr-btn icon-btn" id="themeBtn" title="Night vision — dark mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     <button class="hdr-btn icon-btn" id="searchBtn" title="Search in chat" aria-label="Search in chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
     <button class="hdr-btn icon-btn" id="myNameHdrBtn" title="Your display name" aria-label="Your display name — tap to change it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></button>
-    <button class="hdr-btn primary" id="inviteBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> <span class="lbl-long">Invite</span></button>
+    <button class="hdr-btn primary" id="shareHeaderBtn" title="Share this chat" aria-label="Share this chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg> <span class="lbl-share">Share</span></button>
   </header>
 
   <!-- ===== Messages ===== -->
@@ -794,6 +828,8 @@
     <button class="cbtn" id="micBtn" title="Voice note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
     <button id="sendBtn" title="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
   </div>
+  <!-- ===== Toast (share / copy confirmations, shown by showToast()) ===== -->
+  <div id="toast" role="status" aria-live="polite"></div>
   <input type="file" id="fileInput" hidden>
   <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
 
@@ -849,7 +885,7 @@
         <button class="btn ghost" id="metaThemeBtn">Chat theme</button>
       </div>
       <div class="row">
-        <button class="btn ghost" id="installAppBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install app</button>
+        <button class="btn ghost" id="installAppBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install app</button>
       </div>
       <p class="small" id="iosInstallHint" style="display:none">On iPhone: tap Share → Add to Home Screen to save this chat on your home screen.<button class="hint-x" id="iosInstallHintClose" type="button" aria-label="Dismiss">×</button></p>
     </div>
@@ -898,6 +934,7 @@
       <p>Share this link with anyone — there is <b>no member limit</b> and <b>no login</b>.
       They just open it and they are straight in the chat — a unique display name is assigned automatically.</p>
       <div class="invite-link" id="inviteLink"></div>
+      <input type="text" id="shareFallbackInput" readonly style="display:none; width:100%; margin-top:8px;" aria-label="Invite link — long-press to copy">
       <div class="row">
         <button class="btn primary" id="copyLinkBtn">Copy invite link</button>
         <button class="btn ghost" id="shareBtn">Share…</button>
@@ -906,6 +943,18 @@
       <div class="invite-link" id="shareText"></div>
       <div class="row">
         <button class="btn ghost" id="inviteCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Install instructions (shown when no native install prompt is available) ===== -->
+  <div class="modal-bg" id="installSheetBg">
+    <div class="modal">
+      <h2 id="installSheetTitle">Install Global Chat</h2>
+      <ol id="installSheetSteps"></ol>
+      <div class="row">
+        <button class="btn primary" id="installSheetCopyBtn">Copy link</button>
+        <button class="btn ghost" id="installSheetCloseBtn">Close</button>
       </div>
     </div>
   </div>
@@ -5696,19 +5745,43 @@ $('metaThemeBtn').addEventListener('click', function(){ closeMeta(); openThemeMo
 $('themeCloseBtn').addEventListener('click', closeThemeModal);
 /* ---------------- installable app (PWA) ----------------
    A site can NEVER install itself: the visitor always has to tap.
-   Chromium fires beforeinstallprompt; we hold the event and show our
-   own "Install app" button in Group info — never a banner over the
-   chat, never a prompt on page load. prompt() is called ONLY from
-   that button's click handler (a user gesture), and only once: the
-   event is one-shot, so we clear it right after capturing it.
-   iOS Safari has no prompt at all, so iPhone visitors get a short
-   written hint instead — and the Chromium button is never shown there.
-   When the app already runs standalone (installed), both stay hidden.
+   The old design hid the "Install app" button until Chromium fired
+   beforeinstallprompt — but that event is Chromium-only, fires only
+   when Chrome decides to promote the app, and NEVER fires on iOS or
+   inside in-app browsers (WhatsApp/Telegram/Facebook/Instagram), so
+   for a large share of real mobile users the button could never
+   appear at all. The button is therefore ALWAYS visible (in Group
+   info) except when the app is already installed, and its click does
+   the best thing available on that device:
+     1. navigator.install() (Web Install API, desktop progressive
+        enhancement) if present — fall through on failure;
+     2. the held beforeinstallprompt event, if Chromium fired one —
+        prompt() is called ONLY from this click handler (a user
+        gesture), and only once: the event is one-shot, so it is
+        cleared before awaiting userChoice;
+     3. otherwise a plain instructions sheet for THIS device/browser
+        (iOS Safari, Android Chrome, Android in-app browser, desktop)
+        with a Copy link button — the button is never dead.
+   iOS Safari has no prompt at all, so iPhone visitors get the
+   written steps (and keep the small dismissible hint below too).
    The service worker is registered at boot (see below); it only
    caches the app shell, never live chat data. */
 var deferredInstallPrompt = null;
-var pwaStandalone = false;
-try{ pwaStandalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){}
+var pwaInstalled = false;   /* set on appinstalled, so the button hides at once — not only on relaunch */
+/* Installed = running from the home screen/launcher: standalone,
+   fullscreen, minimal-ui, or iOS navigator.standalone. */
+function isAppInstalled(){
+  try{
+    if(pwaInstalled) return true;
+    if(navigator && navigator.standalone === true) return true;
+    if(window.matchMedia){
+      if(window.matchMedia('(display-mode: standalone)').matches) return true;
+      if(window.matchMedia('(display-mode: fullscreen)').matches) return true;
+      if(window.matchMedia('(display-mode: minimal-ui)').matches) return true;
+    }
+  }catch(e){}
+  return false;
+}
 function isIosSafari(){
   try{
     var ua = (navigator && navigator.userAgent) || '';
@@ -5719,16 +5792,40 @@ function isIosSafari(){
     return /iPhone|iPad|iPod/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
   }catch(e){ return false; }
 }
+/* In-app browsers (opened from inside WhatsApp/Telegram/Facebook/
+   Instagram/…) cannot install anything — they have no install prompt
+   and no Add to Home Screen. Detecting them is a UX hint only, never
+   a security decision: the UA strings are easily spoofed, and some
+   apps (Telegram in particular) are hard to tell apart from a plain
+   browser, so an undetected one simply falls through to the generic
+   Android/desktop steps. Instagram and Messenger are checked before
+   the generic Facebook tokens because their UAs carry those too. */
+function getInAppBrowser(ua){
+  ua = ua || '';
+  if(/Instagram/i.test(ua)) return 'Instagram';
+  if(/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua)) return 'Facebook';
+  if(/MessengerForiOS|Orca-Android/i.test(ua)) return 'Messenger';
+  if(/WhatsApp/i.test(ua)) return 'WhatsApp';
+  if(/Telegram/i.test(ua)) return 'Telegram';
+  if(/Line\//i.test(ua)) return 'LINE';
+  if(/KAKAOTALK|BytedanceWebview|musical_ly|Trill|TikTok|Twitter|LinkedInApp|Snapchat|Pinterest|Reddit|MicroMessenger|NAVER|GSA/i.test(ua)) return 'an in-app browser';
+  if(/wv/i.test(ua) && /Android/i.test(ua)) return 'an Android WebView';
+  return null;
+}
 function updateInstallUI(){
   var btn = $('installAppBtn');
-  if(btn) btn.style.display = (!pwaStandalone && deferredInstallPrompt) ? '' : 'none';
+  if(btn) btn.style.display = isAppInstalled() ? 'none' : '';
   var hint = $('iosInstallHint');
   if(hint){
     var dismissed = false;
     try{ dismissed = localStorage.getItem('gc_ios_hint_dismissed') === '1'; }catch(e){}
-    hint.style.display = (!pwaStandalone && !deferredInstallPrompt && isIosSafari() && !dismissed) ? '' : 'none';
+    hint.style.display = (!isAppInstalled() && !deferredInstallPrompt && isIosSafari() && !dismissed) ? '' : 'none';
   }
 }
+/* The beforeinstallprompt listener is registered synchronously here,
+   in the first (and only) script — never after an await or in a lazy
+   chunk, or the event (which can fire milliseconds after load) is
+   missed. */
 if(window.addEventListener){
   window.addEventListener('beforeinstallprompt', function(e){
     try{ e.preventDefault(); }catch(err){}
@@ -5737,21 +5834,166 @@ if(window.addEventListener){
   });
   window.addEventListener('appinstalled', function(){
     deferredInstallPrompt = null;
+    pwaInstalled = true;
     updateInstallUI();
   });
 }
+/* Per-platform install steps. Branch order matters: in-app browsers
+   first (they can neither install nor prompt), then iOS, then
+   Android, then desktop. */
+function installSheetSteps(){
+  var ua = '';
+  try{ ua = (navigator && navigator.userAgent) || ''; }catch(e){}
+  var host = getInAppBrowser(ua);
+  if(host){
+    return {title:'Install Global Chat', steps:[
+      'You are viewing this inside <b>'+host+'</b> — apps cannot be installed from here.',
+      'Tap the <b>⋮</b> or <b>···</b> menu at the top of this screen.',
+      'Tap <b>Open in browser</b> (or Open in Chrome / Open in Safari).',
+      'Once it opens in Chrome, tap <b>Install</b> above — or <b>⋮</b> menu → <b>Add to Home screen</b> → <b>Install</b>.',
+      'Tip: if there is no menu, tap <b>Copy link</b> below and paste it into Chrome.'
+    ]};
+  }
+  if(isIosSafari()){
+    return {title:'Install Global Chat', steps:[
+      'Tap <b>Share</b> — the square with an arrow pointing up. (If you do not see it, tap <b>⋯ More</b> first.)',
+      'Scroll down and tap <b>Add to Home Screen</b>.',
+      'Leave <b>Open as Web App</b> switched on, then tap <b>Add</b>.',
+      'The app icon will appear on your Home Screen.'
+    ]};
+  }
+  if(/Android/i.test(ua)){
+    return {title:'Install Global Chat', steps:[
+      'Tap the <b>⋮</b> menu (top right).',
+      'Tap <b>Add to Home screen</b> — then <b>Install</b> (on some versions this says <b>Install app</b>).',
+      'Tap <b>Install</b> to confirm.',
+      'If you see an <b>Install</b> button in the address bar, you can tap that instead.'
+    ]};
+  }
+  return {title:'Install Global Chat', steps:[
+    'Click the <b>⋮</b> menu (top right) → <b>Cast, save, and share</b> → <b>Install page as app</b>.',
+    'Click <b>Install</b>.',
+    'Or click the install icon in the address bar, if you see one.'
+  ]};
+}
+function showInstallSheet(){
+  var spec = installSheetSteps();
+  var t = $('installSheetTitle'); if(t) t.textContent = spec.title;
+  var ol = $('installSheetSteps');
+  if(ol){
+    ol.innerHTML = '';
+    spec.steps.forEach(function(s){
+      var li = document.createElement('li'); li.innerHTML = s; ol.appendChild(li);
+    });
+  }
+  var bg = $('installSheetBg'); if(bg) bg.classList.add('open');
+}
+function closeInstallSheet(){ var bg=$('installSheetBg'); if(bg) bg.classList.remove('open'); }
 $('installAppBtn').addEventListener('click', async function(){
+  /* 1. Web Install API (desktop progressive enhancement only) — fall
+     through on failure; it is not available on Android/iOS yet. */
+  try{
+    if(navigator && typeof navigator.install === 'function'){ await navigator.install(); return; }
+  }catch(e){ /* fall through to the next path */ }
+  /* 2. The held Chromium prompt, if one fired. */
   var p = deferredInstallPrompt;
-  if(!p) return;
-  deferredInstallPrompt = null;   /* one-shot: clear before prompting */
-  updateInstallUI();              /* hide the button at tap time */
-  try{ await p.prompt(); await p.userChoice; }catch(e){}
+  if(p){
+    deferredInstallPrompt = null;   /* one-shot: clear before prompting */
+    updateInstallUI();
+    try{ await p.prompt(); await p.userChoice; }catch(e){}
+    return;
+  }
+  /* 3. No prompt available: per-platform instructions — never a dead button. */
+  showInstallSheet();
+});
+$('installSheetCloseBtn').addEventListener('click', closeInstallSheet);
+$('installSheetCopyBtn').addEventListener('click', async function(){
+  var ok = await copyTextToClipboard(inviteUrl());
+  if(ok) showToast('Link copied — paste it anywhere to share.');
+  else showToast('Copy this link: ' + inviteUrl());
 });
 $('iosInstallHintClose').addEventListener('click', function(){
   try{ localStorage.setItem('gc_ios_hint_dismissed', '1'); }catch(e){}
   var hint = $('iosInstallHint');
   if(hint) hint.style.display = 'none';
 });
+/* ---------------- keyboard: keep the header visible while typing ----
+   On mobile the on-screen keyboard shrinks only the VISUAL viewport
+   (iOS Safari always; Chrome Android by default since 108), while
+   100vh/100dvh and position:fixed follow the LAYOUT viewport, which
+   does not shrink — so the composer ends up behind the keyboard and
+   iOS additionally PANS the visual viewport (visualViewport.offsetTop
+   grows), pushing a fixed header off the top. The viewport meta now
+   carries interactive-widget=resizes-content, which fixes Chrome
+   Android by making the layout viewport shrink too; the listener
+   below fixes iOS (and any browser that ignores the meta) by sizing
+   the whole flex shell to the visible viewport and translating it by
+   the pan offset: the shell occupies exactly
+   [offsetTop, offsetTop + visualViewport.height], so the header sits
+   at the visual top and the composer just above the keyboard.
+   On Android with resizes-content, vv.height already equals the
+   shrunken innerHeight and offsetTop is 0, so this yields the same
+   numbers — no double compensation. The header stays an in-flow flex
+   child (never position:fixed/sticky); html/body never scroll; only
+   #messages scrolls. Values are recomputed on every event (never
+   cached — iOS 26 can leave stale values after the keyboard closes)
+   and reset on blur. Pinch-zoom (scale > 1.01) is ignored: a zoomed
+   visual viewport is not a keyboard. No transition on the shell
+   height/transform — it would fight the keyboard animation.
+   The shell height changes with the keyboard, so the scroll-restore
+   code (anchor restore after the player closes) still runs on
+   #messages itself and is unaffected — it lands on the same message
+   and offset whatever the shell height is. */
+var _vvFitRaf = 0;
+function setDocVar(name, value){
+  try{
+    var de = document.documentElement; if(!de || !de.style) return;
+    if(typeof de.style.setProperty === 'function') de.style.setProperty(name, value);
+    else de.style[name] = value;
+  }catch(e){}
+}
+function fitToVisibleViewport(){
+  _vvFitRaf = 0;
+  var vv = null;
+  try{ vv = window.visualViewport || null; }catch(e){}
+  if(!vv) return;   /* old browser: the CSS 100dvh fallback stands */
+  var ih = (typeof window.innerHeight === 'number' && window.innerHeight > 0) ? window.innerHeight : 0;
+  var scale = vv.scale || 1;
+  var zoomed = scale > 1.01;
+  var h = zoomed ? ih : Math.round(vv.height || ih || 0);
+  var top = zoomed ? 0 : Math.round(vv.offsetTop || 0);
+  var inp = null; try{ inp = $('msgInput'); }catch(e){}
+  var focused = false;
+  try{ focused = !!(inp && document.activeElement === inp); }catch(e){}
+  var keyboardOpen = focused && !zoomed && ih > 0 && (ih - (vv.height || 0) - (vv.offsetTop || 0)) > 80;
+  setDocVar('--app-height', h > 0 ? h + 'px' : '');
+  setDocVar('--vv-top', top + 'px');
+  try{ document.documentElement.classList.toggle('kb-open', keyboardOpen); }catch(e){}
+  /* Stay at the latest message while typing — but only if the user
+     was already there; never yank a reader who scrolled up. */
+  if(keyboardOpen && atLatest){ try{ scrollBottom(true); }catch(e){} }
+}
+function scheduleFitToVisibleViewport(){
+  if(_vvFitRaf) return; _vvFitRaf = 1;
+  fsRaf(function(){ fitToVisibleViewport(); });
+}
+(function(){
+  var vv = null;
+  try{ vv = window.visualViewport || null; }catch(e){}
+  if(vv && vv.addEventListener){
+    vv.addEventListener('resize', scheduleFitToVisibleViewport);
+    vv.addEventListener('scroll', scheduleFitToVisibleViewport);
+  }
+  if(window.addEventListener) window.addEventListener('resize', scheduleFitToVisibleViewport);
+  var inp = null; try{ inp = $('msgInput'); }catch(e){}
+  if(inp && inp.addEventListener){
+    inp.addEventListener('focus', scheduleFitToVisibleViewport);
+    inp.addEventListener('blur', scheduleFitToVisibleViewport);
+    inp.addEventListener('focusout', scheduleFitToVisibleViewport);
+  }
+  fitToVisibleViewport();
+})();
+
 /* ---------------- my display name (never blocks chatting) ---------------- */
 function openMyName(){
   closeMeta();
@@ -5788,28 +6030,89 @@ $('themeBtn').addEventListener('click', function(){
   applyTheme(cur==='dark' ? 'light' : 'dark');
 });
 
-/* ---------------- invite / share ---------------- */
+/* ---------------- toast (share / copy confirmations) ---------------- */
+var _toastTimer = null;
+function showToast(msg){
+  var t = $('toast'); if(!t) return;
+  t.textContent = msg;
+  t.style.display = 'block';
+  if(_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(function(){ t.style.display = 'none'; }, 2600);
+}
+/* Copy text, best effort: the Clipboard API first, then the legacy
+   textarea + execCommand path (still the working fallback in old
+   browsers and in-app WebViews), then false so the caller can show
+   the link itself. */
+async function copyTextToClipboard(text){
+  if(navigator.clipboard && window.isSecureContext){
+    try{ await navigator.clipboard.writeText(text); return true; }catch(e){}
+  }
+  try{
+    var ta=document.createElement('textarea'); ta.value=text;
+    ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    var ok=false;
+    try{ ok=document.execCommand('copy'); }catch(e2){}
+    document.body.removeChild(ta);
+    return !!ok;
+  }catch(e){ return false; }
+}
+
+/* ---------------- invite / share ----------------
+   The header's Share button is the one visible share action — the
+   old header Invite button opened a modal first; the modal still
+   exists (copy link / share text) but the header now goes straight
+   to the native share sheet. The payload is built synchronously and
+   share() is called directly in the click handler — no await before
+   it, or the gesture expires and the share fails (NotAllowedError).
+   A dismissed sheet is AbortError: the user cancelled, so nothing
+   is shown. Any other failure falls through to the copy-link
+   fallback; if copying fails too, the invite modal opens with the
+   link in a selectable input so it can be copied by hand. */
 function inviteUrl(){ return location.href.split('#')[0]; }
 function openInvite(){
   $('inviteLink').textContent=inviteUrl();
   $('shareText').textContent='Join our Global Chat group — no login, just open and chat: '+inviteUrl();
   $('inviteModalBg').classList.add('open');
 }
-$('inviteBtn').addEventListener('click', openInvite);
+/* Last resort when copying fails: show the link in a selectable
+   readonly input inside the invite modal, so the user can
+   long-press and copy it by hand. */
+function showLinkInSelectableInput(url){
+  var inp=$('shareFallbackInput');
+  if(inp){ inp.value=url; inp.style.display=''; }
+  openInvite();
+  if(inp){ try{ inp.focus(); inp.select(); }catch(e){} }
+}
+function shareChatPayload(){
+  return {
+    title: document.title || 'Global Chat',
+    text: 'Join the Global Chat — open the link to join the conversation.',
+    url: inviteUrl()
+  };
+}
+async function shareChatLink(){
+  var data = shareChatPayload();
+  if(navigator.canShare && navigator.canShare(data)){
+    try{ await navigator.share(data); return; }
+    catch(err){ if(err && err.name === 'AbortError') return; }
+  }else if(navigator.share && !navigator.canShare){
+    try{ await navigator.share(data); return; }
+    catch(err){ if(err && err.name === 'AbortError') return; }
+  }
+  var copied = await copyTextToClipboard(data.url);
+  if(copied){ showToast('Link copied — paste it anywhere to share.'); return; }
+  showToast('Copy this link: ' + data.url);
+  showLinkInSelectableInput(data.url);
+}
+$('shareHeaderBtn').addEventListener('click', shareChatLink);
+$('shareBtn').addEventListener('click', shareChatLink);
 $('inviteCloseBtn').addEventListener('click', function(){ $('inviteModalBg').classList.remove('open'); });
 $('copyLinkBtn').addEventListener('click', async function(){
-  try{ await navigator.clipboard.writeText(inviteUrl()); this.innerHTML='Copied '+IC.check; }
-  catch(e){
-    var ta=document.createElement('textarea'); ta.value=inviteUrl(); document.body.appendChild(ta);
-    ta.select(); try{document.execCommand('copy'); this.innerHTML='Copied '+IC.check;}catch(e2){}
-    document.body.removeChild(ta);
-  }
+  var ok = await copyTextToClipboard(inviteUrl());
+  if(ok){ this.innerHTML='Copied '+IC.check; }
+  else{ showLinkInSelectableInput(inviteUrl()); }
   var b=this; setTimeout(function(){ b.textContent='Copy invite link'; }, 2000);
-});
-$('shareBtn').addEventListener('click', async function(){
-  var text='Join our Global Chat group — no login, just open and chat: '+inviteUrl();
-  if(navigator.share){ try{ await navigator.share({title:'Global Chat', text:text, url:inviteUrl()}); }catch(e){} }
-  else{ try{ await navigator.clipboard.writeText(text); this.innerHTML='Copied '+IC.check; var b=this; setTimeout(function(){ b.textContent='Share…'; },2000); }catch(e){} }
 });
 
 /* ---------------- Replies & reactions (WhatsApp parity) --------------
@@ -8574,7 +8877,7 @@ renderAll();
 renderMembers();
 connect();       /* MQTT, with multi-broker failover */
 nostrConnect();  /* Nostr relays on port 443, for history + fallback */
-updateInstallUI();   /* Install button / iPhone hint (hidden unless installable) */
+updateInstallUI();   /* Install button always visible unless already installed; iPhone hint when relevant */
 /* Service worker: precaches the app shell so the app opens instantly
    on repeat visits. Guarded — browsers without a service worker skip
    it and the app works fine without it. The worker caches the shell

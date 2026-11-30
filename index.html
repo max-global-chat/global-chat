@@ -6,28 +6,40 @@
 <meta name="theme-color" content="#075e54" id="themeColorMeta">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Global Chat">
+<!-- Installable app (PWA): manifest + icons. The manifest's start_url
+     and scope are /global-chat/... while the site lives at the GitHub
+     project path; they become root paths ("/...") when a custom domain
+     goes live (see README). -->
+<link rel="manifest" href="/global-chat/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/global-chat/icons/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/global-chat/icons/apple-touch-icon-180.png">
 <title>Global Chat — One Room, Everyone Welcome</title>
 <meta name="description" content="A WhatsApp-like global chat group. No login — open the link and start chatting. Live for everyone.">
 <!-- Share preview (Open Graph / Twitter). NOTE: crawlers (WhatsApp,
      Telegram, etc.) read these STATIC tags only — they do not run the
      page's live sync, so a shared link's preview always shows this
-     default image/name until a new version is published. There is no
-     Join Now screen in the app any more — opening the link drops the
-     user straight into the live chat. -->
+     default image/name until a new version is published (and already-sent
+     messages keep their old card; a fresh share needs a cache refresh or
+     a new ?v= URL). The image is a 1200x630 JPG under 300 KB, with the
+     group name and logo centred so it survives cropping to a square.
+     There is no Join Now screen in the app any more — opening the link
+     drops the user straight into the live chat. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Global Chat">
-<meta property="og:title" content="Global Chat — One Room, Everyone Welcome">
-<meta property="og:description" content="Join our worldwide group — no login, no account. Just open the link and start chatting live.">
+<meta property="og:title" content="Global Chat — public group chat">
+<meta property="og:description" content="Join the Global Chat group — open in your browser, no account needed.">
 <meta property="og:url" content="https://max-global-chat.github.io/global-chat/">
-<meta property="og:image" content="https://max-global-chat.github.io/global-chat/og-image.png">
+<meta property="og:image" content="https://max-global-chat.github.io/global-chat/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Global Chat — Join Now">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="Global Chat — public group chat">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Global Chat — One Room, Everyone Welcome">
-<meta name="twitter:description" content="Join our worldwide group — no login, no account. Just open the link and start chatting live.">
-<meta name="twitter:image" content="https://max-global-chat.github.io/global-chat/og-image.png">
+<meta name="twitter:title" content="Global Chat — public group chat">
+<meta name="twitter:description" content="Join the Global Chat group — open in your browser, no account needed.">
+<meta name="twitter:image" content="https://max-global-chat.github.io/global-chat/og-image.jpg">
 <style>
   :root{
     --wa-green:#075e54; --wa-green-light:#128c7e; --wa-teal:#25d366;
@@ -598,6 +610,7 @@
   }
   .center{text-align:center;}
   .small{font-size:12.5px; color:var(--wa-muted);}
+  .hint-x{background:none; border:none; color:var(--wa-muted); font-size:18px; line-height:1; cursor:pointer; padding:0 4px; float:right;}
   .invite-link{
     background:var(--invite-bg); border:1px dashed var(--border); border-radius:8px; padding:10px;
     font-size:13px; word-break:break-all; margin:10px 0; user-select:all; color:var(--wa-text);
@@ -835,6 +848,10 @@
       <div class="row">
         <button class="btn ghost" id="metaThemeBtn">Chat theme</button>
       </div>
+      <div class="row">
+        <button class="btn ghost" id="installAppBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install app</button>
+      </div>
+      <p class="small" id="iosInstallHint" style="display:none">On iPhone: tap Share → Add to Home Screen to save this chat on your home screen.<button class="hint-x" id="iosInstallHintClose" type="button" aria-label="Dismiss">×</button></p>
     </div>
   </div>
 
@@ -5634,6 +5651,7 @@ function openMeta(){
   renderStatusSection();
   renderAdminSection();
   renderHeader();
+  updateInstallUI();   /* Install button / iPhone hint reflect the current state */
   $('metaModalBg').classList.add('open');
 }
 function closeMeta(){ $('metaModalBg').classList.remove('open'); pendingMeta=null; }
@@ -5676,6 +5694,64 @@ $('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('status
 $('statusClearBtn').addEventListener('click', function(){ $('statusInput').value=''; setGroupStatus(''); });
 $('metaThemeBtn').addEventListener('click', function(){ closeMeta(); openThemeModal(); });
 $('themeCloseBtn').addEventListener('click', closeThemeModal);
+/* ---------------- installable app (PWA) ----------------
+   A site can NEVER install itself: the visitor always has to tap.
+   Chromium fires beforeinstallprompt; we hold the event and show our
+   own "Install app" button in Group info — never a banner over the
+   chat, never a prompt on page load. prompt() is called ONLY from
+   that button's click handler (a user gesture), and only once: the
+   event is one-shot, so we clear it right after capturing it.
+   iOS Safari has no prompt at all, so iPhone visitors get a short
+   written hint instead — and the Chromium button is never shown there.
+   When the app already runs standalone (installed), both stay hidden.
+   The service worker is registered at boot (see below); it only
+   caches the app shell, never live chat data. */
+var deferredInstallPrompt = null;
+var pwaStandalone = false;
+try{ pwaStandalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }catch(e){}
+function isIosSafari(){
+  try{
+    var ua = (navigator && navigator.userAgent) || '';
+    /* iPhone/iPad/iPod running Safari — not Chrome/Firefox/Edge on iOS,
+       which use CriOS/FxiOS/EdgiOS. (iPadOS 13+ reports a Mac UA, so
+       some iPads are missed; they still reach Add to Home Screen
+       through the browser menu.) */
+    return /iPhone|iPad|iPod/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+  }catch(e){ return false; }
+}
+function updateInstallUI(){
+  var btn = $('installAppBtn');
+  if(btn) btn.style.display = (!pwaStandalone && deferredInstallPrompt) ? '' : 'none';
+  var hint = $('iosInstallHint');
+  if(hint){
+    var dismissed = false;
+    try{ dismissed = localStorage.getItem('gc_ios_hint_dismissed') === '1'; }catch(e){}
+    hint.style.display = (!pwaStandalone && !deferredInstallPrompt && isIosSafari() && !dismissed) ? '' : 'none';
+  }
+}
+if(window.addEventListener){
+  window.addEventListener('beforeinstallprompt', function(e){
+    try{ e.preventDefault(); }catch(err){}
+    deferredInstallPrompt = e;
+    updateInstallUI();
+  });
+  window.addEventListener('appinstalled', function(){
+    deferredInstallPrompt = null;
+    updateInstallUI();
+  });
+}
+$('installAppBtn').addEventListener('click', async function(){
+  var p = deferredInstallPrompt;
+  if(!p) return;
+  deferredInstallPrompt = null;   /* one-shot: clear before prompting */
+  updateInstallUI();              /* hide the button at tap time */
+  try{ await p.prompt(); await p.userChoice; }catch(e){}
+});
+$('iosInstallHintClose').addEventListener('click', function(){
+  try{ localStorage.setItem('gc_ios_hint_dismissed', '1'); }catch(e){}
+  var hint = $('iosInstallHint');
+  if(hint) hint.style.display = 'none';
+});
 /* ---------------- my display name (never blocks chatting) ---------------- */
 function openMyName(){
   closeMeta();
@@ -8498,6 +8574,14 @@ renderAll();
 renderMembers();
 connect();       /* MQTT, with multi-broker failover */
 nostrConnect();  /* Nostr relays on port 443, for history + fallback */
+updateInstallUI();   /* Install button / iPhone hint (hidden unless installable) */
+/* Service worker: precaches the app shell so the app opens instantly
+   on repeat visits. Guarded — browsers without a service worker skip
+   it and the app works fine without it. The worker caches the shell
+   only; live chat data is never cached (see sw.js). */
+if(typeof navigator !== 'undefined' && 'serviceWorker' in navigator){
+  try{ navigator.serviceWorker.register('/global-chat/sw.js').catch(function(){}); }catch(e){}
+}
 /* No Join Now barrier: the user is straight in the chat, ready to type. */
 try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
 </script>

@@ -10,17 +10,17 @@
    Bump CACHE when the shell changes; activate() deletes every older
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
-var CACHE = 'global-chat-v1';
+var CACHE = 'global-chat-v2';
 var SHELL = [
-  '/global-chat/',
-  '/global-chat/index.html',
-  '/global-chat/manifest.webmanifest',
-  '/global-chat/icons/icon-192.png',
-  '/global-chat/icons/icon-512.png',
-  '/global-chat/icons/icon-512-maskable.png',
-  '/global-chat/icons/apple-touch-icon-180.png',
-  '/global-chat/icons/favicon-32.png',
-  '/global-chat/og-image.jpg'
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-512-maskable.png',
+  '/icons/apple-touch-icon-180.png',
+  '/icons/favicon-32.png',
+  '/og-image.jpg'
 ];
 
 self.addEventListener('install', function (e) {
@@ -53,7 +53,7 @@ self.addEventListener('fetch', function (e) {
         }
         return r;
       }).catch(function () {
-        return caches.match('/global-chat/index.html');
+        return caches.match('/index.html');
       })
     );
     return;

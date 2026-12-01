@@ -199,6 +199,24 @@
   .ib-install{flex:0 0 auto; font-size:14px; font-weight:700; color:var(--wa-green-light);}
   #installBannerClose{flex:0 0 auto; border:none; background:none; color:var(--text-dim); font-size:20px; cursor:pointer; width:32px; height:32px; min-width:32px; border-radius:50%; line-height:1; padding:0;}
   #installBannerClose:hover{background:var(--surface-2);}
+  /* ---------- Notification permission prompt (slim banner, like the
+     install banner — never a modal, never blocking the chat) ---------- */
+  #notifPromptWrap{
+    position:absolute; left:0; right:0; top:var(--banner-top, calc(68px + env(safe-area-inset-top, 0px)));
+    z-index:15; display:flex; justify-content:center; pointer-events:none; padding:0 8px;
+  }
+  #notifPrompt{
+    pointer-events:auto; display:flex; align-items:center; gap:10px; width:100%; max-width:520px;
+    background:var(--modal-bg); color:var(--wa-text); border-radius:14px; border:1px solid var(--border);
+    box-shadow:0 6px 24px rgba(0,0,0,.3); padding:10px 12px;
+    opacity:0; visibility:hidden; transform:translateY(-10px);
+    transition:opacity .25s ease, transform .25s ease, visibility .25s;
+  }
+  #notifPrompt.show{opacity:1; visibility:visible; transform:none;}
+  html.kb-open #notifPrompt{opacity:0; visibility:hidden; transform:translateY(-10px);}
+  #notifPrompt .ib-icon svg{width:20px; height:20px;}
+  #notifLaterBtn{flex:0 0 auto; border:none; background:none; color:var(--text-dim); font-size:13px; cursor:pointer; padding:6px 4px; white-space:nowrap;}
+  #notifLaterBtn:hover{color:var(--wa-text);}
   /* ---------- Messages ---------- */
   #messages{
     /* min-height:0 is ESSENTIAL in a flex column: without it the
@@ -844,6 +862,16 @@
     </div>
   </div>
 
+  <!-- ===== Notification permission prompt (slim banner, never a modal) ===== -->
+  <div id="notifPromptWrap">
+    <div id="notifPrompt" role="dialog" aria-label="Notifications">
+      <span class="ib-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+      <span class="ib-text"><b>Get notified about new messages</b><span>When someone writes in the group, you get a notification — even with the app in the background.</span></span>
+      <button class="btn primary" id="notifAllowBtn" type="button">Allow</button>
+      <button id="notifLaterBtn" type="button" aria-label="Not now">Not now</button>
+    </div>
+  </div>
+
   <!-- ===== Messages ===== -->
   <div id="floodBanner" style="display:none" role="status"></div>
   <div id="pagerBar" style="display:none">
@@ -895,6 +923,7 @@
     <button id="attachViewOnceBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> View once photo/video</button>
     <button id="attachPollBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Create a poll</button>
     <button id="attachEventBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Create an event</button>
+    <button id="attachLocBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Share location</button>
   </div>
 
   <!-- ===== Composer ===== -->
@@ -951,6 +980,13 @@
       <label>End-to-end encryption</label>
       <div id="e2eeSection"></div>
       <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: check the safety number below. (No QR code: the number itself is the check — read it out, or copy it, and compare it with the other person's.)</p>
+      <label>Notifications — only on this device</label>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <span class="small" style="margin:0; flex:1 1 auto;">Get notified when someone writes in the group</span>
+        <button class="btn ghost" id="notifToggleBtn" type="button" aria-pressed="true">On</button>
+      </div>
+      <div class="small" id="notifSettingsNote" style="display:none"></div>
+      <p class="small">Notifications appear when the app is in the background. While you are looking at the chat, no notification is shown. Turning this off stops them on this device only — other members are not affected.</p>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
@@ -1361,6 +1397,7 @@ var T_SIGNAL     = TOPIC_BASE + '/signal';
 var T_KEYBUNDLE  = TOPIC_BASE + '/keybundle';   /* E2EE: signed Signal key bundles (see the E2EE section) */
 var T_KEYDIST    = TOPIC_BASE + '/keydist';     /* E2EE: per-recipient sender-key distributions (see the E2EE section) */
 var T_KEYREQ     = TOPIC_BASE + '/keyreq';      /* E2EE: explicit key requests (see E2EE.requestKeys) */
+var T_PUSHSUB    = TOPIC_BASE + '/pushsub';     /* Web Push: a member's push subscription (see Push.ingressSub) */
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
@@ -1828,7 +1865,7 @@ function cleanAdminList(list){
   return out.slice(0,50);
 }
 function saveMetaLocal(){
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, vapidPub:vapid.pub||'', vapidPriv:vapid.priv||'', vapidTs:vapid.ts||0})); }catch(e){}
 }
 function isAdminById(id){
   if(!id) return false;
@@ -2011,7 +2048,22 @@ function applyMeta(data, ts){
       else if(ets>lastE2eeTs){ lastE2eeTs=ets; }
     }
   }
-  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper && !appliedReset && !appliedE2ee) return;
+  /* Group VAPID key (Web Push): the shared keypair that lets any
+     member push to any other member. Newest wins (data.vapidTs) so
+     a generation race converges; when the key changes, every device
+     re-subscribes under the new key (see Push.ensureSubscription).
+     The private key is shared with the whole room by design — see
+     the trade-off note in the Notifications section. */
+  var appliedVapid=false;
+  if(typeof data.vapidPub==='string' && data.vapidPub && typeof data.vapidPriv==='string' && data.vapidPriv){
+    var vts = (typeof data.vapidTs==='number' && isFinite(data.vapidTs)) ? data.vapidTs : gts;
+    if(!vapid.pub || vts > vapid.ts){
+      vapid.pub=data.vapidPub; vapid.priv=data.vapidPriv; vapid.ts=vts; saveVapid();
+      appliedVapid=true;
+      if(typeof Notif!=='undefined' && Notif.enabled()) Push.ensureSubscription(true);
+    }
+  }
+  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper && !appliedReset && !appliedE2ee && !appliedVapid) return;
   saveMetaLocal();
   renderHeader();
   if(appliedAdmins && adminsChanged){
@@ -2564,6 +2616,9 @@ function addMessage(m, opts){
   applyPendingPins(m);
   applyPendingRsvps(m);
   saveHistory();
+  /* Notifications: a fresh message from someone else, while this
+     tab is hidden, shows one collapsed notification (see Notif). */
+  if(typeof Notif!=='undefined') Notif.maybeNotify(m);
   /* Do NOT render synchronously: a burst of arrivals would cost one
      DOM write each. Collect and flush at most every RENDER_BATCH_MS. */
   renderQueue.push(m);
@@ -2797,6 +2852,13 @@ function buildMessageWrap(m, prevDay){
     html+=pollHtml(m);
   }else if(m.type==='event'){
     html+=eventHtml(m);
+  }else if(m.type==='location'){
+    /* A shared location: coordinates + a link to OpenStreetMap (no
+       Google dependency — the link just opens in a new tab). */
+    var locLat=(typeof m.lat==='number' && isFinite(m.lat))?m.lat:0;
+    var locLng=(typeof m.lng==='number' && isFinite(m.lng))?m.lng:0;
+    var osm='https://www.openstreetmap.org/?mlat='+encodeURIComponent(locLat)+'&mlon='+encodeURIComponent(locLng)+'#map=16/'+encodeURIComponent(locLat)+'/'+encodeURIComponent(locLng);
+    html+='<div>'+IC.pin+' <b>Location</b><div class="file-size">'+esc(fmtCoord(locLat))+', '+esc(fmtCoord(locLng))+'</div><a href="'+esc(osm)+'" target="_blank" rel="noopener">Open in OpenStreetMap</a></div>';
   }
   } /* end of the decrypted content (the undecryptable branch above skips it) */
   } /* end of non-deleted content */
@@ -4130,7 +4192,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP], {qos:0}, function(){});
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP], {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* E2EE: the bundle was (re-)published at boot, which usually
@@ -4204,6 +4266,9 @@ function connectToBroker(index){
     }else if(topic===T_KEYREQ){
       /* E2EE: an explicit key request (see E2EE.requestKeys). */
       E2EE.ingressKeyReq(data, 'mqtt');
+    }else if(topic===T_PUSHSUB){
+      /* Web Push: a member's push subscription (see Push.ingressSub). */
+      Push.ingressSub(data);
     }else if(topic===T_REACT){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, 'mqtt');
       else applyReaction(data);
@@ -4415,6 +4480,10 @@ function handleNostrEvent(ev){
     /* E2EE: an explicit key request (see E2EE.requestKeys). */
     E2EE.ingressKeyReq(data, 'nostr');
   }
+  else if(chan==='pushsub'){
+    /* Web Push: a member's push subscription (see Push.ingressSub). */
+    Push.ingressSub(data);
+  }
   else if(chan==='presence'){
     /* Fallback presence (MQTT down): same peer map, cap and 60s
        expiry as the MQTT handler in renderMembers. Ignore our own
@@ -4469,6 +4538,11 @@ function nostrFilters(){
        its sender for keys by name. Ephemeral — a joiner needs
        none of the old ones, so the limit stays small. */
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['keyreq'], limit:20},
+    /* Web Push subscriptions: one per member (endpoint + keys).
+       Limit 20 is enough for a joiner to learn the current
+       members' subscriptions; a member re-publishes its own on
+       every boot, so a stale one is replaced, not missed. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['pushsub'], limit:20},
     /* Presence fallback (see sendPresence): limit 20 and the 120s
        staleness check in handleNostrEvent keep old heartbeats
        from inflating the count for a new joiner. */
@@ -5666,6 +5740,7 @@ function publishMeta(retained){
      re-stamp the timer, or a stale client renaming the group would
      wipe a newer timer with a fresh overall ts. */
   var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
   lastMetaTs = meta.ts;
   saveMetaLocal();
   publish(T_META, meta, {retain: retained!==false, qos:0});
@@ -5739,11 +5814,12 @@ function publishMessage(m){
     var okPub = publish(T_MSG, m);
     if(eligible) nostrPublish('messages', m);
     if(!okPub){ m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll(); }
+    else if(typeof Push!=='undefined') Push.fanout(m);   /* Web Push: wake members whose app is closed (fire-and-forget) */
     return;
   }
   if(eligible && nostrPool){
     nostrPublish('messages', m).then(function(ok){
-      if(ok){ m.pending=false; renderAll(); }
+      if(ok){ m.pending=false; renderAll(); if(typeof Push!=='undefined') Push.fanout(m); }
       else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m);
     });
   }else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX){
@@ -5764,7 +5840,7 @@ async function publishMessageAsync(m){
     }
     var ok=false;
     try{ ok=await E2EE.sendEncrypted(m, T_MSG, 'messages'); }catch(e){ ok=false; }
-    if(ok){ m.pending=false; renderAll(); return true; }
+    if(ok){ m.pending=false; renderAll(); if(typeof Push!=='undefined') Push.fanout(m); return true; }
     m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll();
     return false;
   }
@@ -5795,6 +5871,397 @@ function publishEvent(topic, chan, obj, onFail){
   if(onFail) onFail();
   return Promise.resolve(false);
 }
+/* ---------------- Notifications: new-message alerts + Web Push --------
+   Two layers, both free, no server, nothing collected:
+   LAYER 1 (local, works today): when a message arrives from someone
+     else while this tab is hidden, the app shows one notification
+     through the Service Worker registration (title = group name,
+     body = sender + preview, collapsed by tag so a flood shows the
+     latest with a count). Nothing is shown for my own messages, or
+     while I am looking at the chat. A per-device toggle in Group
+     info (default ON once permission is granted) turns them off.
+     The permission prompt is a slim banner like the install banner:
+     it appears a few seconds after load, "Allow" calls
+     Notification.requestPermission(), "Not now" stays quiet for a
+     day, and a denied permission is never asked about again (Group
+     info explains how to re-enable it in the browser).
+   LAYER 2 (true closed-app push, no server): one shared group VAPID
+     keypair (P-256) lives in the group meta — the private key is
+     shared with all members because the room is public, so anyone
+     who can read the room meta can sign a push for it. Each device
+     subscribes with that public key and shares its subscription
+     (endpoint + p256dh + auth) on the pushsub channel; senders fan
+     out an encrypted (aes128gcm, RFC 8291) push to each known
+     subscription with a VAPID JWT (ES256). The push service
+     decrypts the payload for the recipient's browser — the page and
+     the service worker never see another member's keys — and the
+     service worker only shows a notification for a payload that
+     validates for this group. The endpoint is a per-device wake-up
+     address visible to group members; it carries no message content
+     (the content is encrypted to the recipient's key), but anyone
+     with the shared VAPID key and a known endpoint could send a
+     forged notification — the worker only ever shows text, it
+     cannot run code or exfiltrate data, and a forged push can do no
+     more than display a fake preview. Honest limits: iOS Safari
+     16.4+ supports Web Push only for an installed PWA with
+     permission granted, and background delivery is more limited
+     than on Android — Layer 1 still works whenever the app is open.
+     A sender fans one POST out per known subscription, so push is
+     best-effort in a very large room (capped at 100 targets per
+     message, most recently seen first).
+   GALLERY: there is no install-time gallery permission on the web
+     — access is granted per photo pick through the native picker,
+     which the attach flow already uses. No fake gallery prompt is
+     added. LOCATION: there is no location feature until it is used
+     — "Share location" in the attach menu asks for geolocation only
+     when tapped, and sends a location message (see shareLocation). */
+var LS_NOTIF='gc_notif_v1';        /* {enabled, dismissedAt} — per device */
+var LS_VAPID='gc_vapid_v1';        /* {pub, priv, ts} — the shared group VAPID keypair */
+var LS_PUSHSUBS='gc_pushsubs_v1';  /* {deviceId: {endpoint, p256dh, auth, vk, ts}} */
+var LS_LAST_SUB='gc_pushsub_last_v1';
+var NOTIF_TAG='gc-group';
+var PUSH_TTL=86400;                /* push time-to-live: 1 day */
+var PUSH_MAX_TARGETS=100;          /* fan-out cap per message (most recently seen first) */
+var PUSH_SUB_MAX=50;               /* known subscriptions kept per device */
+var VAPID_SUB='https://global-chat.is-a.dev/';
+function b64urlEncode(u8){
+  var bin='';
+  for(var i=0;i<u8.length;i++) bin+=String.fromCharCode(u8[i]);
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function b64urlDecode(s){
+  s=String(s||'').replace(/-/g,'+').replace(/_/g,'/');
+  while(s.length%4) s+='=';
+  var bin=atob(s), out=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+function b64urlEncodeStr(str){ return b64urlEncode(new TextEncoder().encode(str)); }
+function asBytes(x){
+  if(!x) return new Uint8Array(0);
+  if(typeof x.byteLength==='number' && typeof x.length!=='number') return new Uint8Array(x);   /* ArrayBuffer */
+  if(typeof x.length==='number'){ try{ return new Uint8Array(x.buffer, x.byteOffset||0, x.byteLength||x.length); }catch(e){ try{ return new Uint8Array(x); }catch(e2){ return new Uint8Array(0); } } }
+  return new Uint8Array(0);
+}
+function fmtCoord(v){ var n=Number(v); if(!isFinite(n)) return '0.00000'; return n.toFixed(5); }
+/* The notification preview for one message. An encrypted message
+   this device could not open never leaks its content — it shows
+   "New message" (the sender's name is public anyway). */
+function notifPreview(m){
+  if(!m) return 'New message';
+  if(m._undecryptable) return 'New message';
+  if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
+  if(m.type==='image') return m.viewOnce ? 'View once photo' : 'Photo';
+  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? 'View once video' : 'Video';
+  if(m.type==='audio') return 'Voice note';
+  if(m.type==='file'||m.type==='file-offer') return 'File: '+(m.fileName||'file');
+  if(m.type==='poll') return 'Poll: '+String(m.question||'').replace(/\s+/g,' ').slice(0,80);
+  if(m.type==='event') return 'Event: '+String(m.title||'').replace(/\s+/g,' ').slice(0,80);
+  if(m.type==='sticker') return 'Sticker';
+  if(m.type==='location') return 'Location';
+  if(m.type==='notice') return '';
+  return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
+}
+var notifPrefs={enabled:true, dismissedAt:0};
+try{ var _np=JSON.parse(localStorage.getItem(LS_NOTIF)||'null'); if(_np && typeof _np==='object'){ if(typeof _np.enabled==='boolean') notifPrefs.enabled=_np.enabled; if(typeof _np.dismissedAt==='number') notifPrefs.dismissedAt=_np.dismissedAt; } }catch(e){}
+function saveNotifPrefs(){ try{ localStorage.setItem(LS_NOTIF, JSON.stringify(notifPrefs)); }catch(e){} }
+var vapid={pub:'', priv:'', ts:0};
+try{ var _vp=JSON.parse(localStorage.getItem(LS_VAPID)||'null'); if(_vp && typeof _vp==='object' && typeof _vp.pub==='string' && typeof _vp.priv==='string'){ vapid.pub=_vp.pub; vapid.priv=_vp.priv; vapid.ts=(typeof _vp.ts==='number')?_vp.ts:0; } }catch(e){}
+function saveVapid(){ try{ localStorage.setItem(LS_VAPID, JSON.stringify(vapid)); }catch(e){} }
+var pushSubs={};   /* deviceId -> {endpoint, p256dh, auth, vk, ts} */
+try{ var _ps=JSON.parse(localStorage.getItem(LS_PUSHSUBS)||'null'); if(_ps && typeof _ps==='object') pushSubs=_ps; }catch(e){}
+function savePushSubs(){ try{ localStorage.setItem(LS_PUSHSUBS, JSON.stringify(pushSubs)); }catch(e){} }
+/* ---- Layer 1: local notifications ---- */
+var notifCount=0, notifLastFrom='', notifLastPreview='';
+function notifBody(){
+  if(notifCount<=1) return notifLastFrom+': '+notifLastPreview;
+  return notifCount+' new messages · '+notifLastFrom+': '+notifLastPreview;
+}
+var Notif={
+  supported: function(){ return typeof Notification!=='undefined'; },
+  permission: function(){ try{ return (typeof Notification!=='undefined' && Notification.permission) ? Notification.permission : 'unsupported'; }catch(e){ return 'unsupported'; } },
+  enabled: function(){ return notifPrefs.enabled && this.permission()==='granted'; },
+  setEnabled: function(on){ notifPrefs.enabled=!!on; saveNotifPrefs(); renderNotifSection(); },
+  showLocal: function(title, opts){
+    try{ if(typeof Notification!=='undefined' && Notification.permission==='granted'){ new Notification(title, opts); } }catch(e){}
+  },
+  show: function(title, body){
+    var opts={body:body, tag:NOTIF_TAG, icon:'/icons/icon-192.png', badge:'/icons/favicon-32.png', renotify:false};
+    try{
+      if(typeof navigator!=='undefined' && navigator.serviceWorker && navigator.serviceWorker.ready){
+        navigator.serviceWorker.ready.then(function(reg){
+          if(reg && reg.showNotification){ try{ reg.showNotification(title, opts); }catch(e){} }
+          else Notif.showLocal(title, opts);
+        }).catch(function(){ Notif.showLocal(title, opts); });
+        return;
+      }
+    }catch(e){}
+    Notif.showLocal(title, opts);
+  },
+  closeShown: function(){
+    /* Coming back to the chat clears the collapsed notification. */
+    try{
+      if(typeof navigator!=='undefined' && navigator.serviceWorker && navigator.serviceWorker.ready){
+        navigator.serviceWorker.ready.then(function(reg){
+          if(reg && reg.getNotifications) reg.getNotifications({tag:NOTIF_TAG}).then(function(list){ (list||[]).forEach(function(n){ try{ n.close(); }catch(e){} }); }).catch(function(){});
+        }).catch(function(){});
+      }
+    }catch(e){}
+  },
+  resetCount: function(){ notifCount=0; notifLastFrom=''; notifLastPreview=''; },
+  maybeNotify: function(m){
+    if(!m || m.type==='notice') return;
+    if(m.fromId===myId) return;                       /* never notify for my own messages */
+    if(!Notif.enabled()) return;
+    if(!(typeof document!=='undefined' && document.hidden)) return;   /* only when the user is not looking */
+    var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
+    if(!ts || Date.now()-ts>120000) return;           /* stale / backfilled history never notifies */
+    notifCount++;
+    notifLastFrom=(m.name||'Someone');
+    notifLastPreview=notifPreview(m);
+    Notif.show(groupName, notifBody());
+  },
+  maybeShowPrompt: function(){
+    var p=$('notifPrompt'); if(!p) return;
+    if(!Notif.supported()) return;
+    if(Notif.permission()!=='default') return;        /* granted or denied: never ask again */
+    if(!notifPrefs.enabled) return;                   /* user switched notifications off */
+    if(Date.now()-(notifPrefs.dismissedAt||0)<24*60*60*1000) return;   /* "Not now" = quiet for a day */
+    if($('installBanner') && $('installBanner').classList.contains('show')) return;   /* one slim banner at a time */
+    p.classList.add('show');
+  },
+  hidePrompt: function(){ var p=$('notifPrompt'); if(p) p.classList.remove('show'); },
+  requestPermission: function(){
+    try{
+      if(typeof Notification==='undefined' || !Notification.requestPermission) return Promise.resolve('unsupported');
+      var done=function(r){ if(r==='granted'){ Push.ensureSubscription(); } renderNotifSection(); return r; };
+      var res;
+      try{ res=Notification.requestPermission(function(r){ done(r); }); }catch(e){ return Promise.resolve('denied'); }
+      if(res && res.then) return res.then(function(r){ return done(r); });
+      return Promise.resolve(done(res || Notification.permission));
+    }catch(e){ return Promise.resolve('denied'); }
+  },
+  boot: function(){
+    if(document.addEventListener){
+      document.addEventListener('visibilitychange', function(){
+        if(!document.hidden){ Notif.resetCount(); Notif.closeShown(); }
+      });
+    }
+    if(!Notif.supported()) return;
+    /* Ask once, late, and quietly: 6s after load, then every 10s
+       while the install banner is up, until shown or dismissed. */
+    setTimeout(function(){ Notif.maybeShowPrompt(); }, 6000);
+    var tries=0;
+    var iv=setInterval(function(){
+      tries++;
+      Notif.maybeShowPrompt();
+      var p=$('notifPrompt');
+      if((p && p.classList.contains('show')) || tries>=18 || Notif.permission()!=='default'){ clearInterval(iv); }
+    }, 10000);
+    /* The group VAPID key is minted once, by the first member whose
+       client gets here (see Push.ensureVapid) — no user action. */
+    setTimeout(function(){ Push.ensureVapid(); }, 10000);
+    if(Notif.enabled()) Push.ensureSubscription();
+  }
+};
+$('notifAllowBtn').addEventListener('click', function(){
+  Notif.hidePrompt();
+  Notif.requestPermission();
+});
+$('notifLaterBtn').addEventListener('click', function(){
+  notifPrefs.dismissedAt=Date.now(); saveNotifPrefs();
+  Notif.hidePrompt();
+});
+function renderNotifSection(){
+  var btn=$('notifToggleBtn'); if(!btn) return;
+  var perm=Notif.permission();
+  btn.textContent=notifPrefs.enabled ? 'On' : 'Off';
+  btn.setAttribute('aria-pressed', notifPrefs.enabled ? 'true' : 'false');
+  var note=$('notifSettingsNote');
+  if(note){
+    if(perm==='unsupported'){ note.style.display='block'; note.textContent='Notifications are not supported in this browser.'; }
+    else if(perm==='denied'){ note.style.display='block'; note.textContent='Notifications are blocked for this site — turn them on in your browser\u2019s site settings to get them.'; }
+    else if(perm==='default'){ note.style.display='block'; note.textContent='Notifications are not turned on yet — tap Allow in the prompt above, or turn them on here.'; }
+    else note.style.display='none';
+  }
+}
+$('notifToggleBtn').addEventListener('click', function(){
+  if(Notif.permission()==='denied'){ renderNotifSection(); return; }   /* cannot re-ask: the browser blocks it */
+  if(!notifPrefs.enabled && Notif.permission()==='default'){ Notif.requestPermission(); return; }
+  Notif.setEnabled(!notifPrefs.enabled);
+});
+/* ---- Layer 2: Web Push (closed-app wake-ups, no server) ---- */
+var Push={
+  vapidPub: function(){ return vapid.pub; },
+  ensureVapid: async function(){
+    if(vapid.pub && vapid.priv) return true;
+    if(typeof crypto==='undefined' || !crypto.subtle || !crypto.subtle.generateKey) return false;
+    try{
+      var kp=await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign','verify']);
+      var pubRaw=new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+      var privJwk=await crypto.subtle.exportKey('jwk', kp.privateKey);
+      vapid.pub=b64urlEncode(pubRaw);
+      vapid.priv=JSON.stringify(privJwk);
+      vapid.ts=Date.now();
+      saveVapid();
+      /* Share the group key so every member can push. Gated on the
+         meta having arrived (lastMetaTs>0): publishing before the
+         retained meta lands would clobber the live group name with
+         our local defaults. If the meta has not arrived yet, the
+         next publishMeta (any name/logo/timer change) carries the
+         keys, and applyMeta adopts a newer key from anyone else. */
+      if(lastMetaTs>0) publishMeta();
+      else setTimeout(function(){ if(vapid.pub && lastMetaTs>0) publishMeta(); }, 10000);
+      return true;
+    }catch(e){ return false; }
+  },
+  ensureSubscription: async function(force){
+    try{
+      if(!Notif.enabled()) return null;
+      if(!vapid.pub){ await Push.ensureVapid(); if(!vapid.pub) return null; }
+      if(typeof navigator==='undefined' || !navigator.serviceWorker || !navigator.serviceWorker.ready) return null;
+      var reg=await navigator.serviceWorker.ready;
+      if(!reg || !reg.pushManager) return null;
+      var sub=null;
+      try{ sub=await reg.pushManager.getSubscription(); }catch(e){ sub=null; }
+      var needNew=!sub;
+      if(sub){
+        try{
+          var key=sub.options && sub.options.applicationServerKey;
+          if(b64urlEncode(asBytes(key))!==vapid.pub) needNew=true;
+        }catch(e){ needNew=true; }
+      }
+      if(needNew){
+        try{ sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64urlDecode(vapid.pub)}); }catch(e){ return null; }
+      }
+      if(!sub) return null;
+      var js=null;
+      try{ js=sub.toJSON(); }catch(e){ js=null; }
+      if(!js || !js.endpoint || !js.keys || !js.keys.p256dh || !js.keys.auth) return null;
+      var payload={v:1, id:myId, sub:{endpoint:js.endpoint, keys:{p256dh:js.keys.p256dh, auth:js.keys.auth}}, vk:vapid.pub, ts:Date.now()};
+      var last=null;
+      try{ last=JSON.parse(localStorage.getItem(LS_LAST_SUB)||'null'); }catch(e){}
+      if(!force && last && last.endpoint===js.endpoint && last.keys && last.keys.p256dh===js.keys.p256dh) return sub;
+      try{ localStorage.setItem(LS_LAST_SUB, JSON.stringify(payload.sub)); }catch(e){}
+      publish(T_PUSHSUB, payload);
+      if(isNostrEligible(payload)) nostrPublish('pushsub', payload);
+      return sub;
+    }catch(e){ return null; }
+  },
+  ingressSub: function(data){
+    if(!data || data.id===myId) return;
+    if(typeof data.id!=='string' || !data.id) return;
+    if(!data.sub || typeof data.sub.endpoint!=='string' || !/^https:\/\//.test(data.sub.endpoint)) return;
+    if(!data.sub.keys || typeof data.sub.keys.p256dh!=='string' || typeof data.sub.keys.auth!=='string') return;
+    var ts=(typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : Date.now();
+    var old=pushSubs[data.id];
+    if(old && old.ts>ts) return;   /* stale copy */
+    pushSubs[data.id]={endpoint:data.sub.endpoint, p256dh:data.sub.keys.p256dh, auth:data.sub.keys.auth, vk:(typeof data.vk==='string')?data.vk:'', ts:ts};
+    /* Cap the store: a huge room must not grow localStorage without
+       bound — keep the most recently seen subscriptions. */
+    var ids=Object.keys(pushSubs);
+    if(ids.length>PUSH_SUB_MAX){
+      ids.sort(function(a,b){ return (pushSubs[a].ts||0)-(pushSubs[b].ts||0); });
+      for(var i=0;i<ids.length-PUSH_SUB_MAX;i++) delete pushSubs[ids[i]];
+    }
+    savePushSubs();
+  },
+  /* RFC 8291 aes128gcm: ECDH to the recipient's p256dh key, HKDF
+     with the "WebPush: info" context, AES-128-GCM. Body = salt ||
+     record-size (4096) || key-id length (65) || sender public key ||
+     ciphertext. The recipient's push service decrypts it with the
+     subscription's private key — the page and the worker never see
+     the plaintext of another member's push. */
+  encryptPayload: async function(p256dhB64, payload){
+    var subtle=crypto.subtle;
+    var recipientPubRaw=b64urlDecode(p256dhB64);
+    var recipientPub=await subtle.importKey('raw', recipientPubRaw, {name:'ECDH', namedCurve:'P-256'}, false, []);
+    var eph=await subtle.generateKey({name:'ECDH', namedCurve:'P-256'}, true, ['deriveBits']);
+    var ephPubRaw=new Uint8Array(await subtle.exportKey('raw', eph.publicKey));
+    var shared=await subtle.deriveBits({name:'ECDH', public:recipientPub}, eph.privateKey, 256);
+    var salt=crypto.getRandomValues(new Uint8Array(16));
+    var prk=await subtle.importKey('raw', shared, {name:'HKDF'}, false, ['deriveBits']);
+    var info=new Uint8Array(14+65+65);
+    info.set(new TextEncoder().encode('WebPush: info'), 0);
+    info[13]=0;
+    info.set(recipientPubRaw, 14);
+    info.set(ephPubRaw, 14+65);
+    var cek=new Uint8Array(await subtle.deriveBits({name:'HKDF', hash:'SHA-256', salt:salt, info:info}, prk, 128));
+    var nonceInfo=new TextEncoder().encode('Content-Encoding: nonce\0');
+    var nonce=new Uint8Array(await subtle.deriveBits({name:'HKDF', hash:'SHA-256', salt:salt, info:nonceInfo}, prk, 96));
+    var cekKey=await subtle.importKey('raw', cek, {name:'AES-GCM'}, false, ['encrypt']);
+    var ct=new Uint8Array(await subtle.encrypt({name:'AES-GCM', iv:nonce}, cekKey, new TextEncoder().encode(JSON.stringify(payload))));
+    var out=new Uint8Array(16+4+1+65+ct.length);
+    out.set(salt, 0);
+    out[16]=0; out[17]=0; out[18]=0x10; out[19]=0x00;   /* record size 4096 */
+    out[20]=65;                                          /* key id length = sender public key */
+    out.set(ephPubRaw, 21);
+    out.set(ct, 21+65);
+    return out;
+  },
+  /* VAPID JWT (RFC 8292): ES256 over header.claims, signed with the
+     shared group private key; aud is the push service origin. */
+  vapidAuth: async function(endpoint){
+    var m=/^https:\/\/[^\/]+/.exec(String(endpoint||''));
+    if(!m) return null;
+    var header={typ:'JWT', alg:'ES256'};
+    var claims={aud:m[0], exp:Math.floor(Date.now()/1000)+12*3600, sub:VAPID_SUB};
+    var unsigned=b64urlEncodeStr(JSON.stringify(header))+'.'+b64urlEncodeStr(JSON.stringify(claims));
+    var privJwk=null;
+    try{ privJwk=JSON.parse(vapid.priv); }catch(e){ return null; }
+    try{
+      var key=await crypto.subtle.importKey('jwk', privJwk, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']);
+      var sig=new Uint8Array(await crypto.subtle.sign({name:'ECDSA', hash:'SHA-256'}, key, new TextEncoder().encode(unsigned)));
+      return 'vapid t='+unsigned+'.'+b64urlEncode(sig)+', k='+vapid.pub;
+    }catch(e){ return null; }
+  },
+  /* Fan out a push to every known member subscription (except my
+     own — I never push to myself). Fire-and-forget: a dead endpoint
+     must never break the send, and a failed push never blocks the
+     message itself. */
+  fanout: async function(m){
+    try{
+      if(!vapid.pub || !vapid.priv) return;
+      var ids=Object.keys(pushSubs);
+      if(!ids.length) return;
+      if(typeof fetch!=='function') return;
+      var payload={g:TOPIC_BASE, t:groupName, from:(m && m.name)||'Someone', preview:notifPreview(m)};
+      ids.sort(function(a,b){ return (pushSubs[b].ts||0)-(pushSubs[a].ts||0); });
+      var targets=ids.slice(0, PUSH_MAX_TARGETS);
+      for(var i=0;i<targets.length;i++){
+        var s=pushSubs[targets[i]];
+        if(!s || !s.endpoint) continue;
+        if(s.vk && s.vk!==vapid.pub) continue;   /* made under a different group key — I cannot sign for it */
+        try{
+          var body=await Push.encryptPayload(s.p256dh, payload);
+          var auth=await Push.vapidAuth(s.endpoint);
+          if(!auth) continue;
+          var res=await fetch(s.endpoint, {method:'POST', headers:{'Authorization':auth, 'Content-Encoding':'aes128gcm', 'TTL':String(PUSH_TTL)}, body:body});
+          if(res && (res.status===410 || res.status===404)){ delete pushSubs[targets[i]]; savePushSubs(); }
+        }catch(e){ /* one dead endpoint must never break the rest */ }
+      }
+    }catch(e){}
+  }
+};
+/* ---- Share location (attach menu) ----
+   There is no location permission at install — geolocation is asked
+   for only when the user taps this, exactly when it is used. A
+   denial (or an unavailable device) sends nothing, just a toast. */
+function shareLocation(){
+  if(typeof navigator==='undefined' || !navigator.geolocation){
+    showToast('Location is not available on this device.');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var lat=pos && pos.coords ? pos.coords.latitude : null;
+    var lng=pos && pos.coords ? pos.coords.longitude : null;
+    if(typeof lat!=='number' || typeof lng!=='number' || !isFinite(lat) || !isFinite(lng)){ showToast('Could not read your location.'); return; }
+    sendMessage({type:'location', lat:lat, lng:lng, accuracy:(pos.coords.accuracy||0)});
+  }, function(){
+    showToast('Could not get your location — permission was denied or is unavailable.');
+  }, {timeout:10000, maximumAge:60000});
+}
+$('attachLocBtn').addEventListener('click', function(){ closeAttachMenu(); shareLocation(); });
 function sendMessage(m, opts){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
   stampExpiry(m);   /* disappearing-messages timer: new messages carry their expiry (notices and View Once exempt) */
@@ -6969,6 +7436,7 @@ function openMeta(){
   renderStatusSection();
   renderAdminSection();
   renderE2EESection();   /* encryption state + per-member safety numbers */
+  renderNotifSection();   /* per-device notifications toggle + permission state */
   renderHeader();
   updateInstallUI();   /* Install button / iPhone hint reflect the current state */
   $('metaModalBg').classList.add('open');
@@ -7536,6 +8004,7 @@ function replySnippet(m){
   if(m.type==='audio') return 'Voice note';
   if(m.type==='sticker'){ var st2=stickerById(m.stickerId); return st2 ? ('Sticker: '+st2.name) : 'Sticker'; }
   if(m.type==='file'||m.type==='file-offer') return m.fileName||'File';
+  if(m.type==='location') return 'Location';
   return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
 }
 function quoteHtml(rt){
@@ -7878,6 +8347,11 @@ function forwardMessage(m){
        RSVPs belong to the original event, keyed by its id. */
     nm.type='event'; nm.title=m.title; nm.when=m.when; nm.location=m.location||''; nm.description=m.description||''; nm.cancelled=false;
     if(m.editedTs) nm.editedTs=m.editedTs;
+  }
+  else if(m.type==='location'){
+    /* A forwarded location is just the same coordinates — no
+       permission is needed to forward one already in the chat. */
+    nm.type='location'; nm.lat=m.lat; nm.lng=m.lng; nm.accuracy=m.accuracy||0;
   }
   else return null;   /* an unknown type is never forwarded */
   /* A reply keeps its quote — the forwarded copy quotes the same
@@ -9413,6 +9887,7 @@ function searchTextOf(m){
   }
   if(m.text) parts.push(m.text);
   if(m.fileName) parts.push(m.fileName);
+  if(m.type==='location' && typeof m.lat==='number' && typeof m.lng==='number') parts.push('location '+m.lat+' '+m.lng);
   if(m.type==='sticker'){ var st=stickerById(m.stickerId); if(st) parts.push('sticker '+st.name); }
   return parts.join(' ');
 }
@@ -10284,6 +10759,9 @@ setTimeout(function(){ installBannerReady = true; maybeShowInstallBanner(); }, 1
 if(typeof navigator !== 'undefined' && 'serviceWorker' in navigator){
   try{ navigator.serviceWorker.register('/sw.js').catch(function(){}); }catch(e){}
 }
+/* Notifications: the permission prompt (Layer 1) and the Web Push
+   subscription (Layer 2) start here — never blocking the chat. */
+try{ Notif.boot(); }catch(e){}
 /* No Join Now barrier: the user is straight in the chat, ready to type. */
 try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
 </script>

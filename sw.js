@@ -69,3 +69,47 @@ self.addEventListener('fetch', function (e) {
     })
   );
 });
+
+/* Web Push (see the Notifications section in index.html): a push
+   event carries a payload the push service already decrypted for
+   this device (the sender encrypted it to this subscription's
+   p256dh key). Only a payload that validates for this group
+   (g === 'max-global-chat-v1', string from/preview) shows a
+   notification; anything else — data-less, wrong group, malformed
+   — is ignored silently: no notification, no error. The tag
+   collapses repeats so a flood shows the latest with a count,
+   same as the in-page notifications. */
+var PUSH_GROUP = 'max-global-chat-v1';
+var pushCount = 0;
+self.addEventListener('push', function (e) {
+  var data = null;
+  try { if (e.data) data = e.data.json(); } catch (err) { data = null; }
+  if (!data || data.g !== PUSH_GROUP || typeof data.from !== 'string' || typeof data.preview !== 'string') return;
+  pushCount++;
+  var title = (typeof data.t === 'string' && data.t) ? data.t : 'Global Chat';
+  var body = pushCount > 1
+    ? (pushCount + ' new messages · ' + data.from + ': ' + data.preview)
+    : (data.from + ': ' + data.preview);
+  var show = self.registration.showNotification(title, {
+    body: body, tag: 'gc-group',
+    icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png'
+  });
+  if (e.waitUntil) e.waitUntil(show);
+});
+
+/* Tapping a notification focuses the app if it is open, or opens
+   it if it is not — same behaviour for Layer 1 (in-page) and
+   Layer 2 (push) notifications, since both use the same tag. */
+self.addEventListener('notificationclick', function (e) {
+  if (e.notification && e.notification.close) e.notification.close();
+  pushCount = 0;
+  var open = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].url && list[i].url.indexOf(self.location.origin) === 0) {
+        if (list[i].focus) return list[i].focus();
+      }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow('/');
+  });
+  if (e.waitUntil) e.waitUntil(open);
+});

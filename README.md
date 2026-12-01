@@ -149,6 +149,67 @@ root), loaded by a `<script type="module">` at the end of `index.html`.
   localStorage fallback; losing them (clearing site data) means a new
   identity — old messages stay unreadable to that device.
 
+## Notifications
+
+When a message arrives in the group, members get a notification like
+WhatsApp — no server, no account, nothing collected, everything free.
+
+- **Layer 1 — local notifications (works today):** when a message from
+  someone else arrives while the tab is hidden (installed PWA, or a
+  background tab), the app shows one notification through the Service
+  Worker: title = group name, body = sender + preview (text truncated;
+  "Photo" / "Video" / "Voice note" / "File: name" for media). Repeats
+  collapse into one notification with a count ("3 new messages").
+  Tapping it focuses or opens the app. No notification is shown for
+  your own messages, or while you are looking at the chat. An
+  encrypted message you could not open never leaks its content — it
+  shows "New message". A per-device **Notifications** on/off toggle in
+  Group info (default ON once permission is granted) turns them off
+  on this device only. The permission prompt is a slim banner that
+  appears a few seconds after load: "Allow" calls
+  `Notification.requestPermission()`; "Not now" stays quiet for a day;
+  a denied permission is never asked about again — Group info explains
+  how to re-enable it in the browser's site settings.
+- **Layer 2 — Web Push (closed-app wake-ups, no server):** one shared
+  group VAPID keypair (P-256) lives in the group meta — the **private
+  key is shared with all members** because the room is public, so
+  anyone who can read the room meta can sign a push for it. Each
+  device subscribes with that public key and shares its subscription
+  (endpoint + `p256dh` + `auth`) on the `pushsub` channel (MQTT topic
+  `…/pushsub`, Nostr channel `pushsub`); senders fan out an encrypted
+  push (aes128gcm, RFC 8291) to each known subscription with a VAPID
+  JWT (ES256), built with platform WebCrypto — no new dependencies.
+  The payload is minimal (`{g, t, from, preview}`) and is encrypted to
+  the recipient's key, so only that device's browser can read it; the
+  service worker only shows a notification for a payload that
+  validates for this group, and ignores data-less or invalid pushes
+  silently. Dead endpoints (410/404) are dropped. Subscriptions are
+  re-published on boot and re-created if the group key changes (newest
+  key wins, so a generation race converges).
+- **Honest limits and trade-offs:** the push endpoint is a per-device
+  wake-up address visible to group members — it carries no message
+  content, but anyone with the shared VAPID key and a known endpoint
+  could send a forged notification (the worker only ever shows text;
+  it cannot run code or exfiltrate data). A sender fans one POST out
+  per known subscription, so push is best-effort in a very large room
+  (capped at 100 targets per message, most recently seen first). iOS
+  Safari 16.4+ supports Web Push only for an installed PWA with
+  permission granted, and background delivery is more limited than on
+  Android — Layer 1 still works whenever the app is open. A push only
+  wakes the app; the message itself still travels over MQTT/Nostr.
+- **Permissions — gallery and location:** there is no install-time
+  gallery permission on the web — access is granted per photo pick
+  through the native picker, which the attach flow already uses, so no
+  gallery prompt is added. Location is asked for only when used:
+  attach → **Share location** requests geolocation, then sends a
+  location message (coordinates + an OpenStreetMap link, no Google
+  dependency). A denial or an unavailable device sends nothing, just a
+  toast. Location messages are searchable and forwardable like any
+  other message.
+- **What is NOT collected:** no phone numbers, no contact list, no
+  email, no location history — the only thing a member's device shares
+  for push is its own subscription endpoint, and only with the group.
+
 ## Anti-tampering
 
 All configuration (broker URL, topic namespace, limits) is fixed constants in

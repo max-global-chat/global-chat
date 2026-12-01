@@ -1834,7 +1834,7 @@ function bindRoom(id){
 function resetRoomState(entry){
   groupName=(entry && entry.name) ? entry.name : 'Global Chat';
   groupLogo=(entry && entry.logo) ? entry.logo : '';
-  e2eeOn=false; lastE2eeTs=0; lastMetaTs=0; lastDisappearTs=0; disappearMs=0;
+  e2eeOn=false; lastE2eeTs=0; lastMetaTs=0; lastDisappearTs=0; lastNameTs=0; lastLogoTs=0; disappearMs=0;
   admins=[]; lastAdminsTs=0; lastAdminsBy=''; lastDisappearBy='';
   groupStatus=null; lastStatusTs=0; sharedWallpaper='default'; lastWallpaperTs=0;
   roomResetAt=(currentGroupId===DEFAULT_GROUP_ID ? ROOM_RESET_AT : 0);
@@ -1948,6 +1948,11 @@ function createGroup(name, logo){
   saveGroups();
   switchGroup(id);
   admins=[{id:myId, name:myName}]; lastAdminsTs=Date.now(); lastAdminsBy=myId;
+  /* The creator names the group: the name (and any logo) get fresh
+     per-field clocks, like the admin list above — otherwise a later
+     publish from a client that joined before the name arrived could
+     wipe the creator's name with the registry default. */
+  lastNameTs=Date.now(); lastLogoTs=Date.now();
   try{ publishMeta(true); }catch(e){}
   return id;
 }
@@ -3404,6 +3409,8 @@ var e2eeOn = false;                  /* room flag: encrypted sending is on (see 
 var lastE2eeTs = 0;                  /* timestamp of the last e2ee-flag change this client knows */
 var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
 var lastDisappearTs = 0;   /* timestamp of the last disappearing-timer change this client knows about (see applyMeta) */
+var lastNameTs = 0;        /* timestamp of the last group-name change this client knows (see applyMeta) */
+var lastLogoTs = 0;        /* timestamp of the last group-logo change this client knows (see applyMeta) */
 /* ---- 30-day retention + one-time history wipe (1 Dec 2026) ----
    ROOM_RESET_AT is the one-time wipe: every message older than it
    is hidden and purged by every client on the new build (see
@@ -3506,6 +3513,10 @@ try{
     /* Pre-fix saves have no disappearTs: fall back to the meta ts, which
        is the time of the last meta this client applied. */
     lastDisappearTs = (typeof savedMeta.disappearTs==='number' && isFinite(savedMeta.disappearTs)) ? savedMeta.disappearTs : (savedMeta.ts || 0);
+    /* Pre-fix saves have no nameTs/logoTs: fall back to the meta ts,
+       the time of the last meta this client applied. */
+    lastNameTs = (typeof savedMeta.nameTs==='number' && isFinite(savedMeta.nameTs)) ? savedMeta.nameTs : (savedMeta.ts || 0);
+    lastLogoTs = (typeof savedMeta.logoTs==='number' && isFinite(savedMeta.logoTs)) ? savedMeta.logoTs : (savedMeta.ts || 0);
     if(Array.isArray(savedMeta.admins)) admins=cleanAdminList(savedMeta.admins);
     lastAdminsTs = (typeof savedMeta.adminsTs==='number' && isFinite(savedMeta.adminsTs)) ? savedMeta.adminsTs : (savedMeta.ts || 0);
     lastAdminsBy = (typeof savedMeta.adminsBy==='string') ? savedMeta.adminsBy : '';
@@ -3571,7 +3582,7 @@ function cleanAdminList(list){
   return out.slice(0,50);
 }
 function saveMetaLocal(){
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, vapidPub:vapid.pub||'', vapidPriv:vapid.priv||'', vapidTs:vapid.ts||0})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, nameTs:lastNameTs, logoTs:lastLogoTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, vapidPub:vapid.pub||'', vapidPriv:vapid.priv||'', vapidTs:vapid.ts||0})); }catch(e){}
 }
 function isAdminById(id){
   if(!id) return false;
@@ -3637,11 +3648,40 @@ function applyMeta(data, ts){
   if(!dmRoom && typeof data.name!=='string') return;
   var gts = (typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : (ts || Date.now());
   var appliedName=false, appliedTimer=false;
-  if(!dmRoom && gts >= lastMetaTs){
-    lastMetaTs = gts;
-    if(data.name.trim()) groupName = data.name.trim().slice(0,40);
-    groupLogo = (typeof data.logo==='string') ? data.logo : '';
+  /* Group name and logo have their OWN clocks (data.nameTs /
+     data.logoTs), like the timer's disappearTs and the admin list's
+     adminsTs. LIVE BUG FIXED (2 Dec 2026): the name/logo used to
+     ride the whole-meta ts alone, so ANY publish with a fresh
+     whole-meta ts — a device that had not opened the app since
+     before the logo change, a slow backfill (relays are often 0/2),
+     the 24h E2EE epoch rotation, a VAPID mint, any settings change
+     — carried its stale local name/logo and every client accepted
+     it: a logo set minutes earlier was wiped room-wide. Now a stale
+     publish's old nameTs/logoTs loses to the newer clocks, and a
+     newer name/logo wins even when its whole-meta ts is older. A
+     missing clock (clients on older builds) falls back to the
+     whole-object ts, exactly like the other per-field clocks. A
+     logo removal stamps a fresh logoTs (see the Remove button), so
+     the clear propagates room-wide and a stale republish cannot
+     resurrect the logo — same pattern as the status clear. The
+     whole-meta ts still advances whenever a newer meta arrives: it
+     is the "newest meta seen" marker the republish/VAPID gates use,
+     not a field gate. An empty name is never a change (the UI
+     requires a name), so it never advances the name clock. */
+  if(!dmRoom && gts > lastMetaTs) lastMetaTs = gts;
+  var nts = (typeof data.nameTs==='number' && isFinite(data.nameTs)) ? data.nameTs : gts;
+  if(!dmRoom && typeof data.name==='string' && nts >= lastNameTs){
     appliedName=true;
+    var nn=data.name.trim().slice(0,40);
+    if(nn && nn!==groupName){ groupName=nn; lastNameTs=nts; }
+    else if(nts>lastNameTs){ lastNameTs=nts; }
+  }
+  var lts = (typeof data.logoTs==='number' && isFinite(data.logoTs)) ? data.logoTs : gts;
+  if(!dmRoom && lts >= lastLogoTs){
+    appliedName=true;
+    var nl=(typeof data.logo==='string') ? data.logo : '';
+    if(nl!==groupLogo){ groupLogo=nl; lastLogoTs=lts; }
+    else if(lts>lastLogoTs){ lastLogoTs=lts; }
   }
   /* Multi-group: a live meta is the room's current name/logo — the
      groups screen follows it. */
@@ -6989,11 +7029,15 @@ var E2EE = (function(){
   }
 
   /* The group-meta e2ee flag is flipped once, by the first member on
-     the new build. Ten seconds after boot the client has the current
-     meta (MQTT retained + Nostr backfill arrive within a second or
-     two of connect), so this publish cannot clobber a newer name or
-     logo with a stale local copy. One-way: applyMeta never flips it
-     back. */
+     the new build. Ten seconds after boot the client has usually
+     seen the current meta — but "usually" is not a guarantee: a slow
+     backfill (relays are often 0/2) can leave this client stale, and
+     this publish carries a FRESH whole-meta ts. That used to clobber
+     a newer name/logo with the stale local copy (the 2 Dec 2026
+     vanishing-logo bug). It cannot any more: the name/logo now ride
+     their OWN clocks (nameTs/logoTs, see applyMeta), and this publish
+     carries the clocks this client knows, so a stale name/logo loses
+     to the newer ones. One-way: applyMeta never flips it back. */
   function flipE2ee(){
     if(e2eeOn || !booted) return;
     /* DMs are always encrypted — switchRoom sets e2eeOn directly, so
@@ -7587,7 +7631,7 @@ function publishMeta(retained){
   if(isDM(currentGroupId)){
     meta = {v:1, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
-    meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+    meta = {v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
   }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
   lastMetaTs = meta.ts;
@@ -7607,8 +7651,8 @@ function republishMeta(){
      meta has arrived, so this cannot clobber the live name with
      local defaults), and the original ts means this copy can never
      win over a newer change (see applyMeta: receivers judge by the
-     payload's own ts, and per-field clocks guard the timer, admins,
-     status, wallpaper and VAPID key separately). */
+     payload's own ts, and per-field clocks guard the name, logo,
+     timer, admins, status, wallpaper and VAPID key separately). */
   if(lastMetaTs<=0) return false;
   var meta;
   if(isDM(currentGroupId)){
@@ -7616,7 +7660,7 @@ function republishMeta(){
        VAPID) with its original ts — see publishMeta. */
     meta={v:1, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
-    meta={v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+    meta={v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
   }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }
   publish(T_META, meta, {retain:true, qos:0});
@@ -9545,14 +9589,16 @@ $('logoInput').addEventListener('change', async function(){
     if(f.size<300*1024) pendingMeta=await fileToDataUrl(f);
     else alert('That image could not be used as a logo. Try a smaller photo.');
   }
-  groupLogo=pendingMeta||''; renderHeader();
+  var nl=pendingMeta||'';
+  if(nl!==groupLogo){ groupLogo=nl; lastLogoTs=Date.now(); }   /* a logo pick IS a logo change: fresh clock, so a stale publish cannot wipe it (see applyMeta) */
+  renderHeader();
   this.value='';
 });
-$('logoRemoveBtn').addEventListener('click', function(){ pendingMeta=''; groupLogo=''; renderHeader(); });
+$('logoRemoveBtn').addEventListener('click', function(){ pendingMeta=''; if(groupLogo){ groupLogo=''; lastLogoTs=Date.now(); } renderHeader(); });   /* a removal stamps a fresh logoTs: the clear propagates room-wide and a stale republish cannot resurrect the logo (same pattern as the status clear) */
 $('metaSaveBtn').addEventListener('click', function(){
   var name=$('metaNameInput').value.trim().slice(0,40);
-  if(name) groupName=name;
-  if(pendingMeta!==null && pendingMeta!==undefined) groupLogo=pendingMeta;
+  if(name && name!==groupName){ groupName=name; lastNameTs=Date.now(); }   /* a name change stamps a fresh clock (see applyMeta) */
+  if(pendingMeta!==null && pendingMeta!==undefined && pendingMeta!==groupLogo){ groupLogo=pendingMeta; lastLogoTs=Date.now(); }   /* a logo change stamps a fresh clock (see applyMeta) */
   var sel=$('disappearSelect');
   var newTimer=sel ? parseInt(sel.value, 10) : disappearMs;
   if(!(newTimer>=0) || DISAPPEAR_MS.indexOf(newTimer)<0) newTimer=disappearMs;

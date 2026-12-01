@@ -986,6 +986,7 @@
         <button class="btn ghost" id="notifToggleBtn" type="button" aria-pressed="true">On</button>
       </div>
       <div class="small" id="notifSettingsNote" style="display:none"></div>
+      <div class="small" id="pushDebugNote" style="display:none"></div>
       <p class="small">Notifications appear when the app is in the background. While you are looking at the chat, no notification is shown. Turning this off stops them on this device only — other members are not affected.</p>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
@@ -1398,6 +1399,27 @@ var T_KEYBUNDLE  = TOPIC_BASE + '/keybundle';   /* E2EE: signed Signal key bundl
 var T_KEYDIST    = TOPIC_BASE + '/keydist';     /* E2EE: per-recipient sender-key distributions (see the E2EE section) */
 var T_KEYREQ     = TOPIC_BASE + '/keyreq';      /* E2EE: explicit key requests (see E2EE.requestKeys) */
 var T_PUSHSUB    = TOPIC_BASE + '/pushsub';     /* Web Push: a member's push subscription (see Push.ingressSub) */
+/* Closed-app push, fixed 2 Dec 2026: a subscription published once
+   on the SHARED pushsub topic is invisible to a late joiner (a
+   non-retained message is gone the moment it is sent, and a Nostr
+   event that reached only one relay is invisible to a client on the
+   other relay — the live room had the VAPID key on primal and the
+   subscriptions on nos.lol, so no device saw the whole chain). Each
+   device therefore also publishes its subscription RETAINED on its
+   own per-device topic .../pushsub/<deviceId>: a joiner learns
+   every device's subscription the moment it subscribes (a shared
+   retained topic would keep only the LAST device's copy). The
+   shared topic is still published too, for older clients. */
+function pushSubTopicFor(id){ return TOPIC_BASE + '/pushsub/' + String(id||''); }
+var PUSH_SUB_TTL = 7*24*60*60*1000;   /* a subscription not re-published in a week is dead: its retained copy must not resurrect it (live devices re-publish every minute) */
+var PUSH_SUB_NOSTR_MS = 10*60*1000;   /* re-publish a subscription to Nostr at most this often (the retained MQTT topics carry the rest) */
+var PUSH_SUB_REPUBLISH_MS = 60000;    /* re-publish my subscription this often + on every transport-ready */
+/* The MQTT subscribe list, as one array so tests can assert that
+   every topic the app publishes to is actually subscribed to (a
+   publish/subscribe name mismatch fails silently live). The
+   pushsub '/#' wildcard receives every device's retained
+   per-device subscription topic. */
+var MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP];
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
@@ -4126,6 +4148,15 @@ function publish(topic, obj, opts){
   try{ client.publish(topic, JSON.stringify(obj), opts||{}); return true; }
   catch(e){ return false; }
 }
+function publishRaw(topic, str, opts){
+  /* A raw (non-JSON) publish — used to clear a retained topic with
+     a zero-length payload, which JSON.stringify cannot express
+     (clearing is how a dead push subscription is removed from the
+     broker; see Push.unsubscribe and Push.fanout). */
+  if(!client || !client.connected) return false;
+  try{ client.publish(topic, str, opts||{}); return true; }
+  catch(e){ return false; }
+}
 function clearFailoverTimers(){
   if(failoverTimer){ clearTimeout(failoverTimer); failoverTimer=null; }
   if(connectTimer){ clearTimeout(connectTimer); connectTimer=null; }
@@ -4192,7 +4223,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP], {qos:0}, function(){});
+    client.subscribe(MQTT_TOPICS, {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* E2EE: the bundle was (re-)published at boot, which usually
@@ -4202,10 +4233,18 @@ function connectToBroker(index){
        now that the transport is actually up, and again on every
        (re)connect / broker failover (see E2EE.onTransportReady). */
     if(typeof E2EE!=='undefined' && E2EE.onTransportReady){ try{ E2EE.onTransportReady(); }catch(e){} }
-    /* Do NOT publish group meta here: the retained meta message arrives
-    /* Do NOT publish group meta here: the retained meta message arrives
-       via the subscription above and tells us the current name/logo.
-       Publishing defaults on connect would overwrite the live name. */
+    /* Closed-app push: the meta carrying the shared VAPID key may
+       never have reached this broker (it was minted while the
+       transports were down), and my push subscription may never
+       have reached anyone either. Re-publish the meta we already
+       know — with its ORIGINAL timestamp, so this copy can never
+       win over a newer change (see republishMeta) — and re-send my
+       subscription. This is deliberately NOT publishMeta(): that
+       re-stamps the timestamp, and publishing local defaults on
+       connect would overwrite the live name. republishMeta is
+       gated on the live meta having arrived (lastMetaTs>0). */
+    republishMeta();
+    if(typeof Push!=='undefined'){ try{ Push.ensureVapid(); }catch(e){} if(typeof Notif!=='undefined' && Notif.enabled()){ try{ Push.ensureSubscription(true); }catch(e){} } }
   });
   client.on('reconnect', function(){
     setConn(false, 'Trying another connection…', 'Connection dropped — trying another broker…');
@@ -4266,8 +4305,10 @@ function connectToBroker(index){
     }else if(topic===T_KEYREQ){
       /* E2EE: an explicit key request (see E2EE.requestKeys). */
       E2EE.ingressKeyReq(data, 'mqtt');
-    }else if(topic===T_PUSHSUB){
-      /* Web Push: a member's push subscription (see Push.ingressSub). */
+    }else if(topic===T_PUSHSUB || topic.indexOf(T_PUSHSUB+'/')===0){
+      /* Web Push: a member's push subscription (see Push.ingressSub).
+         The per-device retained topics .../pushsub/<deviceId> arrive
+         on the '/#' wildcard subscription (see MQTT_TOPICS). */
       Push.ingressSub(data);
     }else if(topic===T_REACT){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, 'mqtt');
@@ -4356,7 +4397,7 @@ function flushOutbox(){
 var nostrPool=null, nostrSk=null, nostrLive=false;
 var nostrSubs={};            /* relay url -> subscribeMany closer (one subscription per relay) */
 var nostrRelayState={};      /* relay url -> {connected, lastEventAt, lastEoseAt, lastPublishOkAt} */
-var nostrRetryTimer=null, nostrMetaRepublished=false;
+var nostrRetryTimer=null;
 var nostrRetryDelay=5000;   /* starts at 5s, doubles to 60s max, with jitter */
 var nostrHealthTimer=null;
 var NOSTR_HEALTH_MS=30000;   /* per-relay health check: re-subscribe only closed subscriptions */
@@ -4582,17 +4623,13 @@ function onNostrRelayReady(url){
      boot-time bundle publish almost certainly failed while the
      relays were down, so re-publish now (see E2EE.onTransportReady). */
   if(typeof E2EE!=='undefined' && E2EE.onTransportReady){ try{ E2EE.onTransportReady(); }catch(e){} }
-  /* Re-publish the meta we already know, with its ORIGINAL
-     timestamp, so it stays in the relays' recent history for
-     the next joiner — without pretending it is a new change.
-     The timer rides with its own disappearTs (see applyMeta),
-     so this republish can never wipe a newer timer: receivers
-     judge the timer field on disappearTs, not on this event's
-     fresh envelope created_at. */
-  if(!nostrMetaRepublished && lastMetaTs>0){
-    nostrMetaRepublished=true;
-    nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs});
-  }
+  /* Closed-app push: re-publish the meta we already know (with its
+     ORIGINAL timestamp — see republishMeta) so the VAPID key reaches
+     the relay that is missing it, and re-send my push subscription.
+     The old code hand-built this meta object and DROPPED the VAPID
+     fields — the one re-publish that happened never carried the key. */
+  republishMeta();
+  if(typeof Push!=='undefined'){ try{ Push.ensureVapid(); }catch(e){} if(typeof Notif!=='undefined' && Notif.enabled()){ try{ Push.ensureSubscription(true); }catch(e){} } }
 }
 function nostrSubscribeRelay(url){
   if(!nostrPool) return;
@@ -4640,7 +4677,7 @@ function nostrConnect(){
       skHex=Array.from(sk).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
       try{ localStorage.setItem('gc_nostr_sk', skHex); }catch(e){}
     }
-    nostrSk=sk; nostrMetaRepublished=false;
+    nostrSk=sk;
     /* E2EE: the Nostr key is the Signal identity's anchor — now that
        it exists, the encryption module can boot (if the WASM is
        already loaded; otherwise the WASM-ready listener boots it). */
@@ -5740,11 +5777,32 @@ function publishMeta(retained){
      re-stamp the timer, or a stale client renaming the group would
      wipe a newer timer with a fresh overall ts. */
   var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
-  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
+  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
   lastMetaTs = meta.ts;
   saveMetaLocal();
   publish(T_META, meta, {retain: retained!==false, qos:0});
   nostrPublish('meta', meta);
+}
+var vapidPublishedTs=0;   /* vapid.ts last carried in a meta we published ourselves (fresh or re-published) — see Push.ensureVapidPublished */
+function republishMeta(){
+  /* Re-publish the meta we already know, with its ORIGINAL ts, on
+     BOTH transports — so a client that only ever sees one relay (or
+     a late joiner on the retained MQTT topic) still learns the VAPID
+     key and every other field. This is the fix for the live split
+     of 2 Dec 2026: primal's newest meta had vapidPub while nos.lol's
+     did not, so a client that only saw nos.lol could never subscribe
+     (no applicationServerKey). Safe: gated on lastMetaTs>0 (the live
+     meta has arrived, so this cannot clobber the live name with
+     local defaults), and the original ts means this copy can never
+     win over a newer change (see applyMeta: receivers judge by the
+     payload's own ts, and per-field clocks guard the timer, admins,
+     status, wallpaper and VAPID key separately). */
+  if(lastMetaTs<=0) return false;
+  var meta={v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }
+  publish(T_META, meta, {retain:true, qos:0});
+  nostrPublish('meta', meta);
+  return true;
 }
 function sendPresence(){
   /* Record yourself locally first, so you count as 1 online even if
@@ -5909,6 +5967,30 @@ function publishEvent(topic, chan, obj, onFail){
      A sender fans one POST out per known subscription, so push is
      best-effort in a very large room (capped at 100 targets per
      message, most recently seen first).
+     REPAIRED 2 Dec 2026 (closed-app push never worked live): every
+     link in the chain used to be published exactly once, so a
+     publish lost while the transports were down was lost forever —
+     and the live room proved it (the VAPID key lived only on
+     primal's meta, the subscriptions only on nos.lol, so no device
+     saw the whole chain). Now: the meta is re-published with its
+     original timestamp on every transport-ready (see
+     republishMeta); a minted-but-unpublished VAPID key is
+     re-published until it is out (ensureVapidPublished); the key
+     is not minted before the live meta arrives (a slow joiner no
+     longer rotates the group key); each subscription is published
+     RETAINED on its own per-device MQTT topic (a late joiner
+     learns every device) and re-published every minute + on every
+     transport-ready (Nostr throttled to 10 minutes); subscriptions
+     older than a week are ignored and dead endpoints are cleared
+     from the broker on 410/404; the fan-out POST now sends the
+     Content-Type: application/octet-stream header RFC 8030
+     requires (its absence is the most likely reason push services
+     rejected every POST); fan-out failures are counted in
+     Push._debug and shown in Group info instead of swallowed.
+     APP-ICON BADGE (see Badge): the unread count is shown on the
+     app icon via the Badging API where supported (Chrome/Edge);
+     Safari/iOS does not support it for web apps, so iPhones get
+     the banner only — that limit is real and is not worked around.
    GALLERY: there is no install-time gallery permission on the web
      — access is granted per photo pick through the native picker,
      which the attach flow already uses. No fake gallery prompt is
@@ -5963,14 +6045,45 @@ function notifPreview(m){
   return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
 }
 var notifPrefs={enabled:true, dismissedAt:0};
-try{ var _np=JSON.parse(localStorage.getItem(LS_NOTIF)||'null'); if(_np && typeof _np==='object'){ if(typeof _np.enabled==='boolean') notifPrefs.enabled=_np.enabled; if(typeof _np.dismissedAt==='number') notifPrefs.dismissedAt=_np.dismissedAt; } }catch(e){}
+try{ var _np=JSON.parse(localStorage.getItem(LS_NOTIF)||'null'); if(_np && typeof _np==='object'){ if(typeof _np.enabled==='boolean') notifPrefs.enabled=!!_np.enabled; if(typeof _np.dismissedAt==='number') notifPrefs.dismissedAt=_np.dismissedAt; } }catch(e){}
 function saveNotifPrefs(){ try{ localStorage.setItem(LS_NOTIF, JSON.stringify(notifPrefs)); }catch(e){} }
+/* ---- App-icon badge (unread count, like WhatsApp) ----
+   The Badging API (navigator.setAppBadge / clearAppBadge) puts the
+   unread count on the app icon. It works in Chrome/Edge (Android +
+   desktop); Safari/iOS does NOT support it for web apps, so on
+   iPhones there is no icon badge — the notification banner still
+   works there, and only a native app could badge. The count is per
+   device, persisted in localStorage, incremented for every
+   background message and reset to zero when the chat is opened.
+   The raw count is passed to the API; browsers render counts above
+   99 as "99+" (Chrome). The service worker keeps its own counter
+   for closed-app pushes (see sw.js) and the page resets it via a
+   gc-badge-reset message when the chat is opened. */
+var LS_BADGE='gc_unread_badge';
+var badgeCount=0;
+try{ badgeCount=parseInt(localStorage.getItem(LS_BADGE)||'0',10); if(!isFinite(badgeCount)||badgeCount<0) badgeCount=0; }catch(e){}
+function saveBadgeCount(){ try{ localStorage.setItem(LS_BADGE, String(badgeCount)); }catch(e){} }
+var Badge={
+  supported: function(){ try{ return typeof navigator!=='undefined' && typeof navigator.setAppBadge==='function'; }catch(e){ return false; } },
+  set: function(n){
+    badgeCount=Math.max(0, (n|0)||0); saveBadgeCount();
+    try{ if(this.supported()){ if(badgeCount>0) navigator.setAppBadge(badgeCount); else if(navigator.clearAppBadge) navigator.clearAppBadge(); } }catch(e){}
+  },
+  inc: function(){ this.set(badgeCount+1); },
+  clear: function(){
+    this.set(0);
+    /* Tell the service worker to reset its own push counter too,
+       so a badge set by a closed-app push does not come back. */
+    try{ if(typeof navigator!=='undefined' && navigator.serviceWorker && navigator.serviceWorker.controller){ navigator.serviceWorker.controller.postMessage({type:'gc-badge-reset'}); } }catch(e){}
+  }
+};
 var vapid={pub:'', priv:'', ts:0};
 try{ var _vp=JSON.parse(localStorage.getItem(LS_VAPID)||'null'); if(_vp && typeof _vp==='object' && typeof _vp.pub==='string' && typeof _vp.priv==='string'){ vapid.pub=_vp.pub; vapid.priv=_vp.priv; vapid.ts=(typeof _vp.ts==='number')?_vp.ts:0; } }catch(e){}
 function saveVapid(){ try{ localStorage.setItem(LS_VAPID, JSON.stringify(vapid)); }catch(e){} }
 var pushSubs={};   /* deviceId -> {endpoint, p256dh, auth, vk, ts} */
 try{ var _ps=JSON.parse(localStorage.getItem(LS_PUSHSUBS)||'null'); if(_ps && typeof _ps==='object') pushSubs=_ps; }catch(e){}
 function savePushSubs(){ try{ localStorage.setItem(LS_PUSHSUBS, JSON.stringify(pushSubs)); }catch(e){} }
+var pushSubNostrAt=0;   /* when my subscription was last published to Nostr (throttled — see Push.publishSub) */
 /* ---- Layer 1: local notifications ---- */
 var notifCount=0, notifLastFrom='', notifLastPreview='';
 function notifBody(){
@@ -5981,7 +6094,7 @@ var Notif={
   supported: function(){ return typeof Notification!=='undefined'; },
   permission: function(){ try{ return (typeof Notification!=='undefined' && Notification.permission) ? Notification.permission : 'unsupported'; }catch(e){ return 'unsupported'; } },
   enabled: function(){ return notifPrefs.enabled && this.permission()==='granted'; },
-  setEnabled: function(on){ notifPrefs.enabled=!!on; saveNotifPrefs(); renderNotifSection(); },
+  setEnabled: function(on){ notifPrefs.enabled=!!on; saveNotifPrefs(); renderNotifSection(); if(typeof Push!=='undefined' && typeof Badge!=='undefined'){ if(on){ Push.ensureSubscription(); } else { Badge.clear(); Push.unsubscribe(); } } },
   showLocal: function(title, opts){
     try{ if(typeof Notification!=='undefined' && Notification.permission==='granted'){ new Notification(title, opts); } }catch(e){}
   },
@@ -6017,6 +6130,7 @@ var Notif={
     var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
     if(!ts || Date.now()-ts>120000) return;           /* stale / backfilled history never notifies */
     notifCount++;
+    Badge.inc();   /* the app-icon badge follows the same count as the collapsed notification */
     notifLastFrom=(m.name||'Someone');
     notifLastPreview=notifPreview(m);
     Notif.show(groupName, notifBody());
@@ -6044,9 +6158,12 @@ var Notif={
   boot: function(){
     if(document.addEventListener){
       document.addEventListener('visibilitychange', function(){
-        if(!document.hidden){ Notif.resetCount(); Notif.closeShown(); }
+        if(!document.hidden){ Notif.resetCount(); Notif.closeShown(); Badge.clear(); }
       });
     }
+    /* Opening the app clears any stale badge left by pushes that
+       arrived while it was closed. */
+    if(!(typeof document!=='undefined' && document.hidden)) Badge.clear();
     if(!Notif.supported()) return;
     /* Ask once, late, and quietly: 6s after load, then every 10s
        while the install banner is up, until shown or dismissed. */
@@ -6062,6 +6179,18 @@ var Notif={
        client gets here (see Push.ensureVapid) — no user action. */
     setTimeout(function(){ Push.ensureVapid(); }, 10000);
     if(Notif.enabled()) Push.ensureSubscription();
+    /* Closed-app push, fixed 2 Dec 2026: the VAPID key and my
+       subscription used to be published exactly once, so a publish
+       lost while the transports were down was lost forever. Retry
+       them every minute (and on every transport-ready — see the
+       MQTT connect handler and onNostrRelayReady): the re-publish
+       is cheap (retained MQTT overwrites, Nostr throttled to
+       10 minutes) and a lost publish heals within a minute. */
+    setInterval(function(){
+      Push.ensureVapid();
+      Push.ensureVapidPublished();
+      if(Notif.enabled()) Push.ensureSubscription(true);
+    }, PUSH_SUB_REPUBLISH_MS);
   }
 };
 $('notifAllowBtn').addEventListener('click', function(){
@@ -6084,6 +6213,18 @@ function renderNotifSection(){
     else if(perm==='default'){ note.style.display='block'; note.textContent='Notifications are not turned on yet — tap Allow in the prompt above, or turn them on here.'; }
     else note.style.display='none';
   }
+  /* Closed-app push diagnostics (see Push._debug): fan-out failures
+     used to be silent, so broken push looked identical to working
+     push. Shown only once a push has been attempted. */
+  var dbg=$('pushDebugNote');
+  if(dbg){
+    var d=(typeof Push!=='undefined' && Push._debug) ? Push._debug : null;
+    if(d && d.fanout>0){
+      dbg.style.display='block';
+      dbg.textContent='Push: '+d.fanoutOk+' sent · '+d.fanoutFail+' failed'+(d.fanoutFail>0 && d.lastStatus ? ' (last: '+d.lastStatus+')' : (d.fanoutFail>0 && d.lastError ? ' (last: '+d.lastError+')' : ''));
+    }
+    else dbg.style.display='none';
+  }
 }
 $('notifToggleBtn').addEventListener('click', function(){
   if(Notif.permission()==='denied'){ renderNotifSection(); return; }   /* cannot re-ask: the browser blocks it */
@@ -6094,8 +6235,19 @@ $('notifToggleBtn').addEventListener('click', function(){
 var Push={
   vapidPub: function(){ return vapid.pub; },
   ensureVapid: async function(){
-    if(vapid.pub && vapid.priv) return true;
+    if(vapid.pub && vapid.priv){ Push.ensureVapidPublished(); return true; }
     if(typeof crypto==='undefined' || !crypto.subtle || !crypto.subtle.generateKey) return false;
+    /* Do NOT mint the moment we arrive: the room may already have a
+       key that has not reached us yet — a relay holding an older
+       meta, a broker that is still connecting. Minting first would
+       rotate the group key, invalidating every member's push
+       subscription, on every slow join. Wait 30 s after first
+       looking; if no key has appeared by then, this is a new room
+       (or the key was never published) and minting is correct. The
+       transport-ready hooks and the periodic tick retry this, so a
+       late key arrival still wins by adoption (see applyMeta). */
+    if(!Push._mintNotBefore) Push._mintNotBefore=Date.now()+30000;
+    if(Date.now()<Push._mintNotBefore) return false;
     try{
       var kp=await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign','verify']);
       var pubRaw=new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
@@ -6104,16 +6256,63 @@ var Push={
       vapid.priv=JSON.stringify(privJwk);
       vapid.ts=Date.now();
       saveVapid();
-      /* Share the group key so every member can push. Gated on the
-         meta having arrived (lastMetaTs>0): publishing before the
-         retained meta lands would clobber the live group name with
-         our local defaults. If the meta has not arrived yet, the
-         next publishMeta (any name/logo/timer change) carries the
-         keys, and applyMeta adopts a newer key from anyone else. */
-      if(lastMetaTs>0) publishMeta();
-      else setTimeout(function(){ if(vapid.pub && lastMetaTs>0) publishMeta(); }, 10000);
+      /* Share the group key so every member can push. Minting is a
+         real change, so a fresh-timestamp publish is correct here —
+         gated on the meta having arrived (lastMetaTs>0): publishing
+         before the retained meta lands would clobber the live group
+         name with our local defaults. If the meta has not arrived
+         yet, ensureVapidPublished (transport-ready + periodic tick)
+         publishes the key as soon as it can. */
+      Push.ensureVapidPublished();
       return true;
     }catch(e){ return false; }
+  },
+  ensureVapidPublished: function(){
+    /* The key exists locally but may never have reached the room:
+       it was minted while the transports were down, or the publish
+       failed silently (publish() returns false when the broker is
+       down and nobody retried it — the original live failure).
+       Re-publish the meta carrying it, with its ORIGINAL timestamp
+       (see republishMeta), on every transport-ready and on the
+       periodic tick, until it is out. */
+    if(!vapid.pub || !vapid.priv) return false;
+    if(vapidPublishedTs===vapid.ts) return true;   /* already carried in a meta we published */
+    if(lastMetaTs<=0) return false;   /* the live meta has not arrived yet — publishing now would clobber the group name with local defaults */
+    return republishMeta();
+  },
+  publishSub: function(payload, opts){
+    /* Publish my push subscription so senders can wake me. MQTT:
+       the shared topic (for older clients) AND my retained
+       per-device topic (a late joiner learns every device's
+       subscription the moment it subscribes). Nostr: throttled —
+       first publish, or >10 minutes, or forced (a relay just came
+       back) — so the 60 s re-publish does not spam the relays.
+       Returns true if at least one transport accepted it. */
+    var ok=false;
+    try{ if(publish(T_PUSHSUB, payload)) ok=true; }catch(e){}
+    try{ if(publish(pushSubTopicFor(myId), payload, {retain:true, qos:0})) ok=true; }catch(e){}
+    var dueNostr = !pushSubNostrAt || (Date.now()-pushSubNostrAt > PUSH_SUB_NOSTR_MS) || (opts && opts.forceNostr);
+    if(dueNostr && isNostrEligible(payload)){
+      pushSubNostrAt=Date.now();
+      try{ nostrPublish('pushsub', payload); ok=true; }catch(e){}
+    }
+    return ok;
+  },
+  unsubscribe: async function(){
+    /* Notifications were switched off (or permission revoked): stop
+       the push service waking this device, and clear my retained
+       subscription so senders stop POSTing to a dead endpoint. */
+    try{
+      if(typeof navigator!=='undefined' && navigator.serviceWorker && navigator.serviceWorker.ready){
+        var reg=await navigator.serviceWorker.ready;
+        if(reg && reg.pushManager){
+          var sub=null; try{ sub=await reg.pushManager.getSubscription(); }catch(e){ sub=null; }
+          if(sub && sub.unsubscribe){ try{ await sub.unsubscribe(); }catch(e){} }
+        }
+      }
+    }catch(e){}
+    try{ publishRaw(pushSubTopicFor(myId), '', {retain:true, qos:0}); }catch(e){}
+    try{ localStorage.removeItem(LS_LAST_SUB); }catch(e){}
   },
   ensureSubscription: async function(force){
     try{
@@ -6142,9 +6341,15 @@ var Push={
       var last=null;
       try{ last=JSON.parse(localStorage.getItem(LS_LAST_SUB)||'null'); }catch(e){}
       if(!force && last && last.endpoint===js.endpoint && last.keys && last.keys.p256dh===js.keys.p256dh) return sub;
-      try{ localStorage.setItem(LS_LAST_SUB, JSON.stringify(payload.sub)); }catch(e){}
-      publish(T_PUSHSUB, payload);
-      if(isNostrEligible(payload)) nostrPublish('pushsub', payload);
+      /* The old code wrote LS_LAST_SUB BEFORE publishing, so a
+         subscription published into the void (both transports down)
+         was never re-sent — the dedup above blocked every later
+         call. Now the marker is written only after at least one
+         transport accepted the publish, and the transport-ready
+         hooks + the 60 s tick call this with force=true, so a lost
+         publish is retried until it lands. */
+      var ok=Push.publishSub(payload, {forceNostr: !!force});
+      if(ok){ try{ localStorage.setItem(LS_LAST_SUB, JSON.stringify(payload.sub)); }catch(e){} }
       return sub;
     }catch(e){ return null; }
   },
@@ -6154,6 +6359,7 @@ var Push={
     if(!data.sub || typeof data.sub.endpoint!=='string' || !/^https:\/\//.test(data.sub.endpoint)) return;
     if(!data.sub.keys || typeof data.sub.keys.p256dh!=='string' || typeof data.sub.keys.auth!=='string') return;
     var ts=(typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : Date.now();
+    if(Date.now()-ts > PUSH_SUB_TTL) return;   /* a device that has not re-published in a week is gone: its retained copy must not resurrect it (live devices re-publish every minute) */
     var old=pushSubs[data.id];
     if(old && old.ts>ts) return;   /* stale copy */
     pushSubs[data.id]={endpoint:data.sub.endpoint, p256dh:data.sub.keys.p256dh, auth:data.sub.keys.auth, vk:(typeof data.vk==='string')?data.vk:'', ts:ts};
@@ -6215,6 +6421,11 @@ var Push={
       return 'vapid t='+unsigned+'.'+b64urlEncode(sig)+', k='+vapid.pub;
     }catch(e){ return null; }
   },
+  /* Fan-out diagnostics (see the Push line in Group info): the old
+     code swallowed every failure silently, so a push service
+     rejecting every POST looked identical to working push. Counts
+     are per device, in memory only. */
+  _debug: {fanout:0, fanoutOk:0, fanoutFail:0, lastStatus:0, lastError:'', lastAt:0},
   /* Fan out a push to every known member subscription (except my
      own — I never push to myself). Fire-and-forget: a dead endpoint
      must never break the send, and a failed push never blocks the
@@ -6236,9 +6447,28 @@ var Push={
           var body=await Push.encryptPayload(s.p256dh, payload);
           var auth=await Push.vapidAuth(s.endpoint);
           if(!auth) continue;
-          var res=await fetch(s.endpoint, {method:'POST', headers:{'Authorization':auth, 'Content-Encoding':'aes128gcm', 'TTL':String(PUSH_TTL)}, body:body});
-          if(res && (res.status===410 || res.status===404)){ delete pushSubs[targets[i]]; savePushSubs(); }
-        }catch(e){ /* one dead endpoint must never break the rest */ }
+          Push._debug.fanout++;
+          /* Content-Type: application/octet-stream is REQUIRED by
+             RFC 8030 for an encrypted push body — the old code did
+             not send it, and push services (FCM included) reject
+             the POST without it. That is the most likely reason
+             closed-app push never delivered live even though the
+             crypto was right. */
+          var res=await fetch(s.endpoint, {method:'POST', headers:{'Authorization':auth, 'Content-Type':'application/octet-stream', 'Content-Encoding':'aes128gcm', 'TTL':String(PUSH_TTL)}, body:body});
+          Push._debug.lastAt=Date.now();
+          if(res && res.status>=200 && res.status<300){ Push._debug.fanoutOk++; Push._debug.lastStatus=res.status; }
+          else { Push._debug.fanoutFail++; Push._debug.lastStatus=(res && res.status)||0; }
+          if(res && (res.status===410 || res.status===404)){
+            delete pushSubs[targets[i]]; savePushSubs();
+            /* Clear the device's retained subscription too, or the
+               broker resurrects it on every reconnect and the next
+               fan-out POSTs to the dead endpoint again. Any member
+               can clear a per-device topic (public brokers have no
+               ACLs); the owner re-publishes every minute, so a
+               wrongful clear heals within a minute. */
+            try{ publishRaw(pushSubTopicFor(targets[i]), '', {retain:true, qos:0}); }catch(e){}
+          }
+        }catch(e){ Push._debug.fanoutFail++; Push._debug.lastError=String((e && e.message)||e).slice(0,80); Push._debug.lastAt=Date.now(); }
       }
     }catch(e){}
   }

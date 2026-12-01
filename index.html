@@ -28,16 +28,16 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="X">
 <meta property="og:title" content="X">
-<meta property="og:description" content="Join the Global Chat group — open in your browser, no account needed.">
+<meta property="og:description" content="Join the X group — open in your browser, no account needed.">
 <meta property="og:url" content="https://global-chat.is-a.dev/">
 <meta property="og:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:alt" content="Global Chat — public group chat">
+<meta property="og:image:alt" content="X">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Global Chat — public group chat">
-<meta name="twitter:description" content="Join the Global Chat group — open in your browser, no account needed.">
+<meta name="twitter:title" content="X">
+<meta name="twitter:description" content="Join the X group — open in your browser, no account needed.">
 <meta name="twitter:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <style>
   :root{
@@ -6274,7 +6274,7 @@ async function copyTextToClipboard(text){
 function inviteUrl(){ return location.href.split('#')[0]; }
 function openInvite(){
   $('inviteLink').textContent=inviteUrl();
-  $('shareText').textContent='Join our Global Chat group — no login, just open and chat: '+inviteUrl();
+  $('shareText').textContent='Join our ' + (groupName || 'Global Chat') + ' group — no login, just open and chat: '+inviteUrl();
   $('inviteModalBg').classList.add('open');
 }
 /* Last resort when copying fails: show the link in a selectable
@@ -6289,7 +6289,7 @@ function showLinkInSelectableInput(url){
 function shareChatPayload(){
   return {
     title: groupName || 'Global Chat',
-    text: 'Join the Global Chat — open the link to join the conversation.',
+    text: 'Join ' + (groupName || 'Global Chat') + ' — open the link to join the conversation.',
     url: inviteUrl()
   };
 }

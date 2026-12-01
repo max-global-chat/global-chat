@@ -147,6 +147,59 @@
   .hdr-btn.active{background:rgba(255,255,255,.28);}
   .hdr-btn:hover{background:rgba(255,255,255,.22);}
   .hdr-btn.primary{background:var(--wa-teal); color:#075e54;}
+  /* ---------- Header ⋮ menu ----------
+     The header holds only two actions: Share (always visible) and
+     the three-dot menu. Everything else that used to be a header
+     icon — Group info, Search, Night vision, My display name,
+     Install app — lives in this dropdown, so the header stays
+     uncluttered on a phone. The menu is positioned against the
+     header (position:relative below) and drops over the messages,
+     never pushing the chat down and never reaching the input. */
+  header{position:relative;}
+  #hdrMenu{
+    position:absolute; top:calc(100% - 4px); right:8px; z-index:30; display:none; min-width:220px;
+    background:var(--modal-bg); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.3);
+    padding:6px; flex-direction:column; gap:2px;
+  }
+  #hdrMenu.open{display:flex;}
+  #hdrMenu button{
+    display:flex; align-items:center; gap:10px; width:100%; min-height:44px; border:none; background:none;
+    color:var(--wa-text); font-size:15px; font-weight:600; text-align:left; cursor:pointer;
+    padding:8px 12px; border-radius:8px;
+  }
+  #hdrMenu button:hover{background:var(--surface-2);}
+  #hdrMenu button svg{width:20px; height:20px; color:var(--text-dim); flex:0 0 auto;}
+  #hdrMenu button.active{background:var(--only-bg);}
+  #hdrMenu .menu-state{margin-left:auto; font-size:13px; font-weight:600; color:var(--text-dim);}
+  #hdrMenu button.active .menu-state{color:var(--wa-green-light);}
+  /* ---------- Install banner (notification-style, not a modal) ----------
+     A slim notification at the top of the messages area, like a phone
+     notification: it slides in shortly after load when the app is not
+     installed yet. It is an overlay (position:absolute, pointer events
+     only on the card itself), so it never pushes the header away or
+     shifts the chat, and taps outside the card reach the messages
+     underneath. It hides while the keyboard is open (kb-open) or while
+     the header menu / search bar is open, and comes back after. */
+  #installBannerWrap{
+    position:absolute; left:0; right:0; top:var(--banner-top, calc(68px + env(safe-area-inset-top, 0px)));
+    z-index:15; display:flex; justify-content:center; pointer-events:none; padding:0 8px;
+  }
+  #installBanner{
+    pointer-events:auto; display:flex; align-items:center; gap:10px; width:100%; max-width:520px;
+    background:var(--modal-bg); color:var(--wa-text); border-radius:14px; border:1px solid var(--border);
+    box-shadow:0 6px 24px rgba(0,0,0,.3); padding:10px 12px; cursor:pointer;
+    opacity:0; visibility:hidden; transform:translateY(-10px);
+    transition:opacity .25s ease, transform .25s ease, visibility .25s;
+  }
+  #installBanner.show{opacity:1; visibility:visible; transform:none;}
+  html.kb-open #installBanner{opacity:0; visibility:hidden; transform:translateY(-10px);}
+  .ib-icon{width:40px; height:40px; min-height:40px; border-radius:50%; background:var(--wa-green-light); color:#fff; font-size:18px; font-weight:700; display:flex; align-items:center; justify-content:center; flex:0 0 auto;}
+  .ib-text{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; line-height:1.3;}
+  .ib-text b{font-size:14.5px;}
+  .ib-text span{font-size:12.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .ib-install{flex:0 0 auto; font-size:14px; font-weight:700; color:var(--wa-green-light);}
+  #installBannerClose{flex:0 0 auto; border:none; background:none; color:var(--text-dim); font-size:20px; cursor:pointer; width:32px; height:32px; min-width:32px; border-radius:50%; line-height:1; padding:0;}
+  #installBannerClose:hover{background:var(--surface-2);}
   /* ---------- Messages ---------- */
   #messages{
     /* min-height:0 is ESSENTIAL in a flex column: without it the
@@ -610,6 +663,19 @@
     background:var(--modal-bg); color:var(--wa-text); border-radius:14px; width:100%; max-width:420px; padding:20px;
     box-shadow:0 8px 30px rgba(0,0,0,.3); max-height:92dvh; overflow-y:auto;
   }
+  /* The install instructions are a compact BOTTOM SHEET, never a
+     full-screen display: anchored to the bottom, at most ~70% of the
+     viewport tall, rounded top corners, backdrop tap / Close /
+     Escape to dismiss. The other modals keep their centred layout. */
+  #installSheetBg{align-items:flex-end; justify-content:center; padding:0;}
+  #installSheetBg .modal{
+    max-width:100%; width:100%; border-radius:18px 18px 0 0; max-height:70dvh; max-height:70vh;
+    padding:16px 20px calc(20px + env(safe-area-inset-bottom)); animation:sheetUp .22s ease;
+  }
+  #installSheetBg .modal::before{
+    content:''; display:block; width:40px; height:4px; border-radius:2px; background:var(--border); margin:0 auto 12px;
+  }
+  @keyframes sheetUp{from{transform:translateY(24px); opacity:.6;} to{transform:none; opacity:1;}}
   .modal h2{font-size:19px; margin-bottom:4px;}
   .modal h2 svg{width:20px; height:20px; vertical-align:-3px;}
   .modal p{font-size:14px; color:var(--text-dim); line-height:1.45; margin-bottom:12px;}
@@ -758,11 +824,26 @@
       <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
       <div id="groupStatus" style="display:none" title="Group status"></div>
     </button>
-    <button class="hdr-btn icon-btn" id="themeBtn" title="Night vision — dark mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
-    <button class="hdr-btn icon-btn" id="searchBtn" title="Search in chat" aria-label="Search in chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
-    <button class="hdr-btn icon-btn" id="myNameHdrBtn" title="Your display name" aria-label="Your display name — tap to change it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></button>
     <button class="hdr-btn primary" id="shareHeaderBtn" title="Share this chat" aria-label="Share this chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg> <span class="lbl-share">Share</span></button>
+    <button class="hdr-btn icon-btn" id="hdrMenuBtn" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+    <div id="hdrMenu" role="menu" aria-label="Chat menu">
+      <button id="hdrMenuInfo" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Group info</button>
+      <button id="hdrMenuSearch" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</button>
+      <button id="hdrMenuNight" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Night vision <span class="menu-state" id="hdrMenuNightState">Off</span></button>
+      <button id="hdrMenuName" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> My display name</button>
+      <button id="hdrMenuInstall" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install app</button>
+    </div>
   </header>
+
+  <!-- ===== Install banner (notification-style, not a modal) ===== -->
+  <div id="installBannerWrap">
+    <div id="installBanner" role="button" tabindex="0" aria-label="Install Global Chat">
+      <span class="ib-icon">G</span>
+      <span class="ib-text"><b>Install Global Chat</b><span>Add it to your home screen for quick access</span></span>
+      <span class="ib-install">Install</span>
+      <button id="installBannerClose" type="button" aria-label="Dismiss">×</button>
+    </div>
+  </div>
 
   <!-- ===== Messages ===== -->
   <div id="floodBanner" style="display:none" role="status"></div>
@@ -2153,8 +2234,13 @@ function applyTheme(theme){
   document.documentElement.setAttribute('data-theme', theme);
   var meta=$('themeColorMeta');
   if(meta) meta.setAttribute('content', theme==='dark' ? '#111b21' : '#075e54');
-  var btn=$('themeBtn');
-  if(btn){ btn.innerHTML = theme==='dark' ? IC.sun : IC.moon; btn.classList.toggle('active', theme==='dark'); }
+  /* The header ⋮ menu shows the current state on its Night vision
+     item (On/Off), so the toggle is visible without opening the menu
+     — the old header icon is gone. */
+  var night=$('hdrMenuNight');
+  if(night) night.classList.toggle('active', theme==='dark');
+  var st=$('hdrMenuNightState');
+  if(st) st.textContent = theme==='dark' ? 'On' : 'Off';
   try{ localStorage.setItem(LS_THEME, theme); }catch(e){}
 }
 function initTheme(){
@@ -2304,7 +2390,7 @@ function renderHeader(){
       gs.textContent=''; gs.style.display='none'; gs.title='';
     }
   }
-  var nb=$('myNameHdrBtn'); if(nb) nb.title='Your display name: '+myName+' — tap to change it';
+  var nb=$('hdrMenuName'); if(nb) nb.title='Your display name: '+myName+' — tap to change it';
 }
 function renderMembers(){
   var now = Date.now(), others = 0;
@@ -5815,6 +5901,7 @@ function getInAppBrowser(ua){
 function updateInstallUI(){
   var btn = $('installAppBtn');
   if(btn) btn.style.display = isAppInstalled() ? 'none' : '';
+  if(isAppInstalled()) hideInstallBanner();   /* never prompt someone who already installed */
   var hint = $('iosInstallHint');
   if(hint){
     var dismissed = false;
@@ -5889,7 +5976,10 @@ function showInstallSheet(){
   var bg = $('installSheetBg'); if(bg) bg.classList.add('open');
 }
 function closeInstallSheet(){ var bg=$('installSheetBg'); if(bg) bg.classList.remove('open'); }
-$('installAppBtn').addEventListener('click', async function(){
+/* The install flow, shared by the Group info button, the header ⋮
+   menu item and the top banner — one function, so all three do
+   exactly the same thing on every device. */
+async function runInstallFlow(){
   /* 1. Web Install API (desktop progressive enhancement only) — fall
      through on failure; it is not available on Android/iOS yet. */
   try{
@@ -5905,6 +5995,77 @@ $('installAppBtn').addEventListener('click', async function(){
   }
   /* 3. No prompt available: per-platform instructions — never a dead button. */
   showInstallSheet();
+}
+$('installAppBtn').addEventListener('click', runInstallFlow);
+/* The sheet is a bottom sheet: tapping its backdrop dismisses it. */
+(function(){
+  var bg = $('installSheetBg');
+  if(bg) bg.addEventListener('click', function(e){ if(e && e.target === bg) closeInstallSheet(); });
+})();
+/* ---------------- install banner (top notification) ----------------
+   A slim notification, not a prompt that takes over the screen. It
+   slides in about a second after load, only when the app is not
+   already installed. Dismissal rule: tapping × remembers the choice
+   on this device for 7 days (localStorage gc_install_banner_dismissed
+   = the dismissal time); after 7 days the banner may show again, and
+   dismissing it again hides it for another 7 days. Tapping Install
+   only hides it for the rest of this visit (it may not have finished
+   the install — e.g. the instructions sheet was closed); the Group
+   info Install button stays available regardless. */
+var INSTALL_BANNER_KEY = 'gc_install_banner_dismissed';
+var INSTALL_BANNER_DAYS = 7;
+var installBannerReady = false;          /* the 1s boot delay has passed */
+var installBannerSessionHidden = false;  /* tapped Install on this visit */
+function installBannerDismissed(){
+  try{
+    var v = localStorage.getItem(INSTALL_BANNER_KEY);
+    if(!v) return false;
+    var t = parseInt(v, 10);
+    if(isNaN(t)) return false;
+    return (Date.now() - t) < INSTALL_BANNER_DAYS * 24 * 60 * 60 * 1000;
+  }catch(e){ return false; }
+}
+function hdrMenuOpen(){ var m=$('hdrMenu'); return !!(m && m.classList.contains('open')); }
+function searchBarOpen(){ var b=$('searchBar'); return !!(b && b.classList.contains('open')); }
+function maybeShowInstallBanner(){
+  var b = $('installBanner'); if(!b) return;
+  if(!installBannerReady) return;
+  if(isAppInstalled() || installBannerSessionHidden || installBannerDismissed()) return;
+  if(hdrMenuOpen() || searchBarOpen()) return;   /* never cover the menu or the search bar */
+  positionInstallBanner();
+  b.classList.add('show');
+}
+function hideInstallBanner(){ var b=$('installBanner'); if(b) b.classList.remove('show'); }
+function dismissInstallBanner(){
+  try{ localStorage.setItem(INSTALL_BANNER_KEY, String(Date.now())); }catch(e){}
+  hideInstallBanner();
+}
+function positionInstallBanner(){
+  /* The banner is absolutely positioned below the header; the header
+     grows when a group status is set, so measure it when possible and
+     fall back to the CSS value (68px + safe-area) otherwise. */
+  try{
+    var h = document.querySelector('header');
+    if(h && h.offsetHeight && h.offsetHeight > 0) setDocVar('--banner-top', (h.offsetHeight + 8) + 'px');
+  }catch(e){}
+}
+$('installBanner').addEventListener('click', function(){
+  installBannerSessionHidden = true;
+  hideInstallBanner();
+  runInstallFlow();
+});
+$('installBanner').addEventListener('keydown', function(e){
+  if(!e) return;
+  if(e.key === 'Enter' || e.key === ' '){
+    if(e.preventDefault) e.preventDefault();
+    installBannerSessionHidden = true;
+    hideInstallBanner();
+    runInstallFlow();
+  }
+});
+$('installBannerClose').addEventListener('click', function(e){
+  if(e && e.stopPropagation) e.stopPropagation();
+  dismissInstallBanner();
 });
 $('installSheetCloseBtn').addEventListener('click', closeInstallSheet);
 $('installSheetCopyBtn').addEventListener('click', async function(){
@@ -5969,6 +6130,9 @@ function fitToVisibleViewport(){
   setDocVar('--app-height', h > 0 ? h + 'px' : '');
   setDocVar('--vv-top', top + 'px');
   try{ document.documentElement.classList.toggle('kb-open', keyboardOpen); }catch(e){}
+  /* The banner sits just below the header; the header grows when a
+     group status is set, so re-measure its top on every fit. */
+  positionInstallBanner();
   /* Stay at the latest message while typing — but only if the user
      was already there; never yank a reader who scrolled up. */
   if(keyboardOpen && atLatest){ try{ scrollBottom(true); }catch(e){} }
@@ -6004,7 +6168,6 @@ function openMyName(){
 }
 function closeMyName(){ $('myNameModalBg').classList.remove('open'); }
 $('myNameBtn').addEventListener('click', openMyName);
-$('myNameHdrBtn').addEventListener('click', openMyName);
 $('myNameCancelBtn').addEventListener('click', closeMyName);
 $('myNameRandomBtn').addEventListener('click', function(){
   $('myNameInput').value=makeRandomName(); $('myNameInput').focus();
@@ -6024,11 +6187,51 @@ function saveMyName(){
 $('myNameSaveBtn').addEventListener('click', saveMyName);
 $('myNameInput').addEventListener('keydown', function(e){ if(e.key==='Enter') saveMyName(); });
 
-/* ---------------- dark mode toggle ---------------- */
-$('themeBtn').addEventListener('click', function(){
+/* ---------------- header ⋮ menu ----------------
+   The header holds only Share + this menu. Every removed header
+   icon lives here as a labelled item and does exactly what its old
+   button did: Group info opens Group info, Search toggles the search
+   bar, Night vision toggles dark mode (its state is shown on the
+   item), My display name opens the name editor, Install app runs the
+   same install flow as the Group info button. The menu closes when
+   an item is tapped, on a tap outside it, and on Escape (see the
+   document handlers below). */
+function openHdrMenu(){
+  var m=$('hdrMenu'); if(!m) return;
+  m.classList.add('open');
+  var b=$('hdrMenuBtn'); if(b) b.setAttribute('aria-expanded','true');
+  hideInstallBanner();   /* the banner never covers the open menu */
+}
+function closeHdrMenu(){
+  var m=$('hdrMenu'); if(!m) return;
+  m.classList.remove('open');
+  var b=$('hdrMenuBtn'); if(b) b.setAttribute('aria-expanded','false');
+  maybeShowInstallBanner();   /* the banner may come back once the menu is gone */
+}
+function toggleHdrMenu(){
+  var m=$('hdrMenu');
+  if(m && m.classList.contains('open')) closeHdrMenu(); else openHdrMenu();
+}
+function toggleTheme(){
   var cur=document.documentElement.getAttribute('data-theme')==='dark' ? 'dark' : 'light';
   applyTheme(cur==='dark' ? 'light' : 'dark');
-});
+}
+function toggleSearchBar(){
+  var bar=$('searchBar');
+  if(bar && bar.classList.contains('open')) closeSearch(); else openSearch();
+}
+$('hdrMenuBtn').addEventListener('click', toggleHdrMenu);
+$('hdrMenuInfo').addEventListener('click', function(){ closeHdrMenu(); openMeta(); });
+$('hdrMenuSearch').addEventListener('click', function(){ closeHdrMenu(); toggleSearchBar(); });
+$('hdrMenuNight').addEventListener('click', function(){ closeHdrMenu(); toggleTheme(); });
+$('hdrMenuName').addEventListener('click', function(){ closeHdrMenu(); openMyName(); });
+$('hdrMenuInstall').addEventListener('click', function(){ closeHdrMenu(); runInstallFlow(); });
+/* Escape closes the header menu and the install sheet. */
+if(document.addEventListener){
+  document.addEventListener('keydown', function(e){
+    if(e && e.key === 'Escape'){ closeHdrMenu(); closeInstallSheet(); }
+  });
+}
 
 /* ---------------- toast (share / copy confirmations) ---------------- */
 var _toastTimer = null;
@@ -6407,10 +6610,11 @@ $('replyCancelBtn').addEventListener('click', cancelReply);
    that tap, so it does not also open the player under it. */
 if(document.addEventListener){
   document.addEventListener('click', function(e){
-    var menu=$('msgMenu'), picker=$('rxnPicker'), attach=$('attachMenu');
+    var menu=$('msgMenu'), picker=$('rxnPicker'), attach=$('attachMenu'), hdr=$('hdrMenu');
     var menuOpen=menu && menu.classList.contains('open');
     var pickerOpen=picker && picker.classList.contains('open');
     var attachOpen=attach && attach.classList.contains('open');
+    var hdrOpen=hdr && hdr.classList.contains('open');
     /* A tap outside the mention picker closes it — but the tap itself
        still goes through (e.g. Send still sends). */
     var mp=$('mentionPicker');
@@ -6418,10 +6622,10 @@ if(document.addEventListener){
       var t0=e && e.target;
       if(!(t0 && t0.closest && (t0.closest('#mentionPicker') || t0.closest('#msgInput')))) closeMentionPicker();
     }
-    if(!menuOpen && !pickerOpen && !attachOpen) return;
+    if(!menuOpen && !pickerOpen && !attachOpen && !hdrOpen) return;
     var t=e && e.target;
-    if(t && t.closest && (t.closest('#msgMenu') || t.closest('#rxnPicker') || t.closest('#attachMenu'))) return;
-    closeMsgMenu(); closeRxnPicker(); closeAttachMenu();
+    if(t && t.closest && (t.closest('#msgMenu') || t.closest('#rxnPicker') || t.closest('#attachMenu') || t.closest('#hdrMenu') || t.closest('#hdrMenuBtn'))) return;
+    closeMsgMenu(); closeRxnPicker(); closeAttachMenu(); closeHdrMenu();
     if(e && e.stopPropagation) e.stopPropagation();
   }, true);
 }
@@ -7891,7 +8095,7 @@ function insertMention(name){
    on its bubble; the starred view (same list modal as pins) lists
    them chronologically; tapping one jumps to it. A message deleted
    for everyone leaves the starred list too.
-   Search: a magnifier button in the header opens a search bar
+   Search: the header ⋮ menu → Search opens a search bar
    above the message list. Typing filters the history this client
    has loaded (the in-memory store, which is the localStorage
    history plus live arrivals) — message text, poll questions and
@@ -8103,6 +8307,7 @@ function searchTextOf(m){
 function openSearch(){
   var bar=$('searchBar'); if(bar) bar.classList.add('open');
   var res=$('searchResults'); if(res) res.classList.add('open');
+  hideInstallBanner();   /* the banner never covers the search bar */
   runSearch();
   try{ $('searchInput').focus(); }catch(e){}
 }
@@ -8112,6 +8317,7 @@ function closeSearch(){
   var bar=$('searchBar'); if(bar) bar.classList.remove('open');
   var res=$('searchResults'); if(res){ res.classList.remove('open'); res.innerHTML=''; }
   var c=$('searchCount'); if(c) c.textContent='';
+  maybeShowInstallBanner();   /* the banner may come back once search is gone */
 }
 function runSearch(){
   var inp=$('searchInput');
@@ -8164,10 +8370,6 @@ function searchGo(dir){
   var ni=(searchState.idx+dir)%n; if(ni<0) ni+=n;
   searchIdxJump(ni);
 }
-$('searchBtn').addEventListener('click', function(){
-  var bar=$('searchBar');
-  if(bar && bar.classList.contains('open')) closeSearch(); else openSearch();
-});
 $('searchInput').addEventListener('input', function(){ runSearch(); });
 $('searchInput').addEventListener('keydown', function(e){
   if(!e) return;
@@ -8878,6 +9080,11 @@ renderMembers();
 connect();       /* MQTT, with multi-broker failover */
 nostrConnect();  /* Nostr relays on port 443, for history + fallback */
 updateInstallUI();   /* Install button always visible unless already installed; iPhone hint when relevant */
+/* The install banner slides in like a phone notification about a
+   second after load — never on first paint, and never when the app
+   is already installed or the visitor dismissed it in the last
+   7 days (see dismissInstallBanner). */
+setTimeout(function(){ installBannerReady = true; maybeShowInstallBanner(); }, 1000);
 /* Service worker: precaches the app shell so the app opens instantly
    on repeat visits. Guarded — browsers without a service worker skip
    it and the app works fine without it. The worker caches the shell

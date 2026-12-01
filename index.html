@@ -948,6 +948,9 @@
       <label>Group admins</label>
       <div id="adminSection"></div>
       <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
+      <label>End-to-end encryption</label>
+      <div id="e2eeSection"></div>
+      <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: check the safety number below. (No QR code: the number itself is the check — read it out, or copy it, and compare it with the other person's.)</p>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
@@ -1291,6 +1294,7 @@ var IC = {
   keep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
   shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   micOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
   speaker:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>'
 };
@@ -1354,6 +1358,8 @@ var T_META       = TOPIC_BASE + '/meta';
 var T_PRESENCE   = TOPIC_BASE + '/presence';
 var T_TYPING     = TOPIC_BASE + '/typing';
 var T_SIGNAL     = TOPIC_BASE + '/signal';
+var T_KEYBUNDLE  = TOPIC_BASE + '/keybundle';   /* E2EE: signed Signal key bundles (see the E2EE section) */
+var T_KEYDIST    = TOPIC_BASE + '/keydist';     /* E2EE: per-recipient sender-key distributions (see the E2EE section) */
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
@@ -1666,6 +1672,8 @@ function setMyName(raw){
 
 /* ---------------- state ---------------- */
 var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
+var e2eeOn = false;                  /* room flag: encrypted sending is on (see applyMeta — one-way, never flips back) */
+var lastE2eeTs = 0;                  /* timestamp of the last e2ee-flag change this client knows */
 var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
 var lastDisappearTs = 0;   /* timestamp of the last disappearing-timer change this client knows about (see applyMeta) */
 /* ---- 30-day retention + one-time history wipe (1 Dec 2026) ----
@@ -1775,6 +1783,9 @@ try{
        A saved resetAt of 0 means "no wipe" (used by tests). */
     if(typeof savedMeta.resetAt==='number' && isFinite(savedMeta.resetAt)) roomResetAt=savedMeta.resetAt;
     lastResetTs = (typeof savedMeta.resetTs==='number' && isFinite(savedMeta.resetTs)) ? savedMeta.resetTs : (savedMeta.ts || ROOM_RESET_AT);
+    /* E2EE flag: one-way (see applyMeta) — a saved true stays true;
+       a saved false/missing value leaves it off. */
+    if(savedMeta.e2ee===true){ e2eeOn=true; lastE2eeTs=(typeof savedMeta.e2eeTs==='number' && isFinite(savedMeta.e2eeTs)) ? savedMeta.e2eeTs : (savedMeta.ts || 0); }
   }
 }catch(e){}
 /* ---------------- admins (WhatsApp parity) ----------------
@@ -1816,7 +1827,7 @@ function cleanAdminList(list){
   return out.slice(0,50);
 }
 function saveMetaLocal(){
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs})); }catch(e){}
 }
 function isAdminById(id){
   if(!id) return false;
@@ -1976,7 +1987,30 @@ function applyMeta(data, ts){
       }
     }
   }
-  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper && !appliedReset) return;
+  /* End-to-end encryption flag: its own clock (data.e2eeTs), like the
+     timer's and the admin list's. ONE-WAY: once the room flips to
+     encrypted sending it never flips back — a meta carrying
+     e2ee:false is ignored outright, so a stale or forged copy can
+     never downgrade the room to plaintext. Anyone may flip it on
+     (the first member on the new build does), because the flag only
+     ever makes messages MORE private, never less. A missing e2ee
+     field (older clients) leaves the flag alone. */
+  var appliedE2ee=false;
+  if(data.e2ee===true){
+    var ets = (typeof data.e2eeTs==='number' && isFinite(data.e2eeTs)) ? data.e2eeTs : gts;
+    if(ets >= lastE2eeTs){
+      appliedE2ee=true;
+      if(!e2eeOn){
+        e2eeOn=true; lastE2eeTs=ets;
+        /* The room just flipped to encrypted sending: distribute my
+           sender key to the members I know, so my next message is
+           readable (see E2EE.onRoomEncrypted). */
+        if(typeof E2EE!=='undefined' && E2EE.onRoomEncrypted) E2EE.onRoomEncrypted();
+      }
+      else if(ets>lastE2eeTs){ lastE2eeTs=ets; }
+    }
+  }
+  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper && !appliedReset && !appliedE2ee) return;
   saveMetaLocal();
   renderHeader();
   if(appliedAdmins && adminsChanged){
@@ -2020,6 +2054,7 @@ var atLatest = true;                              /* is the window showing the n
 var floodTimer = null;
 var pendingMeta = null;                           /* logo being edited in modal */
 var offers = {};                                  /* fileId -> File/Blob I am sharing */
+var offerKeys = {};                               /* E2EE: fileId -> per-offer AES-256 key (see offerFile) */
 var transfers = {};                               /* fileId -> transfer state */
 var downloadedMedia = {};                         /* fileId -> {url, blob, type, name}: bytes already fetched, kept in memory so a video/audio offer can play inline in the chat. Deliberately NOT persisted — a reload means fetching it from the sender again. */
 var ownMediaUrls = {};                            /* fileId -> blob URL for my own video/audio offer, so the sender can play it too */
@@ -2495,7 +2530,9 @@ function addMessage(m, opts){
          Nostr created_at fallback existed learns its true time this
          way instead of sitting at the front of history forever.) */
       var tsChanged=(sTs===null && nTs!==null) || (sTs!==null && nTs!==null && sTs!==nTs);
-      if(stub.mediaDropped && m.data){
+      /* E2EE: an "undecryptable" placeholder is only ever a stub — when
+         the real message finally decrypts it replaces the placeholder. */
+      if((stub.mediaDropped && m.data) || (stub._undecryptable && !m._undecryptable)){
         if(tsChanged){ messages.splice(i,1); if(i<windowEnd) windowEnd--; insertMessageSorted(m); }
         else messages[i]=m;
         saveHistory(); renderWindow();
@@ -2601,6 +2638,12 @@ function buildMessageWrap(m, prevDay){
        media, thumbnail or player is left behind, and no actions
        are offered for it. */
     html+='<div class="deleted-msg">'+IC.trash+'<span>'+(m.deletedByAdmin?'This message was deleted by admin '+esc(m.deletedBy||'Someone'):'This message was deleted')+'</span></div>';
+  }else{
+  if(m._undecryptable){
+    /* E2EE: the keys for this message have not arrived (yet) — or
+       never will. The bubble says so honestly and offers a retry;
+       no ciphertext, no sender key, no guessing. */
+    html+='<div class="p2p-note">'+IC.lock+' This message is encrypted and could not be opened yet.</div><div><button class="dl-btn" data-retry-enc="'+esc(m.id)+'">Try again</button></div>';
   }else{
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
   if(m.forwardOf) html+=forwardHtml(m);   /* a forwarded copy labels itself and names its original sender */
@@ -2731,7 +2774,9 @@ function buildMessageWrap(m, prevDay){
            unmuted autoplaying video). The overlay is the audible
            copy; the bubble copy stays paused while it is open. */
         var msAuto=(!videoStoppedByBack[m.id] && !(fsOpen && fsMsgId===m.id) && (!mediaState[m.id] || mediaState[m.id].playing!==false)) ? ' autoplay' : '';
-        html+='<video class="chat-video hosted-video-el" src="'+esc(m.url||'')+'" controls'+msAuto+' playsinline preload="auto"></video>';
+        /* E2EE: an encrypted video plays from its decrypted blob URL,
+           never from the ciphertext URL (see the play tap). */
+        html+='<video class="chat-video hosted-video-el" src="'+esc(m._decryptedUrl||m.url||'')+'" controls'+msAuto+' playsinline preload="auto"></video>';
         html+='<div class="hosted-loading">Loading…</div>';
         html+='<div class="file-size">'+esc(fmtDuration(m.duration))+' · '+fmtSize(m.fileSize||0)+'</div>';
         html+='<div><button class="dl-btn" data-hosted-dl="'+esc(m.id)+'">Download</button></div>';
@@ -2752,9 +2797,10 @@ function buildMessageWrap(m, prevDay){
   }else if(m.type==='event'){
     html+=eventHtml(m);
   }
+  } /* end of the decrypted content (the undecryptable branch above skips it) */
   } /* end of non-deleted content */
   /* The time (and ticks) stay on a deleted placeholder, like WhatsApp; an edited text message says so next to its time. */
-  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m.edited?' <span class="edited-label">Edited</span>':'')+(mine?(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>'):'')+'</span></div>';
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m._e2ee?' '+IC.lock:'')+(m.edited?' <span class="edited-label">Edited</span>':'')+(mine?(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>'):'')+'</span></div>';
   /* Reaction chips live under the bubble (not inside it), rendered
      from the reactions map — never from DOM state alone — so a
      re-render can never lose them. A deleted message keeps none. */
@@ -2895,7 +2941,10 @@ function observeWarmTargets(){
     var id=nodes[i].getAttribute('data-mid'); if(!id) continue;
     inWindow[id]=true;
     var m=findWarmMessage(id);
-    if(m && m.type==='hosted-video' && !m.playing && !m.hostedExpired && m.url && ob){
+    /* E2EE: an encrypted video is never warmed — warming would fetch
+       ciphertext the player cannot use, and the decrypt happens on
+       tap (see the play tap). */
+    if(m && m.type==='hosted-video' && !m.playing && !m.hostedExpired && m.url && !m.mediaKey && ob){
       ob.observe(nodes[i]);
     }
   }
@@ -3174,10 +3223,11 @@ function wireMessageButtons(wrap, m){
      thumbnail is swapped for a <video> that streams the hosted
      file, so it starts playing while it keeps downloading in the
      background; the Download button stays in the same bubble. */
-  var playWrap = wrap.querySelector('[data-play-hosted]');
-  if(playWrap) playWrap.addEventListener('click', function(){
-    if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
-    if(m.hostedExpired) return;
+  /* E2EE: an encrypted video is decrypted to a blob URL FIRST — the
+     <video> element must never be given the ciphertext URL. While
+     decrypting, the tap is a no-op (the thumbnail stays); on
+     failure the bubble shows the retry state. */
+  function startHostedPlay(){
     /* Click-to-play opens the fullscreen player AND starts the
        inline bubble copy (muted behind the overlay, so the two
        copies stay in sync while the player is open). Closing the
@@ -3190,21 +3240,39 @@ function wireMessageButtons(wrap, m){
     mediaState[m.id]={t:(mediaState[m.id] && mediaState[m.id].t)||0, playing:true}; saveMediaState();
     m.playing=true; m.playFailed=false; m._canplay=false; renderAll();
     openFsPlayer(m.id);
+  }
+  function playHosted(){
+    if(m.hostedExpired) return;
+    if(m.mediaKey && !m._decryptedUrl){
+      E2EE.ensureDecryptedUrl(m).then(function(u){
+        if(!u){ m.playFailed=true; renderAll(); return; }
+        startHostedPlay();
+      });
+      return;
+    }
+    startHostedPlay();
+  }
+  var playWrap = wrap.querySelector('[data-play-hosted]');
+  if(playWrap) playWrap.addEventListener('click', function(){
+    if(justLongPressed()) return;   /* this tap ended a long-press: the menu is already open */
+    playHosted();
   });
   /* Retry after a playback error or a stall: re-create the video
      element and try again (m.playing stays true, so the player
-     branch renders again). Nothing here is persisted as expired. */
+     branch renders again). Nothing here is persisted as expired.
+     For an encrypted video this also retries the decrypt. */
   var retryPlayBtn = wrap.querySelector('[data-retry-play]');
   if(retryPlayBtn) retryPlayBtn.addEventListener('click', function(){
-    /* An explicit tap clears the stopped-by-back guard BEFORE the
-       re-render below, so the bubble copy starts playing again. */
-    delete videoStoppedByBack[m.id];
-    mediaState[m.id]={t:(mediaState[m.id] && mediaState[m.id].t)||0, playing:true}; saveMediaState();
-    m.playFailed=false; m._canplay=false; renderAll();
-    openFsPlayer(m.id);
+    playHosted();
   });
   var hostedDl = wrap.querySelector('[data-hosted-dl]');
   if(hostedDl) hostedDl.addEventListener('click', function(){ downloadHostedVideo(m, wrap, hostedDl); });
+  /* E2EE: tap-to-retry an undecryptable message — re-runs the
+     decrypt (the keys may have arrived since). If the envelope is
+     gone (e.g. after a reload), nothing happens; the next backfill
+     re-delivers it. */
+  var retryEncBtn = wrap.querySelector('[data-retry-enc]');
+  if(retryEncBtn) retryEncBtn.addEventListener('click', function(){ E2EE.retryFailed(m.id); });
   /* A hosted <video> that just rendered: hide "Loading…" once it
      can play. If this video was warmed while its bubble was on
      screen, adopt the warmed element (already buffered) instead of
@@ -3417,7 +3485,10 @@ function buildGallery(){
     }else if(m.type==='video' && m.data && !m.mediaDropped){
       items.push({id:m.id, kind:'video', src:m.data, name:m.fileName||'Video', m:m});
     }else if(m.type==='hosted-video' && !m.hostedExpired && m.url){
-      items.push({id:m.id, kind:'video', src:m.url, name:m.fileName||'Video', m:m, hosted:true});
+      /* E2EE: an encrypted video plays from its decrypted blob URL,
+         never from the ciphertext URL. The play tap decrypts first,
+         so _decryptedUrl is set by the time the player opens. */
+      items.push({id:m.id, kind:'video', src:(m._decryptedUrl||m.url), name:m.fileName||'Video', m:m, hosted:true});
     }else if(m.type==='file-offer' && mediaTypeOf(m)==='video'){
       var d=downloadedMedia[m.fileId];
       items.push({id:m.id, kind:'video', src:d?d.url:null, name:m.fileName||'Video', m:m, offer:true});
@@ -4058,7 +4129,7 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP], {qos:0}, function(){});
+    client.subscribe([T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP], {qos:0}, function(){});
     sendPresence();
     flushOutbox();
     /* Do NOT publish group meta here: the retained meta message arrives
@@ -4085,7 +4156,10 @@ function connectToBroker(index){
     if(!data) return;
     if(topic===T_MSG){
       if(data.type==='file-offer' && data.fromId===myId){ /* own offer: render locally */ }
-      addMessage(data);
+      /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
+         never to the renderer. A v1 (plaintext) message renders as before. */
+      if(data.v===2 && data.enc===1) E2EE.ingressEnvelope(data, 'mqtt');
+      else addMessage(data);
     }else if(topic===T_META){
       /* Guard on the payload's own ts (see applyMeta): a retained
          copy delivered late must not overwrite a newer setting. */
@@ -4098,6 +4172,9 @@ function connectToBroker(index){
         if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
           peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers();
         }
+        /* E2EE: a heartbeat carries the sender's Nostr pubkey, so a
+           member can be mapped to their key for rotation purposes. */
+        if(data.pub && typeof data.pub==='string') E2EE.noteMemberPub(data.id, data.pub);
       }
     }else if(topic===T_TYPING){
       if(data.id && data.id!==myId){
@@ -4109,18 +4186,30 @@ function connectToBroker(index){
       }
     }else if(topic===T_SIGNAL){
       handleSignal(data);
+    }else if(topic===T_KEYBUNDLE){
+      /* E2EE: a signed Signal key bundle for one member. */
+      E2EE.ingressKeyBundle(data, 'mqtt');
+    }else if(topic===T_KEYDIST){
+      /* E2EE: a sender-key distribution addressed to me. */
+      E2EE.ingressKeyDist(data, 'mqtt');
     }else if(topic===T_REACT){
-      applyReaction(data);
+      if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, 'mqtt');
+      else applyReaction(data);
     }else if(topic===T_EDIT){
-      applyEdit(data);
+      if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, 'mqtt');
+      else applyEdit(data);
     }else if(topic===T_DELETE){
-      applyDelete(data);
+      if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, 'mqtt');
+      else applyDelete(data);
     }else if(topic===T_VOTE){
-      applyVoteEvent(data);
+      if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, 'mqtt');
+      else applyVoteEvent(data);
     }else if(topic===T_PIN){
-      applyPinEvent(data);
+      if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, 'mqtt');
+      else applyPinEvent(data);
     }else if(topic===T_RSVP){
-      applyRsvpEvent(data);
+      if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, 'mqtt');
+      else applyRsvpEvent(data);
     }
   });
 }
@@ -4135,17 +4224,10 @@ function flushOutbox(){
   flushPendingRsvpsOut();
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
-  queued.forEach(function(m){
-    if(client && client.connected && publish(T_MSG, m)){
-      m.pending=false;
-      if(isNostrEligible(m)) nostrPublish('messages', m);
-    }else if(isNostrEligible(m) && nostrPool){
-      nostrPublish('messages', m).then(function(ok){
-        if(ok){ m.pending=false; renderAll(); }
-        else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m);
-      });
-    }else { m.pending=true; if(outbox.length<MAX_OUTBOX) outbox.push(m); }
-  });
+  /* E2EE: publishMessageAsync encrypts when the room is encrypted and
+     holds the message (re-queued) when encryption is unavailable —
+     it never falls back to plaintext. */
+  queued.forEach(function(m){ publishMessageAsync(m); });
   renderAll();   /* refreshes ⏳ → ✓✓ for messages that just went out */
 }
 
@@ -4278,6 +4360,13 @@ function handleNostrEvent(ev){
   var data=safeJson(ev.content||'');
   if(!data) return;
   if(chan==='messages'){
+    /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
+       never to the renderer. A v1 (plaintext) message renders as before. */
+    if(data.v===2 && data.enc===1){ E2EE.ingressEnvelope(data, 'nostr'); return; }
+    /* E2EE: a plaintext message's Nostr event author is its sender's
+       pubkey — map the device id to it so rotations know who is who
+       even before a heartbeat arrives. */
+    if(typeof ev.pubkey==='string' && data.fromId) E2EE.noteMemberPub(data.fromId, ev.pubkey);
     /* The room is public, so a foreign client can publish a message
        without ts — one such message exists live (id 'hist-2', a text
        message with no ts field at all). Without a timestamp it
@@ -4295,6 +4384,15 @@ function handleNostrEvent(ev){
     /* Stale signalling from history must not start a transfer. */
     if(Date.now() - (ev.created_at||0)*1000 < 120000) handleSignal(data);
   }
+  else if(chan==='keybundle'){
+    /* E2EE: a signed Signal key bundle, verified against the
+       event's own pubkey before it is stored. */
+    E2EE.ingressKeyBundle(data, 'nostr', ev.pubkey);
+  }
+  else if(chan==='keydist'){
+    /* E2EE: a sender-key distribution addressed to me. */
+    E2EE.ingressKeyDist(data, 'nostr');
+  }
   else if(chan==='presence'){
     /* Fallback presence (MQTT down): same peer map, cap and 60s
        expiry as the MQTT handler in renderMembers. Ignore our own
@@ -4304,15 +4402,17 @@ function handleNostrEvent(ev){
       if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
         peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers();
       }
+      /* E2EE: a heartbeat carries the sender's Nostr pubkey. */
+      if(data.pub && typeof data.pub==='string') E2EE.noteMemberPub(data.id, data.pub);
     }
   }
   else if(chan==='chunk'){ handleChunk(data); }
-  else if(chan==='reaction'){ applyReaction(data); }
-  else if(chan==='edit'){ applyEdit(data); }
-  else if(chan==='delete'){ applyDelete(data); }
-  else if(chan==='vote'){ applyVoteEvent(data); }
-  else if(chan==='pin'){ applyPinEvent(data); }
-  else if(chan==='rsvp'){ applyRsvpEvent(data); }
+  else if(chan==='reaction'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, 'nostr'); else applyReaction(data); }
+  else if(chan==='edit'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, 'nostr'); else applyEdit(data); }
+  else if(chan==='delete'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, 'nostr'); else applyDelete(data); }
+  else if(chan==='vote'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, 'nostr'); else applyVoteEvent(data); }
+  else if(chan==='pin'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, 'nostr'); else applyPinEvent(data); }
+  else if(chan==='rsvp'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, 'nostr'); else applyRsvpEvent(data); }
 }
 /* One subscription per relay (not one subscribeMany for both):
    nostr-tools dedupes events only WITHIN a single subscribeMany
@@ -4333,6 +4433,16 @@ function nostrFilters(){
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20},
+    /* E2EE key bundles: one per member, signed by that member's
+       Nostr key. Limit 20 is enough for a joiner to learn the
+       current members' keys; a member who missed a bundle asks
+       for it again via a keydist retry (see E2EE.requestKeys). */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['keybundle'], limit:20},
+    /* E2EE sender-key distributions addressed to me (and to
+       everyone else — each distribution names its recipient, so
+       the rest are skipped cheaply). Limit 100 so a joiner who
+       was away catches the latest distribution for them. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['keydist'], limit:100},
     /* Presence fallback (see sendPresence): limit 20 and the 120s
        staleness check in handleNostrEvent keep old heartbeats
        from inflating the count for a new joiner. */
@@ -4377,7 +4487,7 @@ function onNostrRelayReady(url){
      fresh envelope created_at. */
   if(!nostrMetaRepublished && lastMetaTs>0){
     nostrMetaRepublished=true;
-    nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, resetAt:roomResetAt, resetTs:lastResetTs});
+    nostrPublish('meta', {v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs});
   }
 }
 function nostrSubscribeRelay(url){
@@ -4427,6 +4537,10 @@ function nostrConnect(){
       try{ localStorage.setItem('gc_nostr_sk', skHex); }catch(e){}
     }
     nostrSk=sk; nostrMetaRepublished=false;
+    /* E2EE: the Nostr key is the Signal identity's anchor — now that
+       it exists, the encryption module can boot (if the WASM is
+       already loaded; otherwise the WASM-ready listener boots it). */
+    if(typeof E2EE!=='undefined' && E2EE.onNostrReady) E2EE.onNostrReady();
     nostrPool=new NostrTools.SimplePool();
     NOSTR_RELAYS.forEach(function(url){ nostrSubscribeRelay(url); });
     if(!nostrHealthTimer) nostrHealthTimer=setInterval(nostrHealthCheck, NOSTR_HEALTH_MS);
@@ -4618,6 +4732,782 @@ function removeNostrPublishRetry(rec){
   if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
 }
 
+/* =====================================================================
+   END-TO-END ENCRYPTION — Signal Protocol Sender Keys (libsignal)
+   ---------------------------------------------------------------------
+   The room's messages are encrypted with the Signal Protocol, using
+   Sender Keys (one symmetric key per sender, distributed over pairwise
+   Signal sessions). The WASM build is signal-wasm: libsignal compiled
+   for the browser. See tools/e2ee-prototype/DESIGN.md for the full
+   design, and the prototype (tools/e2ee-prototype/) which proves the
+   construction: 25/25 checks pass, plus 2/2 cross-checks against the
+   reference native libsignal-client — the browser build speaks real
+   Signal.
+
+   PROVENANCE: the vendored signal_wasm_* files were built by us from
+   Signal's official libsignal source (getmaapp/signal-wasm 0.6.6,
+   commit 0a5e3cb8bf282efb3521d7cdac5476caf3fb1acd, libsignal v0.101.0),
+   with wasm-pack 0.14.0 + wasm-bindgen 0.2.126. The build is
+   reproducible from ~/workspace/signal-wasm-build. signal-wasm is
+   AGPL-3.0-only; the licence note is in the README. No community
+   binary is used.
+
+   HOW IT WORKS, in one paragraph: every device has one Signal
+   identity, bound to its Nostr key by a signed key-bundle event
+   (kind 1, channel 'keybundle') — anyone can verify the binding with
+   Nostr's own signature. A member opens a pairwise session to each
+   other member from their bundle (signed prekey + last-resort Kyber
+   prekey only — no one-time prekeys, so any number of members can
+   initiate from the same public bundle). Each sender creates one
+   sender key, encrypts it to every member over those pairwise
+   sessions ('keydist'), then encrypts each group message ONCE with
+   that sender key and fans the ciphertext out (v2 envelope). A
+   newcomer triggers a rotation, so they can never read messages sent
+   before they joined; a rotation also happens on every boot and every
+   24 hours, and a member absent 7 days is dropped (which rotates
+   too). Media is encrypted with AES-256-GCM before upload; the key
+   travels inside the encrypted message (WhatsApp's pattern).
+
+   HONEST LIMITS (see DESIGN.md §15): this encrypts message CONTENT,
+   not identity — display names stay untrusted, impersonation is still
+   possible, and metadata (who sent, when, how much) stays visible to
+   the relays. It cannot protect the past from a member who leaves
+   (rotation protects the future only), cannot detect a silent leaver
+   promptly (the 24h epoch rotation is the backstop), cannot guarantee
+   delivery (a member who misses a key distribution cannot decrypt
+   until they re-request keys — the retry queue covers 60s, then the
+   bubble says so), cannot recover a lost identity, does not stop spam
+   by itself, and does not survive a compromised device. A Rust panic
+   inside the WASM instance bricks encryption until reload — every
+   WASM call is guarded, and the room falls back to an honest
+   "could not open it" bubble, never to silent plaintext.
+
+   MIGRATION: v1 plaintext stays readable forever. v2 envelopes are
+   sent only once the group-meta flag `e2ee` flips on (one-way — it
+   never flips back). Old clients show "update the app to read it".
+   Relay history is never re-encrypted.
+   ===================================================================== */
+var E2EE = (function(){
+  'use strict';
+
+  /* ---------- small helpers ---------- */
+  function b64(u8){
+    var s='', i, CH=8192;
+    for(i=0;i<u8.length;i+=CH){ s+=String.fromCharCode.apply(null, u8.subarray(i, i+CH)); }
+    return btoa(s);
+  }
+  function ub64(s){
+    var bin=atob(String(s||'')), out=new Uint8Array(bin.length), i;
+    for(i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+    return out;
+  }
+  function hex(u8){
+    var s='', i;
+    for(i=0;i<u8.length;i++) s+=u8[i].toString(16).padStart(2,'0');
+    return s;
+  }
+  function uuidFor(pubHex){
+    /* A stable "uuid" for safety numbers, derived from a Nostr pubkey
+       hex (same construction as the prototype). */
+    var b=pubHex.slice(0,32);
+    return b.slice(0,8)+'-'+b.slice(8,12)+'-'+b.slice(12,16)+'-'+b.slice(16,20)+'-'+b.slice(20,32);
+  }
+  function errCode(e){ return e ? (e.code || e.message || String(e)) : 'unknown'; }
+  function uuid(){
+    try{ if(typeof crypto!=='undefined' && crypto.randomUUID) return crypto.randomUUID(); }catch(e){}
+    /* Fallback (no crypto.randomUUID — e.g. the test harness): build a
+       v4 UUID from getRandomValues. libsignal validates the
+       distribution id as a UUID (parse_distribution_id), so the
+       fallback must be a real UUID shape, not an ad-hoc string. */
+    var b=new Uint8Array(16), i;
+    try{ crypto.getRandomValues(b); }catch(e){ for(i=0;i<16;i++) b[i]=Math.floor(Math.random()*256); }
+    b[6]=(b[6]&0x0f)|0x40; b[8]=(b[8]&0x3f)|0x80;
+    var h=function(n){ return b[n].toString(16).padStart(2,'0'); };
+    return h(0)+h(1)+h(2)+h(3)+'-'+h(4)+h(5)+'-'+h(6)+h(7)+'-'+h(8)+h(9)+'-'+h(10)+h(11)+h(12)+h(13)+h(14)+h(15);
+  }
+  function getWasm(){
+    try{ if(typeof window!=='undefined' && window.E2EE_WASM) return window.E2EE_WASM; }catch(e){}
+    try{ if(typeof E2EE_WASM!=='undefined' && E2EE_WASM) return E2EE_WASM; }catch(e){}
+    return null;
+  }
+  async function sha256hex(bytes){
+    var d=await crypto.subtle.digest('SHA-256', bytes);
+    var a=new Uint8Array(d), s='', i;
+    for(i=0;i<a.length;i++) s+=a[i].toString(16).padStart(2,'0');
+    return s;
+  }
+
+  /* ---------- state ---------- */
+  var W=null, booted=false, bootFailed=false, bootPromise=null, wasmDead=false;
+  var myPub=null, myAddr=null;
+  var identity=null, regId=0, signedPrekey=null, kyberPrekey=null;
+  var identityStore=null, sessionStore=null, prekeyStore=null, signedPrekeyStore=null, kyberPrekeyStore=null, senderKeyStore=null;
+  var distId=null, distBytes=null, distSent={};
+  var bundles={}, members={}, pubById={}, idByPub={}, trusted={}, changedIdentity={};
+  var pendingRetry={}, failed={};
+  var pendingBundles=[], pendingKeyDist=[];
+  var rotateTimer=null, epochTimer=null, joinRotateTimer=null;
+  var ROTATE_DEBOUNCE_MS=5000, EPOCH_MS=24*60*60*1000, ABSENT_MS=7*24*60*60*1000;
+  var RETRY_MS=15000, RETRY_MAX=4;
+  var DB_NAME='gc_e2ee_v1', LS_PREFIX='gc_e2ee_v1_';
+  var dbPromise=null;
+
+  /* ---------- durable store: IndexedDB when present, localStorage fallback ----------
+     One object store ('kv'), plain string values. Session / sender-key
+     records are listed through an index key ('sessions', 'senderkeys')
+     instead of enumerating the store, so the localStorage fallback —
+     which has no key enumeration in the test harness — works too. */
+  function openDb(){
+    if(dbPromise) return dbPromise;
+    dbPromise=new Promise(function(resolve){
+      if(typeof indexedDB==='undefined'){ resolve(null); return; }
+      var req;
+      try{ req=indexedDB.open(DB_NAME, 1); }catch(e){ resolve(null); return; }
+      req.onupgradeneeded=function(){ try{ req.result.createObjectStore('kv'); }catch(e){} };
+      req.onsuccess=function(){ resolve(req.result); };
+      req.onerror=function(){ resolve(null); };
+      req.onblocked=function(){ resolve(null); };
+    });
+    return dbPromise;
+  }
+  function idbGet(key){
+    return openDb().then(function(db){
+      if(!db) return null;
+      return new Promise(function(res){
+        try{
+          var r=db.transaction('kv','readonly').objectStore('kv').get(key);
+          r.onsuccess=function(){ res(r.result==null?null:String(r.result)); };
+          r.onerror=function(){ res(null); };
+        }catch(e){ res(null); }
+      });
+    });
+  }
+  function idbSet(key, val){
+    return openDb().then(function(db){
+      if(!db) return false;
+      return new Promise(function(res){
+        try{
+          var r=db.transaction('kv','readwrite').objectStore('kv').put(String(val), key);
+          r.onsuccess=function(){ res(true); };
+          r.onerror=function(){ res(false); };
+        }catch(e){ res(false); }
+      });
+    });
+  }
+  function idbDel(key){
+    return openDb().then(function(db){
+      if(!db) return false;
+      return new Promise(function(res){
+        try{
+          var r=db.transaction('kv','readwrite').objectStore('kv').delete(key);
+          r.onsuccess=function(){ res(true); };
+          r.onerror=function(){ res(false); };
+        }catch(e){ res(false); }
+      });
+    });
+  }
+  function lsGet(key){ try{ return localStorage.getItem(LS_PREFIX+key); }catch(e){ return null; } }
+  function lsSet(key, val){ try{ localStorage.setItem(LS_PREFIX+key, String(val)); return true; }catch(e){ return false; } }
+  function lsDel(key){ try{ localStorage.removeItem(LS_PREFIX+key); }catch(e){} }
+  async function storeGet(key){ var v=await idbGet(key); if(v!==null) return v; return lsGet(key); }
+  async function storeSet(key, val){ var ok=await idbSet(key, val); if(!ok) lsSet(key, val); }
+  async function storeDel(key){ await idbDel(key); lsDel(key); }
+  async function readIndex(key){
+    try{ var v=await storeGet(key); var a=v?JSON.parse(v):[]; return Array.isArray(a)?a:[]; }catch(e){ return []; }
+  }
+  async function persistIdentity(){
+    await storeSet('identity', b64(identity.serialize()));
+    await storeSet('regId', String(regId));
+    await storeSet('signedPrekey', JSON.stringify({id:signedPrekey.id, pub:b64(signedPrekey.public_key), sig:b64(signedPrekey.signature), record:b64(signedPrekey.record)}));
+    await storeSet('kyberPrekey', JSON.stringify({id:kyberPrekey.id, pub:b64(kyberPrekey.public_key), sig:b64(kyberPrekey.signature), record:b64(kyberPrekey.record)}));
+  }
+  async function persistSession(pubHex){
+    var b;
+    try{ b=await sessionStore.export_session(new W.WasmProtocolAddress(pubHex, 1)); }catch(e){ return; }
+    if(!b) return;
+    await storeSet('session:'+pubHex, b64(b));
+    var idx=await readIndex('sessions');
+    if(idx.indexOf(pubHex)<0){ idx.push(pubHex); await storeSet('sessions', JSON.stringify(idx)); }
+  }
+  async function persistSenderKey(pubHex, dist){
+    var b;
+    try{ b=await senderKeyStore.export_sender_key(new W.WasmProtocolAddress(pubHex, 1), dist); }catch(e){ return; }
+    if(!b) return;
+    await storeSet('senderkey:'+pubHex+':'+dist, b64(b));
+    var idx=await readIndex('senderkeys');
+    var k=pubHex+':'+dist;
+    if(idx.indexOf(k)<0){ idx.push(k); await storeSet('senderkeys', JSON.stringify(idx)); }
+  }
+  async function persistDistId(){ await storeSet('distId', distId||''); }
+  async function persistTrusted(){ await storeSet('trusted', JSON.stringify(Object.keys(trusted))); }
+  /* ---------- boot ---------- */
+  function tryBoot(){
+    if(booted || bootPromise) return bootPromise;
+    if(!getWasm()) return null;      /* the loader has not finished yet */
+    if(!nostrSk) return null;        /* nostrConnect has not run yet */
+    return boot();
+  }
+  function onWasmReady(){ tryBoot(); }
+  function onNostrReady(){ tryBoot(); }
+  function onWasmFailed(){ bootFailed=true; }
+  function isBooted(){ return booted; }
+  function isFailed(){ return bootFailed; }
+  function needsReload(){ return wasmDead; }
+  function myPubHex(){ return myPub; }
+
+  async function hydrate(){
+    var idB64=await storeGet('identity');
+    if(idB64){
+      identity=W.WasmIdentityKeyPair.deserialize(ub64(idB64));
+      regId=parseInt(await storeGet('regId')||'0', 10)||0;
+      var sp=null, kp=null;
+      try{ sp=safeJson(await storeGet('signedPrekey')||'null'); }catch(e){}
+      try{ kp=safeJson(await storeGet('kyberPrekey')||'null'); }catch(e){}
+      if(sp && sp.id && sp.pub && sp.sig && sp.record){
+        try{
+          await signedPrekeyStore.import_signed_pre_key(sp.id, ub64(sp.record));
+          signedPrekey={id:sp.id, public_key:ub64(sp.pub), signature:ub64(sp.sig), record:ub64(sp.record)};
+        }catch(e){ signedPrekey=null; }
+      }
+      if(kp && kp.id && kp.pub && kp.sig && kp.record){
+        try{
+          await kyberPrekeyStore.import_kyber_pre_key(kp.id, ub64(kp.record));
+          kyberPrekey={id:kp.id, public_key:ub64(kp.pub), signature:ub64(kp.sig), record:ub64(kp.record)};
+        }catch(e){ kyberPrekey=null; }
+      }
+      /* The identity itself is what matters; prekeys are replaceable
+         — if a record did not survive, regenerate it. */
+      if(!signedPrekey) signedPrekey=await W.generateSignedPreKey(1, identity, signedPrekeyStore);
+      if(!kyberPrekey) kyberPrekey=await W.generateKyberPreKey(1, identity, kyberPrekeyStore);
+      await persistIdentity();
+    }else{
+      var priv=W.WasmPrivateKey.generate();
+      identity=new W.WasmIdentityKeyPair(priv.getPublicKey(), priv);
+      regId=W.generateRegistrationId();
+      signedPrekey=await W.generateSignedPreKey(1, identity, signedPrekeyStore);
+      kyberPrekey=await W.generateKyberPreKey(1, identity, kyberPrekeyStore);
+      await persistIdentity();
+    }
+    /* Sessions and sender keys, by their index keys. */
+    var sessIdx=await readIndex('sessions');
+    for(var i=0;i<sessIdx.length;i++){
+      var sb=await storeGet('session:'+sessIdx[i]);
+      if(sb){ try{ await sessionStore.import_session(new W.WasmProtocolAddress(sessIdx[i], 1), ub64(sb)); }catch(e){} }
+    }
+    var skIdx=await readIndex('senderkeys');
+    for(var j=0;j<skIdx.length;j++){
+      var k=skIdx[j], cut=k.indexOf(':');
+      if(cut<0) continue;
+      var rb=await storeGet('senderkey:'+k);
+      if(rb){ try{ await senderKeyStore.import_sender_key(new W.WasmProtocolAddress(k.slice(0,cut), 1), k.slice(cut+1), ub64(rb)); }catch(e){} }
+    }
+    try{ var tr=await readIndex('trusted'); tr.forEach(function(p){ trusted[p]=true; }); }catch(e){}
+  }
+
+  async function boot(){
+    if(booted) return true;
+    if(bootPromise) return bootPromise;
+    bootPromise=(async function(){
+      try{
+        W=getWasm();
+        if(!W) throw new Error('signal-wasm not loaded');
+        if(!nostrSk) throw new Error('no Nostr key yet');
+        if(typeof NostrTools==='undefined' || !NostrTools.getPublicKey) throw new Error('nostr-tools getPublicKey missing');
+        myPub=NostrTools.getPublicKey(nostrSk);
+        if(!/^[0-9a-f]{64}$/.test(myPub)) throw new Error('bad Nostr pubkey');
+        sessionStore=new W.WasmInMemSessionStore();
+        prekeyStore=new W.WasmInMemPreKeyStore();
+        signedPrekeyStore=new W.WasmInMemSignedPreKeyStore();
+        kyberPrekeyStore=new W.WasmInMemKyberPreKeyStore();
+        senderKeyStore=new W.WasmInMemSenderKeyStore();
+        await hydrate();
+        identityStore=new W.WasmInMemIdentityKeyStore(identity, regId);
+        myAddr=new W.WasmProtocolAddress(myPub, 1);
+        /* Rotate on every boot: a distribution id is never reused
+           after a reload (see DESIGN.md §9). The old sender-key
+           record is removed, so the old key cannot be used again. */
+        var oldDist=await storeGet('distId');
+        if(oldDist){
+          try{ await senderKeyStore.remove_sender_key(myAddr, oldDist); }catch(e){}
+          try{ await storeDel('senderkey:'+myPub+':'+oldDist); }catch(e){}
+          try{ var skIdx2=await readIndex('senderkeys'); var cut2=skIdx2.indexOf(myPub+':'+oldDist); if(cut2>=0){ skIdx2.splice(cut2,1); await storeSet('senderkeys', JSON.stringify(skIdx2)); } }catch(e){}
+        }
+        distId=null; distBytes=null; distSent={};
+        await createDistribution();
+        await persistDistId();
+        booted=true;
+        drainBundles();
+        drainKeyDist();
+        drainRetry();
+        publishMyBundle();
+        scheduleEpoch();
+        /* Messages held in the outbox while the WASM was loading go
+           out now — encrypted (publishMessageAsync never falls back
+           to plaintext while the room is encrypted). */
+        if(typeof flushOutbox==='function'){ try{ flushOutbox(); }catch(e){} }
+        if(e2eeOn) onRoomEncrypted();
+        else setTimeout(flipE2ee, 10000);   /* first new-build member flips the flag (see below) */
+        return true;
+      }catch(e){
+        bootFailed=true;
+        try{ console.warn('[e2ee] boot failed:', errCode(e)); }catch(e2){}
+        return false;
+      }
+    })();
+    return bootPromise;
+  }
+
+  /* The group-meta e2ee flag is flipped once, by the first member on
+     the new build. Ten seconds after boot the client has the current
+     meta (MQTT retained + Nostr backfill arrive within a second or
+     two of connect), so this publish cannot clobber a newer name or
+     logo with a stale local copy. One-way: applyMeta never flips it
+     back. */
+  function flipE2ee(){
+    if(e2eeOn || !booted) return;
+    try{
+      e2eeOn=true; lastE2eeTs=Date.now();
+      if(typeof saveMetaLocal==='function'){ try{ saveMetaLocal(); }catch(e){} }
+      publishMeta();
+      onRoomEncrypted();
+    }catch(e){}
+  }
+  async function onRoomEncrypted(){
+    if(!booted) return;
+    try{
+      await createDistribution();
+      var pubs=memberPubs();
+      for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i]); }catch(e){} }
+    }catch(e){}
+  }
+
+  /* ---------- key bundles ---------- */
+  function bundle(){
+    return {
+      nostrPub: myPub,
+      regId: regId,
+      identityKey: b64(identity.public_key.serialize()),
+      signedPreKey: {id: signedPrekey.id, pub: b64(signedPrekey.public_key), sig: b64(signedPrekey.signature)},
+      preKeys: [],
+      kyberPreKey: {id: kyberPrekey.id, pub: b64(kyberPrekey.public_key), sig: b64(kyberPrekey.signature)}
+    };
+  }
+  async function publishMyBundle(){
+    if(!booted || !W || !nostrSk) return false;
+    try{
+      /* ONE signed event, published verbatim on both transports, so
+         verification is identical everywhere: the Nostr signature
+         binds this Signal identity to my Nostr pubkey. */
+      var ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
+        tags:[['g',TOPIC_BASE],['c','keybundle']], content:JSON.stringify(bundle())}, nostrSk);
+      var ok=false;
+      try{ if(publish(T_KEYBUNDLE, ev)) ok=true; }catch(e){}
+      try{ var r=await nostrPublishEventToRelays(ev, NOSTR_RELAYS); if(r) ok=true; }catch(e){}
+      return ok;
+    }catch(e){ return false; }
+  }
+  function queueBundle(data, via, ev){ if(pendingBundles.length<50) pendingBundles.push({data:data, via:via, ev:ev}); }
+  async function drainBundles(){
+    var list=pendingBundles; pendingBundles=[];
+    for(var i=0;i<list.length;i++){ try{ await ingressKeyBundle(list[i].data, list[i].via, list[i].ev); }catch(e){} }
+  }
+  async function ingressKeyBundle(data, via, ev){
+    if(!booted || !W){ queueBundle(data, via, ev); return 'queued'; }
+    var b=null, authorPub=null;
+    try{
+      if(typeof NostrTools==='undefined' || !NostrTools.verifyEvent) return 'no-verify';
+      if(via==='nostr'){
+        if(!ev || !NostrTools.verifyEvent(ev)) return 'bad-signature';
+        b=JSON.parse(ev.content||'');
+        authorPub=ev.pubkey;
+      }else{
+        /* MQTT: the payload IS the signed Nostr event. */
+        if(!NostrTools.verifyEvent(data)) return 'bad-signature';
+        b=JSON.parse(data.content||'');
+        authorPub=data.pubkey;
+      }
+    }catch(e){ return 'bad-json'; }
+    if(!b || typeof b.nostrPub!=='string' || b.nostrPub!==authorPub) return 'pubkey-mismatch';
+    if(b.nostrPub===myPub) return 'self';
+    if(!b.identityKey || !b.signedPreKey || !b.kyberPreKey || typeof b.regId!=='number') return 'bad-bundle';
+    var prev=bundles[b.nostrPub];
+    var isNew=!prev;
+    var identityChanged=!!(prev && prev.identityKey!==b.identityKey);
+    bundles[b.nostrPub]=b;
+    members[b.nostrPub]=members[b.nostrPub]||{lastSeen:0};
+    members[b.nostrPub].lastSeen=Date.now();
+    if(identityChanged){
+      /* The same Nostr key, a different Signal identity: a reinstall
+         (or an impersonation attempt). Un-trust until the user
+         confirms the new safety number in Group info. */
+      delete trusted[b.nostrPub];
+      changedIdentity[b.nostrPub]=true;
+      persistTrusted();
+      if(typeof renderE2EESection==='function'){ try{ renderE2EESection(); }catch(e){} }
+    }
+    if(isNew){
+      /* A newcomer: rotate (debounced — a backfill burst must not
+         rotate once per bundle) so they can never read messages
+         sent before they joined. */
+      scheduleJoinRotate();
+    }else if(distId && distSent[b.nostrPub]!==distId){
+      /* A refresh from a member I have not yet given my current
+         sender key — e.g. they re-published their bundle after
+         missing a distribution. Send it now; no rotation needed. */
+      try{ await sendDistributionTo(b.nostrPub); }catch(e){}
+    }
+    drainKeyDist();
+    return isNew?'new-member':'refresh';
+  }
+
+  /* ---------- pairwise sessions + sender-key distribution ---------- */
+  async function ensureSession(peerPub){
+    var addr=new W.WasmProtocolAddress(peerPub, 1);
+    if(await sessionStore.has_session(addr)) return true;
+    var b=bundles[peerPub];
+    if(!b) return false;
+    /* No one-time prekey (see bundle()): signed prekey + last-resort
+       Kyber prekey only, so any number of members can initiate to the
+       same peer from the same public bundle. */
+    await W.processPreKeyBundle(addr, myAddr, b.regId,
+      W.WasmPublicKey.deserialize(ub64(b.identityKey)),
+      b.signedPreKey.id, W.WasmPublicKey.deserialize(ub64(b.signedPreKey.pub)), ub64(b.signedPreKey.sig),
+      null, null,
+      b.kyberPreKey.id, ub64(b.kyberPreKey.pub), ub64(b.kyberPreKey.sig),
+      sessionStore, identityStore);
+    await persistSession(peerPub);
+    return true;
+  }
+  async function sendEncryptedTo(peerPub, bytes, dist){
+    if(!(await ensureSession(peerPub))) return false;
+    var ct=await W.encryptMessage(bytes, new W.WasmProtocolAddress(peerPub, 1), myAddr, sessionStore, identityStore);
+    await persistSession(peerPub);
+    /* The distribution id rides along so the receiver can persist
+       the sender-key record under it (a reload must still decrypt). */
+    var obj={to:peerPub, from:myPub, type:ct.message_type, body:b64(ct.body), dist:dist||null};
+    try{ publish(T_KEYDIST, obj); }catch(e){}
+    try{ if(nostrPool) nostrPublish('keydist', obj); }catch(e){}
+    return true;
+  }
+  async function createDistribution(){
+    if(distId) return distId;
+    distId=uuid();
+    distBytes=await W.createSenderKeyDistribution(myAddr, distId, senderKeyStore);
+    await persistSenderKey(myPub, distId);
+    distSent={};
+    return distId;
+  }
+  async function sendDistributionTo(peerPub){
+    if(distSent[peerPub]===distId) return true;
+    await createDistribution();
+    var ok=false;
+    try{ ok=await sendEncryptedTo(peerPub, distBytes, distId); }catch(e){ ok=false; }
+    if(ok) distSent[peerPub]=distId;
+    return ok;
+  }
+  function memberPubs(){ return Object.keys(members); }
+  async function ingressKeyDist(data, via){
+    if(!data || data.to!==myPub) return 'not-for-me';
+    if(!booted || !W){ queueKeyDist(data); return 'queued'; }
+    if(!bundles[data.from]){ queueKeyDist(data); return 'no-bundle'; }
+    try{
+      var res=await W.decryptMessage(ub64(data.body), data.type,
+        new W.WasmProtocolAddress(data.from, 1), myAddr,
+        sessionStore, identityStore, prekeyStore, signedPrekeyStore, kyberPrekeyStore);
+      await persistSession(data.from);
+      await W.processSenderKeyDistribution(new W.WasmProtocolAddress(data.from, 1), res.plaintext, senderKeyStore);
+      /* Persist the received sender key under the distribution id the
+         sender included, so a reload still decrypts their messages. */
+      if(data.dist) await persistSenderKey(data.from, data.dist);
+      drainRetry();
+      return 'ok';
+    }catch(e){ return 'decrypt-failed'; }
+  }
+  function queueKeyDist(data){ if(pendingKeyDist.length<20) pendingKeyDist.push(data); }
+  async function drainKeyDist(){
+    var list=pendingKeyDist; pendingKeyDist=[];
+    for(var i=0;i<list.length;i++){ try{ await ingressKeyDist(list[i], 'drain'); }catch(e){} }
+  }
+
+  /* ---------- rotation ---------- */
+  function scheduleJoinRotate(){
+    if(joinRotateTimer) return;
+    joinRotateTimer=setTimeout(function(){ joinRotateTimer=null; rotateSenderKey(); }, ROTATE_DEBOUNCE_MS);
+  }
+  function scheduleEpoch(){
+    if(epochTimer) return;
+    epochTimer=setInterval(function(){ rotateSenderKey(); sweepAbsent(); }, EPOCH_MS);
+  }
+  function sweepAbsent(){
+    var now=Date.now(), changed=false;
+    Object.keys(members).forEach(function(pub){
+      if(now-(members[pub].lastSeen||0)>ABSENT_MS){ delete members[pub]; delete bundles[pub]; changed=true; }
+    });
+    if(changed) rotateSenderKey();
+  }
+  async function rotateSenderKey(){
+    if(!booted || wasmDead) return false;
+    try{
+      if(distId){
+        try{ await senderKeyStore.remove_sender_key(myAddr, distId); }catch(e){}
+        try{ await storeDel('senderkey:'+myPub+':'+distId); }catch(e){}
+        try{ var skIdx=await readIndex('senderkeys'); var cut=skIdx.indexOf(myPub+':'+distId); if(cut>=0){ skIdx.splice(cut,1); await storeSet('senderkeys', JSON.stringify(skIdx)); } }catch(e){}
+      }
+      distId=null; distBytes=null; distSent={};
+      await createDistribution();
+      await persistDistId();
+      var pubs=memberPubs();
+      for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i]); }catch(e){} }
+      return true;
+    }catch(e){
+      if(/panicked|panic|RuntimeError/.test(errCode(e))) wasmDead=true;
+      return false;
+    }
+  }
+  /* ---------- member mapping ---------- */
+  function noteMemberPub(deviceId, pubHex){
+    if(!deviceId || !pubHex || typeof pubHex!=='string' || !/^[0-9a-f]{64}$/.test(pubHex)) return;
+    pubById[deviceId]=pubHex; idByPub[pubHex]=deviceId;
+    if(members[pubHex]) members[pubHex].lastSeen=Date.now();
+  }
+  function nameForPub(pubHex){
+    var devId=idByPub[pubHex];
+    if(devId && typeof peers!=='undefined' && peers[devId]) return peers[devId].name||'Someone';
+    return 'Someone';
+  }
+
+  /* ---------- ingress: group envelopes ---------- */
+  async function decryptEnvelopeOnce(env, kind, applyFn){
+    if(!env || env.v!==2 || env.enc!==1) return 'dead';
+    if(env.from===myPub) return 'ok';   /* own envelope — the local echo already rendered */
+    if(!booted || !W || wasmDead) return 'retry';
+    try{
+      var pt=await W.decryptGroupMessage(new W.WasmProtocolAddress(env.from, 1), ub64(env.skm), senderKeyStore);
+      var obj=JSON.parse(new TextDecoder().decode(pt));
+      if(kind==='message'){ obj._e2ee=true; addMessage(obj); }
+      else if(applyFn){ applyFn(obj); }
+      return 'ok';
+    }catch(e){
+      var code=errCode(e);
+      if(/DuplicatedMessage/.test(code)) return 'ok';   /* benign: the same ciphertext arrived twice (both transports) */
+      if(/NoSenderKeyState/.test(code)) return 'retry';
+      return 'dead';
+    }
+  }
+  async function ingressEnvelope(env, via){
+    var r=await decryptEnvelopeOnce(env, 'message', null);
+    if(r==='retry') queueRetry(env, 'message', null);
+    else if(r==='dead') showUndecryptable(env);
+    return r;
+  }
+  async function ingressSide(env, kind, applyFn, via){
+    var r=await decryptEnvelopeOnce(env, kind, applyFn);
+    if(r==='retry') queueRetry(env, kind, applyFn);
+    /* 'dead' side events are dropped silently — a reaction, edit or
+       vote that cannot be read changes nothing visible. */
+    return r;
+  }
+  function showUndecryptable(env){
+    if(!env || !env.id) return;
+    failed[env.id]=env;
+    addMessage({id:env.id, type:'text', text:'', name:nameForPub(env.from), fromId:idByPub[env.from]||'',
+      ts:(typeof env.ts==='number' && isFinite(env.ts))?env.ts:Date.now(), _undecryptable:true, _e2ee:true});
+  }
+  function retryFailed(id){
+    var env=failed[id];
+    if(!env) return false;
+    delete failed[id];
+    ingressEnvelope(env, 'manual');
+    return true;
+  }
+
+  /* ---------- retry queue: keys often arrive after the message ----------
+     An envelope whose sender key has not arrived yet waits up to 60s
+     (4 × 15s). A fresh key distribution drains the queue at once.
+     Re-publishing my bundle on queueing gives the sender a second
+     chance to notice me: a refresh from a member I have not given my
+     current key triggers a re-distribution (see ingressKeyBundle). */
+  function queueRetry(env, kind, applyFn){
+    var id=env.id;
+    if(!id || pendingRetry[id]) return;
+    publishMyBundle();
+    var rec={env:env, kind:kind||'message', applyFn:applyFn||null, attempts:0, timer:null};
+    pendingRetry[id]=rec;
+    scheduleRetry(rec);
+  }
+  function scheduleRetry(rec){
+    rec.timer=setTimeout(function(){
+      rec.timer=null; rec.attempts++;
+      retryPending(rec);
+    }, RETRY_MS);
+  }
+  async function retryPending(rec){
+    if(!pendingRetry[rec.env.id]) return;
+    var r=await decryptEnvelopeOnce(rec.env, rec.kind, rec.applyFn);
+    if(r==='ok'){ delete pendingRetry[rec.env.id]; return; }
+    if(r==='dead' || rec.attempts>=RETRY_MAX){
+      delete pendingRetry[rec.env.id];
+      if(rec.kind==='message') showUndecryptable(rec.env);
+      failed[rec.env.id]=rec.env;
+      return;
+    }
+    scheduleRetry(rec);
+  }
+  async function drainRetry(){
+    var ids=Object.keys(pendingRetry);
+    for(var i=0;i<ids.length;i++){
+      var rec=pendingRetry[ids[i]];
+      if(!rec) continue;
+      var r=await decryptEnvelopeOnce(rec.env, rec.kind, rec.applyFn);
+      if(r==='ok'){ if(rec.timer) clearTimeout(rec.timer); delete pendingRetry[ids[i]]; }
+      else if(r==='dead'){
+        if(rec.timer) clearTimeout(rec.timer);
+        delete pendingRetry[ids[i]];
+        if(rec.kind==='message') showUndecryptable(rec.env);
+        failed[rec.env.id]=rec.env;
+      }
+      /* 'retry' — leave it to the timer. */
+    }
+  }
+
+  /* ---------- encrypt + publish ---------- */
+  async function encryptObject(obj){
+    if(!booted || !e2eeOn || wasmDead) return null;
+    try{
+      await createDistribution();
+      /* Fan the sender key out first: every current member must hold
+         this distribution before the ciphertext goes out, or the
+         message is undecryptable on arrival (the retry queue is the
+         backstop, not the plan). */
+      var pubs=memberPubs();
+      for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i]); }catch(e){} }
+      var pt=new TextEncoder().encode(JSON.stringify(obj));
+      var ct=await W.encryptGroupMessage(myAddr, distId, pt, senderKeyStore);
+      return {v:2, enc:1, id:(obj && obj.id)?obj.id:('e_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
+        from:myPub, dist:distId, skm:b64(ct), ts:Date.now()};
+    }catch(e){
+      if(/panicked|panic|RuntimeError/.test(errCode(e))) wasmDead=true;
+      return null;
+    }
+  }
+  function publishEnvelope(env, topic, chan){
+    var ok=false;
+    try{ if(publish(topic, env)) ok=true; }catch(e){}
+    try{ if(nostrPool){ nostrPublish(chan, env); ok=true; } }catch(e){}
+    return ok;
+  }
+  async function sendEncrypted(obj, topic, chan){
+    if(!booted || !e2eeOn) return false;
+    try{
+      var env=await encryptObject(obj);
+      if(!env) return false;
+      return publishEnvelope(env, topic, chan);
+    }catch(e){ return false; }
+  }
+
+  /* ---------- media: AES-256-GCM before upload, key inside the message ----------
+     WebCrypto's encrypt appends the 16-byte auth tag to the ciphertext,
+     so the uploaded bytes are ct‖tag and the receiver decrypts the
+     blob as-is. mediaTag is stored separately (last 16 bytes) and
+     mediaHash is the SHA-256 of the uploaded bytes, so the receiver
+     can verify integrity before decrypting. */
+  async function encryptMedia(bytes){
+    var key=new Uint8Array(32), iv=new Uint8Array(12);
+    crypto.getRandomValues(key); crypto.getRandomValues(iv);
+    var ck=await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
+    var out=await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, ck, bytes);
+    var full=new Uint8Array(out);
+    return {key:key, iv:iv, tag:full.slice(full.length-16), bytes:full, hash:await sha256hex(full)};
+  }
+  async function decryptMedia(bytes, keyB64, ivB64){
+    var ck=await crypto.subtle.importKey('raw', ub64(keyB64), 'AES-GCM', false, ['decrypt']);
+    var pt=await crypto.subtle.decrypt({name:'AES-GCM', iv:ub64(ivB64)}, ck, bytes);
+    return new Uint8Array(pt);
+  }
+  async function decryptHostedBlob(m, blob){
+    if(!m || !m.mediaKey) return blob;
+    var buf=new Uint8Array(await blob.arrayBuffer());
+    if(m.mediaHash){
+      var h=await sha256hex(buf);
+      if(h!==m.mediaHash) throw new Error('media hash mismatch');
+    }
+    var pt=await decryptMedia(buf, m.mediaKey, m.mediaIv);
+    return new Blob([pt], {type:m.fileType||'video/mp4'});
+  }
+  async function ensureDecryptedUrl(m){
+    if(!m || !m.mediaKey) return m.url||null;
+    if(m._decryptedUrl) return m._decryptedUrl;
+    try{
+      var resp=await fetch(m.url);
+      if(!resp || !resp.ok) return null;
+      var buf=new Uint8Array(await resp.arrayBuffer());
+      if(m.mediaHash){
+        var h=await sha256hex(buf);
+        if(h!==m.mediaHash) return null;
+      }
+      var pt=await decryptMedia(buf, m.mediaKey, m.mediaIv);
+      m._decryptedUrl=URL.createObjectURL(new Blob([pt], {type:m.fileType||'video/mp4'}));
+      return m._decryptedUrl;
+    }catch(e){ return null; }
+  }
+
+  /* ---------- safety numbers ---------- */
+  function safetyNumber(pubHex){
+    if(!W || !identity) return null;
+    var b=bundles[pubHex];
+    if(!b) return null;
+    try{
+      var sn=W.generateSafetyNumber(uuidFor(myPub), identity.public_key, uuidFor(pubHex),
+        W.WasmPublicKey.deserialize(ub64(b.identityKey)));
+      return sn.displayable;
+    }catch(e){ return null; }
+  }
+  function fingerprint(pubHex){
+    if(!pubHex || typeof pubHex!=='string') return '';
+    return pubHex.slice(0,8)+' '+pubHex.slice(8,16)+' … '+pubHex.slice(-8);
+  }
+  function confirmIdentity(pubHex){
+    if(!pubHex) return;
+    trusted[pubHex]=true;
+    delete changedIdentity[pubHex];
+    persistTrusted();
+    if(typeof renderE2EESection==='function'){ try{ renderE2EESection(); }catch(e){} }
+  }
+
+  /* ---------- public API ---------- */
+  return {
+    boot: boot, onWasmReady: onWasmReady, onNostrReady: onNostrReady, onWasmFailed: onWasmFailed,
+    onRoomEncrypted: onRoomEncrypted, flipE2ee: flipE2ee,
+    ingressEnvelope: ingressEnvelope, ingressSide: ingressSide,
+    ingressKeyBundle: ingressKeyBundle, ingressKeyDist: ingressKeyDist,
+    noteMemberPub: noteMemberPub, nameForPub: nameForPub,
+    encryptObject: encryptObject, sendEncrypted: sendEncrypted, publishEnvelope: publishEnvelope,
+    encryptMedia: encryptMedia, decryptMedia: decryptMedia,
+    decryptHostedBlob: decryptHostedBlob, ensureDecryptedUrl: ensureDecryptedUrl,
+    rotateSenderKey: rotateSenderKey, publishMyBundle: publishMyBundle,
+    safetyNumber: safetyNumber, fingerprint: fingerprint, confirmIdentity: confirmIdentity,
+    retryFailed: retryFailed,
+    isBooted: isBooted, isFailed: isFailed, needsReload: needsReload, myPubHex: myPubHex,
+    e2eeOn: function(){ return e2eeOn; },
+    bundles: function(){ return bundles; }, members: function(){ return members; },
+    trusted: function(){ return trusted; }, changedIdentity: function(){ return changedIdentity; },
+    failed: function(){ return failed; },
+    _debug: {
+      distId: function(){ return distId; },
+      distSent: function(){ return distSent; },
+      pendingRetry: function(){ return Object.keys(pendingRetry); },
+      pendingBundles: function(){ return pendingBundles.length; },
+      pendingKeyDist: function(){ return pendingKeyDist.length; },
+      wasmDead: function(){ return wasmDead; }
+    }
+  };
+})();
+/* The WASM loader (a <script type="module"> at the end of <body>)
+   sets window.E2EE_WASM and dispatches 'e2ee-wasm-ready'; the main
+   script listens for it near the boot section and calls
+   E2EE.onWasmReady(). E2EE.boot() is also callable directly (the
+   harness does this with an injected module). */
+
 function publishMeta(retained){
   /* ts lets receivers ignore an older copy arriving late. MQTT keeps
      it retained (new joiners get it on subscribe); Nostr carries the
@@ -4626,7 +5516,7 @@ function publishMeta(retained){
      timer's own clock (see applyMeta): a name/logo change must not
      re-stamp the timer, or a stale client renaming the group would
      wipe a newer timer with a fresh overall ts. */
-  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs};
+  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
   lastMetaTs = meta.ts;
   saveMetaLocal();
   publish(T_META, meta, {retain: retained!==false, qos:0});
@@ -4636,12 +5526,17 @@ function sendPresence(){
   /* Record yourself locally first, so you count as 1 online even if
      this heartbeat cannot be published yet (offline / mid-failover). */
   peers[myId]={name:myName, lastSeen:Date.now()};
-  var mqttOk = publish(T_PRESENCE, {id:myId, name:myName, ts:Date.now()});
+  /* E2EE: a heartbeat carries my Nostr pubkey so other members can
+     map my device id to my key (for rotation and safety numbers). */
+  var myPub=(typeof E2EE!=='undefined' && E2EE.myPubHex) ? E2EE.myPubHex() : null;
+  var hb={id:myId, name:myName, ts:Date.now()};
+  if(myPub) hb.pub=myPub;
+  var mqttOk = publish(T_PRESENCE, hb);
   if(!mqttOk && typeof nostrPublish==='function'){
     /* MQTT down (the state every live test ended in): fall back to
        the Nostr path, same tiny heartbeat, same backoff. Only when
        MQTT is down, so a healthy room does not send it twice. */
-    nostrPublish('presence', {id:myId, name:myName, ts:Date.now()});
+    nostrPublish('presence', hb);
   }
   renderMembers();
 }
@@ -4684,7 +5579,7 @@ function pumpSendQueue(){
     var m=sendQueue.shift();
     if(!m) return;
     lastPublishAt=Date.now();
-    publishMessage(m);
+    publishMessageAsync(m);
     if(sendQueue.length) pumpSendQueue();
   }, wait);
 }
@@ -4705,6 +5600,51 @@ function publishMessage(m){
   }else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX){
     outbox.push(m);
   }
+}
+/* E2EE: the async publish path. When the room is encrypted the
+   published copy is a v2 envelope (see E2EE.sendEncrypted); the
+   local echo stays plaintext on this device only. If encryption is
+   unavailable — WASM still loading, or a panic bricked it — the
+   message is NEVER sent as plaintext: it stays pending in the
+   outbox for a later retry (flushOutbox re-runs once E2EE boots). */
+async function publishMessageAsync(m){
+  if(e2eeOn){
+    if(!E2EE.isBooted() || E2EE.needsReload()){
+      m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll();
+      return false;
+    }
+    var ok=false;
+    try{ ok=await E2EE.sendEncrypted(m, T_MSG, 'messages'); }catch(e){ ok=false; }
+    if(ok){ m.pending=false; renderAll(); return true; }
+    m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll();
+    return false;
+  }
+  publishMessage(m);
+  return true;
+}
+/* E2EE: one helper for every side channel (reaction / edit / delete /
+   vote / pin / rsvp). When the room is encrypted the event goes out
+   as a v2 envelope; when encryption is unavailable it is queued via
+   onFail, never sent as plaintext. Returns a Promise<boolean>;
+   callers fire and forget, and re-queue on false. */
+function publishEvent(topic, chan, obj, onFail){
+  if(e2eeOn){
+    if(!E2EE.isBooted() || E2EE.needsReload()){ if(onFail) onFail(); return Promise.resolve(false); }
+    return E2EE.sendEncrypted(obj, topic, chan).then(function(ok){ if(!ok && onFail) onFail(); return ok; });
+  }
+  var mqttOk=!!(client && client.connected);
+  var eligible=isNostrEligible(obj);
+  if(mqttOk){
+    var okPub=publish(topic, obj);
+    if(eligible) nostrPublish(chan, obj);
+    if(!okPub && onFail) onFail();
+    return Promise.resolve(!!okPub);
+  }
+  if(eligible && nostrPool){
+    return nostrPublish(chan, obj).then(function(ok){ if(!ok && onFail) onFail(); return !!ok; });
+  }
+  if(onFail) onFail();
+  return Promise.resolve(false);
 }
 function sendMessage(m, opts){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
@@ -4729,6 +5669,7 @@ function sendMessage(m, opts){
      the offer still lands in history via Nostr. */
   var mqttOk = !!(client && client.connected);
   m.pending = !mqttOk;
+  if(e2eeOn) m._e2ee=true;   /* the published copy will be a v2 envelope — show the lock on my own bubble */
   addMessage(m);
   queuePublish(m);   /* rate-limited: at most ~1 publish per second */
 }
@@ -4907,7 +5848,21 @@ function offerFile(file, thumb){
      AND via Nostr (persistent history) — it appears immediately for
      everyone and is still there for late joiners. The bytes move
      direct device-to-device only when someone taps Download. */
-  sendMessage({type:'file-offer', fileId:fileId, fileName:file.name, fileSize:file.size, fileType:file.type||'application/octet-stream', thumb:thumb||''});
+  var offer={type:'file-offer', fileId:fileId, fileName:file.name, fileSize:file.size, fileType:file.type||'application/octet-stream', thumb:thumb||''};
+  /* E2EE: a direct transfer over the public Nostr chunk path would
+     expose the file bytes to the relays — so the offer carries a
+     per-file AES key (inside the encrypted offer message, when the
+     room is encrypted), and the chunks are encrypted with it (see
+     sendFileChunks / handleChunk). The WebRTC path is already
+     DTLS-encrypted and needs no key. */
+  if(e2eeOn){
+    try{
+      var fk=new Uint8Array(32); crypto.getRandomValues(fk);
+      offerKeys[fileId]=fk;
+      offer.fileKey=bufToB64(fk.buffer);
+    }catch(e){}
+  }
+  sendMessage(offer);
 }
 
 /* ---------------- WhatsApp-style hosted video ----------------
@@ -5059,6 +6014,23 @@ async function uploadHostedVideoAsync(m){
   if(!pendingUploads[m.id] || (pendingUploads[m.id].gen||0)!==gen) return;   /* cancelled, or superseded by a pause+resume */
   if(pendingUploads[m.id].paused) return;   /* paused while hashing */
   if(!hex){ uploadFailed(m, 'n/a', 0); return; }  /* no secure-context crypto: never upload without the hash */
+  /* E2EE: when the room is encrypted, the bytes are encrypted with
+     AES-256-GCM BEFORE they leave the device; the key travels inside
+     the encrypted message, never alongside the upload. The Blossom
+     hash/auth then cover the ENCRYPTED bytes, so the URL verification
+     in uploadToBlossomServer still holds. If encryption is
+     unavailable, the upload fails rather than sending plaintext to a
+     host in an encrypted room (tap Retry once encryption is ready). */
+  if(e2eeOn){
+    if(!E2EE.isBooted()){ uploadFailed(m, 'n/a', 0); return; }
+    var mediaEnc=null;
+    try{ mediaEnc=await E2EE.encryptMedia(new Uint8Array(buf)); }catch(e){ mediaEnc=null; }
+    if(!mediaEnc){ uploadFailed(m, 'n/a', 0); return; }
+    buf=mediaEnc.bytes;
+    hex=mediaEnc.hash;
+    m.mediaKey=bufToB64(mediaEnc.key.buffer); m.mediaIv=bufToB64(mediaEnc.iv.buffer);
+    m.mediaTag=bufToB64(mediaEnc.tag.buffer); m.mediaHash=mediaEnc.hash;
+  }
   var sk=blossomSigningKey();
   if(!sk){ uploadFailed(m, 'n/a', 0); return; }
   m.uploadState='uploading'; m.uploadPct=0;
@@ -5316,6 +6288,19 @@ function downloadHostedVideo(m, wrap, btn){
     if(br) br.style.display='none';
   }
   function saveBlob(blob){
+    /* E2EE: an encrypted hosted video is decrypted before it lands
+       on disk — the file the user saves is the playable video, never
+       ciphertext. A hash mismatch or decrypt failure saves nothing
+       and leaves the button usable. */
+    if(m.mediaKey){
+      setDlText('Decrypting…');
+      E2EE.decryptHostedBlob(m, blob).then(function(plain){
+        resetDl();
+        var url=URL.createObjectURL(plain);
+        var a=document.createElement('a'); a.href=url; a.download=m.fileName||'video.mp4'; a.click();
+      }).catch(function(){ resetDl(); });
+      return;
+    }
     resetDl();
     var url=URL.createObjectURL(blob);
     var a=document.createElement('a'); a.href=url; a.download=m.fileName||'video.mp4'; a.click();
@@ -5326,6 +6311,9 @@ function downloadHostedVideo(m, wrap, btn){
   }
   function errDl(){
     resetDl();
+    /* E2EE: opening the hosted URL of an encrypted video would only
+       show ciphertext — no fallback for those. */
+    if(m.mediaKey) return;
     /* CORS or network failure on the fetch: still give the user a
        way to get the file — opening the hosted URL lets them watch
        it and save it from the browser's own video menu. */
@@ -5557,12 +6545,32 @@ async function sendFileChunks(to, fileId, file){
   var total=Math.ceil(file.size/NOSTR_CHUNK_BIN);
   var ab;
   try{ ab=await file.arrayBuffer(); }catch(e){ return; }
+  /* E2EE: chunks of an encrypted offer are AES-256-GCM ciphertext
+     (one random IV per chunk, sent with it). If the key cannot be
+     imported, send nothing — the receiver falls back to WebRTC
+     (DTLS-encrypted) after its timeout. */
+  var key=offerKeys[fileId]||null, ck=null;
+  if(key){
+    try{ ck=await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']); }catch(e){ ck=null; }
+    if(!ck) return;
+  }
+  async function publishChunk(i, chunk){
+    var payload={v:1, fileId:fileId, idx:i, total:total};
+    if(ck){
+      var iv=new Uint8Array(12); crypto.getRandomValues(iv);
+      var ct=await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, ck, chunk);
+      payload.data=bufToB64(ct); payload.iv=bufToB64(iv.buffer);
+    }else{
+      payload.data=bufToB64(chunk);
+    }
+    return nostrPublish('chunk', payload);
+  }
   var CONC=3;
   for(var start=0; start<total; start+=CONC){
     var batch=[];
     for(var i=start;i<Math.min(total, start+CONC);i++){
       var chunk=ab.slice(i*NOSTR_CHUNK_BIN, Math.min(ab.byteLength,(i+1)*NOSTR_CHUNK_BIN));
-      batch.push(nostrPublish('chunk',{v:1, fileId:fileId, idx:i, total:total, data:bufToB64(chunk)}));
+      batch.push(publishChunk(i, chunk));
     }
     try{ await Promise.all(batch); }catch(e){ /* keep going with the next batch */ }
     await new Promise(function(r){ setTimeout(r, 60); });
@@ -5584,18 +6592,45 @@ function handleChunk(data){
   var buf;
   try{ buf=b64ToBuf(data.data||''); }catch(e){ return; }
   if(!buf || !buf.byteLength) return;
+  /* E2EE: chunks of an encrypted offer are AES-GCM ciphertext — the
+     key came inside the (encrypted) offer message. Decrypt before
+     storing; a chunk that fails to decrypt is dropped, and a chunk
+     still decrypting counts as in-flight (the `true` marker), never
+     as received. */
+  if(st.meta && st.meta.fileKey){
+    if(!data.iv) return;   /* an encrypted chunk without its IV is unusable */
+    st.chunks[idx]=true;
+    E2EE.decryptMedia(new Uint8Array(buf), st.meta.fileKey, data.iv).then(function(plain){
+      var st2=transfers[data.fileId];
+      if(!st2 || st2!==st) return;
+      st.chunks[idx]=plain.buffer;
+      storeChunk(st, total);
+    }).catch(function(){
+      if(st.chunks[idx]===true) delete st.chunks[idx];
+    });
+    return;
+  }
   st.chunks[idx]=buf;
-  st.receivedBytes+=buf.byteLength;
-  var pct=st.meta.fileSize ? Math.min(100, Math.round(st.receivedBytes/st.meta.fileSize*100)) : 0;
+  storeChunk(st, total);
+}
+/* Shared tail for both chunk paths: record the newly arrived
+   plaintext chunk, paint progress, and finish when every chunk has
+   landed. receivedBytes is recomputed from the stored plaintext
+   chunks, so the percentage stays accurate for encrypted chunks
+   too (ciphertext is 16 bytes longer per chunk). */
+function storeChunk(st, total){
+  var got=0, bytes=0, i;
+  for(i=0;i<total;i++){ if(st.chunks[i] && st.chunks[i].byteLength!==undefined){ got++; bytes+=st.chunks[i].byteLength; } }
+  st.receivedBytes=bytes;
+  var pct=st.meta.fileSize ? Math.min(100, Math.round(bytes/st.meta.fileSize*100)) : 0;
   if(st._fill) st._fill.style.width=pct+'%';
   st.btn.textContent='Downloading '+pct+'%';
   armStallTimer(st, 30000);   /* stalled mid-transfer -> visible error */
-  var got=0; for(var i=0;i<total;i++){ if(st.chunks[i]) got++; }
   if(got>=total){
     if(st.stallTimer) clearTimeout(st.stallTimer);
     var ordered=[]; for(var j=0;j<total;j++) ordered.push(st.chunks[j]);
     st.received=ordered;
-    finishDownload(data.fileId);   /* same path as WebRTC: player + Download in the bubble */
+    finishDownload(st.meta.fileId);   /* same path as WebRTC: player + Download in the bubble */
   }
 }
 function finishDownload(fileId){
@@ -5784,6 +6819,7 @@ function openMeta(){
   $('statusInput').value = live ? live.text : '';
   renderStatusSection();
   renderAdminSection();
+  renderE2EESection();   /* encryption state + per-member safety numbers */
   renderHeader();
   updateInstallUI();   /* Install button / iPhone hint reflect the current state */
   $('metaModalBg').classList.add('open');
@@ -6499,19 +7535,7 @@ function toggleReaction(targetId, emoji){
   else sendReaction(targetId, emoji);
 }
 function publishReaction(r){
-  var mqttOk=!!(client && client.connected);
-  var eligible=isNostrEligible(r);
-  if(mqttOk){
-    var okPub=publish(T_REACT, r);
-    if(eligible) nostrPublish('reaction', r);
-    if(!okPub) queuePendingReaction(r);
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('reaction', r).then(function(ok){ if(!ok) queuePendingReaction(r); });
-  }else{
-    queuePendingReaction(r);
-  }
+  publishEvent(T_REACT, 'reaction', r, function(){ queuePendingReaction(r); });
 }
 var pendingReactions=[];   /* reactions made while offline — sent when Live again */
 function queuePendingReaction(r){
@@ -6997,19 +8021,7 @@ function applyPendingEdits(m){
   if(d){ delete pendingDeletes[m.id]; savePendingDeletes(); applyDelete(d); }
 }
 function publishEdit(e){
-  var mqttOk=!!(client && client.connected);
-  var eligible=isNostrEligible(e);
-  if(mqttOk){
-    var okPub=publish(T_EDIT, e);
-    if(eligible) nostrPublish('edit', e);
-    if(!okPub) queuePendingEditOut(e);
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('edit', e).then(function(ok){ if(!ok) queuePendingEditOut(e); });
-  }else{
-    queuePendingEditOut(e);
-  }
+  publishEvent(T_EDIT, 'edit', e, function(){ queuePendingEditOut(e); });
 }
 function queuePendingEditOut(e){
   if(pendingEditsOut.length>=50) return;
@@ -7122,19 +8134,7 @@ function deleteLocally(id){
   renderAll();
 }
 function publishDelete(d){
-  var mqttOk=!!(client && client.connected);
-  var eligible=isNostrEligible(d);
-  if(mqttOk){
-    var okPub=publish(T_DELETE, d);
-    if(eligible) nostrPublish('delete', d);
-    if(!okPub) queuePendingDeleteOut(d);
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('delete', d).then(function(ok){ if(!ok) queuePendingDeleteOut(d); });
-  }else{
-    queuePendingDeleteOut(d);
-  }
+  publishEvent(T_DELETE, 'delete', d, function(){ queuePendingDeleteOut(d); });
 }
 function queuePendingDeleteOut(d){
   if(pendingDeletesOut.length>=50) return;
@@ -7323,19 +8323,7 @@ function toggleVote(pollId, optionIdx){
   publishVote(v);
 }
 function publishVote(v){
-  var mqttOk=!!(client && client.connected);
-  var eligible=isNostrEligible(v);
-  if(mqttOk){
-    var okPub=publish(T_VOTE, v);
-    if(eligible) nostrPublish('vote', v);
-    if(!okPub) queuePendingVoteOut(v);
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('vote', v).then(function(ok){ if(!ok) queuePendingVoteOut(v); });
-  }else{
-    queuePendingVoteOut(v);
-  }
+  publishEvent(T_VOTE, 'vote', v, function(){ queuePendingVoteOut(v); });
 }
 function queuePendingVoteOut(v){
   if(pendingVotesOut.length>=50) return;
@@ -7703,19 +8691,7 @@ function applyPendingRsvps(m){
   if(q && q.length){ delete pendingRsvps[m.id]; savePendingRsvps(); q.forEach(function(v){ applyRsvpEvent(v); }); }
 }
 function publishRsvp(v){
-  var mqttOk=!!(client && client.connected);
-  var eligible=isNostrEligible(v);
-  if(mqttOk){
-    var okPub=publish(T_RSVP, v);
-    if(eligible) nostrPublish('rsvp', v);
-    if(!okPub) queuePendingRsvpOut(v);
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('rsvp', v).then(function(ok){ if(!ok) queuePendingRsvpOut(v); });
-  }else{
-    queuePendingRsvpOut(v);
-  }
+  publishEvent(T_RSVP, 'rsvp', v, function(){ queuePendingRsvpOut(v); });
 }
 function queuePendingRsvpOut(v){
   if(pendingRsvpsOut.length>=50) pendingRsvpsOut.shift();
@@ -8189,19 +9165,7 @@ function applyPendingPins(m){
   if(e){ delete pendingPins[m.id]; savePendingPins(); applyPinEvent(e); }
 }
 function publishPin(e){
-  var mqttOk=!!(client && client.connected);
-  var eligible=isNostrEligible(e);
-  if(mqttOk){
-    var okPub=publish(T_PIN, e);
-    if(eligible) nostrPublish('pin', e);
-    if(!okPub) queuePendingPinOut(e);
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('pin', e).then(function(ok){ if(!ok) queuePendingPinOut(e); });
-  }else{
-    queuePendingPinOut(e);
-  }
+  publishEvent(T_PIN, 'pin', e, function(){ queuePendingPinOut(e); });
 }
 function queuePendingPinOut(e){
   if(pendingPinsOut.length>=50) return;
@@ -8695,6 +9659,74 @@ function renderAdminSection(){
     sec.appendChild(np2);
   }
 }
+/* ---- End-to-end encryption (Group info) ----
+   Room state line + one safety number per member. The 60-digit
+   number is the fingerprint of the two Signal identities — if it
+   matches on both sides, nobody is sitting in the middle. A member
+   whose identity CHANGED (same Nostr key, different Signal key —
+   a reinstall, or an impersonation attempt) is flagged until the
+   user confirms the new number. Deliberately no QR image: there is
+   no QR encoder in the app, and the number itself is the check —
+   read it out or copy it and compare. */
+function renderE2EESection(){
+  var el=$('e2eeSection'); if(!el) return;
+  var h='';
+  if(typeof E2EE==='undefined'){
+    el.innerHTML='<div class="small">Encryption is not available in this build.</div>';
+    return;
+  }
+  if(E2EE.needsReload()){
+    h+='<div class="small">Encryption stopped working — please reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.</div>';
+  }else if(!E2EE.isBooted()){
+    h+= e2eeOn
+      ? '<div class="small">Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.</div>'
+      : '<div class="small">Encryption is starting… it switches on automatically for the whole room once it is ready.</div>';
+  }else if(e2eeOn){
+    h+='<div class="small">'+IC.lock+' <b>Messages are end-to-end encrypted.</b> New messages can only be read by members of this group.</div>';
+  }else{
+    h+='<div class="small">Encryption is ready on this device. It switches on automatically for the whole room.</div>';
+  }
+  var bundles=E2EE.bundles(), pubs=Object.keys(bundles);
+  if(pubs.length && E2EE.isBooted()){
+    h+='<div class="small" style="margin-top:8px"><b>Safety numbers</b> — compare with the other person to be sure nobody is in the middle.</div>';
+    var changed=E2EE.changedIdentity(), trusted=E2EE.trusted();
+    pubs.forEach(function(pub){
+      var name=E2EE.nameForPub(pub);
+      var sn=E2EE.safetyNumber(pub);
+      var fp=E2EE.fingerprint(pub);
+      h+='<div class="small" style="margin-top:6px"><b>'+esc(name)+'</b> <span style="opacity:.7">'+esc(fp)+'</span>';
+      if(changed[pub]) h+=' <b style="color:#b3261e">Identity changed — confirm the new number below before trusting this member again.</b>';
+      else if(trusted[pub]) h+=' <span style="opacity:.7">Confirmed</span>';
+      if(sn){
+        var grouped=sn.replace(/(\d{5})(?=\d)/g, '$1 ');
+        h+='<div style="font-family:monospace; font-size:11px; overflow-wrap:anywhere; margin:2px 0">'+esc(grouped)+'</div>';
+        h+='<div class="row" style="margin-top:2px"><button class="btn ghost" data-copy-sn="'+esc(pub)+'">Copy number</button>';
+        if(changed[pub] || !trusted[pub]) h+='<button class="btn ghost" data-confirm-id="'+esc(pub)+'">I confirm this number</button>';
+        h+='</div>';
+      }else{
+        h+='<div>No safety number yet — their key is still arriving.</div>';
+      }
+      h+='</div>';
+    });
+  }else if(pubs.length===0 && E2EE.isBooted()){
+    h+='<div class="small" style="margin-top:8px">No other members’ keys seen yet — safety numbers appear as members join.</div>';
+  }
+  el.innerHTML=h;
+  var copies=el.querySelectorAll ? el.querySelectorAll('[data-copy-sn]') : [];
+  for(var i=0;i<copies.length;i++){
+    copies[i].addEventListener('click', function(){
+      var pub=this.getAttribute('data-copy-sn');
+      var sn=E2EE.safetyNumber(pub);
+      if(sn) copyTextToClipboard(sn);
+    });
+  }
+  var confirms=el.querySelectorAll ? el.querySelectorAll('[data-confirm-id]') : [];
+  for(var j=0;j<confirms.length;j++){
+    confirms[j].addEventListener('click', function(){
+      E2EE.confirmIdentity(this.getAttribute('data-confirm-id'));
+    });
+  }
+}
 /* ---- kept messages: personal, like stars ---- */
 function isKept(id){ return !!kept[id]; }
 function toggleKeep(m){
@@ -9078,6 +10110,18 @@ renderAll();
 renderMembers();
 connect();       /* MQTT, with multi-broker failover */
 nostrConnect();  /* Nostr relays on port 443, for history + fallback */
+/* E2EE: the WASM loader below (a <script type="module"> at the end of
+   <body>) sets window.E2EE_WASM and dispatches 'e2ee-wasm-ready' when
+   the Signal module has loaded; boot here if it already did, and
+   listen for it if it has not. Guarded — the harness has no
+   addEventListener unless withWindowEvents, and E2EE.boot() is also
+   callable directly. If the WASM never loads, the room simply stays
+   on plaintext (the flag never flips) and nothing breaks. */
+if(typeof E2EE!=='undefined' && E2EE.onNostrReady) E2EE.onNostrReady();
+if(typeof window!=='undefined' && window.addEventListener){
+  window.addEventListener('e2ee-wasm-ready', function(){ if(typeof E2EE!=='undefined' && E2EE.onWasmReady) E2EE.onWasmReady(); });
+  window.addEventListener('e2ee-wasm-failed', function(){ if(typeof E2EE!=='undefined' && E2EE.onWasmFailed) E2EE.onWasmFailed(); });
+}
 updateInstallUI();   /* Install button always visible unless already installed; iPhone hint when relevant */
 /* The install banner slides in like a phone notification about a
    second after load — never on first paint, and never when the app
@@ -9093,6 +10137,25 @@ if(typeof navigator !== 'undefined' && 'serviceWorker' in navigator){
 }
 /* No Join Now barrier: the user is straight in the chat, ready to type. */
 try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
+</script>
+<!-- E2EE: Signal Protocol (libsignal) via WebAssembly. The module
+     script loads signal_wasm.js, initialises it (fetching
+     signal_wasm_bg.wasm), and hands the module to the main script
+     through window.E2EE_WASM + the 'e2ee-wasm-ready' event. If the
+     load fails (offline, or a browser without WebAssembly), the
+     'e2ee-wasm-failed' event fires instead and the room stays on
+     plaintext — nothing else breaks. -->
+<script type="module">
+  import init, * as signalWasm from './signal_wasm.js';
+  init().then(function(){
+    window.E2EE_WASM = signalWasm;
+    window.dispatchEvent(new CustomEvent('e2ee-wasm-ready'));
+    if(window.E2EE && window.E2EE.onWasmReady) window.E2EE.onWasmReady();
+  }).catch(function(e){
+    try{ console.warn('[e2ee] signal-wasm failed to load', e); }catch(e2){}
+    window.dispatchEvent(new CustomEvent('e2ee-wasm-failed'));
+    if(window.E2EE && window.E2EE.onWasmFailed) window.E2EE.onWasmFailed();
+  });
 </script>
 </body>
 </html>

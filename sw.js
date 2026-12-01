@@ -10,7 +10,7 @@
    Bump CACHE when the shell changes; activate() deletes every older
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
-var CACHE = 'global-chat-v2';
+var CACHE = 'global-chat-v3';
 var SHELL = [
   '/',
   '/index.html',
@@ -20,7 +20,11 @@ var SHELL = [
   '/icons/icon-512-maskable.png',
   '/icons/apple-touch-icon-180.png',
   '/icons/favicon-32.png',
-  '/og-image.jpg'
+  '/og-image.jpg',
+  /* E2EE: the Signal WASM module + its JS glue, so encryption works
+     offline too (the module script fetches them same-origin). */
+  '/signal_wasm.js',
+  '/signal_wasm_bg.wasm'
 ];
 
 self.addEventListener('install', function (e) {

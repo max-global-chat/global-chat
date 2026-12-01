@@ -10,7 +10,7 @@
    Bump CACHE when the shell changes; activate() deletes every older
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
-var CACHE = 'global-chat-v4';
+var CACHE = 'global-chat-v5';
 var SHELL = [
   '/',
   '/index.html',
@@ -21,6 +21,9 @@ var SHELL = [
   '/icons/apple-touch-icon-180.png',
   '/icons/favicon-32.png',
   '/og-image.jpg',
+  /* Multi-group: the country-flag sprite (flags are SVG pictures,
+     never emoji — Windows Chrome renders flag emoji as letters). */
+  '/flags.svg',
   /* E2EE: the Signal WASM module + its JS glue, so encryption works
      offline too (the module script fetches them same-origin). */
   '/signal_wasm.js',

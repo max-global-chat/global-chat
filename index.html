@@ -317,6 +317,28 @@
   .msg.out .sender{color:#128c7e;}
   .admin-badge{display:inline-block; font-size:10px; font-weight:700; color:#075e54; background:#d9fdd3; border:1px solid #b8e6a3; border-radius:8px; padding:1px 6px; margin-left:6px; vertical-align:1px;}
   [data-theme="dark"] .admin-badge{color:#a8e6a1; background:#14342a; border-color:#2a5a3a;}
+  /* Country flags (SVG sprite, never emoji — Windows Chrome renders
+     flag emoji as plain letters) and member avatars (initials on a
+     deterministic colour, or the member's own photo). */
+  .flag{width:18px; height:13px; vertical-align:-1px; margin-left:6px; border-radius:2px; box-shadow:0 0 0 1px rgba(0,0,0,.08);}
+  .avatar{display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:50%; color:#fff; font-size:14px; font-weight:700; flex:0 0 auto;}
+  .avatar-img{width:36px; height:36px; border-radius:50%; object-fit:cover; flex:0 0 auto;}
+  .avatar.lg{width:56px; height:56px; font-size:22px;}
+  .avatar-img.lg{width:56px; height:56px;}
+  .member-row{display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 0; border-bottom:1px solid var(--border);}
+  .member-row:last-child{border-bottom:none;}
+  .member-row .member-name{flex:1 1 auto; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .member-row .member-code{color:var(--text-dim); font-size:13px; font-weight:400;}
+  .member-row .member-you{color:var(--text-dim); font-weight:400; font-size:13px;}
+  .group-row{display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 0; border-bottom:1px solid var(--border); cursor:pointer;}
+  .group-row:last-child{border-bottom:none;}
+  .group-row .group-main{flex:1 1 auto; min-width:0;}
+  .group-row .group-name{display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .group-row .group-last{display:block; color:var(--text-dim); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .group-row.current .group-name{color:#128c7e;}
+  .group-row .group-logo{width:40px; height:40px; border-radius:50%; background:#25d366; color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; flex:0 0 auto; overflow:hidden;}
+  .group-row .group-logo img{width:100%; height:100%; object-fit:cover;}
+  #myAvatarPreview .avatar, #myAvatarPreview .avatar-img{width:56px; height:56px; font-size:22px;}
   .admin-row{display:flex; align-items:center; gap:8px; min-height:44px; padding:6px 0; border-bottom:1px solid var(--border);}
   .admin-row:last-child{border-bottom:none;}
   .admin-row .admin-name{flex:1 1 auto; min-width:0; font-weight:600;}
@@ -845,6 +867,7 @@
     <button class="hdr-btn icon-btn" id="hdrMenuBtn" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
     <div id="hdrMenu" role="menu" aria-label="Chat menu">
       <button id="hdrMenuInfo" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Group info</button>
+      <button id="hdrMenuGroups" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> My groups</button>
       <button id="hdrMenuSearch" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</button>
       <button id="hdrMenuNight" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Night vision <span class="menu-state" id="hdrMenuNightState">Off</span></button>
       <button id="hdrMenuName" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> My display name</button>
@@ -988,6 +1011,15 @@
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
       <p class="small">Notifications appear when the app is in the background. While you are looking at the chat, no notification is shown. Turning this off stops them on this device only — other members are not affected.</p>
+      <label>Members</label>
+      <input type="text" id="memberSearchInput" placeholder="Search members by name or code" autocomplete="off">
+      <div id="memberList"></div>
+      <div class="row" style="margin-top:4px;">
+        <button class="btn ghost" id="memberMoreBtn" type="button" style="display:none">Show more members</button>
+      </div>
+      <p class="small">The directory only ever lists the members this device has actually seen — people online and recent chatters — never the whole group at once, so a huge group cannot freeze the app. Search by name or by 4-character code; the flag shows automatically.</p>
+      <label>Diagnostics — this device, this group</label>
+      <div class="small" id="diagSection"></div>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
@@ -1008,6 +1040,29 @@
         <button class="btn ghost" id="installAppBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install app</button>
       </div>
       <p class="small" id="iosInstallHint" style="display:none">On iPhone: tap Share → Add to Home Screen to save this chat on your home screen.<button class="hint-x" id="iosInstallHintClose" type="button" aria-label="Dismiss">×</button></p>
+    </div>
+  </div>
+
+  <!-- ===== My groups: list, create, join, leave ===== -->
+  <div class="modal-bg" id="groupsModalBg">
+    <div class="modal">
+      <h2>My groups</h2>
+      <p>Every group is its own room, with its own messages. Tap a group to open it. Share a group's invite link and anyone can join — no login.</p>
+      <div id="groupsList"></div>
+      <label for="newGroupName">Create a group</label>
+      <input type="text" id="newGroupName" maxlength="40" placeholder="Group name" autocomplete="off">
+      <div class="row" style="margin-top:8px;">
+        <button class="btn primary" id="createGroupBtn" type="button">Create group</button>
+      </div>
+      <label for="joinGroupLink">Join with an invite link</label>
+      <input type="text" id="joinGroupLink" placeholder="Paste an invite link or group id" autocomplete="off">
+      <div class="row" style="margin-top:8px;">
+        <button class="btn ghost" id="joinGroupBtn" type="button">Join group</button>
+      </div>
+      <p class="small" id="groupsNote" style="display:none"></p>
+      <div class="row">
+        <button class="btn ghost" id="groupsCloseBtn">Close</button>
+      </div>
     </div>
   </div>
 
@@ -1039,6 +1094,18 @@
       <div class="row">
         <button class="btn ghost" id="myNameRandomBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg> Random name</button>
       </div>
+      <label>Your photo</label>
+      <div class="row" style="align-items:center;">
+        <span id="myAvatarPreview"></span>
+        <button class="btn ghost" id="myPhotoBtn" type="button">Choose a photo</button>
+        <button class="btn ghost" id="myPhotoRemoveBtn" type="button">Remove</button>
+      </div>
+      <input type="file" id="myPhotoInput" accept="image/*" hidden>
+      <label>Your code</label>
+      <p class="small" id="myCodeLine"></p>
+      <label for="myCountrySelect">Your country</label>
+      <select id="myCountrySelect"></select>
+      <p class="small">Your country flag is detected from your connection (IP lookup) — we never store your address. Pick your country by hand if the flag is wrong.</p>
       <div class="row">
         <button class="btn ghost" id="myNameCancelBtn">Cancel</button>
         <button class="btn primary" id="myNameSaveBtn">Save name</button>
@@ -1414,18 +1481,33 @@ function pushSubTopicFor(id){ return TOPIC_BASE + '/pushsub/' + String(id||''); 
 var PUSH_SUB_TTL = 7*24*60*60*1000;   /* a subscription not re-published in a week is dead: its retained copy must not resurrect it (live devices re-publish every minute) */
 var PUSH_SUB_NOSTR_MS = 10*60*1000;   /* re-publish a subscription to Nostr at most this often (the retained MQTT topics carry the rest) */
 var PUSH_SUB_REPUBLISH_MS = 60000;    /* re-publish my subscription this often + on every transport-ready */
+var T_PROFILE    = TOPIC_BASE + '/profile';     /* member profiles: name, code, country, photo (see Profiles) — public metadata, like presence; never encrypted */
 /* The MQTT subscribe list, as one array so tests can assert that
    every topic the app publishes to is actually subscribed to (a
    publish/subscribe name mismatch fails silently live). The
    pushsub '/#' wildcard receives every device's retained
    per-device subscription topic. */
-var MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP];
+var MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_PROFILE];
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
 var T_VOTE       = TOPIC_BASE + '/votes';       /* poll vote + poll-end sync events (see sendVote) */
 var T_PIN        = TOPIC_BASE + '/pins';        /* pin/unpin sync events (see sendPin) */
 var T_RSVP       = TOPIC_BASE + '/rsvps';       /* event RSVP + event-cancel sync events (see toggleRsvp) */
+/* ---- 4-char user codes: the free atomic counter (see UserCode) ----
+   The code number comes from a tiny Cloudflare Worker (Workers +
+   Durable Objects free tier, 100k requests/day) so two people
+   joining at the same moment cannot claim the same number. The
+   worker code lives in tools/counter-worker/ — deploy it once (its
+   README has the exact steps) and paste the deployed URL here.
+   While this is empty (or the worker is unreachable) the app does
+   NOT block joining: it assigns a provisional code derived from
+   the device key and upgrades it in the background when the
+   counter answers (see UserCode). Nothing but the request itself
+   is ever sent to the counter — no key, no name, no personal data. */
+var COUNTER_URL = 'https://global-chat-codes.max-global-chat.workers.dev';   /* deployed counter worker — paste the deployed worker URL here */
+var COUNTER_TIMEOUT_MS = 8000;   /* one counter request may take this long before it counts as failed */
+var COUNTER_RETRY_MS = 60000;    /* retry a failed counter request this often (background, never blocking) */
 var PIN_MAX      = 3;    /* WhatsApp: up to 3 pinned messages per chat (a 3-vs-4 conflict exists in the guides; 3 is the documented limit) */
 var PIN_MAP_MAX  = 50;   /* cap on the pins map — incoming pins beyond the cap evict the oldest */
 var STAR_MAX     = 200;  /* cap on personal starred messages, oldest evicted */
@@ -1439,6 +1521,478 @@ var EV_DESC_MAX  = 500;    /* event description cap (WhatsApp allows 2,048 — 5
 var RSVP_CHOICES = ['going','maybe','notgoing'];   /* WhatsApp: Going / Maybe / Not going */
 var EDIT_WINDOW_MS   = 15*60*1000;        /* WhatsApp: a text message can be edited for 15 minutes */
 var DELETE_WINDOW_MS = 2*24*60*60*1000;   /* WhatsApp: delete-for-everyone works for ~2 days */
+/* ---------------- Multi-group (2 Dec 2026) ----------------
+   The app is now MANY groups, not one room. Each group is its own
+   room: its own MQTT topic namespace, its own Nostr tag, its own
+   meta (name/logo), its own message history, its own pins/stars.
+   The original room — group "X", topic max-global-chat-v1 — stays
+   as the DEFAULT group and keeps working exactly as before: its
+   storage keys are UNCHANGED (gc_msgs_v1, gc_meta_v1, ...), so its
+   history, E2EE, notifications and settings survive the upgrade
+   untouched. Other groups suffix their keys (gc_msgs_v1:<id>, ...).
+
+   How switching works: the whole app is written around room-scoped
+   globals (TOPIC_BASE, T_*, LS_*, groupName, messages, peers, ...).
+   switchGroup() rebinds them all to the new room, resets the
+   in-memory room state, reloads that room's persisted state, and
+   re-subscribes both transports. The boot path is unchanged — the
+   app boots into the default room with the existing code, and only
+   then, if an invite link (#g=<id>) or the last-used group points
+   elsewhere, switches before anything renders or connects (see
+   bootSwitch, called at the top of the boot section). Nothing here
+   runs during script evaluation, so the default-room boot is
+   byte-identical.
+
+   Discovery is by invite link only: there is no central directory
+   (there is no server to hold one). A group id is random and
+   unguessable, and the link carries it: <site>#g=<id>. */
+var DEFAULT_GROUP_ID = 'max-global-chat-v1';
+var LS_GROUPS = 'gc_groups_v1';          /* [{id, name, logo, joinedAt}] — groups this device is in */
+var LS_CURRENT_GROUP = 'gc_current_group_v1';
+function validGroupId(id){
+  return typeof id==='string' && id.length>=3 && id.length<=80 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id);
+}
+function newGroupId(){ return 'gc-' + uid().slice(0,10); }
+function defaultGroupEntry(){ return {id:DEFAULT_GROUP_ID, name:'X', logo:'', joinedAt:0}; }
+function readGroups(){
+  try{
+    var arr=JSON.parse(localStorage.getItem(LS_GROUPS)||'null');
+    if(Array.isArray(arr)){
+      var out=[], seen={};
+      arr.forEach(function(g){
+        if(g && validGroupId(g.id) && !seen[g.id]){ seen[g.id]=true; out.push({id:g.id, name:(typeof g.name==='string'&&g.name.trim())?g.name.trim().slice(0,40):'Group', logo:(typeof g.logo==='string')?g.logo:'', joinedAt:(typeof g.joinedAt==='number')?g.joinedAt:0}); }
+      });
+      if(!seen[DEFAULT_GROUP_ID]) out.unshift(defaultGroupEntry());
+      return out;
+    }
+  }catch(e){}
+  return [defaultGroupEntry()];
+}
+var groups = readGroups();
+function saveGroups(){
+  try{ localStorage.setItem(LS_GROUPS, JSON.stringify(groups.slice(0,100))); }catch(e){}
+}
+var currentGroupId = DEFAULT_GROUP_ID;
+try{
+  var _cg=localStorage.getItem(LS_CURRENT_GROUP);
+  if(validGroupId(_cg) && groups.some(function(g){ return g.id===_cg; })) currentGroupId=_cg;
+}catch(e){}
+function groupEntry(id){
+  for(var i=0;i<groups.length;i++){ if(groups[i].id===id) return groups[i]; }
+  return null;
+}
+function ensureGroup(id, name){
+  if(!validGroupId(id)) return null;
+  var e=groupEntry(id);
+  if(e){ if(name && !e.name) e.name=name; return e; }
+  e={id:id, name:(typeof name==='string'&&name.trim())?name.trim().slice(0,40):'Group', logo:'', joinedAt:Date.now()};
+  groups.push(e); saveGroups();
+  return e;
+}
+/* A registry entry's display name/logo follows the room's meta:
+   applyMeta updates it whenever a newer meta arrives, so the
+   groups screen always shows the live name. */
+function touchGroupEntry(id, patch){
+  var e=groupEntry(id); if(!e) return;
+  var changed=false;
+  if(patch && typeof patch.name==='string' && patch.name.trim() && patch.name.trim()!==e.name){ e.name=patch.name.trim().slice(0,40); changed=true; }
+  if(patch && typeof patch.logo==='string' && patch.logo!==e.logo){ e.logo=patch.logo; changed=true; }
+  if(changed) saveGroups();
+}
+/* Room-scoped storage key: the default room keeps its historic
+   un-suffixed keys (backward compatible); other rooms suffix. */
+function roomKey(base){ return currentGroupId===DEFAULT_GROUP_ID ? base : base+':'+currentGroupId; }
+function roomKeyFor(base, id){ return id===DEFAULT_GROUP_ID ? base : base+':'+id; }
+/* Rebind every room-scoped global to the given room. Topics and
+   storage keys are `var`s declared above, so reassigning them is
+   all it takes — every publish/subscribe/load reads them at call
+   time. Called by switchGroup only, never during script eval. */
+function bindRoom(id){
+  TOPIC_BASE=id;
+  T_MSG=TOPIC_BASE+'/messages'; T_META=TOPIC_BASE+'/meta'; T_PRESENCE=TOPIC_BASE+'/presence';
+  T_TYPING=TOPIC_BASE+'/typing'; T_SIGNAL=TOPIC_BASE+'/signal'; T_KEYBUNDLE=TOPIC_BASE+'/keybundle';
+  T_KEYDIST=TOPIC_BASE+'/keydist'; T_KEYREQ=TOPIC_BASE+'/keyreq'; T_PUSHSUB=TOPIC_BASE+'/pushsub';
+  T_REACT=TOPIC_BASE+'/reactions'; T_EDIT=TOPIC_BASE+'/edits'; T_DELETE=TOPIC_BASE+'/deletes';
+  T_VOTE=TOPIC_BASE+'/votes'; T_PIN=TOPIC_BASE+'/pins'; T_RSVP=TOPIC_BASE+'/rsvps'; T_PROFILE=TOPIC_BASE+'/profile';
+  MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_PROFILE];
+  LS_MSGS=roomKey('gc_msgs_v1'); LS_META=roomKey('gc_meta_v1');
+  LS_DELETED_ME=roomKey('gc_deleted_me_v1'); LS_PENDING_EDITS=roomKey('gc_pending_edits_v1'); LS_PENDING_DELETES=roomKey('gc_pending_deletes_v1');
+  LS_POLL_VOTES=roomKey('gc_poll_votes_v1'); LS_PENDING_VOTES=roomKey('gc_pending_votes_v1');
+  LS_EVENT_RSVPS=roomKey('gc_event_rsvps_v1'); LS_PENDING_RSVPS=roomKey('gc_pending_rsvps_v1');
+  LS_PINS=roomKey('gc_pins_v1'); LS_PENDING_PINS=roomKey('gc_pending_pins_v1'); LS_PIN_CLOCK=roomKey('gc_pin_clock_v1');
+  LS_STARRED=roomKey('gc_starred_v1'); LS_KEPT=roomKey('gc_kept_v1'); LS_VIEWONCE=roomKey('gc_viewonce_v1');
+  LS_VAPID=roomKey('gc_vapid_v1'); LS_PUSHSUBS=roomKey('gc_pushsubs_v1'); LS_LAST_SUB=roomKey('gc_pushsub_last_v1');
+  LS_REACTIONS=roomKey('gc_reactions_v1');
+}
+/* Reset every room-scoped in-memory var to its default for the new
+   room. Device-scoped state is NOT touched: myId, myName, myCode,
+   myCountry, myPhoto, theme, install/banner prefs, notification
+   prefs, the E2EE identity, the Nostr key, the outbox and the
+   pending sync queues (those carry a _room tag and flush when the
+   user returns to their room — see flushOutbox). */
+function resetRoomState(entry){
+  groupName=(entry && entry.name) ? entry.name : 'Global Chat';
+  groupLogo=(entry && entry.logo) ? entry.logo : '';
+  e2eeOn=false; lastE2eeTs=0; lastMetaTs=0; lastDisappearTs=0; disappearMs=0;
+  admins=[]; lastAdminsTs=0; lastAdminsBy=''; lastDisappearBy='';
+  groupStatus=null; lastStatusTs=0; sharedWallpaper='default'; lastWallpaperTs=0;
+  roomResetAt=(currentGroupId===DEFAULT_GROUP_ID ? ROOM_RESET_AT : 0);
+  lastResetTs=(currentGroupId===DEFAULT_GROUP_ID ? ROOM_RESET_AT : 0);
+  messages=[]; peers={}; peersCapped=false; typers={};
+  seenMsgIds={}; seenIdOrder=[];
+  renderQueue=[]; if(renderTimer){ clearTimeout(renderTimer); renderTimer=null; }
+  windowEnd=0; atLatest=true; lastDayLabel='';
+  pins={}; pinLastTs={}; starred={}; kept={}; deletedForMe={};
+  pendingEdits={}; pendingDeletes={}; pendingVotes={}; pendingRsvps={}; pendingPins={};
+  pollVotes={}; eventRsvps={}; viewOnceViewed={}; reactions={};
+  vapidPublishedTs=0;
+  try{ if(typeof Diag!=='undefined' && Diag.reset) Diag.reset(); }catch(e){}
+}
+/* Reload all per-room persisted state for the room bindRoom just
+   bound — the same loaders the boot block runs for the default
+   room, in the same order. */
+function loadRoomState(){
+  loadDeletedForMe(); loadPendingEdits(); loadPollVotes(); loadPendingVotes();
+  loadEventRsvps(); loadPendingRsvps(); loadPins(); loadPinClock(); loadPendingPins();
+  loadStarred(); loadKept(); loadViewOnceViewed();
+  loadSavedMeta(); loadRoomHistory(); loadReactions();
+  if(typeof loadVapid==='function'){ try{ loadVapid(); }catch(e){} }
+  if(typeof loadPushSubs==='function'){ try{ loadPushSubs(); }catch(e){} }
+}
+/* Defensive flush of the room being left (most of this is already
+   saved on every change; this just makes sure nothing is lost). */
+function saveRoomState(){
+  try{ saveHistory(); }catch(e){}
+  try{ saveMetaLocal(); }catch(e){}
+  try{ savePins(); }catch(e){}
+  try{ saveStarred(); }catch(e){}
+}
+/* Leave the old room's transports: MQTT unsubscribes the old topics
+   (a connected client would otherwise keep receiving the old room),
+   Nostr drops its subscriptions (the health check would otherwise
+   keep re-establishing the OLD filters — nostrFilters reads the
+   rebound TOPIC_BASE, so re-subscribing after the bind is what
+   moves the room). Both are guarded: the harness has no transports. */
+function leaveRoomTransports(oldTopics){
+  if(typeof client!=='undefined' && client && client.connected && oldTopics && oldTopics.length){
+    try{ client.unsubscribe(oldTopics, function(){}); }catch(e){}
+  }
+  if(typeof nostrPool!=='undefined' && nostrPool && typeof nostrSubs==='object' && nostrSubs){
+    for(var url in nostrSubs){
+      try{ var s=nostrSubs[url]; if(s && typeof s.unsub==='function') s.unsub(); }catch(e){}
+      delete nostrSubs[url];
+    }
+  }
+}
+/* Join the new room's transports (after the bind): MQTT subscribes
+   the rebound topics if already connected — if it is mid-failover
+   the connect handler subscribes MQTT_TOPICS when it connects, and
+   those are the new room's by then. Nostr re-subscribes every relay
+   with the rebound filters. */
+function joinRoomTransports(){
+  if(typeof client!=='undefined' && client && client.connected){
+    try{ client.subscribe(MQTT_TOPICS, {qos:0}, function(){}); }catch(e){}
+  }
+  if(typeof nostrPool!=='undefined' && nostrPool && typeof NOSTR_RELAYS!=='undefined'){
+    NOSTR_RELAYS.forEach(function(url){ try{ nostrSubscribeRelay(url); }catch(e){} });
+  }
+}
+/* The switch itself: save old room, leave its transports, rebind,
+   reset, reload, re-render, rejoin. Returns false for a bad id,
+   true otherwise (including a no-op switch to the room already open). */
+function switchGroup(id, opts){
+  opts=opts||{};
+  if(!validGroupId(id)) return false;
+  if(id===currentGroupId) return true;
+  try{ saveRoomState(); }catch(e){}
+  try{ flushOutbox(); }catch(e){}   /* still on the old room's topics: send what can go now */
+  var oldTopics=(typeof MQTT_TOPICS!=='undefined') ? MQTT_TOPICS.slice() : [];
+  try{ leaveRoomTransports(oldTopics); }catch(e){}
+  currentGroupId=id;
+  try{ localStorage.setItem(LS_CURRENT_GROUP, id); }catch(e){}
+  ensureGroup(id);
+  bindRoom(id);
+  resetRoomState(groupEntry(id));
+  loadRoomState();
+  try{ purgeExpired(); }catch(e){}
+  if(typeof E2EE!=='undefined' && E2EE.onRoomSwitch){ try{ E2EE.onRoomSwitch(); }catch(e){} }
+  if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
+  renderHeader(); renderAll(); renderMembers();
+  try{ joinRoomTransports(); }catch(e){}
+  try{ sendPresence(); }catch(e){}
+  if(typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
+  return true;
+}
+/* Create a group: random unguessable id, join it immediately, and
+   announce it (name/logo) on both transports so anyone with the
+   invite link learns the name on join. */
+function createGroup(name, logo){
+  var nm=String(name||'').trim().slice(0,40) || 'New group';
+  var id=newGroupId();
+  groups.push({id:id, name:nm, logo:(typeof logo==='string')?logo:'', joinedAt:Date.now()});
+  saveGroups();
+  switchGroup(id);
+  try{ publishMeta(true); }catch(e){}
+  return id;
+}
+/* Join by id (invite link or pasted link). The name/logo arrive
+   with the room's meta; until then the registry shows "Group". */
+function joinGroupById(id){
+  if(!validGroupId(id)) return false;
+  ensureGroup(id);
+  return switchGroup(id);
+}
+/* Leave a group: forget it locally and delete its stored history.
+   The default room "X" cannot be left — it is the public home room
+   the app always opens into. Leaving removes the group from THIS
+   device only: the relays keep their copies of its history (public
+   relays cannot be made to forget), and anyone with the invite link
+   can still rejoin. */
+function leaveGroup(id){
+  if(!validGroupId(id) || id===DEFAULT_GROUP_ID) return false;
+  var wasCurrent=(id===currentGroupId);
+  groups=groups.filter(function(g){ return g.id!==id; });
+  if(!groups.length) groups=[defaultGroupEntry()];
+  saveGroups();
+  deleteRoomStorage(id);
+  if(wasCurrent) switchGroup(DEFAULT_GROUP_ID);
+  return true;
+}
+function deleteRoomStorage(id){
+  if(!validGroupId(id) || id===DEFAULT_GROUP_ID) return;
+  ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1'].forEach(function(base){
+    try{ localStorage.removeItem(roomKeyFor(base, id)); }catch(e){}
+  });
+}
+/* Invite link for a group. The default room shares as the plain
+   site URL (today's behaviour); other groups carry #g=<id>. */
+function inviteLinkFor(id){
+  var base='';
+  try{ base=location.origin + location.pathname; }catch(e){ base='https://global-chat.is-a.dev/'; }
+  if(!id || id===DEFAULT_GROUP_ID) return base;
+  return base + '#g=' + encodeURIComponent(id);
+}
+function groupIdFromHash(){
+  try{
+    var h=String(location.hash||'');
+    if(h.indexOf('#g=')!==0) return null;
+    var id=decodeURIComponent(h.slice(3).split('&')[0]||'');
+    return validGroupId(id) ? id : null;
+  }catch(e){ return null; }
+}
+/* Last message of a group, for the groups screen preview — read
+   straight from that group's stored history, never from memory. */
+function groupLastMessage(id){
+  if(!validGroupId(id)) return null;
+  try{
+    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
+    if(!Array.isArray(arr) || !arr.length) return null;
+    var m=arr[arr.length-1];
+    if(!m || !m.id) return null;
+    var text='';
+    if(m.type==='text') text=String(m.text||'');
+    else if(m.type==='photo') text='Photo';
+    else if(m.type==='video' || m.type==='hosted-video') text='Video';
+    else if(m.type==='voice') text='Voice note';
+    else if(m.type==='file' || m.type==='document') text=String(m.fileName||'File');
+    else if(m.type==='poll') text='Poll: '+String((m.poll&&m.poll.q)||'');
+    else if(m.type==='location') text='Location';
+    else if(m.type==='sticker') text='Sticker';
+    else text=String(m.type||'');
+    return {text:text.slice(0,80), name:String(m.name||'Someone'), ts:(typeof m.ts==='number')?m.ts:0};
+  }catch(e){ return null; }
+}
+/* Boot: an invite link wins over the last-used group, and either
+   switches the room before the first render or connect. Called at
+   the top of the boot section. */
+function bootSwitch(){
+  var target=currentGroupId;
+  var hashId=groupIdFromHash();
+  if(hashId){ ensureGroup(hashId); target=hashId; }
+  if(target && target!==currentGroupId) switchGroup(target, {boot:true});
+}
+
+/* ---------------- Multi-group UI: diagnostics, member directory, groups screen ----------------
+   Diagnostics are read-only measurements, no new infrastructure:
+   connections, messages/sec, members seen, fan-out estimate. The
+   member directory is lazy by design — it only ever lists the
+   members this device has actually seen (presence peers + senders
+   in history), 50 rows at a time, searchable by name or code. */
+var Diag={
+  rx:0, tx:0, rxAt:[], bytesRx:0,
+  reset:function(){ this.rx=0; this.tx=0; this.rxAt=[]; this.bytesRx=0; },
+  noteRx:function(m){
+    this.rx++;
+    var now=Date.now(); this.rxAt.push(now);
+    while(this.rxAt.length && this.rxAt[0]<now-10000) this.rxAt.shift();
+    try{ this.bytesRx+=JSON.stringify(m).length; }catch(e){ this.bytesRx+=1024; }
+  },
+  noteTx:function(){ this.tx++; },
+  snapshot:function(){
+    var now=Date.now();
+    while(this.rxAt.length && this.rxAt[0]<now-10000) this.rxAt.shift();
+    var perSec=this.rxAt.length/10;
+    var avg=this.rx>0 ? Math.round(this.bytesRx/this.rx) : 1024;
+    var members=seenMemberCount();
+    var fanoutKBs=Math.round(members*perSec*avg/1024);
+    var domCount=0; try{ domCount=document.querySelectorAll('#messages .msg').length; }catch(e){}
+    var transports=[];
+    try{ if(typeof client!=='undefined' && client && client.connected) transports.push('MQTT · '+connectedBrokerName); }catch(e){}
+    try{ transports.push('Nostr · '+nostrConnectedRelayCount()+' of '+NOSTR_RELAYS.length+' relays'); }catch(e){}
+    return {rx:this.rx, tx:this.tx, perSec:perSec, avg:avg, members:members, fanoutKBs:fanoutKBs, store:(typeof messages!=='undefined'?messages.length:0), dom:domCount, transports:transports.join(' · ')};
+  }
+};
+function renderDiag(){
+  var el=$('diagSection'); if(!el) return;
+  var s=Diag.snapshot();
+  el.innerHTML =
+    'Connection: '+esc(s.transports||'—')+'<br>'+
+    'Members seen: '+s.members+' · Messages in this group: '+s.store+' ('+s.dom+' shown)<br>'+
+    'Received: '+s.rx+' · Sent: '+s.tx+' · Rate: '+s.perSec.toFixed(1)+' messages/sec (last 10s)<br>'+
+    'Fan-out now: ≈ '+s.fanoutKBs+' KB/s if every member received every message<br>'+
+    '<span style="color:var(--text-dim)">Honest limit: the free setup (public relays + brokers) covers roughly 1,500 people online at once. Past that the fan-out bandwidth — not the app — is the wall: 100,000 members × 1 message a second ≈ 100 MB/s, which no free relay or broker carries.</span>';
+}
+/* ---- Member directory (Group info): lazy, searchable, paginated ---- */
+var memberListShown=50;
+var memberSearchQuery='';
+function memberSearchList(){
+  var all=seenMembers();
+  var q=String(memberSearchQuery||'').trim().toLowerCase();
+  if(!q) return all;
+  return all.filter(function(m){
+    return (m.name||'').toLowerCase().indexOf(q)>=0 || (m.code||'').toLowerCase().indexOf(q)>=0;
+  });
+}
+function renderMemberList(){
+  var list=$('memberList'); if(!list) return;
+  var all=memberSearchList();
+  var shown=all.slice(0, memberListShown);
+  var html='';
+  shown.forEach(function(m){
+    html+='<div class="member-row">'+avatarHtml(m.id, m.name, m.photo)+
+      '<span class="member-name">'+esc(m.name)+'</span>'+
+      (m.code?'<span class="member-code">'+esc(m.code)+'</span>':'')+
+      flagHtml(m.country)+
+      (m.id===myId?'<span class="member-you">(you)</span>':'')+
+      '</div>';
+  });
+  if(!shown.length) html='<p class="small">No members match.</p>';
+  list.innerHTML=html;
+  var more=$('memberMoreBtn');
+  if(more) more.style.display=(all.length>memberListShown)?'':'none';
+}
+/* ---- Groups screen ---- */
+function renderGroupsList(){
+  var list=$('groupsList'); if(!list) return;
+  var html='';
+  groups.forEach(function(g){
+    var last=groupLastMessage(g.id);
+    var initial=(g.name||'G').trim().charAt(0).toUpperCase()||'G';
+    var logoHtml=g.logo?'<img src="'+esc(g.logo)+'" alt="">':esc(initial);
+    html+='<div class="group-row'+(g.id===currentGroupId?' current':'')+'" data-group="'+esc(g.id)+'">'+
+      '<span class="group-logo">'+logoHtml+'</span>'+
+      '<span class="group-main"><span class="group-name">'+esc(g.name)+'</span>'+
+      '<span class="group-last">'+(last?esc(last.name+': '+last.text):'No messages yet')+'</span></span>'+
+      (g.id===currentGroupId?'<span class="member-you">Open</span>':'')+
+      (g.id!==DEFAULT_GROUP_ID?'<button class="btn ghost" data-leave="'+esc(g.id)+'" type="button">Leave</button>':'')+
+      '</div>';
+  });
+  list.innerHTML=html;
+}
+function openGroups(){
+  renderGroupsList();
+  var note=$('groupsNote'); if(note) note.style.display='none';
+  $('groupsModalBg').classList.add('open');
+}
+function closeGroups(){ $('groupsModalBg').classList.remove('open'); }
+$('groupsCloseBtn').addEventListener('click', closeGroups);
+$('createGroupBtn').addEventListener('click', function(){
+  var name=$('newGroupName').value.trim();
+  if(!name){ $('newGroupName').focus(); return; }
+  createGroup(name, '');
+  $('newGroupName').value='';
+  closeGroups();
+  showToast('Group “'+name+'” created — share its invite link to bring people in.');
+});
+$('joinGroupBtn').addEventListener('click', function(){
+  var raw=$('joinGroupLink').value.trim();
+  var note=$('groupsNote');
+  var id='';
+  var m=raw.match(/#g=([A-Za-z0-9_-]+)/);
+  if(m) id=m[1];
+  else if(validGroupId(raw)) id=raw;
+  if(!id || !joinGroupById(id)){
+    if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id.'; }
+    return;
+  }
+  $('joinGroupLink').value='';
+  closeGroups();
+});
+$('groupsList').addEventListener('click', function(e){
+  var t=e.target;
+  var leaveBtn=(t && t.closest) ? t.closest('[data-leave]') : null;
+  if(leaveBtn){
+    e.stopPropagation();
+    leaveGroup(leaveBtn.getAttribute('data-leave'));
+    renderGroupsList();
+    return;
+  }
+  var row=(t && t.closest) ? t.closest('.group-row') : null;
+  if(row){
+    var id=row.getAttribute('data-group');
+    if(id && id!==currentGroupId) switchGroup(id);
+    closeGroups();
+  }
+});
+$('memberSearchInput').addEventListener('input', function(){
+  memberSearchQuery=this.value||'';
+  memberListShown=50;
+  renderMemberList();
+});
+$('memberMoreBtn').addEventListener('click', function(){
+  memberListShown+=50;
+  renderMemberList();
+});
+/* ---- My profile modal: photo, code, country (see openMyName) ---- */
+function renderMyProfileModal(){
+  var prev=$('myAvatarPreview');
+  if(prev) prev.innerHTML=avatarHtml(myId, myName, myPhoto);
+  var codeEl=$('myCodeLine');
+  if(codeEl){
+    var c=UserCode.code();
+    codeEl.textContent='Your code is '+c+
+      (UserCode.isProvisional() ? ' (temporary — waiting for the free counter service to confirm it; it will update on its own)' : ' — unique to you, assigned automatically')+
+      (UserCode.isExhausted() ? ' The code list is full, so this temporary code stays.' : '');
+  }
+  var sel=$('myCountrySelect');
+  if(sel){
+    var opts='<option value="">Not set</option>';
+    var codes=Object.keys(COUNTRY_NAMES).sort(function(a,b){ return COUNTRY_NAMES[a].localeCompare(COUNTRY_NAMES[b]); });
+    codes.forEach(function(cc){ opts+='<option value="'+cc+'"'+(cc===myCountry?' selected':'')+'>'+esc(COUNTRY_NAMES[cc])+'</option>'; });
+    sel.innerHTML=opts;
+  }
+}
+$('myPhotoBtn').addEventListener('click', function(){ $('myPhotoInput').click(); });
+$('myPhotoInput').addEventListener('change', async function(){
+  var f=this.files && this.files[0]; if(!f) return;
+  try{
+    var small=await compressImage(f, 96, 0.7);
+    var url=await fileToDataUrl(small);
+    if(setMyPhoto(url)) renderMyProfileModal();
+    else alert('That photo is too big to use. Try a smaller one.');
+  }catch(e){
+    if(f.size<300*1024){
+      try{ var url2=await fileToDataUrl(f); if(setMyPhoto(url2)) renderMyProfileModal(); }catch(e2){}
+    }else alert('That photo could not be used. Try a smaller one.');
+  }
+  this.value='';
+});
+$('myPhotoRemoveBtn').addEventListener('click', function(){ clearMyPhoto(); renderMyProfileModal(); });
+$('myCountrySelect').addEventListener('change', function(){
+  var cc=this.value||'';
+  if(cc) setMyCountry(cc);
+  renderMyProfileModal();
+});
 /* ---- Edit & delete state (see the "Edit & delete" section) ----
    deletedForMe: ids this client deleted for itself only — the
    message stays in the room for everyone else. pendingEdits /
@@ -1726,9 +2280,351 @@ function setMyName(raw){
   }
   myName=finalName;
   try{ localStorage.setItem(LS_NAME, myName); }catch(e){}
+  /* A new name is part of the profile — re-announce it. */
+  try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
   sendPresence();
   return {name:finalName, wasTaken:wasTaken, wanted:wanted};
 }
+
+/* ---------------- 4-char user codes (see UserCode) ----------------
+   Every member gets a unique 4-character code, auto-assigned
+   starting from 1, exactly 4 characters, capital letters mixed in
+   (e.g. "1NTP"). Encoding: base-36 over [0, 36^4), scrambled by a
+   bijective permutation so early codes look random instead of
+   "0001", "0002" (Gemini's construction: seq * MULTIPLIER + OFFSET
+   mod 36^4; the multiplier is coprime to 36^4, so the map is
+   one-to-one — every seq has exactly one code and every code
+   exactly one seq). OFFSET was solved from the multiplier so seq 1
+   maps to literally "1NTP" (Gemini's OFFSET 543219 gives "01OG").
+   The code is DISPLAY-ONLY: real identity is the device's Nostr
+   key; the code is never used for security, ownership or admin
+   rights. Capacity: 36^4 = 1,679,616 codes. Past that the code must
+   grow to 5 characters (36^5 ≈ 60.4M) — the counter answers 409
+   "exhausted" at that point and the app keeps its provisional code.
+   Rude words are skipped: the counter worker never hands out a seq
+   whose code is on the blocklist (it burns that seq and takes the
+   next), and the client re-requests if one ever slips through. */
+var CODE_ALPHABET='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+var CODE_MOD=1679616;            /* 36^4 */
+var CODE_MULTIPLIER=1138573;     /* coprime to CODE_MOD (gcd 1138573, 1679616 = 1) */
+var CODE_OFFSET=618576;          /* seq 1 -> "1NTP" */
+var CODE_RUDE=['ANAL','ANUS','ARSE','CLIT','COCK','CRAP','CUNT','DICK','DYKE','FUCK','FUKK','GOOK','JIZZ','KIKE','PISS','PORN','SHIT','SLUT','SPIC','TWAT','WANK','WHOR','SH1T','5HIT','F0CK','C0CK','D1CK','P1SS','TW4T','SLU7','CUN7','FUKC'];
+var CODE_RUDE_SET={}; CODE_RUDE.forEach(function(w){ CODE_RUDE_SET[w]=true; });
+var LS_USER_CODE='gc_user_code_v1';
+function seqToCode(seq){
+  if(typeof seq!=='number' || !isFinite(seq) || Math.floor(seq)!==seq || seq<1 || seq>=CODE_MOD) throw new Error('code seq out of range');
+  var n=(seq*CODE_MULTIPLIER+CODE_OFFSET)%CODE_MOD, s='';
+  for(var i=0;i<4;i++){ s=CODE_ALPHABET[n%36]+s; n=Math.floor(n/36); }
+  return s;
+}
+function codeModInv(){
+  /* Extended Euclid: the modular inverse of CODE_MULTIPLIER mod CODE_MOD.
+     The division is a/m (number over modulus) with the matching swap —
+     dividing the other way round returns a plausible-looking number
+     that is NOT the inverse (it failed bijectivity: codeToSeq('1NTP')
+     came back as 625409 instead of 1). */
+  var a=CODE_MULTIPLIER, m=CODE_MOD, x0=0, x1=1, q, t;
+  while(a>1){ q=Math.floor(a/m); t=m; m=a%m; a=t; t=x0; x0=x1-q*x0; x1=t; }
+  if(x1<0) x1+=CODE_MOD;
+  return x1;
+}
+var CODE_MULTIPLIER_INV=codeModInv();
+function codeToSeq(code){
+  if(typeof code!=='string' || !/^[0-9A-Z]{4}$/.test(code)) throw new Error('bad code');
+  var n=0; for(var i=0;i<4;i++) n=n*36+CODE_ALPHABET.indexOf(code.charAt(i));
+  var s=(((n-CODE_OFFSET)%CODE_MOD)+CODE_MOD)%CODE_MOD;
+  return (s*CODE_MULTIPLIER_INV)%CODE_MOD;
+}
+function isRudeCode(code){ return !!CODE_RUDE_SET[code]; }
+function provisionalSeqFor(id){
+  /* Deterministic fallback seq from the device id (FNV-1a): stable
+     across reloads, so a provisional code does not change every
+     boot. NOT unique — two devices can collide — which is exactly
+     why it is provisional and replaced by a reserved code. */
+  var h=2166136261, s=String(id||'');
+  for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); }
+  return (h>>>0)%(CODE_MOD-1)+1;
+}
+var UserCode={
+  _state:null, _retryTimer:null, _exhausted:false,
+  _load:function(){
+    try{ var o=JSON.parse(localStorage.getItem(LS_USER_CODE)||'null'); if(o && typeof o.code==='string' && /^[0-9A-Z]{4,5}$/.test(o.code) && typeof o.seq==='number' && o.seq>=1 && o.seq<CODE_MOD) return o; }catch(e){}
+    return null;
+  },
+  _save:function(){ try{ localStorage.setItem(LS_USER_CODE, JSON.stringify(this._state)); }catch(e){} },
+  _ensure:function(){
+    if(this._state) return this._state;
+    this._state=this._load();
+    if(this._state) return this._state;
+    var seq=provisionalSeqFor(myId), guard=0;
+    /* A provisional code must also dodge the blocklist — a rude
+       provisional is just skipped forward until it is clean. */
+    while(isRudeCode(seqToCode(seq)) && guard<100){ seq=(seq%(CODE_MOD-1))+1; guard++; }
+    this._state={seq:seq, code:seqToCode(seq), provisional:true};
+    this._save();
+    return this._state;
+  },
+  code:function(){ return this._ensure().code; },
+  seq:function(){ return this._ensure().seq; },
+  isProvisional:function(){ return !!this._ensure().provisional; },
+  isExhausted:function(){ return this._exhausted; },
+  _announce:function(){
+    try{ sendPresence(); }catch(e){}
+    try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
+  },
+  _attempt:function(triesLeft){
+    var self=this;
+    var url=String(COUNTER_URL).replace(/\/+$/,'')+'/next';
+    return fetch(url, {method:'POST'}).then(function(res){
+      if(res.status===409){ self._exhausted=true; return false; }   /* namespace exhausted — keep the provisional code */
+      if(!res || !res.ok) throw new Error('counter HTTP '+(res?res.status:'?'));
+      return res.json();
+    }).then(function(body){
+      if(body===false) return false;
+      var seq=body && body.seq;
+      if(typeof seq!=='number' || seq<1 || seq>=CODE_MOD) throw new Error('counter bad seq');
+      var code=seqToCode(seq);
+      if(isRudeCode(code)){
+        /* The worker should never send a rude seq; if one slips
+           through, burn this attempt and ask again. */
+        if(triesLeft>0) return self._attempt(triesLeft-1);
+        throw new Error('counter rude seq');
+      }
+      self._state={seq:seq, code:code, provisional:false};
+      self._save();
+      self._announce();
+      return true;
+    });
+  },
+  requestFromCounter:function(){
+    var self=this;
+    if(!COUNTER_URL || typeof fetch!=='function' || this._exhausted) return Promise.resolve(false);
+    var done=false;
+    var timeout=new Promise(function(_, rej){ setTimeout(function(){ if(!done) rej(new Error('counter timeout')); }, COUNTER_TIMEOUT_MS); });
+    return Promise.race([this._attempt(2), timeout]).then(function(ok){ done=true; return !!ok; }).catch(function(){
+      done=true; self._scheduleRetry(); return false;
+    });
+  },
+  _scheduleRetry:function(){
+    var self=this;
+    if(this._retryTimer) return;
+    this._retryTimer=setTimeout(function(){
+      self._retryTimer=null;
+      if(self._state && !self._state.provisional) return;   /* already upgraded */
+      self.requestFromCounter();
+    }, COUNTER_RETRY_MS);
+  },
+  boot:function(){
+    this._ensure();
+    if(this._state.provisional && COUNTER_URL) this.requestFromCounter();
+  }
+};
+
+/* ---------------- Profiles + country flags (2 Dec 2026) ----------------
+   Every member has a profile, auto-created on join with NO manual
+   setup: an auto avatar (initials on a deterministic colour, or
+   the member's own photo once they pick one), the auto-assigned
+   display name, the 4-char code, and a country flag. The profile
+   is PER DEVICE (the same profile in every group) and travels on
+   the room's 'profile' channel (MQTT + Nostr) as public metadata —
+   like presence, never encrypted, never identity. A profile event
+   is small (photo downscaled to 96px, ~3–6 KB) and throttled (on
+   change, on room switch, at most every 10 minutes). Clients keep
+   at most 500 profiles and only ever render the members actually
+   seen — nobody subscribes to every member's profile.
+
+   Country detection, in order: (1) a free IP lookup (ipwho.is,
+   then ipapi.co) — the lookup provider sees the connection's IP
+   address, as any IP lookup must; the app never stores the IP,
+   only the 2-letter code it returns, and says so in the profile
+   modal; (2) the device timezone → country (~85–90% accurate,
+   ambiguous zones map to the largest country); (3) the member
+   corrects it by hand in their profile. Flags are SVG pictures
+   from the bundled flags.svg sprite (flag-icons, MIT) — never
+   emoji, because Windows Chrome renders flag emoji as plain
+   letters. */
+var LS_PHOTO='gc_photo_v1';
+var LS_COUNTRY='gc_country_v1';
+var myPhoto=''; try{ myPhoto=localStorage.getItem(LS_PHOTO)||''; }catch(e){}
+var myCountry='', countrySource='', countryManual=false;
+try{ var _cc=JSON.parse(localStorage.getItem(LS_COUNTRY)||'null'); if(_cc && typeof _cc.code==='string'){ myCountry=_cc.code.toLowerCase(); countrySource=_cc.source||''; countryManual=!!_cc.manual; } }catch(e){}
+/* Country names for the flags.svg sprite — generated by
+   tools/build-flags.mjs from flag-icons (lipis/flag-icons, MIT).
+   Do not edit by hand; re-run the script to regenerate. */
+var COUNTRY_NAMES = {"ad":"Andorra","ae":"United Arab Emirates","af":"Afghanistan","ag":"Antigua and Barbuda","ai":"Anguilla","al":"Albania","am":"Armenia","ao":"Angola","aq":"Antarctica","ar":"Argentina","as":"American Samoa","at":"Austria","au":"Australia","aw":"Aruba","ax":"Aland Islands","az":"Azerbaijan","ba":"Bosnia and Herzegovina","bb":"Barbados","bd":"Bangladesh","be":"Belgium","bf":"Burkina Faso","bg":"Bulgaria","bh":"Bahrain","bi":"Burundi","bj":"Benin","bl":"Saint Barthélemy","bm":"Bermuda","bn":"Brunei Darussalam","bo":"Bolivia","bq":"Bonaire, Sint Eustatius and Saba","br":"Brazil","bs":"Bahamas","bt":"Bhutan","bv":"Bouvet Island","bw":"Botswana","by":"Belarus","bz":"Belize","ca":"Canada","cc":"Cocos (Keeling) Islands","cd":"Democratic Republic of the Congo","cf":"Central African Republic","cg":"Republic of the Congo","ch":"Switzerland","ci":"Côte d'Ivoire","ck":"Cook Islands","cl":"Chile","cm":"Cameroon","cn":"China","co":"Colombia","cr":"Costa Rica","cu":"Cuba","cv":"Cabo Verde","cw":"Curaçao","cx":"Christmas Island","cy":"Cyprus","cz":"Czech Republic","de":"Germany","dj":"Djibouti","dk":"Denmark","dm":"Dominica","do":"Dominican Republic","dz":"Algeria","ec":"Ecuador","ee":"Estonia","eg":"Egypt","eh":"Western Sahara","er":"Eritrea","es":"Spain","et":"Ethiopia","fi":"Finland","fj":"Fiji","fk":"Falkland Islands","fm":"Federated States of Micronesia","fo":"Faroe Islands","fr":"France","ga":"Gabon","gb":"United Kingdom","gd":"Grenada","ge":"Georgia","gf":"French Guiana","gg":"Guernsey","gh":"Ghana","gi":"Gibraltar","gl":"Greenland","gm":"Gambia","gn":"Guinea","gp":"Guadeloupe","gq":"Equatorial Guinea","gr":"Greece","gs":"South Georgia and the South Sandwich Islands","gt":"Guatemala","gu":"Guam","gw":"Guinea-Bissau","gy":"Guyana","hk":"Hong Kong","hm":"Heard Island and McDonald Islands","hn":"Honduras","hr":"Croatia","ht":"Haiti","hu":"Hungary","id":"Indonesia","ie":"Ireland","il":"Israel","im":"Isle of Man","in":"India","io":"British Indian Ocean Territory","iq":"Iraq","ir":"Iran","is":"Iceland","it":"Italy","je":"Jersey","jm":"Jamaica","jo":"Jordan","jp":"Japan","ke":"Kenya","kg":"Kyrgyzstan","kh":"Cambodia","ki":"Kiribati","km":"Comoros","kn":"Saint Kitts and Nevis","kp":"North Korea","kr":"South Korea","kw":"Kuwait","ky":"Cayman Islands","kz":"Kazakhstan","la":"Laos","lb":"Lebanon","lc":"Saint Lucia","li":"Liechtenstein","lk":"Sri Lanka","lr":"Liberia","ls":"Lesotho","lt":"Lithuania","lu":"Luxembourg","lv":"Latvia","ly":"Libya","ma":"Morocco","mc":"Monaco","md":"Moldova","me":"Montenegro","mf":"Saint Martin","mg":"Madagascar","mh":"Marshall Islands","mk":"North Macedonia","ml":"Mali","mm":"Myanmar","mn":"Mongolia","mo":"Macau","mp":"Northern Mariana Islands","mq":"Martinique","mr":"Mauritania","ms":"Montserrat","mt":"Malta","mu":"Mauritius","mv":"Maldives","mw":"Malawi","mx":"Mexico","my":"Malaysia","mz":"Mozambique","na":"Namibia","nc":"New Caledonia","ne":"Niger","nf":"Norfolk Island","ng":"Nigeria","ni":"Nicaragua","nl":"Netherlands","no":"Norway","np":"Nepal","nr":"Nauru","nu":"Niue","nz":"New Zealand","om":"Oman","pa":"Panama","pe":"Peru","pf":"French Polynesia","pg":"Papua New Guinea","ph":"Philippines","pk":"Pakistan","pl":"Poland","pm":"Saint Pierre and Miquelon","pn":"Pitcairn","pr":"Puerto Rico","ps":"State of Palestine","pt":"Portugal","pw":"Palau","py":"Paraguay","qa":"Qatar","re":"Réunion","ro":"Romania","rs":"Serbia","ru":"Russia","rw":"Rwanda","sa":"Saudi Arabia","sb":"Solomon Islands","sc":"Seychelles","sd":"Sudan","se":"Sweden","sg":"Singapore","sh":"Saint Helena, Ascension and Tristan da Cunha","si":"Slovenia","sj":"Svalbard and Jan Mayen","sk":"Slovakia","sl":"Sierra Leone","sm":"San Marino","sn":"Senegal","so":"Somalia","sr":"Suriname","ss":"South Sudan","st":"Sao Tome and Principe","sv":"El Salvador","sx":"Sint Maarten","sy":"Syria","sz":"Eswatini","tc":"Turks and Caicos Islands","td":"Chad","tf":"French Southern Territories","tg":"Togo","th":"Thailand","tj":"Tajikistan","tk":"Tokelau","tl":"Timor-Leste","tm":"Turkmenistan","tn":"Tunisia","to":"Tonga","tr":"Türkiye","tt":"Trinidad and Tobago","tv":"Tuvalu","tw":"Taiwan","tz":"Tanzania","ua":"Ukraine","ug":"Uganda","um":"United States Minor Outlying Islands","us":"United States of America","uy":"Uruguay","uz":"Uzbekistan","va":"Holy See","vc":"Saint Vincent and the Grenadines","ve":"Venezuela","vg":"Virgin Islands (British)","vi":"Virgin Islands (U.S.)","vn":"Vietnam","vu":"Vanuatu","wf":"Wallis and Futuna","ws":"Samoa","ye":"Yemen","yt":"Mayotte","za":"South Africa","zm":"Zambia","zw":"Zimbabwe"};
+function cleanCountryCode(cc){
+  if(typeof cc!=='string') return '';
+  var c=cc.trim().toLowerCase();
+  return /^[a-z]{2}$/.test(c) ? c : '';
+}
+function flagHtml(cc){
+  var c=cleanCountryCode(cc);
+  if(!c) return '';
+  var id=COUNTRY_NAMES[c] ? c : 'xx';   /* unknown code -> the globe fallback in the sprite */
+  var label=COUNTRY_NAMES[c] ? ('Flag of '+COUNTRY_NAMES[c]) : 'Flag unknown';
+  return '<svg class="flag" role="img" aria-label="'+esc(label)+'"><use href="flags.svg#flag-'+id+'"/></svg>';
+}
+function avatarColorFor(id){
+  var h=0, s=String(id||'');
+  for(var i=0;i<s.length;i++){ h=(h*31 + s.charCodeAt(i))>>>0; }
+  return 'hsl('+(h%360)+', 55%, 45%)';
+}
+function initialsFor(name){
+  var parts=String(name||'').trim().split(/[\s_-]+/).filter(Boolean);
+  var a=parts.length?parts[0].charAt(0):'?';
+  var b=parts.length>1?parts[1].charAt(0):'';
+  return (a+b).toUpperCase() || '?';
+}
+function avatarHtml(id, name, photo){
+  if(typeof photo==='string' && photo.indexOf('data:image/')===0){
+    return '<img class="avatar-img" src="'+esc(photo)+'" alt="">';
+  }
+  return '<span class="avatar" style="background:'+avatarColorFor(id)+'">'+esc(initialsFor(name))+'</span>';
+}
+/* Timezone -> country fallback (~85–90% accurate). Ambiguous zones
+   map to the largest country in them; a VPN does not change the
+   timezone, so this is a fallback only, never authoritative. */
+var TIMEZONE_COUNTRY={"Asia/Kolkata":"in","Asia/Karachi":"pk","Asia/Dhaka":"bd","Asia/Kathmandu":"np","Asia/Colombo":"lk","Asia/Tokyo":"jp","Asia/Seoul":"kr","Asia/Shanghai":"cn","Asia/Chongqing":"cn","Asia/Hong_Kong":"hk","Asia/Taipei":"tw","Asia/Singapore":"sg","Asia/Kuala_Lumpur":"my","Asia/Bangkok":"th","Asia/Jakarta":"id","Asia/Manila":"ph","Asia/Ho_Chi_Minh":"vn","Asia/Yangon":"mm","Asia/Ulaanbaatar":"mn","Asia/Almaty":"kz","Asia/Tashkent":"uz","Asia/Dubai":"ae","Asia/Riyadh":"sa","Asia/Tehran":"ir","Asia/Baghdad":"iq","Asia/Jerusalem":"il","Asia/Beirut":"lb","Asia/Damascus":"sy","Asia/Amman":"jo","Asia/Qatar":"qa","Asia/Bahrain":"bh","Asia/Kuwait":"kw","Asia/Muscat":"om","Asia/Yerevan":"am","Asia/Tbilisi":"ge","Asia/Baku":"az","Asia/Kabul":"af","Asia/Dushanbe":"tj","Asia/Bishkek":"kg","Asia/Ashgabat":"tm","Asia/Gaza":"ps","Asia/Hebron":"ps","Asia/Nicosia":"cy","Asia/Novosibirsk":"ru","Asia/Yekaterinburg":"ru","Asia/Krasnoyarsk":"ru","Asia/Irkutsk":"ru","Asia/Yakutsk":"ru","Asia/Vladivostok":"ru","Asia/Magadan":"ru","Asia/Kamchatka":"ru","Asia/Ulan_Ude":"ru","Europe/London":"gb","Europe/Dublin":"ie","Europe/Paris":"fr","Europe/Berlin":"de","Europe/Madrid":"es","Europe/Rome":"it","Europe/Amsterdam":"nl","Europe/Brussels":"be","Europe/Vienna":"at","Europe/Zurich":"ch","Europe/Stockholm":"se","Europe/Oslo":"no","Europe/Copenhagen":"dk","Europe/Helsinki":"fi","Europe/Warsaw":"pl","Europe/Prague":"cz","Europe/Budapest":"hu","Europe/Athens":"gr","Europe/Lisbon":"pt","Europe/Moscow":"ru","Europe/Kyiv":"ua","Europe/Bucharest":"ro","Europe/Sofia":"bg","Europe/Belgrade":"rs","Europe/Zagreb":"hr","Europe/Ljubljana":"si","Europe/Bratislava":"sk","Europe/Vilnius":"lt","Europe/Riga":"lv","Europe/Tallinn":"ee","Europe/Istanbul":"tr","Europe/Minsk":"by","Europe/Chisinau":"md","Europe/Tirane":"al","Europe/Skopje":"mk","Europe/Podgorica":"me","Europe/Sarajevo":"ba","Europe/Monaco":"mc","Europe/Andorra":"ad","Europe/Luxembourg":"lu","Europe/Malta":"mt","Europe/Reykjavik":"is","Atlantic/Reykjavik":"is","Atlantic/Azores":"pt","Atlantic/Canary":"es","Atlantic/Madeira":"pt","America/New_York":"us","America/Chicago":"us","America/Denver":"us","America/Los_Angeles":"us","America/Anchorage":"us","America/Detroit":"us","America/Phoenix":"us","Pacific/Honolulu":"us","America/Toronto":"ca","America/Vancouver":"ca","America/Montreal":"ca","America/St_Johns":"ca","America/Halifax":"ca","America/Winnipeg":"ca","America/Edmonton":"ca","America/Regina":"ca","America/Mexico_City":"mx","America/Sao_Paulo":"br","America/Argentina/Buenos_Aires":"ar","America/Santiago":"cl","America/Bogota":"co","America/Lima":"pe","America/Caracas":"ve","America/La_Paz":"bo","America/Asuncion":"py","America/Montevideo":"uy","America/Quito":"ec","America/Panama":"pa","America/Havana":"cu","America/Kingston":"jm","America/Santo_Domingo":"do","America/San_Jose":"cr","America/Guatemala":"gt","America/Tegucigalpa":"hn","America/Managua":"ni","America/San_Salvador":"sv","America/Puerto_Rico":"pr","America/Nassau":"bs","America/Port-au-Prince":"ht","America/Port_of_Spain":"tt","Africa/Cairo":"eg","Africa/Lagos":"ng","Africa/Johannesburg":"za","Africa/Nairobi":"ke","Africa/Accra":"gh","Africa/Casablanca":"ma","Africa/Algiers":"dz","Africa/Tunis":"tn","Africa/Addis_Ababa":"et","Africa/Dar_es_Salaam":"tz","Africa/Kampala":"ug","Africa/Lusaka":"zm","Africa/Harare":"zw","Africa/Maputo":"mz","Africa/Luanda":"ao","Africa/Dakar":"sn","Africa/Abidjan":"ci","Africa/Douala":"cm","Africa/Kinshasa":"cd","Africa/Juba":"ss","Africa/Bamako":"ml","Africa/Ouagadougou":"bf","Africa/Conakry":"gn","Africa/Lome":"tg","Africa/Porto-Novo":"bj","Africa/Libreville":"ga","Africa/Brazzaville":"cg","Africa/Bangui":"cf","Africa/Ndjamena":"td","Africa/Khartoum":"sd","Africa/Tripoli":"ly","Africa/Windhoek":"na","Africa/Gaborone":"bw","Africa/Maseru":"ls","Africa/Mbabane":"sz","Africa/Antananarivo":"mg","Africa/Port_Louis":"mu","Africa/Malabo":"gq","Australia/Sydney":"au","Australia/Melbourne":"au","Australia/Perth":"au","Australia/Brisbane":"au","Australia/Adelaide":"au","Australia/Darwin":"au","Australia/Hobart":"au","Pacific/Auckland":"nz","Pacific/Fiji":"fj","Pacific/Port_Moresby":"pg","Pacific/Guam":"gu","Pacific/Apia":"ws","Pacific/Tongatapu":"to","Pacific/Efate":"vu","Pacific/Noumea":"nc","Pacific/Papeete":"pf","Indian/Mauritius":"mu","Indian/Maldives":"mv"};
+function timezoneCountry(){
+  var tz='';
+  try{ if(typeof Intl!=='undefined') tz=Intl.DateTimeFormat().resolvedOptions().timeZone||''; }catch(e){}
+  return TIMEZONE_COUNTRY[tz]||'';
+}
+var COUNTRY_LOOKUP_URLS=['https://ipwho.is/', 'https://ipapi.co/json/'];
+function fetchCountryFrom(url){
+  /* One lookup, 6s timeout. Only the 2-letter code is ever read
+     from the response — the IP itself is never seen by app code
+     (the browser sends it, as any IP lookup must) and never stored. */
+  var timeout=new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('geo timeout')); }, 6000); });
+  var req=fetch(url).then(function(res){
+    if(!res || !res.ok) throw new Error('geo HTTP '+(res?res.status:'?'));
+    return res.json();
+  }).then(function(body){
+    return cleanCountryCode(body && (body.country_code || body.countryCode));
+  });
+  return Promise.race([req, timeout]);
+}
+function setCountry(cc, source){
+  cc=cleanCountryCode(cc);
+  if(!cc || !COUNTRY_NAMES[cc]) return false;
+  myCountry=cc; countrySource=source||'manual';
+  if(source==='manual') countryManual=true;
+  try{ localStorage.setItem(LS_COUNTRY, JSON.stringify({code:cc, source:countrySource, manual:countryManual})); }catch(e){}
+  try{ sendPresence(); }catch(e){}
+  try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
+  return true;
+}
+function setMyCountry(cc){ return setCountry(cc, 'manual'); }
+function detectCountry(){
+  if(countryManual || myCountry) return Promise.resolve(myCountry);
+  if(typeof fetch!=='function'){
+    var tz0=timezoneCountry();
+    if(tz0) setCountry(tz0, 'tz');
+    return Promise.resolve(myCountry);
+  }
+  var chain=Promise.resolve('');
+  COUNTRY_LOOKUP_URLS.forEach(function(url){
+    chain=chain.then(function(cc){
+      if(cc) return cc;
+      return fetchCountryFrom(url).catch(function(){ return ''; });
+    });
+  });
+  return chain.then(function(cc){
+    if(cc && COUNTRY_NAMES[cc]){ setCountry(cc, 'ip'); return myCountry; }
+    var tz=timezoneCountry();
+    if(tz && COUNTRY_NAMES[tz]){ setCountry(tz, 'tz'); return myCountry; }
+    return '';
+  }).catch(function(){ return myCountry; });
+}
+function setMyPhoto(dataUrl){
+  if(typeof dataUrl!=='string' || dataUrl.indexOf('data:image/')!==0 || dataUrl.length>30000) return false;
+  myPhoto=dataUrl;
+  try{ localStorage.setItem(LS_PHOTO, dataUrl); }catch(e){}
+  try{ if(typeof Profiles!=='undefined') Profiles.publishMyProfile(true); }catch(e){}
+  return true;
+}
+function clearMyPhoto(){
+  myPhoto='';
+  try{ localStorage.removeItem(LS_PHOTO); }catch(e){}
+  try{ if(typeof Profiles!=='undefined') Profiles.publishMyProfile(true); }catch(e){}
+}
+/* Merged view of one member (me, a presence peer, a profile, a
+   sender in history — in that priority order), for the member
+   directory, mentions and search. Guarded with typeof checks:
+   this can run before UserCode/myName finish initialising at boot,
+   and must never throw then. */
+function memberInfo(id){
+  var info={id:id, name:'Someone', code:'', country:'', photo:''};
+  if(!id) return info;
+  if(id===myId){
+    info.name=(typeof myName==='string' && myName) ? myName : 'Someone';
+    info.code=(typeof UserCode!=='undefined' && UserCode) ? UserCode.code() : '';
+    info.country=(typeof myCountry==='string') ? myCountry : '';
+    info.photo=(typeof myPhoto==='string') ? myPhoto : '';
+    return info;
+  }
+  if(typeof peers!=='undefined' && peers[id]){ if(peers[id].name) info.name=peers[id].name; if(peers[id].code) info.code=peers[id].code; if(peers[id].country) info.country=peers[id].country; if(peers[id].photo) info.photo=peers[id].photo; }
+  if(typeof Profiles!=='undefined' && Profiles._map[id]){
+    var p=Profiles._map[id];
+    if(p.name) info.name=p.name; if(p.code) info.code=p.code; if(p.country) info.country=p.country; if(p.photo) info.photo=p.photo;
+  }
+  /* Last resort: the most recent message from this sender in the
+     store carries its name/code/country inline (see sendMessage). */
+  if(typeof messages!=='undefined' && Array.isArray(messages)){
+    for(var i=messages.length-1;i>=0;i--){
+      var m=messages[i];
+      if(m && m.fromId===id){
+        if(info.name==='Someone' && m.name) info.name=String(m.name);
+        if(!info.code && m.code) info.code=String(m.code);
+        if(!info.country && m.country) info.country=cleanCountryCode(m.country);
+        break;
+      }
+    }
+  }
+  return info;
+}
+var Profiles={
+  _map:{}, _lastPublish:'', _lastPublishAt:0,
+  myProfile:function(){
+    return {v:1, id:myId, name:myName, code:UserCode.code(), country:myCountry||'', photo:myPhoto||'', ts:Date.now()};
+  },
+  publishMyProfile:function(force){
+    var p=this.myProfile();
+    var key=JSON.stringify([p.name, p.code, p.country, p.photo]);
+    var now=Date.now();
+    if(!force && key===this._lastPublish && now-this._lastPublishAt<10*60*1000) return false;
+    this._lastPublish=key; this._lastPublishAt=now;
+    try{ publish(T_PROFILE, p); }catch(e){}
+    try{ if(typeof nostrPublish==='function') nostrPublish('profile', p); }catch(e){}
+    return true;
+  },
+  ingress:function(data, via){
+    if(!data || typeof data.id!=='string' || !data.id || data.id===myId) return false;
+    if(typeof data.name!=='string' || !data.name.trim()) return false;
+    var code=(typeof data.code==='string' && /^[0-9A-Z]{4,5}$/.test(data.code)) ? data.code : '';
+    var country=cleanCountryCode(data.country||'');
+    var photo=(typeof data.photo==='string' && data.photo.indexOf('data:image/')===0 && data.photo.length<=30000) ? data.photo : '';
+    var ts=(typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : Date.now();
+    var old=this._map[data.id];
+    if(old && old.ts>=ts) return false;   /* stale copy — a re-delivered old profile must not overwrite a newer one */
+    this._map[data.id]={id:data.id, name:data.name.trim().slice(0,30), code:code, country:country, photo:photo, ts:ts};
+    var ids=Object.keys(this._map);
+    if(ids.length>500){
+      /* Cap: keep the 500 most recently seen profiles, drop the rest. */
+      ids.sort(function(a,b){ return (this._map[a].ts||0)-(this._map[b].ts||0); }.bind(this));
+      for(var i=0;i<ids.length-500;i++) delete this._map[ids[i]];
+    }
+    if(typeof peers!=='undefined' && peers[data.id]){
+      if(code) peers[data.id].code=code;
+      if(country) peers[data.id].country=country;
+      if(photo) peers[data.id].photo=photo;
+    }
+    if(typeof renderMemberList==='function'){ try{ renderMemberList(); }catch(e){} }
+    return true;
+  }
+};
+UserCode.boot();
+detectCountry();
 
 /* ---------------- state ---------------- */
 var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
@@ -1819,6 +2715,10 @@ function cleanStatus(s){
   if(!at) return null;   /* a status without a set time has no expiry to judge — it is not shown */
   return {text:s.text.trim().slice(0,140), by:(typeof s.by==='string')?s.by:'', byName:(typeof s.byName==='string' && s.byName.trim())?s.byName.trim().slice(0,30):'Someone', at:at, ts:(typeof s.ts==='number'&&isFinite(s.ts))?s.ts:at};
 }
+/* Factored out of the inline boot block below so a room switch can
+   re-run it for the new room (see loadRoomState): same body, same
+   order, called once here at boot for the default room. */
+function loadSavedMeta(){
 try{
   var savedMeta = JSON.parse(localStorage.getItem(LS_META) || 'null');
   if(savedMeta && typeof savedMeta.name==='string' && savedMeta.name.trim()){
@@ -1848,6 +2748,12 @@ try{
     if(savedMeta.e2ee===true){ e2eeOn=true; lastE2eeTs=(typeof savedMeta.e2eeTs==='number' && isFinite(savedMeta.e2eeTs)) ? savedMeta.e2eeTs : (savedMeta.ts || 0); }
   }
 }catch(e){}
+/* The groups screen shows the live name: a saved meta with a real
+   timestamp (ts>0 — the harness seeds ts:0, which must not rename
+   the room) updates the registry entry for this room. */
+if(lastMetaTs>0) touchGroupEntry(currentGroupId, {name:groupName, logo:groupLogo});
+}
+loadSavedMeta();
 /* ---------------- admins (WhatsApp parity) ----------------
    WhatsApp behaviour: unlimited admins; any admin can promote or
    demote; admins can delete any member's message for everyone
@@ -1897,20 +2803,22 @@ function isAdminById(id){
 function isAdmin(id){ return isAdminById(id===undefined?myId:id); }
 function adminsExist(){ return admins.length>0; }
 function seenMembers(){
-  /* Members this client has seen, as {id, name}: live presence
-     peers first (most recently active), then senders in the store,
-     then myself. De-duplicated by device id. */
+  /* Members this client has seen: live presence peers first (most
+     recently active), then senders in the store, then myself.
+     De-duplicated by device id. Each entry carries the member's
+     code, country and photo (via memberInfo) for the directory,
+     mentions and search — the flag renders from here. */
   var out=[], seen={};
-  function add(id, name){
-    if(!id || !name || seen[id]) return;
-    seen[id]=true; out.push({id:id, name:String(name)});
+  function add(id){
+    if(!id || seen[id]) return;
+    seen[id]=true; out.push(memberInfo(id));
   }
   var pids=Object.keys(peers||{});
   pids.sort(function(a,b){ return (peers[b].lastSeen||0)-(peers[a].lastSeen||0); });
-  pids.forEach(function(id){ if(peers[id]) add(id, peers[id].name); });
+  pids.forEach(function(id){ if(peers[id]) add(id); });
   var recent=(messages||[]).slice(-200);
-  for(var i=recent.length-1;i>=0;i--){ if(recent[i]) add(recent[i].fromId, recent[i].name); }
-  add(myId, myName);
+  for(var i=recent.length-1;i>=0;i--){ if(recent[i]) add(recent[i].fromId); }
+  add(myId);
   return out;
 }
 function seenMemberCount(){ return seenMembers().length; }
@@ -1950,6 +2858,9 @@ function applyMeta(data, ts){
     groupLogo = (typeof data.logo==='string') ? data.logo : '';
     appliedName=true;
   }
+  /* Multi-group: a live meta is the room's current name/logo — the
+     groups screen follows it. */
+  if(appliedName) touchGroupEntry(currentGroupId, {name:groupName, logo:groupLogo});
   /* Admin list FIRST, so the timer gate below is judged against the
      admin list as just applied: a bundled meta that adds an admin
      and sets a timer in one object must work. The list has its own
@@ -2256,6 +3167,10 @@ loadKept();           /* my personal kept messages — before history loads, so 
    see saveFsScroll/restoreFsScroll. */
 try{ if(window.history) window.history.scrollRestoration='manual'; }catch(e){}
 loadViewOnceViewed(); /* View Once messages I already opened — before history loads, so their media is stripped, not shown */
+/* Factored out of the inline boot block below so a room switch can
+   re-run it for the new room (see loadRoomState): same body, same
+   order, called once here at boot for the default room. */
+function loadRoomHistory(){
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
   if(Array.isArray(saved)){
@@ -2308,6 +3223,8 @@ try{
     messages.forEach(function(m){ if(m && m.id) noteSeen(m.id); });
   }
 }catch(e){ messages = []; }
+}
+loadRoomHistory();
 
 function saveHistory(){
   /* Persist at most LS_HISTORY_MAX messages, text only: an inline
@@ -2328,7 +3245,7 @@ function saveHistory(){
          retry state (playFailed/_canplay) belongs to this session
          only — on reload the bubble goes back to its thumbnail,
          never to a stale "couldn't load" state. */
-      var c={}; for(var k in m){ if(k!=='pending' && k!=='playing' && k!=='playFailed' && k!=='_canplay' && k!=='_stallChecker' && k!=='_playStartedAt' && k!=='_lastProgressAt') c[k]=m[k]; }
+      var c={}; for(var k in m){ if(k!=='pending' && k!=='playing' && k!=='playFailed' && k!=='_canplay' && k!=='_stallChecker' && k!=='_playStartedAt' && k!=='_lastProgressAt' && k!=='_room') c[k]=m[k]; }
       if(c.data && String(c.data).length>LS_MEDIA_MAX){ c.data=''; c.mediaDropped=true; }
       if(c.thumb && String(c.thumb).length>LS_MEDIA_MAX){ c.thumb=''; }
       return c;
@@ -2574,6 +3491,10 @@ function insertMessageSorted(m){
 function addMessage(m, opts){
   opts = opts || {};
   if(!m || !m.id) return;
+  /* Diagnostics: every accepted message counts toward the room's
+     receive rate (see Diag). Counted here — the single ingress
+     point for live, backfill and E2EE-decrypted messages. */
+  try{ if(typeof Diag!=='undefined') Diag.noteRx(m); }catch(e){}
   /* A View Once already viewed on this device — or past its
      14-day open window — arrives without its bytes: the media is
      stripped before the message ever reaches the store, so a
@@ -2706,7 +3627,7 @@ function buildMessageWrap(m, prevDay){
   wrap.className='msg '+(mine?'out':'in')+(m.type==='sticker'?' sticker-msg':'');
   wrap.setAttribute('data-mid', m.id);
   var html='<div class="bubble">';
-  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
+  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+flagHtml(m.country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
   /* A reply carries its quote with it (replyTo: {id, sender, snippet}),
      so the quoted preview renders even when the original message has
      not loaded yet — e.g. it is outside the windowed list. Tapping
@@ -4059,7 +4980,8 @@ function savePendingUploadRecord(m){
     var raw=localStorage.getItem(LS_PENDING_UPLOADS); var arr=raw?JSON.parse(raw):[];
     if(!arr || !arr.length) arr=[];
     var rec={id:m.id, fileName:m.fileName, fileSize:m.fileSize, fileType:m.fileType,
-      thumb:m.thumb||'', duration:m.duration||0, ts:m.ts||Date.now(), replyTo:m.replyTo||null, viewOnce:m.viewOnce||false};
+      thumb:m.thumb||'', duration:m.duration||0, ts:m.ts||Date.now(), replyTo:m.replyTo||null, viewOnce:m.viewOnce||false,
+      room:currentGroupId};   /* multi-group: a pending upload belongs to the room it started in */
     var found=false;
     for(var i=0;i<arr.length;i++){ if(arr[i].id===rec.id){ arr[i]=rec; found=true; break; } }
     if(!found) arr.push(rec);
@@ -4080,6 +5002,11 @@ function restorePendingUploads(){
   if(!arr || !arr.length) return;
   for(var i=0;i<arr.length;i++){
     var r=arr[i]; if(!r || !r.id) continue;
+    /* Multi-group: only this room's pending uploads come back —
+       one from another room waits until the user returns to it.
+       Records saved before room tagging have no room and are
+       treated as this room's. */
+    if(r.room && r.room!==currentGroupId) continue;
     var exists=false;
     for(var j=0;j<messages.length;j++){ if(messages[j].id===r.id){ exists=true; break; } }
     if(exists || pendingUploads[r.id]) continue;
@@ -4280,7 +5207,10 @@ function connectToBroker(index){
            are ignored until an old peer expires (renderMembers
            evicts the stalest first). */
         if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
-          peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers();
+          /* A heartbeat carries the sender's code + country (and
+             photo via the profile channel) — the member directory
+             and the flag next to the name come from here. */
+          peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers();
         }
         /* E2EE: a heartbeat carries the sender's Nostr pubkey, so a
            member can be mapped to their key for rotation purposes. */
@@ -4328,6 +5258,9 @@ function connectToBroker(index){
     }else if(topic===T_RSVP){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, 'mqtt');
       else applyRsvpEvent(data);
+    }else if(topic===T_PROFILE){
+      /* Member profile (see Profiles): public metadata, like presence. */
+      if(typeof Profiles!=='undefined' && Profiles.ingress) Profiles.ingress(data, 'mqtt');
     }
   });
 }
@@ -4342,10 +5275,15 @@ function flushOutbox(){
   flushPendingRsvpsOut();
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
+  /* Multi-group: only this room's queued messages go out — the rest
+     wait in the outbox until the user returns to their room. */
+  var mine=[], other=[];
+  queued.forEach(function(m){ if(!m._room || m._room===currentGroupId) mine.push(m); else other.push(m); });
+  outbox=other;
   /* E2EE: publishMessageAsync encrypts when the room is encrypted and
      holds the message (re-queued) when encryption is unavailable —
      it never falls back to plaintext. */
-  queued.forEach(function(m){ publishMessageAsync(m); });
+  mine.forEach(function(m){ publishMessageAsync(m); });
   renderAll();   /* refreshes ⏳ → ✓✓ for messages that just went out */
 }
 
@@ -4532,13 +5470,18 @@ function handleNostrEvent(ev){
        cannot inflate the count. */
     if(data.id && data.id!==myId && Date.now() - (ev.created_at||0)*1000 < 120000){
       if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
-        peers[data.id]={name:data.name||'Someone', lastSeen:Date.now()}; renderMembers();
+        peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers();
       }
       /* E2EE: a heartbeat carries the sender's Nostr pubkey. */
       if(data.pub && typeof data.pub==='string') E2EE.noteMemberPub(data.id, data.pub);
     }
   }
   else if(chan==='chunk'){ handleChunk(data); }
+  else if(chan==='profile'){
+    /* Member profile (see Profiles): public metadata — name, code,
+       country, photo. Never encrypted, never identity. */
+    if(typeof Profiles!=='undefined' && Profiles.ingress) Profiles.ingress(data, 'nostr');
+  }
   else if(chan==='reaction'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, 'nostr'); else applyReaction(data); }
   else if(chan==='edit'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, 'nostr'); else applyEdit(data); }
   else if(chan==='delete'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, 'nostr'); else applyDelete(data); }
@@ -4611,7 +5554,15 @@ function nostrFilters(){
        Kept small (20) so a new joiner does not download megabytes
        of old chunks on connect; a chunk is only acted on when a
        download for that fileId is actually in progress. */
-    {kinds:[1], '#g':[TOPIC_BASE], '#c':['chunk'], limit:20}
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['chunk'], limit:20},
+    /* Member profiles (see Profiles): one per member, small and
+       public — name, 4-char code, country, photo. Limit 100 is
+       enough for a joiner to learn the current members; live
+       profiles stream in after, and a member re-publishes theirs
+       on every room switch. Profiles are NOT subscribed to
+       individually — this one room channel carries them all, and
+       the directory only ever renders the members actually seen. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['profile'], limit:100}
   ];
 }
 function onNostrRelayReady(url){
@@ -5267,6 +6218,25 @@ var E2EE = (function(){
      certainly raced ahead of it and failed silently, so publish the
      bundle again now. Safe to call any time; a no-op until booted. */
   function onTransportReady(){ publishMyBundle(); }
+  /* Multi-group: the room changed. Member key material is
+     per-room — bundles, the device-id↔pubkey map, who already got
+     my sender-key distribution, and the undecryptable retry state
+     all belong to the old room. The identity, the trust store and
+     the distribution itself are per-device and stay. Re-announce
+     my bundle in the new room; if the new room is already
+     encrypted, distribute my sender key to its members, otherwise
+     flip its flag on like a first boot (see flipE2ee). A new
+     member's bundle arriving later triggers its own distribution
+     (see ingressKeyBundle), so the cleared map fills back up. */
+  function onRoomSwitch(){
+    bundles={}; members={}; pubById={}; idByPub={};
+    distSent={}; pendingRetry={}; failed={};
+    pendingBundles=[]; pendingKeyDist=[]; lastKeyReqAt={};
+    if(!booted || !W) return;
+    publishMyBundle();
+    if(e2eeOn) onRoomEncrypted();
+    else setTimeout(flipE2ee, 10000);
+  }
   function scheduleBundleRepublish(){
     if(bundleTimer) return;
     bundleTimer=setInterval(function(){ publishMyBundle(); }, BUNDLE_REPUBLISH_MS);
@@ -5735,7 +6705,7 @@ var E2EE = (function(){
   /* ---------- public API ---------- */
   return {
     boot: boot, onWasmReady: onWasmReady, onNostrReady: onNostrReady, onWasmFailed: onWasmFailed,
-    onRoomEncrypted: onRoomEncrypted, flipE2ee: flipE2ee,
+    onRoomEncrypted: onRoomEncrypted, flipE2ee: flipE2ee, onRoomSwitch: onRoomSwitch,
     ingressEnvelope: ingressEnvelope, ingressSide: ingressSide,
     ingressKeyBundle: ingressKeyBundle, ingressKeyDist: ingressKeyDist,
     noteMemberPub: noteMemberPub, nameForPub: nameForPub,
@@ -5811,7 +6781,7 @@ function sendPresence(){
   /* E2EE: a heartbeat carries my Nostr pubkey so other members can
      map my device id to my key (for rotation and safety numbers). */
   var myPub=(typeof E2EE!=='undefined' && E2EE.myPubHex) ? E2EE.myPubHex() : null;
-  var hb={id:myId, name:myName, ts:Date.now()};
+  var hb={id:myId, name:myName, ts:Date.now(), code:UserCode.code(), country:myCountry||''};
   if(myPub) hb.pub=myPub;
   var mqttOk = publish(T_PRESENCE, hb);
   if(!mqttOk && typeof nostrPublish==='function'){
@@ -5866,6 +6836,7 @@ function pumpSendQueue(){
   }, wait);
 }
 function publishMessage(m){
+  if(!m._room) m._room=currentGroupId;   /* multi-group: tag the room if the sender did not */
   var mqttOk = !!(client && client.connected);
   var eligible = isNostrEligible(m);
   if(mqttOk){
@@ -5891,6 +6862,7 @@ function publishMessage(m){
    message is NEVER sent as plaintext: it stays pending in the
    outbox for a later retry (flushOutbox re-runs once E2EE boots). */
 async function publishMessageAsync(m){
+  if(!m._room) m._room=currentGroupId;
   if(e2eeOn){
     if(!E2EE.isBooted() || E2EE.needsReload()){
       m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll();
@@ -6078,10 +7050,21 @@ var Badge={
   }
 };
 var vapid={pub:'', priv:'', ts:0};
-try{ var _vp=JSON.parse(localStorage.getItem(LS_VAPID)||'null'); if(_vp && typeof _vp==='object' && typeof _vp.pub==='string' && typeof _vp.priv==='string'){ vapid.pub=_vp.pub; vapid.priv=_vp.priv; vapid.ts=(typeof _vp.ts==='number')?_vp.ts:0; } }catch(e){}
+function loadVapid(){
+  /* Factored out (multi-group): the VAPID keypair is per-room, so a
+     room switch reloads it from the rebound key. */
+  vapid={pub:'', priv:'', ts:0};
+  try{ var _vp=JSON.parse(localStorage.getItem(LS_VAPID)||'null'); if(_vp && typeof _vp==='object' && typeof _vp.pub==='string' && typeof _vp.priv==='string'){ vapid.pub=_vp.pub; vapid.priv=_vp.priv; vapid.ts=(typeof _vp.ts==='number')?_vp.ts:0; } }catch(e){}
+}
+loadVapid();
 function saveVapid(){ try{ localStorage.setItem(LS_VAPID, JSON.stringify(vapid)); }catch(e){} }
 var pushSubs={};   /* deviceId -> {endpoint, p256dh, auth, vk, ts} */
-try{ var _ps=JSON.parse(localStorage.getItem(LS_PUSHSUBS)||'null'); if(_ps && typeof _ps==='object') pushSubs=_ps; }catch(e){}
+function loadPushSubs(){
+  /* Factored out (multi-group): known subscriptions are per-room. */
+  pushSubs={};
+  try{ var _ps=JSON.parse(localStorage.getItem(LS_PUSHSUBS)||'null'); if(_ps && typeof _ps==='object') pushSubs=_ps; }catch(e){}
+}
+loadPushSubs();
 function savePushSubs(){ try{ localStorage.setItem(LS_PUSHSUBS, JSON.stringify(pushSubs)); }catch(e){} }
 var pushSubNostrAt=0;   /* when my subscription was last published to Nostr (throttled — see Push.publishSub) */
 /* ---- Layer 1: local notifications ---- */
@@ -6471,6 +7454,21 @@ var Push={
         }catch(e){ Push._debug.fanoutFail++; Push._debug.lastError=String((e && e.message)||e).slice(0,80); Push._debug.lastAt=Date.now(); }
       }
     }catch(e){}
+  },
+  /* Multi-group: the room changed. The VAPID keypair and the known
+     subscriptions are per-room (the keypair rides in the room's
+     meta), so reload both from the rebound keys, reset the
+     published marker, and re-run the subscription flow for the new
+     room — the old room's retained per-device subscriptions stay on
+     the broker, so pushes from it still reach this device. The
+     30-second mint grace in ensureVapid keeps a fresh client from
+     rotating a keypair the live meta is about to hand it. */
+  onRoomSwitch: function(){
+    try{ loadVapid(); }catch(e){}
+    try{ loadPushSubs(); }catch(e){}
+    vapidPublishedTs=0;
+    try{ Push.ensureVapid(); }catch(e){}
+    if(typeof Notif!=='undefined' && Notif.enabled()){ try{ Push.ensureSubscription(true); }catch(e){} }
   }
 };
 /* ---- Share location (attach menu) ----
@@ -6494,6 +7492,12 @@ function shareLocation(){
 $('attachLocBtn').addEventListener('click', function(){ closeAttachMenu(); shareLocation(); });
 function sendMessage(m, opts){
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
+  /* The sender's code + country ride on the message itself (like the
+     name), so every client can render the flag next to the sender
+     without a profile lookup — and so a message keeps its flag in
+     history even if the profile event is missed. */
+  m.code=UserCode.code(); m.country=myCountry||'';
+  m._room=currentGroupId;   /* multi-group: the room this message belongs to (outbox + pending queues) */
   stampExpiry(m);   /* disappearing-messages timer: new messages carry their expiry (notices and View Once exempt) */
   /* A reply in progress attaches to whatever is sent next — text,
      photo, video, file or voice note — and clears the reply bar.
@@ -6516,6 +7520,7 @@ function sendMessage(m, opts){
   var mqttOk = !!(client && client.connected);
   m.pending = !mqttOk;
   if(e2eeOn) m._e2ee=true;   /* the published copy will be a v2 envelope — show the lock on my own bubble */
+  try{ if(typeof Diag!=='undefined') Diag.noteTx(m); }catch(e){}
   addMessage(m);
   queuePublish(m);   /* rate-limited: at most ~1 publish per second */
 }
@@ -7667,6 +8672,8 @@ function openMeta(){
   renderAdminSection();
   renderE2EESection();   /* encryption state + per-member safety numbers */
   renderNotifSection();   /* per-device notifications toggle + permission state */
+  renderMemberList();      /* lazy member directory + search (multi-group) */
+  renderDiag();            /* read-only diagnostics for this group */
   renderHeader();
   updateInstallUI();   /* Install button / iPhone hint reflect the current state */
   $('metaModalBg').classList.add('open');
@@ -8045,6 +9052,7 @@ function openMyName(){
   closeMeta();
   $('myNameNote').textContent='Your current name is “'+myName+'” — assigned automatically, no login. Pick a new one below if you like.';
   $('myNameInput').value=myName;
+  renderMyProfileModal();   /* photo, code, country */
   $('myNameModalBg').classList.add('open');
   $('myNameInput').focus(); $('myNameInput').select();
 }
@@ -8107,6 +9115,7 @@ $('hdrMenuInfo').addEventListener('click', function(){ closeHdrMenu(); openMeta(
 $('hdrMenuSearch').addEventListener('click', function(){ closeHdrMenu(); toggleSearchBar(); });
 $('hdrMenuNight').addEventListener('click', function(){ closeHdrMenu(); toggleTheme(); });
 $('hdrMenuName').addEventListener('click', function(){ closeHdrMenu(); openMyName(); });
+$('hdrMenuGroups').addEventListener('click', function(){ closeHdrMenu(); openGroups(); });
 $('hdrMenuInstall').addEventListener('click', function(){ closeHdrMenu(); runInstallFlow(); });
 /* Escape closes the header menu and the install sheet. */
 if(document.addEventListener){
@@ -8154,7 +9163,7 @@ async function copyTextToClipboard(text){
    is shown. Any other failure falls through to the copy-link
    fallback; if copying fails too, the invite modal opens with the
    link in a selectable input so it can be copied by hand. */
-function inviteUrl(){ return location.href.split('#')[0]; }
+function inviteUrl(){ return inviteLinkFor(currentGroupId); }
 function openInvite(){
   $('inviteLink').textContent=inviteUrl();
   $('shareText').textContent='Join our ' + (groupName || 'Global Chat') + ' group — no login, just open and chat: '+inviteUrl();
@@ -8389,12 +9398,17 @@ var pendingReactions=[];   /* reactions made while offline — sent when Live ag
 function queuePendingReaction(r){
   if(pendingReactions.length>=50) return;
   for(var i=0;i<pendingReactions.length;i++){ if(pendingReactions[i].id===r.id) return; }
+  r._room=currentGroupId;   /* multi-group: a queued item belongs to the room it was made in */
   pendingReactions.push(r);
 }
 function flushPendingReactions(){
   if(!pendingReactions.length) return;
   var q=pendingReactions.slice(); pendingReactions=[];
-  q.forEach(function(r){ publishReaction(r); });
+  /* Multi-group: only this room's queued items go out — the rest wait until the user returns to their room. */
+  var mine=[], other=[];
+  q.forEach(function(r){ if(!r._room || r._room===currentGroupId) mine.push(r); else other.push(r); });
+  pendingReactions=pendingReactions.concat(other);
+  mine.forEach(function(r){ publishReaction(r); });
 }
 /* ---- message menu (long-press / right-click) ---- */
 var msgMenuMsg=null;
@@ -8879,12 +9893,16 @@ function publishEdit(e){
 function queuePendingEditOut(e){
   if(pendingEditsOut.length>=50) return;
   for(var i=0;i<pendingEditsOut.length;i++){ if(pendingEditsOut[i].id===e.id) return; }
+  e._room=currentGroupId;
   pendingEditsOut.push(e);
 }
 function flushPendingEditsOut(){
   if(!pendingEditsOut.length) return;
   var q=pendingEditsOut.slice(); pendingEditsOut=[];
-  q.forEach(function(e){ publishEdit(e); });
+  var mine=[], other=[];
+  q.forEach(function(e){ if(!e._room || e._room===currentGroupId) mine.push(e); else other.push(e); });
+  pendingEditsOut=pendingEditsOut.concat(other);
+  mine.forEach(function(e){ publishEdit(e); });
 }
 /* ---- delete ---- */
 var delTarget=null;
@@ -8992,12 +10010,16 @@ function publishDelete(d){
 function queuePendingDeleteOut(d){
   if(pendingDeletesOut.length>=50) return;
   for(var i=0;i<pendingDeletesOut.length;i++){ if(pendingDeletesOut[i].id===d.id) return; }
+  d._room=currentGroupId;
   pendingDeletesOut.push(d);
 }
 function flushPendingDeletesOut(){
   if(!pendingDeletesOut.length) return;
   var q=pendingDeletesOut.slice(); pendingDeletesOut=[];
-  q.forEach(function(d){ publishDelete(d); });
+  var mine=[], other=[];
+  q.forEach(function(d){ if(!d._room || d._room===currentGroupId) mine.push(d); else other.push(d); });
+  pendingDeletesOut=pendingDeletesOut.concat(other);
+  mine.forEach(function(d){ publishDelete(d); });
 }
 
 /* ---------------- Polls (WhatsApp parity) --------------
@@ -9181,12 +10203,16 @@ function publishVote(v){
 function queuePendingVoteOut(v){
   if(pendingVotesOut.length>=50) return;
   for(var i=0;i<pendingVotesOut.length;i++){ if(pendingVotesOut[i].id===v.id) return; }
+  v._room=currentGroupId;
   pendingVotesOut.push(v);
 }
 function flushPendingVotesOut(){
   if(!pendingVotesOut.length) return;
   var q=pendingVotesOut.slice(); pendingVotesOut=[];
-  q.forEach(function(v){ publishVote(v); });
+  var mine=[], other=[];
+  q.forEach(function(v){ if(!v._room || v._room===currentGroupId) mine.push(v); else other.push(v); });
+  pendingVotesOut=pendingVotesOut.concat(other);
+  mine.forEach(function(v){ publishVote(v); });
 }
 /* ---- ending a poll early (creator only) ---- */
 function sendPollEnd(pollId){
@@ -9548,12 +10574,16 @@ function publishRsvp(v){
 }
 function queuePendingRsvpOut(v){
   if(pendingRsvpsOut.length>=50) pendingRsvpsOut.shift();
+  v._room=currentGroupId;
   pendingRsvpsOut.push(v);
 }
 function flushPendingRsvpsOut(){
   if(!pendingRsvpsOut.length) return;
   var q=pendingRsvpsOut; pendingRsvpsOut=[];
-  q.forEach(function(v){ publishRsvp(v); });
+  var mine=[], other=[];
+  q.forEach(function(v){ if(!v._room || v._room===currentGroupId) mine.push(v); else other.push(v); });
+  pendingRsvpsOut=pendingRsvpsOut.concat(other);
+  mine.forEach(function(v){ publishRsvp(v); });
 }
 function toggleRsvp(eventId, response){
   var m=findMessage(eventId);
@@ -10023,12 +11053,16 @@ function publishPin(e){
 function queuePendingPinOut(e){
   if(pendingPinsOut.length>=50) return;
   for(var i=0;i<pendingPinsOut.length;i++){ if(pendingPinsOut[i].id===e.id) return; }
+  e._room=currentGroupId;
   pendingPinsOut.push(e);
 }
 function flushPendingPinsOut(){
   if(!pendingPinsOut.length) return;
   var q=pendingPinsOut.slice(); pendingPinsOut=[];
-  q.forEach(function(e){ publishPin(e); });
+  var mine=[], other=[];
+  q.forEach(function(e){ if(!e._room || e._room===currentGroupId) mine.push(e); else other.push(e); });
+  pendingPinsOut=pendingPinsOut.concat(other);
+  mine.forEach(function(e){ publishPin(e); });
 }
 /* ---- pin cap modal: unpin the oldest pin to pin this one ---- */
 var pinCapTarget=null;
@@ -10949,6 +11983,10 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
 });
 
 /* ---------------- boot ---------------- */
+/* Multi-group: an invite link (#g=<id>) or the last-used group
+   switches the room BEFORE the first render or connect — see
+   bootSwitch. For the default room this is a no-op. */
+try{ bootSwitch(); }catch(e){}
 initTheme();     /* follows the device, unless the user picked a theme */
 loadChatTheme(); applyChatTheme();   /* personal wallpaper + bubble colour, or the shared group wallpaper */
 renderHeader();

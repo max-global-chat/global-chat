@@ -4398,8 +4398,14 @@ function handleNostrEvent(ev){
   }
   else if(chan==='keybundle'){
     /* E2EE: a signed Signal key bundle, verified against the
-       event's own pubkey before it is stored. */
-    E2EE.ingressKeyBundle(data, 'nostr', ev.pubkey);
+       event's own pubkey before it is stored. Pass the WHOLE event:
+       ingressKeyBundle verifies the Nostr signature over it
+       (verifyEvent(ev)) and reads the bundle from ev.content.
+       Passing only ev.pubkey (a string) made verifyEvent throw
+       on every Nostr delivery, so no bundle was ever accepted live
+       — both browsers stayed on "No other members' keys seen yet"
+       and every message stayed undecryptable (live 1 Dec 2026). */
+    E2EE.ingressKeyBundle(data, 'nostr', ev);
   }
   else if(chan==='keydist'){
     /* E2EE: a sender-key distribution addressed to me. */

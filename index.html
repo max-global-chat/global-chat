@@ -171,6 +171,91 @@
   #hdrMenu button.active{background:var(--only-bg);}
   #hdrMenu .menu-state{margin-left:auto; font-size:13px; font-weight:600; color:var(--text-dim);}
   #hdrMenu button.active .menu-state{color:var(--wa-green-light);}
+  /* ---------- Home (WhatsApp-style chats list) ----------
+     The home view is an overlay covering the whole app area
+     (position:absolute inside #app, which is position:relative),
+     shown when #app carries data-view="home". The chat DOM stays
+     mounted underneath, so switching views never loses state.
+     Group creation is a first-class, visible action here: a green
+     "New group" button in the actions row AND a floating "+" button
+     — never buried in a menu. Anyone opening the app can start a
+     group of their own with no setup and no permission. */
+  #homeView{
+    position:absolute; inset:0; z-index:15; display:none; flex-direction:column;
+    background:var(--wa-bg); overflow:hidden;
+  }
+  #app[data-view="home"] #homeView{display:flex;}
+  #homeTop{
+    background:var(--wa-header); color:#fff; display:flex; align-items:center;
+    gap:10px; padding:calc(10px + env(safe-area-inset-top)) 12px 10px; flex:0 0 auto;
+  }
+  #homeLogo{
+    width:44px; height:44px; border-radius:50%; background:var(--wa-green-light);
+    color:#fff; font-size:20px; font-weight:700; display:flex; align-items:center;
+    justify-content:center; border:2px solid rgba(255,255,255,.35); flex:0 0 auto;
+  }
+  #homeTitleWrap{flex:1 1 auto; min-width:0;}
+  #homeTitle{font-size:20px; font-weight:700; line-height:1.2;}
+  #homeSub{font-size:12.5px; color:#d1e7dd; line-height:1.3;}
+  .home-icon-btn{
+    background:rgba(255,255,255,.12); color:#fff; border:none; border-radius:50%;
+    width:44px; min-width:44px; height:44px; cursor:pointer; display:flex;
+    align-items:center; justify-content:center; font-size:18px; font-weight:700; padding:0;
+  }
+  .home-icon-btn:hover{background:rgba(255,255,255,.22);}
+  .home-icon-btn img{width:44px; height:44px; border-radius:50%; object-fit:cover; display:block;}
+  #homeSearchWrap{padding:8px 12px 0; flex:0 0 auto;}
+  #homeSearchInput{
+    width:100%; border:1px solid var(--border); border-radius:20px; padding:10px 14px;
+    font-size:15px; background:var(--modal-bg); color:var(--wa-text); outline:none;
+  }
+  #homeSearchInput:focus{border-color:var(--wa-green-light);}
+  #homeActions{display:flex; gap:8px; padding:10px 12px 4px; flex:0 0 auto;}
+  #homeActions .btn{flex:1 1 auto; min-height:44px; font-size:15px;}
+  #homeList{flex:1 1 auto; overflow-y:auto; padding:4px 0 84px;}
+  .chat-row{
+    display:flex; align-items:center; gap:12px; width:100%; min-height:72px;
+    border:none; background:none; color:var(--wa-text); text-align:left;
+    cursor:pointer; padding:10px 12px;
+  }
+  .chat-row:hover{background:var(--surface-2);}
+  .chat-row .chat-avatar{
+    width:52px; height:52px; min-width:52px; border-radius:50%; object-fit:cover;
+    background:var(--wa-green-light); color:#fff; font-size:20px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .chat-row .chat-main{flex:1 1 auto; min-width:0;}
+  .chat-row .chat-top{display:flex; align-items:baseline; gap:8px;}
+  .chat-row .chat-name{font-size:16.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .chat-row .chat-time{font-size:12px; color:var(--text-dim); flex:0 0 auto; margin-left:auto;}
+  .chat-row .chat-preview{
+    font-size:14px; color:var(--text-dim); white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; display:flex; align-items:center; gap:4px;
+  }
+  .chat-row .chat-preview .chat-flag{width:16px; height:12px; flex:0 0 auto;}
+  .chat-row .chat-unread{
+    flex:0 0 auto; min-width:22px; height:22px; border-radius:11px; padding:0 6px;
+    background:#25d366; color:#075e54; font-size:12.5px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .chat-row .chat-code{font-size:12px; color:var(--text-dim); font-weight:600;}
+  #homeEmptyNote{padding:16px; text-align:center;}
+  #homeFab{
+    position:absolute; right:16px; bottom:calc(16px + env(safe-area-inset-bottom));
+    width:56px; height:56px; border-radius:50%; border:none; cursor:pointer;
+    background:var(--wa-green-light); color:#fff; font-size:30px; line-height:1;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 4px 14px rgba(0,0,0,.35);
+  }
+  #homeFab:hover{background:#1da851;}
+  /* The back arrow in the chat header (returns to the home list). */
+  #chatBackBtn{flex:0 0 auto;}
+  /* "Make admin" button on a member row (Group info → Members). */
+  .member-make-admin{
+    border:1px solid var(--border); background:var(--modal-bg); color:var(--wa-green);
+    border-radius:14px; padding:4px 10px; font-size:12.5px; font-weight:700; cursor:pointer;
+    flex:0 0 auto; white-space:nowrap;
+  }
   /* ---------- Install banner (notification-style, not a modal) ----------
      A slim notification at the top of the messages area, like a phone
      notification: it slides in shortly after load when the app is not
@@ -854,6 +939,7 @@
 
   <!-- ===== Header ===== -->
   <header>
+    <button class="hdr-btn icon-btn" id="chatBackBtn" title="All chats" aria-label="Back to all chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
     <button id="groupLogoBtn" title="Change group name &amp; logo" aria-label="Group logo — tap to edit name and logo">
       <span id="groupLogo">G</span>
       <img id="groupLogoImg" alt="Group logo">
@@ -867,7 +953,7 @@
     <button class="hdr-btn icon-btn" id="hdrMenuBtn" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
     <div id="hdrMenu" role="menu" aria-label="Chat menu">
       <button id="hdrMenuInfo" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Group info</button>
-      <button id="hdrMenuGroups" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> My groups</button>
+      <button id="hdrMenuGroups" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> All chats</button>
       <button id="hdrMenuSearch" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</button>
       <button id="hdrMenuNight" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Night vision <span class="menu-state" id="hdrMenuNightState">Off</span></button>
       <button id="hdrMenuName" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> My display name</button>
@@ -1000,6 +1086,9 @@
       <label>Group admins</label>
       <div id="adminSection"></div>
       <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
+      <label>Add people</label>
+      <div id="addPeopleSection"></div>
+      <p class="small">You can only invite people this device has already seen in a group — there is no global directory and no contact access. Anyone with the invite link can also join directly.</p>
       <label>End-to-end encryption</label>
       <div id="e2eeSection"></div>
       <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: check the safety number below. (No QR code: the number itself is the check — read it out, or copy it, and compare it with the other person's.)</p>
@@ -1038,6 +1127,9 @@
       </div>
       <div class="row">
         <button class="btn ghost" id="installAppBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install app</button>
+      </div>
+      <div class="row">
+        <button class="btn danger" id="metaLeaveBtn" type="button">Leave group</button>
       </div>
       <p class="small" id="iosInstallHint" style="display:none">On iPhone: tap Share → Add to Home Screen to save this chat on your home screen.<button class="hint-x" id="iosInstallHintClose" type="button" aria-label="Dismiss">×</button></p>
     </div>
@@ -1103,6 +1195,12 @@
       <input type="file" id="myPhotoInput" accept="image/*" hidden>
       <label>Your code</label>
       <p class="small" id="myCodeLine"></p>
+      <label>Your personal chat link</label>
+      <p class="small">Share this link and anyone can start a 1-to-1 chat with you — no login, no phone number.</p>
+      <div class="invite-link" id="myDmLink"></div>
+      <div class="row">
+        <button class="btn ghost" id="myDmLinkCopyBtn" type="button">Copy my chat link</button>
+      </div>
       <label for="myCountrySelect">Your country</label>
       <select id="myCountrySelect"></select>
       <p class="small">Your country flag is detected from your connection (IP lookup) — we never store your address. Pick your country by hand if the flag is wrong.</p>
@@ -1142,6 +1240,66 @@
       <div class="row">
         <button class="btn primary" id="installSheetCopyBtn">Copy link</button>
         <button class="btn ghost" id="installSheetCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== New chat (from the home page) =====
+       Create a group (prominent — anyone can start one), join a group
+       by invite link, or start a 1-to-1 chat with someone this device
+       has already seen. No global directory, no contact access. -->
+  <div class="modal-bg" id="newChatModalBg">
+    <div class="modal">
+      <h2>New chat</h2>
+      <label for="ncGroupName">New group</label>
+      <p class="small" style="margin-top:0;">Anyone can create a group — no setup, no permission needed. You become its first admin.</p>
+      <input type="text" id="ncGroupName" maxlength="40" placeholder="Group name" autocomplete="off">
+      <div class="row">
+        <button class="btn primary" id="ncCreateGroupBtn" type="button">Create group</button>
+      </div>
+      <label for="ncJoinLink">Join a group</label>
+      <input type="text" id="ncJoinLink" placeholder="Paste an invite link or group id" autocomplete="off">
+      <p class="small" id="ncJoinNote" style="display:none"></p>
+      <div class="row">
+        <button class="btn ghost" id="ncJoinBtn" type="button">Join group</button>
+      </div>
+      <label>Start a 1-to-1 chat</label>
+      <p class="small" style="margin-top:0;">Only people this device has already seen in a group — there is no global directory and no contact access. Or share your own chat link and they can message you.</p>
+      <input type="text" id="ncDmSearch" placeholder="Search by name or code" autocomplete="off">
+      <div id="ncDmList"></div>
+      <label>Your personal chat link</label>
+      <div class="invite-link" id="ncMyDmLink"></div>
+      <div class="row">
+        <button class="btn ghost" id="ncCopyDmLinkBtn" type="button">Copy my chat link</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="newChatCloseBtn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 1-to-1 chat info (the DM equivalent of Group info) ===== -->
+  <div class="modal-bg" id="dmInfoModalBg">
+    <div class="modal">
+      <h2 id="dmInfoTitle">Chat info</h2>
+      <div class="center">
+        <span id="dmInfoAvatar"></span>
+      </div>
+      <p class="small" id="dmInfoLine" style="text-align:center;"></p>
+      <label>End-to-end encryption</label>
+      <div class="small" id="dmE2eeSection"></div>
+      <p class="small">Messages in this 1-to-1 chat are encrypted on your device before they are sent, and only the two of you can read them. Names stay untrusted, so a display name alone never proves who someone is — check the safety number.</p>
+      <label for="dmDisappearSelect">Disappearing messages</label>
+      <select id="dmDisappearSelect">
+        <option value="0">Off</option>
+        <option value="86400000">24 hours</option>
+        <option value="604800000">7 days</option>
+        <option value="7776000000">90 days</option>
+      </select>
+      <p class="small">While a timer is on, every new message disappears after that time. It never deletes messages sent before the change.</p>
+      <div class="row">
+        <button class="btn danger" id="dmDeleteBtn" type="button">Delete chat</button>
+        <button class="btn ghost" id="dmInfoCloseBtn" type="button">Close</button>
       </div>
     </div>
   </div>
@@ -1313,6 +1471,37 @@
   </div>
 
   <input type="file" id="repickInput" accept="video/*" hidden>
+
+  <!-- ===== Home (WhatsApp-style chats list) — the landing page =====
+       Lists ALL chats (groups + 1-to-1 DMs) with photo, name, last
+       message, time and unread count. Group creation is prominent
+       here: a green "New group" button and a floating "+" — anyone
+       can start a group of their own, no setup, no permission.
+       It sits LAST inside #app (the header must stay the first
+       element — a layout invariant) and is position:absolute, so it
+       overlays the chat area without disturbing the flex layout;
+       its z-index puts it above the header and banners but below
+       the modals, menus, player and toast. -->
+  <div id="homeView">
+    <div id="homeTop">
+      <span id="homeLogo">G</span>
+      <div id="homeTitleWrap">
+        <div id="homeTitle">Global Chat</div>
+        <div id="homeSub">Chats</div>
+      </div>
+      <button id="homeMyProfileBtn" class="home-icon-btn" title="My profile" aria-label="My profile"><span id="homeMyAvatar">?</span></button>
+    </div>
+    <div id="homeSearchWrap">
+      <input type="text" id="homeSearchInput" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+    </div>
+    <div id="homeActions">
+      <button id="homeNewGroupBtn" class="btn primary" type="button">＋ New group</button>
+      <button id="homeNewChatBtn" class="btn ghost" type="button">New chat</button>
+    </div>
+    <div id="homeList" role="list" aria-label="Chats"></div>
+    <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
+    <button id="homeFab" type="button" aria-label="New chat">＋</button>
+  </div>
 
 </div>
 
@@ -1550,8 +1739,20 @@ var DEFAULT_GROUP_ID = 'max-global-chat-v1';
 var LS_GROUPS = 'gc_groups_v1';          /* [{id, name, logo, joinedAt}] — groups this device is in */
 var LS_CURRENT_GROUP = 'gc_current_group_v1';
 function validGroupId(id){
-  return typeof id==='string' && id.length>=3 && id.length<=80 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id);
+  /* A real group id is the built-in room or 'gc-' + exactly the 10
+     lowercase base-36 characters newGroupId() produces. Anything else
+     is rejected — the Join box used to accept any hyphenated string
+     ("not-a-real-link") and open an empty phantom group named
+     "Group"; a malformed id must never create a room. */
+  return typeof id==='string' && (id===DEFAULT_GROUP_ID || /^gc-[a-z0-9]{10}$/.test(id));
 }
+/* A room id is either a group id or a 1-to-1 DM id (dm- + two
+   24-hex truncations of the two sorted device pubkeys). Room-generic
+   helpers (storage keys, last-message lookups, deletion) take this;
+   group-only paths take validGroupId. */
+function isDM(id){ return typeof id==='string' && id.indexOf('dm-')===0; }
+function isDMFormat(id){ return typeof id==='string' && /^dm-[0-9a-f]{24}-[0-9a-f]{24}$/.test(id); }
+function validRoomId(id){ return validGroupId(id) || isDMFormat(id); }
 function newGroupId(){ return 'gc-' + uid().slice(0,10); }
 function defaultGroupEntry(){ return {id:DEFAULT_GROUP_ID, name:'X', logo:'', joinedAt:0}; }
 function readGroups(){
@@ -1699,10 +1900,17 @@ function joinRoomTransports(){
 }
 /* The switch itself: save old room, leave its transports, rebind,
    reset, reload, re-render, rejoin. Returns false for a bad id,
-   true otherwise (including a no-op switch to the room already open). */
-function switchGroup(id, opts){
+   true otherwise (including a no-op switch to the room already open).
+   kind is 'group' (a group room) or 'dm' (a 1-to-1 chat): both are
+   rooms under the hood — same topics, history, E2EE, notifications —
+   but a DM is always encrypted, has no group meta (no name/logo/
+   admins/status/wallpaper to publish or apply), and its name/photo
+   come from the peer's profile. */
+function switchRoom(id, opts){
   opts=opts||{};
-  if(!validGroupId(id)) return false;
+  var kind=(opts.kind==='dm') ? 'dm' : 'group';
+  if(kind==='group'){ if(!validGroupId(id)) return false; }
+  else { if(!isDMFormat(id) || !opts.peerPub) return false; }
   if(id===currentGroupId) return true;
   try{ saveRoomState(); }catch(e){}
   try{ flushOutbox(); }catch(e){}   /* still on the old room's topics: send what can go now */
@@ -1710,10 +1918,12 @@ function switchGroup(id, opts){
   try{ leaveRoomTransports(oldTopics); }catch(e){}
   currentGroupId=id;
   try{ localStorage.setItem(LS_CURRENT_GROUP, id); }catch(e){}
-  ensureGroup(id);
+  if(kind==='group') ensureGroup(id);
   bindRoom(id);
-  resetRoomState(groupEntry(id));
+  if(kind==='group') resetRoomState(groupEntry(id));
+  else resetRoomState(dmResetEntry(opts.peerPub));
   loadRoomState();
+  if(kind==='dm'){ e2eeOn=true; lastE2eeTs=Date.now(); }   /* a DM is always encrypted — no meta flag needed */
   try{ purgeExpired(); }catch(e){}
   if(typeof E2EE!=='undefined' && E2EE.onRoomSwitch){ try{ E2EE.onRoomSwitch(); }catch(e){} }
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
@@ -1723,15 +1933,21 @@ function switchGroup(id, opts){
   if(typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
   return true;
 }
+/* Group switch — the public shape boot, the groups dialog,
+   create/join/leave and the tests call. */
+function switchGroup(id, opts){ return switchRoom(id, opts||{}); }
 /* Create a group: random unguessable id, join it immediately, and
    announce it (name/logo) on both transports so anyone with the
-   invite link learns the name on join. */
+   invite link learns the name on join. The creator is the group's
+   FIRST admin automatically (admin list travels in the meta, so
+   joiners see it). */
 function createGroup(name, logo){
   var nm=String(name||'').trim().slice(0,40) || 'New group';
   var id=newGroupId();
   groups.push({id:id, name:nm, logo:(typeof logo==='string')?logo:'', joinedAt:Date.now()});
   saveGroups();
   switchGroup(id);
+  admins=[{id:myId, name:myName}]; lastAdminsTs=Date.now(); lastAdminsBy=myId;
   try{ publishMeta(true); }catch(e){}
   return id;
 }
@@ -1741,6 +1957,17 @@ function joinGroupById(id){
   if(!validGroupId(id)) return false;
   ensureGroup(id);
   return switchGroup(id);
+}
+/* Extract a group id from a pasted invite link (…#g=<id>) or a bare
+   id. Returns null for anything that cannot be a real group id —
+   the Join box must never open a phantom group for a malformed
+   string (see validGroupId). */
+function extractGroupId(raw){
+  if(!raw) return null;
+  var s=String(raw).trim();
+  var m=s.match(/#g=([A-Za-z0-9_-]+)/);
+  if(m) return validGroupId(m[1]) ? m[1] : null;
+  return validGroupId(s) ? s : null;
 }
 /* Leave a group: forget it locally and delete its stored history.
    The default room "X" cannot be left — it is the public home room
@@ -1759,7 +1986,7 @@ function leaveGroup(id){
   return true;
 }
 function deleteRoomStorage(id){
-  if(!validGroupId(id) || id===DEFAULT_GROUP_ID) return;
+  if(!validRoomId(id) || id===DEFAULT_GROUP_ID) return;
   ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1'].forEach(function(base){
     try{ localStorage.removeItem(roomKeyFor(base, id)); }catch(e){}
   });
@@ -1783,7 +2010,7 @@ function groupIdFromHash(){
 /* Last message of a group, for the groups screen preview — read
    straight from that group's stored history, never from memory. */
 function groupLastMessage(id){
-  if(!validGroupId(id)) return null;
+  if(!validRoomId(id)) return null;
   try{
     var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
     if(!Array.isArray(arr) || !arr.length) return null;
@@ -1809,6 +2036,11 @@ function bootSwitch(){
   var target=currentGroupId;
   var hashId=groupIdFromHash();
   if(hashId){ ensureGroup(hashId); target=hashId; }
+  /* A personal chat link (#d=<pubkey>) opens straight into that
+     1-to-1 chat — the DM room is derived from the two keys, so no
+     invite or server round-trip is needed. */
+  var dmPub=dmPubFromHash();
+  if(dmPub){ switchDM(dmPub); return; }
   if(target && target!==currentGroupId) switchGroup(target, {boot:true});
 }
 
@@ -1869,11 +2101,19 @@ function renderMemberList(){
   var shown=all.slice(0, memberListShown);
   var html='';
   shown.forEach(function(m){
+    /* "Make admin" right on the member row, when I am an admin and
+       this member is not one yet — assigning an admin must be
+       visible and obvious, not only in the select below. */
+    var makeAdmin='';
+    if(!isDM(currentGroupId) && isAdminById(myId) && m.id!==myId && !isAdminById(m.id)){
+      makeAdmin='<button class="member-make-admin" type="button" data-make-admin="'+esc(m.id)+'" data-make-admin-name="'+esc(m.name)+'">Make admin</button>';
+    }
     html+='<div class="member-row">'+avatarHtml(m.id, m.name, m.photo)+
       '<span class="member-name">'+esc(m.name)+'</span>'+
       (m.code?'<span class="member-code">'+esc(m.code)+'</span>':'')+
       flagHtml(m.country)+
       (m.id===myId?'<span class="member-you">(you)</span>':'')+
+      makeAdmin+
       '</div>';
   });
   if(!shown.length) html='<p class="small">No members match.</p>';
@@ -1881,6 +2121,12 @@ function renderMemberList(){
   var more=$('memberMoreBtn');
   if(more) more.style.display=(all.length>memberListShown)?'':'none';
 }
+/* Delegated: the "Make admin" button on a member row (Group info). */
+$('memberList').addEventListener('click', function(e){
+  var b=e.target && e.target.closest ? e.target.closest('[data-make-admin]') : null;
+  if(!b) return;
+  addAdmin(b.getAttribute('data-make-admin'), b.getAttribute('data-make-admin-name'));
+});
 /* ---- Groups screen ---- */
 function renderGroupsList(){
   var list=$('groupsList'); if(!list) return;
@@ -1917,10 +2163,7 @@ $('createGroupBtn').addEventListener('click', function(){
 $('joinGroupBtn').addEventListener('click', function(){
   var raw=$('joinGroupLink').value.trim();
   var note=$('groupsNote');
-  var id='';
-  var m=raw.match(/#g=([A-Za-z0-9_-]+)/);
-  if(m) id=m[1];
-  else if(validGroupId(raw)) id=raw;
+  var id=extractGroupId(raw);
   if(!id || !joinGroupById(id)){
     if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id.'; }
     return;
@@ -1971,6 +2214,13 @@ function renderMyProfileModal(){
     codes.forEach(function(cc){ opts+='<option value="'+cc+'"'+(cc===myCountry?' selected':'')+'>'+esc(COUNTRY_NAMES[cc])+'</option>'; });
     sel.innerHTML=opts;
   }
+  /* Your personal 1-to-1 chat link — share it and anyone can start
+     a DM with you (see openNewChat for the same link). */
+  var dmEl=$('myDmLink');
+  if(dmEl){
+    var pub=myNostrPub();
+    dmEl.textContent = pub ? dmLinkFor(pub) : 'Your chat link is being set up — try again in a moment.';
+  }
 }
 $('myPhotoBtn').addEventListener('click', function(){ $('myPhotoInput').click(); });
 $('myPhotoInput').addEventListener('change', async function(){
@@ -1993,6 +2243,528 @@ $('myCountrySelect').addEventListener('change', function(){
   if(cc) setMyCountry(cc);
   renderMyProfileModal();
 });
+/* ================= WhatsApp home + 1-to-1 chats =================
+   The app opens to a HOME page listing ALL chats — groups and
+   1-to-1 DMs together — each row with photo, name, last message,
+   time and unread count (WhatsApp's chats list). Tapping a row opens
+   the chat; the back arrow (and the browser back button) return to
+   the list. Group creation is prominent on the home page: a green
+   "New group" button and a floating "+" — anyone can start a group
+   of their own, no setup, no permission needed.
+   A DM is a room like any other (same topics, history, E2EE,
+   notifications, disappearing timer, 30-day expiry) whose id is
+   derived deterministically from the two device keys, so both sides
+   land in the same room without any invite or server. DMs are
+   ALWAYS encrypted (no meta flag to flip). There is NO global user
+   directory and NO phone-number or contact access: you can only DM
+   people this device has already seen in a group, or who share
+   their personal chat link with you. 1-to-1 CALLS stay out of scope
+   (the user scrapped calls on 30 Nov 2026) — this is chat only. */
+
+/* ---------- DM rooms: id derivation + my identity ---------- */
+function dmRoomId(a, b){
+  /* Deterministic: both sides sort the two pubkeys and keep 24 hex
+     chars of each (96 bits of address space — collisions are not a
+     practical concern, and the FULL key is what E2EE uses for
+     identity, never the truncated room id). Returns null for a bad
+     key or for DMing yourself. */
+  if(typeof a!=='string' || typeof b!=='string') return null;
+  if(!/^[0-9a-f]{64}$/.test(a) || !/^[0-9a-f]{64}$/.test(b)) return null;
+  if(a===b) return null;
+  var s=[a,b].sort();
+  return 'dm-'+s[0].slice(0,24)+'-'+s[1].slice(0,24);
+}
+function myNostrPub(){
+  /* My Nostr pubkey — the identity a DM room is derived from. The
+     E2EE identity is bound to this key (see E2EE.boot), so prefer it
+     once booted; before that, derive it from the stored secret (the
+     same key the relays and Blossom use). */
+  try{
+    if(typeof E2EE!=='undefined' && E2EE.myPubHex){ var p=E2EE.myPubHex(); if(p) return p; }
+  }catch(e){}
+  try{
+    if(typeof NostrTools!=='undefined' && NostrTools && typeof NostrTools.getPublicKey==='function' && typeof blossomSigningKey==='function'){
+      var sk=blossomSigningKey();
+      if(sk) return NostrTools.getPublicKey(sk);
+    }
+  }catch(e){}
+  return null;
+}
+function dmLinkFor(peerPub){
+  var base='';
+  try{ base=location.origin + location.pathname; }catch(e){ base='https://global-chat.is-a.dev/'; }
+  return base + '#d=' + peerPub;
+}
+function dmPubFromHash(){
+  try{
+    var h=String(location.hash||'');
+    if(h.indexOf('#d=')!==0) return null;
+    var pub=decodeURIComponent(h.slice(3).split('&')[0]||'');
+    return /^[0-9a-f]{64}$/.test(pub) ? pub : null;
+  }catch(e){ return null; }
+}
+
+/* ---------- DM registry (localStorage 'gc_dms_v1') ---------- */
+var LS_DMS='gc_dms_v1';   /* [{peerPub, roomId, name, logo, code, country, joinedAt}] — 1-to-1 chats this device has */
+function readDMs(){
+  try{
+    var arr=JSON.parse(localStorage.getItem(LS_DMS)||'null');
+    if(!Array.isArray(arr)) return [];
+    return arr.filter(function(d){ return d && typeof d.peerPub==='string' && /^[0-9a-f]{64}$/.test(d.peerPub) && isDMFormat(d.roomId); });
+  }catch(e){ return []; }
+}
+function saveDMs(){ try{ localStorage.setItem(LS_DMS, JSON.stringify(dms)); }catch(e){} }
+var dms=readDMs();
+function dmEntry(peerPub){ for(var i=0;i<dms.length;i++){ if(dms[i].peerPub===peerPub) return dms[i]; } return null; }
+function dmEntryByRoom(id){ for(var i=0;i<dms.length;i++){ if(dms[i].roomId===id) return dms[i]; } return null; }
+function ensureDM(peerPub){
+  if(!/^[0-9a-f]{64}$/.test(peerPub||'')) return null;
+  var pub=myNostrPub();
+  var id=pub ? dmRoomId(pub, peerPub) : null;
+  var e=dmEntry(peerPub);
+  if(e){
+    if(id && e.roomId!==id){ e.roomId=id; saveDMs(); }
+    refreshDmProfile(e);
+    return e;
+  }
+  if(!id) return null;
+  e={peerPub:peerPub, roomId:id, name:'', logo:'', code:'', country:'', joinedAt:Date.now()};
+  dms.push(e);
+  refreshDmProfile(e);
+  saveDMs();
+  return e;
+}
+function refreshDmProfile(e){
+  /* The cached name/photo/code/flag for a DM follows the peer's live
+     profile (member directory) when it is known — the registry entry
+     is only a fallback for a peer not seen recently. */
+  if(!e) return;
+  try{
+    var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : '';
+    if(!peerId) return;
+    var mi=memberInfo(peerId);
+    if(mi){
+      if(mi.name && mi.name!=='Someone') e.name=mi.name;
+      if(mi.photo) e.logo=mi.photo;
+      if(mi.code) e.code=mi.code;
+      if(mi.country) e.country=mi.country;
+    }
+  }catch(err){}
+}
+function dmResetEntry(peerPub){
+  var e=dmEntry(peerPub) || {};
+  var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(peerPub) : '';
+  var mi=peerId ? memberInfo(peerId) : null;
+  var name=(mi && mi.name && mi.name!=='Someone') ? mi.name : (e.name || 'Someone');
+  var logo=(mi && mi.photo) ? mi.photo : (e.logo || '');
+  return {name:name, logo:logo};
+}
+function switchDM(peerPub){
+  /* Open (or create) a 1-to-1 chat with the owner of this pubkey.
+     The room id is derived from the two keys, so both sides land in
+     the same room without any invite. Returns false when my own key
+     is not ready yet (still booting) or the pubkey is not a real one. */
+  if(!/^[0-9a-f]{64}$/.test(peerPub||'')) return false;
+  var pub=myNostrPub();
+  if(!pub){ try{ showToast('Starting your chat… please try again in a moment.'); }catch(e){} return false; }
+  if(peerPub===pub) return false;   /* cannot DM yourself */
+  var id=dmRoomId(pub, peerPub);
+  if(!id) return false;
+  ensureDM(peerPub);
+  return switchRoom(id, {kind:'dm', peerPub:peerPub});
+}
+function leaveDM(peerPub){
+  /* Forget a 1-to-1 chat on this device only (like leaving a group):
+     the relays keep their copies, and the peer's link still works. */
+  var e=dmEntry(peerPub);
+  if(!e) return false;
+  var wasCurrent=(e.roomId===currentGroupId);
+  dms=dms.filter(function(d){ return d.peerPub!==peerPub; });
+  saveDMs();
+  deleteRoomStorage(e.roomId);
+  if(wasCurrent){ showHome(); switchGroup(DEFAULT_GROUP_ID); }
+  return true;
+}
+
+/* ---------- Unread counts (per room, from stored history) ----------
+   Unread is not a live counter: it is the messages in a room's
+   stored history newer than the last time this device looked at
+   that room, from anyone but me. Backfilled history never counts
+   (it is older than the read mark), and opening a room marks it
+   read up to its newest message. */
+var LS_LASTREAD='gc_lastread_v1';
+var lastReadCache=null;
+function lastReadMap(){
+  if(lastReadCache) return lastReadCache;
+  try{ var o=JSON.parse(localStorage.getItem(LS_LASTREAD)||'{}'); lastReadCache=(o && typeof o==='object')?o:{}; }catch(e){ lastReadCache={}; }
+  return lastReadCache;
+}
+function saveLastRead(){ try{ localStorage.setItem(LS_LASTREAD, JSON.stringify(lastReadCache||{})); }catch(e){} }
+function markRoomRead(id){
+  if(!validRoomId(id)) return;
+  var m=lastReadMap();
+  var upto=Date.now();
+  try{
+    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
+    if(Array.isArray(arr) && arr.length){ var t=arr[arr.length-1].ts; if(typeof t==='number' && t>upto) upto=t; }
+  }catch(e){}
+  m[id]=upto; saveLastRead();
+}
+function noteMessageSeen(m){
+  /* A message arriving while its room is open is read on arrival —
+     keep the read mark ahead of it (in memory and on disk) so the
+     home row never shows a badge for a chat the user is looking at. */
+  if(!m || typeof m.ts!=='number') return;
+  if(currentView!=='chat') return;
+  var map=lastReadMap();
+  if(m.ts>(map[currentGroupId]||0)){ map[currentGroupId]=m.ts; saveLastRead(); }
+}
+function roomUnread(id){
+  if(!validRoomId(id)) return 0;
+  var since=lastReadMap()[id]||0;
+  try{
+    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
+    if(!Array.isArray(arr)) return 0;
+    var n=0;
+    for(var i=0;i<arr.length;i++){ var m=arr[i]; if(m && m.fromId && m.fromId!==myId && (m.ts||0)>since) n++; }
+    return n;
+  }catch(e){ return 0; }
+}
+
+/* ---------- Views: home <-> chat ---------- */
+var currentView='home';
+var chatStatePushed=false;
+function setView(v){
+  currentView=v;
+  var app=$('app'); if(app) app.setAttribute('data-view', v);
+}
+function showHome(){
+  setView('home');
+  renderHomeList();
+}
+function showChatView(opts){
+  opts=opts||{};
+  setView('chat');
+  /* Browser back from a chat returns to the home list (like
+     WhatsApp): push one history state per chat opened from home.
+     The popstate handler (see the fullscreen player section) pops
+     it back to home. Deep links push one too, so back from a
+     deep-linked chat lands on home instead of leaving the site. */
+  if(window.history && window.history.pushState && !chatStatePushed){
+    try{ window.history.pushState({view:'chat'}, ''); chatStatePushed=true; }catch(e){}
+  }
+  try{ markRoomRead(currentGroupId); }catch(e){}
+  renderHeader(); renderAll(); renderMembers();
+}
+function goHome(){
+  /* The header back arrow: if a chat state was pushed for this chat,
+     the browser back pops it and the popstate handler shows home; if
+     there is no pushed state (deep-linked straight into a chat with
+     no history to pop), go home directly. */
+  if(chatStatePushed && window.history && typeof window.history.back==='function'){
+    chatStatePushed=false;
+    try{ window.history.back(); }catch(e){ showHome(); }
+  }else{
+    showHome();
+  }
+}
+
+/* ---------- Home list ---------- */
+function chatPreviewText(m){
+  if(!m) return '';
+  if(m._undecryptable) return 'Encrypted message';
+  if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
+  if(m.type==='photo'||m.type==='image') return m.viewOnce?'View once photo':'Photo';
+  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce?'View once video':'Video';
+  if(m.type==='voice'||m.type==='audio') return 'Voice note';
+  if(m.type==='file'||m.type==='file-offer'||m.type==='document') return 'File: '+(m.fileName||'file');
+  if(m.type==='poll') return 'Poll: '+String((m.poll&&m.poll.q)||m.question||'').replace(/\s+/g,' ').slice(0,80);
+  if(m.type==='event') return 'Event: '+String(m.title||'').replace(/\s+/g,' ').slice(0,80);
+  if(m.type==='sticker') return 'Sticker';
+  if(m.type==='location') return 'Location';
+  if(m.type==='notice') return String(m.text||'');
+  return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
+}
+function homeTime(ts){
+  if(!ts) return '';
+  var d=new Date(ts), now=new Date();
+  if(d.toDateString()===now.toDateString()) return fmtTime(ts);
+  var y=new Date(now); y.setDate(now.getDate()-1);
+  if(d.toDateString()===y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], {day:'2-digit', month:'2-digit', year:'2-digit'});
+}
+function homeChats(){
+  var list=[];
+  groups.forEach(function(g){
+    if(!validGroupId(g.id)) return;
+    list.push({kind:'group', id:g.id, name:g.name||'Group', logo:g.logo||'', code:'', country:'', peerPub:''});
+  });
+  dms.forEach(function(d){
+    refreshDmProfile(d);
+    var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(d.peerPub) : '';
+    var mi=peerId ? memberInfo(peerId) : null;
+    list.push({kind:'dm', id:d.roomId, name:(mi&&mi.name&&mi.name!=='Someone')?mi.name:(d.name||'Someone'),
+      logo:(mi&&mi.photo)?mi.photo:(d.logo||''), code:(mi&&mi.code)||d.code||'',
+      country:(mi&&mi.country)||d.country||'', peerPub:d.peerPub});
+  });
+  list.forEach(function(c){
+    var lm=groupLastMessage(c.id);
+    c.last=lm; c.ts=lm?lm.ts:0; c.unread=roomUnread(c.id);
+  });
+  /* Newest activity first (rooms with no messages yet sort last,
+     alphabetically among themselves). */
+  list.sort(function(a,b){ return (b.ts||0)-(a.ts||0) || ((a.name<b.name)?-1:(a.name>b.name?1:0)); });
+  return list;
+}
+function renderHomeList(){
+  var listEl=$('homeList'); if(!listEl) return;
+  var q=(($('homeSearchInput')&&$('homeSearchInput').value)||'').trim().toLowerCase();
+  var chats=homeChats();
+  if(q) chats=chats.filter(function(c){ return (c.name||'').toLowerCase().indexOf(q)>=0 || (c.code||'').toLowerCase().indexOf(q)>=0; });
+  var empty=$('homeEmptyNote'); if(empty) empty.style.display = chats.length ? 'none' : 'block';
+  var html='';
+  chats.forEach(function(c){
+    var av = (typeof c.logo==='string' && c.logo.indexOf('data:image/')===0)
+      ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
+      : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
+    var pv = c.last ? chatPreviewText(c.last) : 'No messages yet';
+    var tm = c.last ? homeTime(c.last.ts) : '';
+    var un = c.unread>0 ? '<span class="chat-unread">'+(c.unread>99?'99+':c.unread)+'</span>' : '';
+    var flag = (c.kind==='dm' && c.country) ? flagHtml(c.country) : '';
+    var code = (c.kind==='dm' && c.code) ? ' <span class="chat-code">'+esc(c.code)+'</span>' : '';
+    html += '<button type="button" class="chat-row" data-kind="'+c.kind+'" data-id="'+esc(c.id)+'" data-pub="'+esc(c.peerPub||'')+'" role="listitem">'
+      + av
+      + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(c.name)+code+'</span><span class="chat-time">'+esc(tm)+'</span></span>'
+      + '<span class="chat-preview">'+flag+esc(pv)+'</span></span>'
+      + un + '</button>';
+  });
+  listEl.innerHTML=html;
+  renderHomeHeader();
+}
+function renderHomeHeader(){
+  var av=$('homeMyAvatar');
+  if(av){
+    if(typeof myPhoto==='string' && myPhoto) av.innerHTML='<img src="'+esc(myPhoto)+'" alt="My photo">';
+    else av.textContent=(typeof myName==='string' && myName) ? initialsFor(myName) : '?';
+  }
+  var sub=$('homeSub');
+  if(sub){
+    var n=0;
+    try{ n=groups.length+dms.length; }catch(e){}
+    sub.textContent = n ? (n+' chat'+(n===1?'':'s')) : 'Chats';
+  }
+}
+
+/* ---------- New-chat modal (from the home page) ---------- */
+function openNewChat(){
+  renderNcDmList('');
+  var s=$('ncDmSearch'); if(s) s.value='';
+  var g=$('ncGroupName'); if(g) g.value='';
+  var j=$('ncJoinLink'); if(j) j.value='';
+  var n=$('ncJoinNote'); if(n){ n.style.display='none'; n.textContent=''; }
+  var link=$('ncMyDmLink');
+  if(link){
+    var pub=myNostrPub();
+    link.textContent = pub ? dmLinkFor(pub) : 'Your chat link is being set up — try again in a moment.';
+  }
+  var bg=$('newChatModalBg'); if(bg) bg.classList.add('open');
+}
+function closeNewChat(){ var bg=$('newChatModalBg'); if(bg) bg.classList.remove('open'); }
+function renderNcDmList(q){
+  var el=$('ncDmList'); if(!el) return;
+  q=(q||'').trim().toLowerCase();
+  var seen=seenMembers();
+  var rows='';
+  seen.forEach(function(m){
+    if(m.id===myId) return;
+    if(q && (m.name||'').toLowerCase().indexOf(q)<0 && (m.code||'').toLowerCase().indexOf(q)<0) return;
+    var pub=(typeof E2EE!=='undefined' && E2EE.pubForId) ? E2EE.pubForId(m.id) : '';
+    var dis=pub?'':' disabled';
+    var note=pub?'':' <span class="member-code">(chat link not known yet — they need to be online once with the current app)</span>';
+    rows+='<div class="member-row">'+avatarHtml(m.id, m.name, m.photo)
+      +'<span class="member-name">'+esc(m.name)+'</span>'
+      +(m.code?'<span class="member-code">'+esc(m.code)+'</span>':'')
+      +flagHtml(m.country)
+      +'<button class="btn ghost" data-dm-id="'+esc(m.id)+'" data-dm-pub="'+esc(pub)+'"'+dis+'>Chat</button>'
+      +note+'</div>';
+  });
+  el.innerHTML = rows || '<p class="small">No one seen yet — share your chat link instead, and they can message you.</p>';
+}
+
+/* ---------- Add people (Group info) ---------- */
+function renderAddPeople(){
+  var sec=$('addPeopleSection'); if(!sec) return;
+  if(isDM(currentGroupId)){ sec.innerHTML=''; return; }
+  var link=inviteLinkFor(currentGroupId);
+  var html='<div class="invite-link">'+esc(link)+'</div>'
+    +'<div class="row" style="margin-top:8px;"><button class="btn ghost" id="apCopyBtn" type="button">Copy invite link</button>'
+    +'<button class="btn ghost" id="apShareBtn" type="button">Share…</button></div>'
+    +'<label style="margin-top:12px;">Invite someone you have seen</label>'
+    +'<p class="small" style="margin-top:0;">Pick a member and the invite goes to them as a 1-to-1 message — there is no global directory.</p>'
+    +'<div id="apMemberList"></div>';
+  sec.innerHTML=html;
+  var cp=$('apCopyBtn');
+  if(cp) cp.addEventListener('click', function(){ try{ copyTextToClipboard(link); }catch(e){} showToast('Invite link copied'); });
+  var sh=$('apShareBtn');
+  if(sh) sh.addEventListener('click', function(){
+    var txt='Join the '+groupName+' group on Global Chat';
+    try{
+      if(navigator.share){ navigator.share({title:txt, text:txt, url:link}); }
+      else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(link); showToast('Invite link copied'); }
+    }catch(e){}
+  });
+  var list=$('apMemberList');
+  if(list){
+    var seen=seenMembers();
+    var rows='';
+    seen.forEach(function(m){
+      if(m.id===myId) return;
+      var pub=(typeof E2EE!=='undefined' && E2EE.pubForId) ? E2EE.pubForId(m.id) : '';
+      var dis=pub?'':' disabled';
+      rows+='<div class="member-row">'+avatarHtml(m.id, m.name, m.photo)
+        +'<span class="member-name">'+esc(m.name)+'</span>'
+        +(m.code?'<span class="member-code">'+esc(m.code)+'</span>':'')
+        +flagHtml(m.country)
+        +'<button class="btn ghost" data-invite-id="'+esc(m.id)+'" data-invite-pub="'+esc(pub)+'"'+dis+'>Invite</button></div>';
+    });
+    list.innerHTML = rows || '<p class="small">No one seen yet — share the invite link instead.</p>';
+  }
+}
+function inviteMemberToGroup(peerId, peerPub){
+  /* "Adding" someone to a group means sending them the invite link
+     as a 1-to-1 message: there is no server-side membership to add
+     them to, and no directory to look them up in. */
+  if(!peerPub) return false;
+  var link=inviteLinkFor(currentGroupId);
+  var gname=groupName;
+  var who='';
+  try{ who=memberInfo(peerId).name||''; }catch(e){}
+  closeMeta();
+  if(!switchDM(peerPub)) return false;
+  showChatView();
+  try{ sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}); }catch(e){}
+  try{ showToast('Invite sent to '+(who||'them')); }catch(e){}
+  return true;
+}
+
+/* ---------- 1-to-1 chat info (the DM equivalent of Group info) ---------- */
+function openDmInfo(){
+  if(!isDM(currentGroupId)) return;
+  renderDmInfo();
+  var bg=$('dmInfoModalBg'); if(bg) bg.classList.add('open');
+}
+function closeDmInfo(){ var bg=$('dmInfoModalBg'); if(bg) bg.classList.remove('open'); }
+function renderDmInfo(){
+  var e=dmEntryByRoom(currentGroupId);
+  if(!e) return;
+  var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : '';
+  var mi=peerId ? memberInfo(peerId) : null;
+  var name=(mi&&mi.name&&mi.name!=='Someone')?mi.name:(e.name||'Someone');
+  var code=(mi&&mi.code)||e.code||'';
+  var cc=(mi&&mi.country)||e.country||'';
+  var photo=(mi&&mi.photo)||e.logo||'';
+  var t=$('dmInfoTitle'); if(t) t.textContent=name;
+  var av=$('dmInfoAvatar');
+  if(av){
+    av.innerHTML = (typeof photo==='string' && photo.indexOf('data:image/')===0)
+      ? '<img src="'+esc(photo)+'" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;">'
+      : '<span style="width:72px;height:72px;border-radius:50%;background:'+avatarColorFor(e.peerPub)+';color:#fff;font-size:28px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;">'+esc(initialsFor(name))+'</span>';
+  }
+  var line=$('dmInfoLine');
+  if(line) line.innerHTML = esc(name) + (code?' · <b>'+esc(code)+'</b>':'') + ' ' + flagHtml(cc);
+  var sec=$('dmE2eeSection');
+  if(sec){
+    var sn='';
+    try{ if(typeof E2EE!=='undefined' && E2EE.safetyNumber) sn=E2EE.safetyNumber(e.peerPub)||''; }catch(err){}
+    sec.innerHTML = sn
+      ? ('Safety number: <b>'+esc(sn)+'</b> — compare it with the other person to be sure you are talking to the right device.')
+      : 'Encrypted — the safety number appears once keys have been exchanged.';
+  }
+  var sel=$('dmDisappearSelect'); if(sel) sel.value=String(disappearMs);
+}
+
+/* ---- Home + DM wiring (elements exist by now: the script runs at the end of <body>) ---- */
+$('homeList').addEventListener('click', function(e){
+  var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
+  if(!row) return;
+  var kind=row.getAttribute('data-kind'), id=row.getAttribute('data-id');
+  if(kind==='dm'){
+    var pub=row.getAttribute('data-pub');
+    if(pub && switchDM(pub)) showChatView();
+  }else if(id){
+    if(switchGroup(id)) showChatView();
+  }
+});
+$('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });
+$('homeNewGroupBtn').addEventListener('click', function(){ openNewChat(); var g=$('ncGroupName'); if(g) g.focus(); });
+$('homeNewChatBtn').addEventListener('click', function(){ openNewChat(); });
+$('homeFab').addEventListener('click', function(){ openNewChat(); });
+$('homeMyProfileBtn').addEventListener('click', function(){ if(typeof openMyName==='function') openMyName(); });
+$('chatBackBtn').addEventListener('click', function(){ goHome(); });
+$('newChatCloseBtn').addEventListener('click', function(){ closeNewChat(); });
+$('ncCreateGroupBtn').addEventListener('click', function(){
+  var g=$('ncGroupName');
+  var name=g ? g.value : '';
+  closeNewChat();
+  var id=createGroup(name);
+  if(id) showChatView();
+});
+$('ncJoinBtn').addEventListener('click', function(){
+  var j=$('ncJoinLink');
+  var raw=j ? j.value : '';
+  var note=$('ncJoinNote');
+  var id=extractGroupId(raw);
+  if(!id){
+    if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id — paste the full link you were sent, or a group id like gc-xxxxxxxxxx.'; }
+    return;
+  }
+  if(!joinGroupById(id)){
+    if(note){ note.style.display='block'; note.textContent='Could not join that group — check the link and try again.'; }
+    return;
+  }
+  closeNewChat();
+  showChatView();
+});
+$('ncDmSearch').addEventListener('input', function(){ renderNcDmList(this.value); });
+$('ncDmList').addEventListener('click', function(e){
+  var b=e.target && e.target.closest ? e.target.closest('[data-dm-pub]') : null;
+  if(!b) return;
+  var pub=b.getAttribute('data-dm-pub');
+  if(!pub) return;
+  closeNewChat();
+  if(switchDM(pub)) showChatView();
+});
+$('ncCopyDmLinkBtn').addEventListener('click', function(){
+  var pub=myNostrPub();
+  if(!pub){ showToast('Your chat link is being set up — try again in a moment.'); return; }
+  try{ copyTextToClipboard(dmLinkFor(pub)); }catch(e){}
+  showToast('Your chat link copied');
+});
+$('addPeopleSection').addEventListener('click', function(e){
+  var b=e.target && e.target.closest ? e.target.closest('[data-invite-pub]') : null;
+  if(!b) return;
+  var pub=b.getAttribute('data-invite-pub');
+  if(pub) inviteMemberToGroup(b.getAttribute('data-invite-id'), pub);
+});
+$('dmInfoCloseBtn').addEventListener('click', function(){ closeDmInfo(); });
+$('dmDeleteBtn').addEventListener('click', function(){
+  var e=dmEntryByRoom(currentGroupId);
+  if(!e) return;
+  closeDmInfo();
+  leaveDM(e.peerPub);
+  showToast('Chat deleted');
+});
+$('dmDisappearSelect').addEventListener('change', function(){
+  var v=parseInt(this.value,10)||0;
+  if(typeof setDisappearTimer==='function') setDisappearTimer(v);
+});
+$('myDmLinkCopyBtn').addEventListener('click', function(){
+  var pub=myNostrPub();
+  if(!pub){ showToast('Your chat link is being set up — try again in a moment.'); return; }
+  try{ copyTextToClipboard(dmLinkFor(pub)); }catch(e){}
+  showToast('Your chat link copied');
+});
+
 /* ---- Edit & delete state (see the "Edit & delete" section) ----
    deletedForMe: ids this client deleted for itself only — the
    message stays in the room for everyone else. pendingEdits /
@@ -2721,9 +3493,14 @@ function cleanStatus(s){
 function loadSavedMeta(){
 try{
   var savedMeta = JSON.parse(localStorage.getItem(LS_META) || 'null');
-  if(savedMeta && typeof savedMeta.name==='string' && savedMeta.name.trim()){
-    groupName = savedMeta.name.trim().slice(0,40);
-    groupLogo = (typeof savedMeta.logo==='string') ? savedMeta.logo : '';
+  if(savedMeta && typeof savedMeta==='object'){
+    /* A DM room's saved meta has no name/logo (see publishMeta) —
+       only the timer, the E2EE flag and the VAPID key restore there;
+       the DM's name/photo come from the peer's profile, not the meta. */
+    if(!isDM(currentGroupId) && typeof savedMeta.name==='string' && savedMeta.name.trim()){
+      groupName = savedMeta.name.trim().slice(0,40);
+      groupLogo = (typeof savedMeta.logo==='string') ? savedMeta.logo : '';
+    }
     lastMetaTs = savedMeta.ts || 0;
     if(typeof savedMeta.disappear==='number' && DISAPPEAR_MS.indexOf(savedMeta.disappear)>=0) disappearMs=savedMeta.disappear;
     /* Pre-fix saves have no disappearTs: fall back to the meta ts, which
@@ -2750,8 +3527,9 @@ try{
 }catch(e){}
 /* The groups screen shows the live name: a saved meta with a real
    timestamp (ts>0 — the harness seeds ts:0, which must not rename
-   the room) updates the registry entry for this room. */
-if(lastMetaTs>0) touchGroupEntry(currentGroupId, {name:groupName, logo:groupLogo});
+   the room) updates the registry entry for this room. DM rooms have
+   no registry entry. */
+if(!isDM(currentGroupId) && lastMetaTs>0) touchGroupEntry(currentGroupId, {name:groupName, logo:groupLogo});
 }
 loadSavedMeta();
 /* ---------------- admins (WhatsApp parity) ----------------
@@ -2849,10 +3627,17 @@ function applyMeta(data, ts){
      A missing disappearTs (clients on the pre-fix build) falls back
      to the whole-object ts — those clients age out as the new build
      deploys. */
-  if(!data || typeof data.name!=='string') return;
+  if(!data || typeof data!=='object') return;
+  /* A DM room has no group meta: no name/logo, no admins, no status,
+     no wallpaper, no history wipe — only the disappearing timer, the
+     E2EE flag (always on in a DM) and the VAPID key apply there. The
+     name check below is group-only for the same reason: a DM meta
+     carries no name at all. */
+  var dmRoom=isDM(currentGroupId);
+  if(!dmRoom && typeof data.name!=='string') return;
   var gts = (typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : (ts || Date.now());
   var appliedName=false, appliedTimer=false;
-  if(gts >= lastMetaTs){
+  if(!dmRoom && gts >= lastMetaTs){
     lastMetaTs = gts;
     if(data.name.trim()) groupName = data.name.trim().slice(0,40);
     groupLogo = (typeof data.logo==='string') ? data.logo : '';
@@ -2872,7 +3657,7 @@ function applyMeta(data, ts){
      like the timer's missing disappearTs. */
   var appliedAdmins=false, adminsChanged=false;
   var ats = (typeof data.adminsTs==='number' && isFinite(data.adminsTs)) ? data.adminsTs : gts;
-  if(Array.isArray(data.admins) && ats >= lastAdminsTs){
+  if(!dmRoom && Array.isArray(data.admins) && ats >= lastAdminsTs){
     var newAdmins=cleanAdminList(data.admins);
     var aby=(typeof data.adminsBy==='string')?data.adminsBy:'';
     appliedAdmins=true;
@@ -2911,7 +3696,7 @@ function applyMeta(data, ts){
      be read as a clear. A null status WITH a newer statusTs IS a
      clear — it removes a live status room-wide. */
   var appliedStatus=false, statusChanged=false;
-  if('status' in data){
+  if(!dmRoom && 'status' in data){
     var sts = (typeof data.statusTs==='number' && isFinite(data.statusTs)) ? data.statusTs : gts;
     if(sts >= lastStatusTs){
       var ns=cleanStatus(data.status);
@@ -2929,7 +3714,7 @@ function applyMeta(data, ts){
      the name and logo. Unknown wallpaper ids are ignored (an older
      or forged client naming one we do not know). */
   var appliedWallpaper=false, wallpaperChanged=false;
-  if(typeof data.wallpaper==='string' && WALLPAPERS[data.wallpaper]){
+  if(!dmRoom && typeof data.wallpaper==='string' && WALLPAPERS[data.wallpaper]){
     var wts = (typeof data.wallpaperTs==='number' && isFinite(data.wallpaperTs)) ? data.wallpaperTs : gts;
     if(wts >= lastWallpaperTs){
       appliedWallpaper=true;
@@ -2947,7 +3732,7 @@ function applyMeta(data, ts){
      forged meta can never un-wipe the room. A missing resetAt
      (older clients) leaves the cutoff alone. */
   var appliedReset=false, resetChanged=false;
-  if(typeof data.resetAt==='number' && isFinite(data.resetAt)){
+  if(!dmRoom && typeof data.resetAt==='number' && isFinite(data.resetAt)){
     var rts = (typeof data.resetTs==='number' && isFinite(data.resetTs)) ? data.resetTs : gts;
     if(rts >= lastResetTs && data.resetAt >= roomResetAt){
       appliedReset=true;
@@ -3375,6 +4160,22 @@ function closeThemeModal(){ $('themeModalBg').classList.remove('open'); }
 
 /* ---------------- UI: header / meta ---------------- */
 function renderHeader(){
+  /* In a 1-to-1 chat the header shows the peer: refresh the name and
+     photo from the peer's live profile (they may have renamed or
+     changed their photo since the chat was opened). */
+  if(isDM(currentGroupId)){
+    try{
+      var e=dmEntryByRoom(currentGroupId);
+      if(e){
+        var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : '';
+        var mi=peerId ? memberInfo(peerId) : null;
+        if(mi && mi.name && mi.name!=='Someone') groupName=mi.name;
+        else if(e.name) groupName=e.name;
+        if(mi && mi.photo) groupLogo=mi.photo;
+        else if(e.logo) groupLogo=e.logo;
+      }
+    }catch(err){}
+  }
   $('groupName').textContent = groupName;
   var initial = (groupName.trim().charAt(0) || 'G').toUpperCase();
   $('groupLogo').textContent = initial;
@@ -3438,7 +4239,12 @@ function renderMembers(){
   }else peersCapped=false;
   /* You always count as 1, even before the first presence heartbeat succeeds. */
   var n = 1 + others;
-  $('memberCount').textContent = peersCapped ? (n + '+ online') : (n + ' online');
+  if(isDM(currentGroupId)){
+    /* A 1-to-1 chat shows the peer's presence, not a head count. */
+    $('memberCount').textContent = others>0 ? 'Online' : 'Last seen recently';
+  }else{
+    $('memberCount').textContent = peersCapped ? (n + '+ online') : (n + ' online');
+  }
 }
 function setConn(live, text, detail){
   /* The header subtitle (connText) is the one place the connection
@@ -3559,6 +4365,10 @@ function addMessage(m, opts){
   applyPendingPins(m);
   applyPendingRsvps(m);
   saveHistory();
+  /* Home unread counts: a message arriving while its room is open
+     is read on arrival (see noteMessageSeen) — the home row never
+     shows a badge for a chat the user is looking at. */
+  try{ if(typeof noteMessageSeen==='function') noteMessageSeen(m); }catch(e){}
   /* Notifications: a fresh message from someone else, while this
      tab is hidden, shows one collapsed notification (see Notif). */
   if(typeof Notif!=='undefined') Notif.maybeNotify(m);
@@ -3589,6 +4399,9 @@ function flushRenderQueue(){
   }
   if(renderScrollPending && atLatest && !fsOpen) scrollBottom(true);
   renderScrollPending=false;
+  /* The home list shows the same arrival (last message + unread
+     count) — refresh it while it is visible. */
+  if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
 }
 function showFloodBanner(n){
   var b=$('floodBanner'); if(!b) return;
@@ -3627,7 +4440,14 @@ function buildMessageWrap(m, prevDay){
   wrap.className='msg '+(mine?'out':'in')+(m.type==='sticker'?' sticker-msg':'');
   wrap.setAttribute('data-mid', m.id);
   var html='<div class="bubble">';
-  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+flagHtml(m.country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
+  /* The flag next to the sender's name: the message itself carries
+     the country when it was sent from the current build, but a
+     message whose sender's country is known from their profile or
+     presence instead (or an older message from a sender who has
+     since shared their country) falls back to the member directory
+     — a new message from a profile WITH country data always shows
+     its flag; a message whose sender is unknown shows none. */
+  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+flagHtml(m.country || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
   /* A reply carries its quote with it (replyTo: {id, sender, snippet}),
      so the quoted preview renders even when the original message has
      not loaded yet — e.g. it is outside the windowed list. Tapping
@@ -4880,7 +5700,11 @@ function wireFsPlayer(){
   if(window.addEventListener){
     window.addEventListener('popstate', function(){
       if(fsPoppedByClose){ fsPoppedByClose=false; fsClosing=false; return; }   /* the popstate from fsCloseViaBack's own history.back(): the close already ran synchronously at tap time — swallow it, or it would close a player the user reopened in the meantime */
-      if(fsOpen) closeFsPlayer();
+      if(fsOpen){ closeFsPlayer(); return; }
+      /* A chat state popped: the user pressed back in a chat — show
+         the home list (the state was pushed when the chat was
+         opened from home, see showChatView). */
+      if(typeof currentView!=='undefined' && currentView==='chat'){ chatStatePushed=false; showHome(); }
     });
     window.addEventListener('keydown', function(e){ if(e && e.key==='Escape' && fsOpen) fsCloseViaBack(); });
     window.addEventListener('mouseup', function(e){
@@ -6172,6 +6996,10 @@ var E2EE = (function(){
      back. */
   function flipE2ee(){
     if(e2eeOn || !booted) return;
+    /* DMs are always encrypted — switchRoom sets e2eeOn directly, so
+       there is no meta flag to flip here (and publishing a group meta
+       in a DM room would be wrong). */
+    if(typeof isDM==='function' && isDM(currentGroupId)) return;
     try{
       e2eeOn=true; lastE2eeTs=Date.now();
       if(typeof saveMetaLocal==='function'){ try{ saveMetaLocal(); }catch(e){} }
@@ -6709,6 +7537,11 @@ var E2EE = (function(){
     ingressEnvelope: ingressEnvelope, ingressSide: ingressSide,
     ingressKeyBundle: ingressKeyBundle, ingressKeyDist: ingressKeyDist,
     noteMemberPub: noteMemberPub, nameForPub: nameForPub,
+    /* 1-to-1 chats: the pub ↔ device-id mapping the presence and
+       message paths already maintain (noteMemberPub). A DM is
+       addressed by pubkey, but names/photos live on device ids. */
+    idForPub: function(pubHex){ return (typeof pubHex==='string' && idByPub[pubHex]) || ''; },
+    pubForId: function(deviceId){ return (typeof deviceId==='string' && pubById[deviceId]) || ''; },
     encryptObject: encryptObject, sendEncrypted: sendEncrypted, publishEnvelope: publishEnvelope,
     encryptMedia: encryptMedia, decryptMedia: decryptMedia,
     decryptHostedBlob: decryptHostedBlob, ensureDecryptedUrl: ensureDecryptedUrl,
@@ -6745,8 +7578,17 @@ function publishMeta(retained){
      joiners even after hundreds of messages. disappearTs is the
      timer's own clock (see applyMeta): a name/logo change must not
      re-stamp the timer, or a stale client renaming the group would
-     wipe a newer timer with a fresh overall ts. */
-  var meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+     wipe a newer timer with a fresh overall ts.
+     DM rooms publish a MINIMAL meta — only the disappearing timer,
+     the E2EE flag and the VAPID key: a DM has no group name/logo,
+     admins, status, wallpaper or wipe to share, and publishing the
+     peer's name as the room name would corrupt both sides. */
+  var meta;
+  if(isDM(currentGroupId)){
+    meta = {v:1, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
+  }else{
+    meta = {v:1, name:groupName, logo:groupLogo, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+  }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
   lastMetaTs = meta.ts;
   saveMetaLocal();
@@ -6768,7 +7610,14 @@ function republishMeta(){
      payload's own ts, and per-field clocks guard the timer, admins,
      status, wallpaper and VAPID key separately). */
   if(lastMetaTs<=0) return false;
-  var meta={v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+  var meta;
+  if(isDM(currentGroupId)){
+    /* DM rooms re-publish the same minimal meta (timer + E2EE +
+       VAPID) with its original ts — see publishMeta. */
+    meta={v:1, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
+  }else{
+    meta={v:1, name:groupName, logo:groupLogo, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+  }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }
   publish(T_META, meta, {retain:true, qos:0});
   nostrPublish('meta', meta);
@@ -8656,6 +9505,9 @@ async function toggleMic(){
 
 /* ---------------- group name & logo modal ---------------- */
 function openMeta(){
+  /* In a 1-to-1 chat this opens the DM info modal instead — a DM has
+     no group name/logo/admins to edit. */
+  if(isDM(currentGroupId)){ openDmInfo(); return; }
   pendingMeta = groupLogo;
   $('metaNameInput').value = groupName;
   var sel=$('disappearSelect');
@@ -8670,6 +9522,7 @@ function openMeta(){
   $('statusInput').value = live ? live.text : '';
   renderStatusSection();
   renderAdminSection();
+  renderAddPeople();       /* invite link + invite a seen member by DM */
   renderE2EESection();   /* encryption state + per-member safety numbers */
   renderNotifSection();   /* per-device notifications toggle + permission state */
   renderMemberList();      /* lazy member directory + search (multi-group) */
@@ -8717,6 +9570,14 @@ $('metaSaveBtn').addEventListener('click', function(){
 $('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('statusInput').value); });
 $('statusClearBtn').addEventListener('click', function(){ $('statusInput').value=''; setGroupStatus(''); });
 $('metaThemeBtn').addEventListener('click', function(){ closeMeta(); openThemeModal(); });
+$('metaLeaveBtn').addEventListener('click', function(){
+  /* Leaving from Group info: the default room "X" cannot be left.
+     After leaving, the chat is gone — go back to the home list. */
+  if(currentGroupId===DEFAULT_GROUP_ID){ showToast('The X group cannot be left — it is the public home room.'); return; }
+  var id=currentGroupId;
+  closeMeta();
+  if(leaveGroup(id)) showHome();
+});
 $('themeCloseBtn').addEventListener('click', closeThemeModal);
 /* ---------------- installable app (PWA) ----------------
    A site can NEVER install itself: the visitor always has to tap.
@@ -9115,7 +9976,7 @@ $('hdrMenuInfo').addEventListener('click', function(){ closeHdrMenu(); openMeta(
 $('hdrMenuSearch').addEventListener('click', function(){ closeHdrMenu(); toggleSearchBar(); });
 $('hdrMenuNight').addEventListener('click', function(){ closeHdrMenu(); toggleTheme(); });
 $('hdrMenuName').addEventListener('click', function(){ closeHdrMenu(); openMyName(); });
-$('hdrMenuGroups').addEventListener('click', function(){ closeHdrMenu(); openGroups(); });
+$('hdrMenuGroups').addEventListener('click', function(){ closeHdrMenu(); showHome(); });
 $('hdrMenuInstall').addEventListener('click', function(){ closeHdrMenu(); runInstallFlow(); });
 /* Escape closes the header menu and the install sheet. */
 if(document.addEventListener){
@@ -9179,6 +10040,14 @@ function showLinkInSelectableInput(url){
   if(inp){ try{ inp.focus(); inp.select(); }catch(e){} }
 }
 function shareChatPayload(){
+  /* In a 1-to-1 chat the Share button shares MY personal chat link
+     (anyone can start a DM with me) — sharing the DM itself would
+     invite a third party into a two-person chat. */
+  if(isDM(currentGroupId)){
+    var pub=myNostrPub();
+    var url=pub ? dmLinkFor(pub) : inviteUrl();
+    return {title:'Global Chat', text:'Chat with me on Global Chat — open the link, no login needed.', url:url};
+  }
   return {
     title: groupName || 'Global Chat',
     text: 'Join ' + (groupName || 'Global Chat') + ' — open the link to join the conversation.',
@@ -12000,6 +12869,12 @@ restorePendingUploads(); /* an upload interrupted by a reload comes back as "pic
 wireFsPlayer();          /* fullscreen player, swipe, back/Escape, upload pause on hide */
 renderAll();
 renderMembers();
+/* Home is the landing page: a deep link (#g= for a group, #d= for
+   a 1-to-1 chat) opens straight into that chat, otherwise the app
+   opens to the chats list. A malformed deep link lands on home
+   instead of opening a phantom room. */
+if(groupIdFromHash() || dmPubFromHash()) showChatView();
+else showHome();
 connect();       /* MQTT, with multi-broker failover */
 nostrConnect();  /* Nostr relays on port 443, for history + fallback */
 /* E2EE: the WASM loader below (a <script type="module"> at the end of

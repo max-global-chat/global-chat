@@ -10,7 +10,7 @@
    Bump CACHE when the shell changes; activate() deletes every older
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
-var CACHE = 'global-chat-v5';
+var CACHE = 'global-chat-v6';
 var SHELL = [
   '/',
   '/index.html',

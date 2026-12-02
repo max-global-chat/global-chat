@@ -1,0 +1,742 @@
+// Home page + 1-to-1 chats suite for ~/workspace/global-chat/index.html
+// Covers: home list rendering/ordering/search/unread, view switching +
+// browser-back navigation, DM room derivation (both sides compute the
+// same id), DM isolation, DM E2EE (real WASM, both directions), admin
+// assignment (creator first, assign/remove, stale-publish protection),
+// add-people invite flow, join validation, flag in chat for new messages.
+// Run with: node test-home-dm.mjs   (exit 0 = all checks pass)
+import { loadApp, extractScript } from './harness.mjs';
+import { readFileSync } from 'node:fs';
+import { initSync } from '../signal_wasm.js';
+import * as Sig from '../signal_wasm.js';
+import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from '../tools/e2ee-prototype/node_modules/nostr-tools/lib/esm/index.js';
+import { webcrypto } from 'node:crypto';
+
+initSync({ module: readFileSync(new URL('../signal_wasm_bg.wasm', import.meta.url)) });
+
+const TOPIC = 'max-global-chat-v1';
+let pass = 0, fail = 0; const failures = [];
+function check(name, cond, extra = '') {
+  if (cond) { pass++; console.log('PASS: ' + name); }
+  else { fail++; failures.push(name); console.log('FAIL: ' + name + (extra ? ' — ' + extra : '')); }
+}
+const b64 = (u8) => Buffer.from(u8).toString('base64');
+function textMsg(ctx, id, text, fromId, over = {}) {
+  return {
+    type: 'text', v: 1, id, fromId, name: (ctx && fromId === ctx.myId) ? ctx.myName : 'PeerOne',
+    ts: ctx ? ctx.Date.now() : 1793000000000, text, ...over,
+  };
+}
+function bubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid="' + id + '"]'); }
+
+// One member: an app instance with real crypto, a Nostr key, and
+// stubbed transports that record everything it publishes (same shape
+// as test-e2ee.mjs's makeMember).
+function makeMember() {
+  const app = loadApp({ withWindowEvents: true });
+  const ctx = app.ctx;
+  ctx.crypto.subtle = webcrypto.subtle;
+  ctx.E2EE_WASM = Sig;
+  const realm = (ev) => JSON.parse(JSON.stringify(ev));
+  ctx.NostrTools = {
+    generateSecretKey, getPublicKey,
+    finalizeEvent: (ev, sk) => finalizeEvent(realm(ev), sk),
+    verifyEvent: (ev) => verifyEvent(realm(ev)),
+  };
+  const sk = generateSecretKey();
+  ctx.nostrSk = sk;
+  ctx.client = { connected: true };
+  const out = [];
+  ctx.publish = (topic, obj) => { out.push({ via: 'mqtt', topic, obj }); return true; };
+  ctx.nostrPublish = (chan, obj) => { out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+  ctx.nostrPublishEventToRelays = (ev, relays) => { out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+  return { app, ctx, out, sk, pub: getPublicKey(sk) };
+}
+async function bootMember(m) {
+  const ok = await m.ctx.E2EE.boot();
+  await m.app.flush();
+  return ok;
+}
+function takeOut(m, topic) {
+  const got = [], kept = [];
+  for (const it of m.out.splice(0)) { if (!topic || it.topic === topic) got.push(it); else kept.push(it); }
+  m.out.push(...kept);
+  return got;
+}
+function homeRows(app) {
+  return Array.from(app.doc.getElementById('homeList').querySelectorAll('.chat-row'));
+}
+// A member's transports taken DOWN (the fresh #d= deep-link boot):
+// the MQTT publish stub mirrors the real guard (false while
+// disconnected) and the Nostr publish resolves false while the pool
+// is down — nothing leaves the device on either leg.
+function takeTransportsDown(m) {
+  m.ctx.client = { connected: false, subscribe: () => {}, unsubscribe: () => {} };
+  m.ctx.publish = (topic, obj) => {
+    if (!m.ctx.client || !m.ctx.client.connected) return false;
+    m.out.push({ via: 'mqtt', topic, obj });
+    return true;
+  };
+  m.ctx.nostrPool = null;
+  m.ctx.nostrPublishEventToRelays = (ev, relays) => Promise.resolve(false);
+  m.out.length = 0;
+}
+function bringMqttUp(m) {
+  m.ctx.client = { connected: true, subscribe: () => {}, unsubscribe: () => {} };
+}
+function bringNostrUp(m) {
+  m.ctx.nostrPool = {};
+  m.ctx.nostrPublishEventToRelays = (ev, relays) => { m.out.push({ via: 'nostr-ev', ev }); return Promise.resolve(true); };
+}
+// Every DM hello that actually left this member, on either leg.
+function hellosOut(m) {
+  return m.out.filter((it) =>
+    (it.via === 'mqtt' && it.topic && it.topic.indexOf('dm-inbox/') === 0) ||
+    (it.via === 'nostr-ev' && it.ev && (it.ev.tags || []).some((t) => t[0] === 'c' && t[1] === 'dmhello')));
+}
+
+async function main() {
+  // ------------------------------------------------ home list: boot, render, order, search
+  // Seeded timestamps sit on the harness's fixed fake epoch
+  // (1793000000000) so the messages are fresh, not expired/pre-reset.
+  const msgX = textMsg(null, 'mx1', 'hello in X', 'peer1', { ts: 1793000000000, name: 'PeerOne' });
+  const msgG = textMsg(null, 'mg1', 'hello in Test Group', 'peer2', { ts: 1793000001000, name: 'PeerTwo' });
+  const homeApp = loadApp({
+    seedLocalStorage: {
+      gc_msgs_v1: [msgX],
+      'gc_msgs_v1:gc-testgroup1': [msgG],
+      gc_groups_v1: [{ id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 }],
+    },
+  });
+  const hctx = homeApp.ctx;
+  check('h1 the app boots to the home view (chats list is the landing page)',
+    hctx.currentView === 'home' && homeApp.doc.getElementById('app').getAttribute('data-view') === 'home');
+  const rows0 = homeRows(homeApp);
+  check('h2 the home list shows group X and the created group',
+    rows0.length === 2 && rows0.some((r) => r.textContent.includes('Test Group')) && rows0.some((r) => r.textContent.includes('X')));
+  check('h3 the home list shows the last-message preview for a group',
+    rows0.some((r) => r.textContent.includes('hello in X')));
+  check('h4 the home list orders by newest activity first (Test Group above X)',
+    rows0[0].textContent.includes('Test Group') && rows0[1].textContent.includes('X'));
+  hctx.$('homeSearchInput').value = 'test';
+  hctx.renderHomeList();
+  const rowsQ = homeRows(homeApp);
+  check('h5 searching the home list filters by name',
+    rowsQ.length === 1 && rowsQ[0].textContent.includes('Test Group'));
+  hctx.$('homeSearchInput').value = 'zzz-no-match';
+  hctx.renderHomeList();
+  check('h6 searching with no match shows no rows', homeRows(homeApp).length === 0);
+  hctx.$('homeSearchInput').value = '';
+  hctx.renderHomeList();
+  check('h7 a prominent "New group" button is on the home page (not buried in a menu)',
+    (() => {
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      return src.includes('id="homeNewGroupBtn"') && src.includes('New group</button>') &&
+        src.includes('id="homeFab"') && src.includes('aria-label="New chat"');
+    })());
+
+  // ------------------------------------------------ home: unread counts
+  // The seeded X message is unread (never opened). Opening X marks it read.
+  const unread0 = hctx.homeChats().find((c) => c.id === 'max-global-chat-v1');
+  check('h8 a message in a room never opened counts as unread on the home row',
+    !!unread0 && unread0.unread === 1);
+  hctx.switchGroup('max-global-chat-v1');
+  hctx.showChatView();
+  check('h9 opening a chat marks its room read (unread badge clears)',
+    hctx.roomUnread('max-global-chat-v1') === 0);
+  check('h10 opening a chat switches the view to the chat',
+    hctx.currentView === 'chat' && homeApp.doc.getElementById('app').getAttribute('data-view') === 'chat');
+  // A message arriving while the chat is open is read on arrival.
+  hctx.addMessage(textMsg(hctx, 'mx2', 'arrives while open', 'peer1', { name: 'PeerOne' }));
+  check('h11 a message arriving while its chat is open never shows an unread badge',
+    hctx.roomUnread('max-global-chat-v1') === 0);
+  // The same message arriving while on home DOES count (the fake
+  // clock must advance past the read mark, or the timestamps tie).
+  hctx.showHome();
+  homeApp.tick(1000);
+  hctx.addMessage(textMsg(hctx, 'mx3', 'arrives while on home', 'peer1', { name: 'PeerOne' }));
+  check('h12 a message arriving while on the home list counts as unread',
+    hctx.roomUnread('max-global-chat-v1') === 1);
+  hctx.showChatView();
+  check('h13 returning to the chat clears the unread count again',
+    hctx.roomUnread('max-global-chat-v1') === 0);
+
+  // ------------------------------------------------ home: view switching + browser back
+  const navApp = loadApp({ withHistory: true, withWindowEvents: true });
+  const nctx = navApp.ctx;
+  nctx.switchGroup('max-global-chat-v1');
+  nctx.showChatView();
+  check('h14 opening a chat pushes one history state (browser back returns home)',
+    navApp.ctx.history && navApp.ctx.history.length === 2 && nctx.currentView === 'chat');
+  nctx.history.back();
+  check('h15 browser back from a chat shows the home list',
+    nctx.currentView === 'home' && navApp.doc.getElementById('app').getAttribute('data-view') === 'home');
+  nctx.showChatView();
+  nctx.goHome();
+  check('h16 the header back arrow returns to the home list',
+    nctx.currentView === 'home');
+  check('h17 the header back arrow exists in the chat header',
+    !!nctx.$('chatBackBtn'));
+
+  // ------------------------------------------------ DM: room derivation
+  const PUB_A = 'aa'.repeat(32), PUB_B = 'bb'.repeat(32);
+  check('d1 dmRoomId is symmetric (both sides derive the same room)',
+    hctx.dmRoomId(PUB_A, PUB_B) === hctx.dmRoomId(PUB_B, PUB_A));
+  check('d2 dmRoomId is deterministic and looks like a DM id',
+    hctx.dmRoomId(PUB_A, PUB_B) === 'dm-' + PUB_A.slice(0, 24) + '-' + PUB_B.slice(0, 24));
+  check('d3 dmRoomId rejects bad keys and DMing yourself',
+    hctx.dmRoomId(PUB_A, PUB_A) === null && hctx.dmRoomId(PUB_A, 'not-a-key') === null && hctx.dmRoomId('', PUB_B) === null);
+  const alice = makeMember();
+  const bob = makeMember();
+  check('d4 two real members derive the same DM room id from their pubkeys',
+    alice.ctx.dmRoomId(alice.pub, bob.pub) === bob.ctx.dmRoomId(alice.pub, bob.pub) &&
+    alice.ctx.dmRoomId(alice.pub, bob.pub).indexOf('dm-') === 0);
+
+  // ------------------------------------------------ DM: open, encrypt, isolate
+  check('e0 Alice and Bob boot E2EE', (await bootMember(alice)) === true && (await bootMember(bob)) === true);
+  // Each side learns the other's device id + pubkey (as a presence
+  // heartbeat in a shared group would teach it).
+  alice.ctx.E2EE.noteMemberPub(bob.ctx.myId, bob.pub);
+  bob.ctx.E2EE.noteMemberPub(alice.ctx.myId, alice.pub);
+  alice.ctx.peers[bob.ctx.myId] = { name: bob.ctx.myName, lastSeen: alice.ctx.Date.now(), code: 'BOB1', country: 'in', photo: '' };
+  bob.ctx.peers[alice.ctx.myId] = { name: alice.ctx.myName, lastSeen: bob.ctx.Date.now(), code: 'ALI1', country: 'de', photo: '' };
+  const dmId = alice.ctx.dmRoomId(alice.pub, bob.pub);
+  const openedA = alice.ctx.switchDM(bob.pub);
+  check('d5 switchDM opens the derived DM room', openedA && alice.ctx.currentGroupId === dmId);
+  check('d6 a DM room is always encrypted (no meta flag needed)',
+    alice.ctx.e2eeOn === true);
+  check('d7 the DM header shows the peer (name from the member directory)',
+    alice.ctx.groupName === bob.ctx.myName);
+  const openedB = bob.ctx.switchDM(alice.pub);
+  check('d8 the other side lands in the same DM room', openedB && bob.ctx.currentGroupId === dmId);
+  // Bundle exchange IN the DM room (onRoomSwitch publishes each side's
+  // bundle on the DM keybundle topic; the member map was reset on switch).
+  const aBundle = takeOut(alice, dmId + '/keybundle')[0];
+  const bBundle = takeOut(bob, dmId + '/keybundle')[0];
+  check('d9 both sides publish their key bundle in the DM room',
+    !!aBundle && !!bBundle);
+  await bob.ctx.E2EE.ingressKeyBundle(aBundle.obj, 'mqtt');
+  await alice.ctx.E2EE.ingressKeyBundle(bBundle.obj, 'mqtt');
+  await alice.app.flush(); await bob.app.flush();
+  // The newcomer rotation is debounced 5s; pump it, then the keydist lands.
+  alice.app.tick(6000); await alice.app.flush();
+  bob.app.tick(6000); await bob.app.flush();
+  const aKeydists = takeOut(alice, dmId + '/keydist');
+  const bKeydists = takeOut(bob, dmId + '/keydist');
+  check('d10 each side distributes its sender key in the DM room',
+    aKeydists.some((k) => k.obj && k.obj.to === bob.pub) && bKeydists.some((k) => k.obj && k.obj.to === alice.pub));
+  for (const k of aKeydists) await bob.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  for (const k of bKeydists) await alice.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await alice.app.flush(); await bob.app.flush();
+  // Alice sends in the DM; Bob receives and reads it.
+  alice.ctx.sendMessage({ type: 'text', text: 'hello dm, this is secret' });
+  alice.app.tick(10); await alice.app.flush();
+  const dmOut = takeOut(alice, dmId + '/messages');
+  const dmEnv = dmOut.length ? dmOut[dmOut.length - 1].obj : null;
+  check('d11 a DM message goes out as a v2 envelope (not plaintext)',
+    !!dmEnv && dmEnv.v === 2 && dmEnv.enc === 1 && dmEnv.from === alice.pub &&
+    typeof dmEnv.skm === 'string' && dmEnv.skm.length > 10);
+  check('d12 the DM plaintext never appears on the wire',
+    !!dmEnv && !JSON.stringify(alice.out).includes('hello dm, this is secret'));
+  await bob.ctx.E2EE.ingressEnvelope(dmEnv, 'mqtt');
+  await bob.app.flush();
+  const bobDmMsg = bob.ctx.messages.find((m) => m.text === 'hello dm, this is secret');
+  check('d13 Bob decrypts Alice’s DM message (readable, marked encrypted)',
+    !!bobDmMsg && bobDmMsg._e2ee === true && bobDmMsg.fromId === alice.ctx.myId);
+  // Bob replies; Alice reads it.
+  bob.ctx.sendMessage({ type: 'text', text: 'dm reply, also secret' });
+  bob.app.tick(1100); await bob.app.flush();
+  const dmEnv2 = takeOut(bob, dmId + '/messages').pop().obj;
+  await alice.ctx.E2EE.ingressEnvelope(dmEnv2, 'mqtt');
+  await alice.app.flush();
+  check('d14 the DM works in both directions',
+    alice.ctx.messages.some((m) => m.text === 'dm reply, also secret' && m._e2ee === true));
+  // Isolation: the DM messages are in the DM room only.
+  alice.ctx.switchGroup('max-global-chat-v1');
+  check('d15 a DM message never appears in group X',
+    !alice.ctx.messages.some((m) => m.text === 'hello dm, this is secret' || m.text === 'dm reply, also secret'));
+  alice.ctx.sendMessage({ type: 'text', text: 'group message, not for the dm' });
+  alice.app.tick(1100); await alice.app.flush();
+  alice.ctx.switchDM(bob.pub);
+  check('d16 a group message never appears in the DM',
+    !alice.ctx.messages.some((m) => m.text === 'group message, not for the dm') &&
+    alice.ctx.messages.some((m) => m.text === 'hello dm, this is secret'));
+  // The DM is on the home list, with the peer's name, code and flag.
+  alice.ctx.showHome();
+  const dmRow = homeRows({ doc: alice.app.doc }).find((r) => r.getAttribute('data-kind') === 'dm');
+  check('d17 the DM appears on the home list next to groups, with the peer’s code',
+    !!dmRow && dmRow.textContent.includes(bob.ctx.myName));
+  check('d18 the DM home row carries the peer’s flag',
+    !!dmRow && dmRow.innerHTML.includes('flags.svg#flag-in'));
+
+  // ------------------------------------------------ DM: personal chat link deep link
+  const bobPubHex = bob.pub;
+  const linkApp = loadApp({
+    locationHash: '#d=' + bobPubHex,
+    seedLocalStorage: { gc_nostr_sk: Buffer.from(alice.sk).toString('hex') },
+  });
+  check('d19 opening a personal chat link (#d=<pubkey>) boots straight into that DM',
+    linkApp.ctx.currentGroupId === linkApp.ctx.dmRoomId(linkApp.ctx.myNostrPub(), bobPubHex) &&
+    linkApp.ctx.currentView === 'chat');
+  check('d20 the DM link for a member is a #d= link',
+    linkApp.ctx.dmLinkFor(bobPubHex).includes('#d=' + bobPubHex));
+  const badLinkApp = loadApp({ locationHash: '#d=not-a-key' });
+  check('d21 a malformed personal chat link lands on home, not a phantom DM',
+    badLinkApp.ctx.currentView === 'home' && badLinkApp.ctx.currentGroupId === 'max-global-chat-v1');
+
+  // ------------------------------------------------ background (multi-room) subscription (2 Dec 2026)
+  // The app used to subscribe to ONE room at a time: a DM sent to a
+  // room the recipient was not viewing could never arrive live on
+  // either transport (live 2 Dec 2026, 12:36). The device now stays
+  // subscribed to every room it belongs to, and events are routed by
+  // their #g room tag — never applied to the room open now.
+  function nostrEvFor(ctx, roomTag, chan, obj, sk) {
+    return finalizeEvent({ kind: 1, created_at: Math.floor(ctx.Date.now() / 1000), tags: [['g', roomTag], ['c', chan]], content: JSON.stringify(obj) }, sk);
+  }
+  // Bob leaves the DM for group X; Alice sends another DM message.
+  // (Mark the DM read first: the harness DM flow never called
+  // showChatView, so the earlier DM message would otherwise still
+  // count as unread — in the real app the open chat marks it read.)
+  bob.ctx.markRoomRead(dmId);
+  bob.ctx.switchGroup('max-global-chat-v1');
+  check('bg0 Bob is back in group X, DM entry kept',
+    bob.ctx.currentGroupId === 'max-global-chat-v1' && !!bob.ctx.dmEntryByRoom(dmId));
+  alice.app.tick(60000); bob.app.tick(60000);
+  alice.ctx.sendMessage({ type: 'text', text: 'background dm hello' });
+  alice.app.tick(10); await alice.app.flush();
+  const bgEnv = takeOut(alice, dmId + '/messages').pop().obj;
+  await bob.ctx.handleNostrEvent(nostrEvFor(bob.ctx, dmId, 'messages', bgEnv, alice.sk));
+  await bob.app.flush();
+  const bobDmStored = JSON.parse(bob.app.ls('gc_msgs_v1:' + dmId) || '[]');
+  check('bg1 a DM sent to a room the recipient is not viewing arrives in that room’s stored history',
+    bobDmStored.some((m) => m.text === 'background dm hello' && m._e2ee === true),
+    JSON.stringify(bobDmStored.map((m) => m.text)));
+  check('bg2 the background DM never leaks into the room open now',
+    !bob.ctx.messages.some((m) => m.text === 'background dm hello'));
+  check('bg3 the background DM counts as unread on the home list',
+    bob.ctx.roomUnread(dmId) === 1);
+  check('bg4 the DM entry is on the home list with the background message',
+    bob.ctx.homeChats().some((c) => c.id === dmId));
+  // A plaintext message for another joined group, while Bob sits in X.
+  bob.ctx.groups.push({ id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 });
+  bob.ctx.saveGroups();
+  const bgGroupMsg = textMsg(bob.ctx, 'bg-g1', 'hello background group', 'peer9', { name: 'PeerNine' });
+  await bob.ctx.handleNostrEvent(nostrEvFor(bob.ctx, 'gc-testgroup1', 'messages', bgGroupMsg, alice.sk));
+  await bob.app.flush();
+  const bgGroupStored = JSON.parse(bob.app.ls('gc_msgs_v1:gc-testgroup1') || '[]');
+  check('bg5 a message for another joined group lands in that group’s stored history, not the open room',
+    bgGroupStored.some((m) => m.id === 'bg-g1') && !bob.ctx.messages.some((m) => m.id === 'bg-g1'));
+  // A meta event for the background group must merge into THAT room's
+  // saved meta — and must never rename the room open now (the H1/H2
+  // root cause: handleNostrEvent used to apply any event to the
+  // current room regardless of its #g tag).
+  const metaTs = bob.ctx.Date.now();
+  const nameBeforeMeta = bob.ctx.groupName;
+  await bob.ctx.handleNostrEvent(nostrEvFor(bob.ctx, 'gc-testgroup1', 'meta', { name: 'Renamed Group', logo: '', ts: metaTs, nameTs: metaTs, logoTs: metaTs }, alice.sk));
+  await bob.app.flush();
+  check('bg6 a foreign-room meta event never renames the room open now',
+    bob.ctx.groupName === nameBeforeMeta, 'groupName=' + bob.ctx.groupName);
+  const savedMeta = JSON.parse(bob.app.ls('gc_meta_v1:gc-testgroup1') || 'null');
+  check('bg7 the foreign-room meta merges into that room’s own saved meta',
+    !!savedMeta && savedMeta.name === 'Renamed Group', JSON.stringify(savedMeta));
+  check('bg8 the home list shows the background room’s real name (never the open room’s)',
+    bob.ctx.homeChats().find((c) => c.id === 'gc-testgroup1').name === 'Renamed Group');
+  await bob.ctx.handleNostrEvent(nostrEvFor(bob.ctx, 'gc-stranger', 'meta', { name: 'Evil Rename', ts: metaTs, nameTs: metaTs }, alice.sk));
+  await bob.app.flush();
+  check('bg9 a meta event for a room I do not belong to is dropped',
+    bob.ctx.groupName === nameBeforeMeta && !bob.ctx.homeChats().some((c) => c.id === 'gc-stranger') && !bob.app.ls('gc_meta_v1:gc-stranger'));
+  // The subscription set itself: DM room + inbox on both transports.
+  check('bg10 the MQTT topic set covers the DM room (background subscription)',
+    bob.ctx.desiredMqttTopics().includes(dmId + '/messages') && bob.ctx.desiredMqttTopics().includes(dmId + '/keydist'));
+  check('bg11 the Nostr filters cover the DM room as a background room',
+    bob.ctx.nostrFilters().some((f) => f['#c'][0] === 'messages' && f['#g'].includes(dmId)));
+  check('bg12 the Nostr filters include my DM inbox',
+    bob.ctx.nostrFilters().some((f) => f['#c'][0] === 'dmhello' && f['#g'][0] === 'dm-inbox-' + bob.pub.slice(0, 24)));
+  // DM hello / discovery: Carol has never met Alice. Alice's hello on
+  // Carol's inbox creates the DM entry — without it, a first DM could
+  // never arrive, because Carol is not subscribed to a DM room she
+  // has no entry for.
+  const carol = makeMember();
+  check('bg13 Carol boots E2EE', (await bootMember(carol)) === true);
+  const carolDmId = carol.ctx.dmRoomId(carol.pub, alice.pub);
+  const hello = { v: 1, from: alice.pub, fromId: alice.ctx.myId, name: alice.ctx.myName, code: 'ALI1', country: 'de', room: carolDmId, ts: carol.ctx.Date.now() };
+  await carol.ctx.handleNostrEvent(nostrEvFor(carol.ctx, 'dm-inbox-' + carol.pub.slice(0, 24), 'dmhello', hello, alice.sk));
+  await carol.app.flush();
+  check('bg14 a DM hello on my inbox creates the DM entry (discovery)',
+    !!carol.ctx.dmEntryByRoom(carolDmId) && carol.ctx.homeChats().some((c) => c.id === carolDmId && c.name === alice.ctx.myName));
+  // A stale (replayed) hello must never create an entry — otherwise
+  // leaving a DM would resurrect it on the next subscribe.
+  const dave = makeMember();
+  check('bg13b Dave boots E2EE', (await bootMember(dave)) === true);
+  const daveDmId = dave.ctx.dmRoomId(dave.pub, alice.pub);
+  const staleHello = { v: 1, from: alice.pub, fromId: alice.ctx.myId, name: alice.ctx.myName, code: 'ALI1', country: 'de', room: daveDmId, ts: dave.ctx.Date.now() - 25 * 3600 * 1000 };
+  await dave.ctx.handleNostrEvent(nostrEvFor(dave.ctx, 'dm-inbox-' + dave.pub.slice(0, 24), 'dmhello', staleHello, alice.sk));
+  await dave.app.flush();
+  check('bg15 a stale (replayed) hello never creates a DM entry', !dave.ctx.dmEntryByRoom(daveDmId));
+
+  // ------------------------------------------------ DM header resolves the peer (2 Dec 2026)
+  // Live 2 Dec 2026: the DM header showed "Someone" with a generic
+  // "S" avatar even though the peer's name was known — the home list
+  // and the bubble both had it. The header now re-resolves from the
+  // peer's first message (and from the mapping a v2 envelope
+  // establishes on decrypt).
+  dave.ctx.E2EE.noteMemberPub(alice.ctx.myId, alice.pub);
+  alice.ctx.E2EE.noteMemberPub(dave.ctx.myId, dave.pub);
+  const openedDave = dave.ctx.switchDM(alice.pub);
+  check('dh1 opening a DM with an unseen peer shows "Someone" until their name arrives',
+    openedDave && dave.ctx.groupName === 'Someone');
+  alice.ctx.switchDM(dave.pub);
+  const dBundle = takeOut(dave, daveDmId + '/keybundle')[0];
+  const aBundle2 = takeOut(alice, daveDmId + '/keybundle')[0];
+  check('dh1b both sides publish their bundle in Dave’s DM room', !!dBundle && !!aBundle2);
+  await dave.ctx.E2EE.ingressKeyBundle(aBundle2.obj, 'mqtt');
+  await alice.ctx.E2EE.ingressKeyBundle(dBundle.obj, 'mqtt');
+  await dave.app.flush(); await alice.app.flush();
+  dave.app.tick(6000); await dave.app.flush();
+  alice.app.tick(6000); await alice.app.flush();
+  for (const k of takeOut(dave, daveDmId + '/keydist')) await alice.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  for (const k of takeOut(alice, daveDmId + '/keydist')) await dave.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await dave.app.flush(); await alice.app.flush();
+  alice.ctx.sendMessage({ type: 'text', text: 'hello dave, first dm' });
+  alice.app.tick(10); await alice.app.flush();
+  const daveEnv = takeOut(alice, daveDmId + '/messages').pop().obj;
+  await dave.ctx.handleNostrEvent(nostrEvFor(dave.ctx, daveDmId, 'messages', daveEnv, alice.sk));
+  await dave.app.flush();
+  check('dh2 the DM header shows the peer’s name once their first message arrives',
+    dave.ctx.groupName === alice.ctx.myName, 'groupName=' + dave.ctx.groupName);
+  // Same header, resolved at switch time from stored history.
+  const erin = makeMember();
+  check('dh3 Erin boots E2EE', (await bootMember(erin)) === true);
+  const erinDmId = erin.ctx.dmRoomId(erin.pub, alice.pub);
+  erin.ctx.localStorage.setItem('gc_msgs_v1:' + erinDmId, JSON.stringify([
+    { type: 'text', v: 1, id: 'erin-m1', fromId: alice.ctx.myId, name: alice.ctx.myName, ts: erin.ctx.Date.now(), text: 'hi erin' },
+  ]));
+  erin.ctx.switchDM(alice.pub);
+  check('dh4 the DM header shows the peer’s name from stored history on open',
+    erin.ctx.groupName === alice.ctx.myName, 'groupName=' + erin.ctx.groupName);
+
+  // ------------------------------------------------ DM hello reliability (2 Dec 2026)
+  // Live 2 Dec 2026, 16:20–16:24: a DM hello sent exactly once, when
+  // the entry was created, was silently dropped — on a fresh #d=
+  // deep-link load the entry is created at boot, before MQTT connects
+  // (7–21s) and before any relay connects, so neither leg ever left
+  // the device (zero dmhello events for the recipient's inbox on
+  // either relay) and the recipient's home list never gained the
+  // entry. Hellos are now queued per leg and flushed when each
+  // transport becomes ready; a leg only counts as sent once its
+  // publish is confirmed, and the hello is rebuilt at flush time so
+  // its ts is always fresh. (A hello older than 24h is still
+  // ignored by handleDmHello — bg15 above already proves that, so
+  // it is not re-tested here.)
+  // How these tests drive the transport-ready path: the harness
+  // never runs the real mqttConnect/nostrConnect (no mqtt library,
+  // no SimplePool), so the tests toggle the transport stubs
+  // (client.connected, nostrPool, the publish stubs) and call
+  // ctx.flushPendingHellos() directly — the same function the MQTT
+  // on('connect') handler, onNostrRelayReady and switchDM call.
+  // hr8 below statically checks those three call sites exist.
+  const frank = makeMember();
+  const grace = makeMember();
+  check('hr0 Frank and Grace boot E2EE', (await bootMember(frank)) === true && (await bootMember(grace)) === true);
+  takeTransportsDown(frank);
+  const frankDmId = frank.ctx.dmRoomId(frank.pub, grace.pub);
+  const openedFrank = frank.ctx.switchDM(grace.pub);
+  check('hr1 a DM opened while the transports are down still creates the entry — but NO hello leaves the device',
+    openedFrank && !!frank.ctx.dmEntryByRoom(frankDmId) && hellosOut(frank).length === 0,
+    JSON.stringify(hellosOut(frank)));
+  // Let the failed Nostr attempt's promise settle (it clears the
+  // in-flight mark — the leg is owed again, not sent).
+  await frank.app.flush();
+  check('hr1b both hello legs are owed after the failed send',
+    JSON.stringify(frank.ctx.helloLegsOwed(grace.pub)) === JSON.stringify({ mqtt: true, nostr: true }),
+    JSON.stringify(frank.ctx.helloLegsOwed(grace.pub)));
+  // MQTT comes up 60s later: the queued hello goes out, re-stamped.
+  bringMqttUp(frank);
+  frank.app.tick(60000);
+  frank.ctx.flushPendingHellos();
+  await frank.app.flush();
+  const frankMqttHellos = hellosOut(frank).filter((it) => it.via === 'mqtt');
+  check('hr2 the queued hello is flushed when MQTT comes up',
+    frankMqttHellos.length === 1 && frankMqttHellos[0].topic === 'dm-inbox/' + grace.pub.slice(0, 24) + '/hello' &&
+    frankMqttHellos[0].obj.room === frankDmId && frankMqttHellos[0].obj.from === frank.pub,
+    JSON.stringify(frankMqttHellos.map((h) => h.topic)));
+  check('hr2b the flushed hello carries a fresh ts (stamped at flush, not at entry creation)',
+    frankMqttHellos.length === 1 && frankMqttHellos[0].obj.ts === frank.ctx.Date.now(),
+    'ts=' + (frankMqttHellos[0] && frankMqttHellos[0].obj.ts) + ' now=' + frank.ctx.Date.now());
+  check('hr2c after the MQTT flush only the Nostr leg is still owed',
+    JSON.stringify(frank.ctx.helloLegsOwed(grace.pub)) === JSON.stringify({ mqtt: false, nostr: true }),
+    JSON.stringify(frank.ctx.helloLegsOwed(grace.pub)));
+  // A relay comes up: the Nostr leg follows, also re-stamped.
+  bringNostrUp(frank);
+  frank.ctx.flushPendingHellos();
+  await frank.app.flush();
+  const frankNostrHellos = hellosOut(frank).filter((it) => it.via === 'nostr-ev');
+  check('hr3 the queued hello is flushed when a Nostr relay comes up',
+    frankNostrHellos.length === 1 &&
+    frankNostrHellos[0].ev.tags.some((t) => t[0] === 'g' && t[1] === 'dm-inbox-' + grace.pub.slice(0, 24)) &&
+    frankNostrHellos[0].ev.tags.some((t) => t[0] === 'c' && t[1] === 'dmhello') &&
+    JSON.parse(frankNostrHellos[0].ev.content).room === frankDmId,
+    JSON.stringify(frankNostrHellos.map((h) => h.ev.tags)));
+  check('hr3b after the Nostr flush no hello leg is owed anymore',
+    JSON.stringify(frank.ctx.helloLegsOwed(grace.pub)) === JSON.stringify({ mqtt: false, nostr: false }),
+    JSON.stringify(frank.ctx.helloLegsOwed(grace.pub)));
+  // The flushed hello is a real, well-formed hello: delivered to
+  // Grace's inbox it creates her DM entry with Frank's name/code.
+  grace.app.tick(60000);
+  await grace.ctx.handleNostrEvent(nostrEvFor(grace.ctx, 'dm-inbox-' + grace.pub.slice(0, 24), 'dmhello', frankMqttHellos[0].obj, frank.sk));
+  await grace.app.flush();
+  check('hr3c the flushed hello creates the receiver’s DM entry with the sender’s name',
+    !!grace.ctx.dmEntryByRoom(frankDmId) && grace.ctx.dmEntryByRoom(frankDmId).name === frank.ctx.myName,
+    JSON.stringify(grace.ctx.dmEntryByRoom(frankDmId)));
+  // No duplicates: with the transports up, the hello goes out at
+  // once and a later flush sends nothing more.
+  const heidi = makeMember();
+  const ivan = makeMember();
+  check('hr4a Heidi and Ivan boot E2EE', (await bootMember(heidi)) === true && (await bootMember(ivan)) === true);
+  heidi.ctx.nostrPool = {};
+  heidi.ctx.switchDM(ivan.pub);
+  await heidi.app.flush();
+  check('hr4 with the transports up, opening a DM sends the hello at once on both legs',
+    hellosOut(heidi).length === 2 &&
+    hellosOut(heidi).some((it) => it.via === 'mqtt' && it.topic === 'dm-inbox/' + ivan.pub.slice(0, 24) + '/hello') &&
+    hellosOut(heidi).some((it) => it.via === 'nostr-ev'),
+    JSON.stringify(hellosOut(heidi).map((it) => it.via + ':' + (it.topic || 'dmhello'))));
+  heidi.ctx.flushPendingHellos();
+  await heidi.app.flush();
+  check('hr4b flushing again sends nothing more (no duplicate hello)',
+    hellosOut(heidi).length === 2, 'hellos=' + hellosOut(heidi).length);
+  // 24h re-arm: a hello only lives 24h, so a peer who is still
+  // silent a day later gets a fresh one on the next flush.
+  heidi.app.tick(25 * 3600 * 1000);
+  heidi.ctx.flushPendingHellos();
+  await heidi.app.flush();
+  const heidiMqttHellos = hellosOut(heidi).filter((it) => it.via === 'mqtt');
+  check('hr5 after 24h with the peer still silent, a flush re-sends the hello with a fresh ts',
+    hellosOut(heidi).length === 4 && heidiMqttHellos.length === 2 &&
+    heidiMqttHellos[1].obj.ts === heidi.ctx.Date.now(),
+    'hellos=' + hellosOut(heidi).length + ' ts=' + (heidiMqttHellos[1] && heidiMqttHellos[1].obj.ts) + ' now=' + heidi.ctx.Date.now());
+  // Once the peer has answered in the room, no hello is owed at
+  // all — even if the legs were never sent.
+  const judy = makeMember();
+  const karl = makeMember();
+  check('hr6a Judy and Karl boot E2EE', (await bootMember(judy)) === true && (await bootMember(karl)) === true);
+  takeTransportsDown(judy);
+  const judyDmId = judy.ctx.dmRoomId(judy.pub, karl.pub);
+  judy.ctx.switchDM(karl.pub);
+  judy.ctx.localStorage.setItem('gc_msgs_v1:' + judyDmId, JSON.stringify([
+    { type: 'text', v: 1, id: 'karl-m1', fromId: karl.ctx.myId, name: karl.ctx.myName, ts: judy.ctx.Date.now(), text: 'hi judy' },
+  ]));
+  bringMqttUp(judy);
+  bringNostrUp(judy);
+  judy.ctx.flushPendingHellos();
+  await judy.app.flush();
+  check('hr6 once the peer has answered in the room, no hello is sent even though the legs were never sent',
+    hellosOut(judy).length === 0, JSON.stringify(hellosOut(judy).map((it) => it.via)));
+  // Wiring: the flush must actually be called from the
+  // transport-ready paths (the harness cannot drive the real
+  // mqttConnect/nostrConnect, so this checks the call sites).
+  const helloSrc = extractScript();
+  const mqttOnAt = helloSrc.indexOf("client.on('connect'");
+  const mqttReAt = helloSrc.indexOf("client.on('reconnect'", mqttOnAt);
+  check('hr7 the MQTT connect handler flushes pending hellos',
+    mqttOnAt >= 0 && mqttReAt > mqttOnAt && helloSrc.slice(mqttOnAt, mqttReAt).includes('flushPendingHellos()'));
+  const relayReadyAt = helloSrc.indexOf('function onNostrRelayReady');
+  const subRelayAt = helloSrc.indexOf('function nostrSubscribeRelay', relayReadyAt);
+  check('hr7b the Nostr-relay-ready hook flushes pending hellos',
+    relayReadyAt >= 0 && subRelayAt > relayReadyAt && helloSrc.slice(relayReadyAt, subRelayAt).includes('flushPendingHellos()'));
+  const switchDmAt = helloSrc.indexOf('function switchDM');
+  const leaveDmAt = helloSrc.indexOf('function leaveDM', switchDmAt);
+  check('hr7c opening a DM flushes pending hellos',
+    switchDmAt >= 0 && leaveDmAt > switchDmAt && helloSrc.slice(switchDmAt, leaveDmAt).includes('flushPendingHellos()'));
+
+  // ------------------------------------------------ home list: H1/H2/H3 + cross-window sync (2 Dec 2026)
+  // H1: a stored DM listed twice (same peer, duplicated store entry)
+  // shows once in the home list; same for a duplicated group entry.
+  const PEER_C = 'c'.repeat(64);
+  const dupApp = loadApp({
+    seedLocalStorage: {
+      gc_dms_v1: [
+        { peerPub: PEER_C, roomId: 'dm-' + 'c'.repeat(24) + '-' + 'd'.repeat(24), name: 'Carol', logo: '', code: 'CROL', country: 'in', joinedAt: 0 },
+        { peerPub: PEER_C, roomId: 'dm-' + 'c'.repeat(24) + '-' + 'd'.repeat(24), name: 'Carol', logo: '', code: 'CROL', country: 'in', joinedAt: 0 },
+      ],
+      gc_groups_v1: [
+        { id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 },
+        { id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 },
+      ],
+    },
+  });
+  check('h1b a duplicated DM store entry lists once',
+    dupApp.ctx.homeChats().filter((c) => c.kind === 'dm').length === 1);
+  check('h1c a duplicated group store entry lists once',
+    dupApp.ctx.homeChats().filter((c) => c.id === 'gc-testgroup1').length === 1);
+  // H2: the home list shows a group's real name from its saved meta,
+  // not the stale registry name, without opening the room.
+  const h2App = loadApp({
+    seedLocalStorage: {
+      gc_groups_v1: [{ id: 'gc-testgroup1', name: 'X', logo: '', joinedAt: 0 }],
+      'gc_meta_v1:gc-testgroup1': { name: 'Logo Test', logo: '', ts: 1793000000000, nameTs: 1793000000000, logoTs: 1793000000000 },
+    },
+  });
+  check('h2b the home list shows the saved-meta name, not the stale registry name',
+    h2App.ctx.homeChats().find((c) => c.id === 'gc-testgroup1').name === 'Logo Test');
+  // H3: a row pressed before a re-sort still opens the pressed chat.
+  const h3App = loadApp({
+    seedLocalStorage: {
+      gc_msgs_v1: [textMsg(null, 'hx1', 'hello in X', 'peer1', { ts: 1793000002000, name: 'PeerOne' })],
+      'gc_msgs_v1:gc-testgroup1': [textMsg(null, 'hg1', 'hello in Test Group', 'peer2', { ts: 1793000001000, name: 'PeerTwo' })],
+      gc_groups_v1: [{ id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 }],
+    },
+  });
+  const h3ctx = h3App.ctx;
+  const rowsBefore = homeRows(h3App);
+  check('h3a X sorts first (newer message) before the press',
+    rowsBefore[0].textContent.includes('X') && rowsBefore[1].textContent.includes('Test Group'));
+  h3ctx.$('homeList').dispatch('pointerdown', { target: rowsBefore[0] });
+  h3ctx.storeMessageInRoom('gc-testgroup1', textMsg(null, 'hg2', 'newer test group message', 'peer2', { ts: 1793000003000, name: 'PeerTwo' }));
+  const rowsDuring = homeRows(h3App);
+  check('h3b while the press is active the list does not re-sort under the finger',
+    rowsDuring[0].textContent.includes('X') && rowsDuring[1].textContent.includes('Test Group'));
+  h3ctx.$('homeList').dispatch('pointerup', {});
+  const rowsAfter = homeRows(h3App);
+  check('h3c after release the list re-sorts (Test Group first)',
+    rowsAfter[0].textContent.includes('Test Group') && rowsAfter[1].textContent.includes('X'));
+  // Click the NEW first row (Test Group) WITHOUT ticking the fake
+  // timers — the setTimeout(0) that clears the press capture must
+  // not run first, or the click would resolve by position.
+  h3ctx.$('homeList').dispatch('click', { target: rowsAfter[0] });
+  check('h3d the click opens the pressed row (X), not the row that slid under the pointer',
+    h3ctx.currentGroupId === 'max-global-chat-v1');
+  // C2 (2 Dec 2026): the profile-photo flow must toast, never block
+  // on alert() (a blocking dialog freezes the whole tab on mobile).
+  check('c2b the profile-photo flow toasts instead of blocking on alert()', (() => {
+    const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const handler = src.slice(src.indexOf("$('myPhotoInput').addEventListener('change'"));
+    const block = handler.slice(0, handler.indexOf("this.value='';"));
+    return block.includes("showToast('That photo is too big") && block.includes("showToast('That photo could not be used") && !block.includes('alert(');
+  })());
+  // Cross-window sync: a group added in another window appears in
+  // this window's home list via the storage event (no reload).
+  const stApp = loadApp({ withWindowEvents: true });
+  const stctx = stApp.ctx;
+  const groupsNow = JSON.parse(stApp.ls('gc_groups_v1') || '[]');
+  groupsNow.push({ id: 'gc-testgroup1', name: 'Storage Group', logo: '', joinedAt: 0 });
+  stctx.localStorage.setItem('gc_groups_v1', JSON.stringify(groupsNow));
+  stApp.ctx.dispatchEvent({ type: 'storage', key: 'gc_groups_v1' });
+  check('h3e a group added in another window appears in the home list',
+    stctx.homeChats().some((c) => c.id === 'gc-testgroup1' && c.name === 'Storage Group'));
+
+  // ------------------------------------------------ admin: creator first, assign/remove, stale publish
+  const admApp = loadApp();
+  const actx = admApp.ctx;
+  const newId = actx.createGroup('Admin Test', '');
+  check('a1 the creator of a group is its first admin automatically',
+    actx.admins.some((a) => a.id === actx.myId) && actx.currentGroupId === newId);
+  check('a2 the admin list travels in the meta (published on create)',
+    actx.admins.length === 1 && actx.lastAdminsBy === actx.myId);
+  // A seen member to promote: presence peer + pubkey mapping.
+  const PEER_PUB = 'cc'.repeat(32);
+  actx.peers['peer-dev-1'] = { name: 'PeerOne', lastSeen: actx.Date.now(), code: 'PEER', country: 'in', photo: '' };
+  actx.E2EE.noteMemberPub('peer-dev-1', PEER_PUB);
+  check('a3 an admin can assign another member as admin',
+    actx.addAdmin('peer-dev-1', 'PeerOne') === true && actx.isAdminById('peer-dev-1'));
+  actx.renderMemberList();
+  check('a4 the member list shows no "Make admin" button for a member who already is one',
+    !actx.$('memberList').innerHTML.includes('data-make-admin="peer-dev-1"'));
+  // Add a second non-admin member and check the button shows for them.
+  actx.peers['peer-dev-2'] = { name: 'PeerTwo', lastSeen: actx.Date.now(), code: 'PEE2', country: 'de', photo: '' };
+  actx.renderMemberList();
+  check('a5 the member list shows "Make admin" for a member who is not an admin yet',
+    actx.$('memberList').innerHTML.includes('data-make-admin="peer-dev-2"'));
+  check('a6 an admin can remove another admin',
+    actx.removeAdmin('peer-dev-1') === true && !actx.isAdminById('peer-dev-1'));
+  // Non-admin gate: demote myself, then I cannot assign anyone.
+  check('a7 an admin can remove themselves', actx.removeAdmin(actx.myId) === true);
+  check('a8 once the room has admins, a non-admin cannot change the list',
+    actx.addAdmin('peer-dev-1', 'PeerOne') === false && !actx.isAdminById('peer-dev-1'));
+  // Stale publish: an older adminsTs carrying a different list is ignored.
+  const before = JSON.stringify(actx.admins);
+  actx.applyMeta({
+    v: 1, name: 'Admin Test', ts: actx.Date.now(), admins: [{ id: 'peer-dev-1', name: 'PeerOne' }],
+    adminsTs: (actx.lastAdminsTs || 0) - 1000, adminsBy: 'peer-dev-1',
+  }, actx.Date.now());
+  check('a9 a stale admin-list publish (older adminsTs) never wipes the list',
+    JSON.stringify(actx.admins) === before);
+  // Claim path: an empty list lets the first member claim it.
+  const claimApp = loadApp();
+  const cctx = claimApp.ctx;
+  check('a10 with no admins, the first member can claim admin (legacy X behaviour)',
+    cctx.admins.length === 0 && cctx.claimAdmin() === true && cctx.isAdminById(cctx.myId));
+
+  // ------------------------------------------------ add people: invite via DM
+  const addApp = loadApp();
+  const pctx = addApp.ctx;
+  const gid = pctx.createGroup('Invite Test', '');
+  pctx.peers['peer-dev-9'] = { name: 'Invitee', lastSeen: pctx.Date.now(), code: 'INV1', country: 'in', photo: '' };
+  const INV_PUB = 'dd'.repeat(32);
+  pctx.E2EE.noteMemberPub('peer-dev-9', INV_PUB);
+  pctx.renderAddPeople();
+  check('p1 the Add people section shows the group invite link',
+    pctx.$('addPeopleSection').innerHTML.includes('#g=' + gid));
+  check('p2 the Add people section says honestly there is no global directory',
+    pctx.$('addPeopleSection').innerHTML.includes('no global directory'));
+  const invited = pctx.inviteMemberToGroup('peer-dev-9', INV_PUB);
+  check('p3 inviting a seen member opens a 1-to-1 DM with them',
+    invited === true && pctx.currentGroupId === pctx.dmRoomId(pctx.myNostrPub(), INV_PUB));
+  check('p4 the invite link is sent as a DM message (not into the group)',
+    pctx.messages.some((m) => m.type === 'text' && String(m.text || '').includes('#g=' + gid)));
+  pctx.switchGroup(gid);
+  check('p5 the invite text does not appear in the group itself',
+    !pctx.messages.some((m) => m.type === 'text' && String(m.text || '').includes('#g=' + gid) && m.fromId === pctx.myId));
+
+  // ------------------------------------------------ join validation
+  const jApp = loadApp();
+  const jctx = jApp.ctx;
+  const groupsBefore = JSON.stringify(jctx.groups);
+  check('j1 the Join box rejects any hyphenated string ("not-a-real-link")',
+    jctx.joinGroupById('not-a-real-link') === false && jctx.currentGroupId === 'max-global-chat-v1');
+  check('j2 a rejected join creates no phantom group in the registry',
+    JSON.stringify(jctx.groups) === groupsBefore);
+  check('j3 extractGroupId rejects malformed ids and links',
+    jctx.extractGroupId('not-a-real-link') === null &&
+    jctx.extractGroupId('gc-abc') === null &&
+    jctx.extractGroupId('https://global-chat.is-a.dev/#g=not-a-real-link') === null &&
+    jctx.extractGroupId('') === null);
+  check('j4 extractGroupId accepts a real invite link and a bare real id',
+    jctx.extractGroupId('https://global-chat.is-a.dev/#g=gc-abcdefghij') === 'gc-abcdefghij' &&
+    jctx.extractGroupId('gc-abcdefghij') === 'gc-abcdefghij');
+  check('j5 joining with a real id works',
+    jctx.joinGroupById('gc-abcdefghij') === true && jctx.currentGroupId === 'gc-abcdefghij');
+  const badBoot = loadApp({ locationHash: '#g=not-a-real-link' });
+  check('j6 booting with a malformed #g= link lands on home, not a phantom group',
+    badBoot.ctx.currentGroupId === 'max-global-chat-v1' && badBoot.ctx.currentView === 'home' &&
+    !badBoot.ctx.groups.some((g) => g.id === 'not-a-real-link'));
+
+  // ------------------------------------------------ flag in chat
+  const fApp = loadApp();
+  const fctx = fApp.ctx;
+  // A new message carrying its country inline shows the flag.
+  fctx.addMessage(textMsg(fctx, 'f1', 'hello from India', 'peer-in', { name: 'Indi', country: 'in' }));
+  fctx.renderAll();
+  const b1 = bubble(fctx, 'f1');
+  check('f1 a new message from a profile WITH country data shows the flag in the chat',
+    !!b1 && b1.innerHTML.includes('flags.svg#flag-in'));
+  // A message with no inline country, but a known profile country, shows the flag too.
+  fctx.peers['peer-de'] = { name: 'Deut', lastSeen: fctx.Date.now(), code: 'DEU1', country: 'de', photo: '' };
+  fctx.addMessage(textMsg(fctx, 'f2', 'hello from Germany', 'peer-de', { name: 'Deut' }));
+  fctx.renderAll();
+  const b2 = bubble(fctx, 'f2');
+  check('f2 a message without an inline country falls back to the sender’s known profile country',
+    !!b2 && b2.innerHTML.includes('flags.svg#flag-de'));
+  // No country anywhere: no flag.
+  fctx.addMessage(textMsg(fctx, 'f3', 'hello from nowhere', 'peer-xx', { name: 'NoOne' }));
+  fctx.renderAll();
+  const b3 = bubble(fctx, 'f3');
+  check('f3 a message whose sender has no country shows no flag',
+    !!b3 && !b3.innerHTML.includes('flags.svg#flag-'));
+
+  console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
+  if (failures.length) console.log('Failures:\n - ' + failures.join('\n - '));
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

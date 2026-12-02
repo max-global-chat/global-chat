@@ -1,0 +1,700 @@
+// Base logic suite for ~/workspace/global-chat/index.html
+// Rebuilt 29 Nov 2026 (the /tmp copy was lost in a VM restart): same areas as
+// the original 73-check suite — rendering, Download %, warm-up, stall/retry,
+// history, formatting, uploads, theme/typing — run with: node test.mjs
+import { loadApp } from './harness.mjs';
+import crypto from 'node:crypto';
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond) {
+  if (cond) { pass++; }
+  else { fail++; failures.push(name); console.log('FAIL: ' + name); }
+}
+const sha256hex = (buf) => crypto.createHash('sha256').update(Buffer.from(buf)).digest('hex');
+
+function hostedMsg(ctx, id, over = {}) {
+  return {
+    type: 'hosted-video', v: 1, id, fromId: 'peer1', name: 'PeerOne',
+    ts: ctx.Date.now(), fileName: 'big-video.mp4', fileSize: 34506977, fileType: 'video/mp4',
+    url: 'https://blossom.primal.net/' + 'a'.repeat(64) + '.mp4',
+    thumb: 'data:image/jpeg;base64,AAAA', duration: 45, ...over,
+  };
+}
+function textMsg(ctx, id, text, fromId = 'peer1') {
+  return { type: 'text', v: 1, id, fromId, name: fromId === ctx.myId ? ctx.myName : 'PeerOne', ts: ctx.Date.now(), text };
+}
+function show(ctx, m) {
+  ctx.messages.push(m);
+  ctx.renderAll();
+  return ctx.$('messages').querySelector('.msg[data-mid="' + m.id + '"]');
+}
+function bubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid="' + id + '"]'); }
+function fakeFile(name = 'big-video.mp4', size = 33) {
+  const buf = new ArrayBuffer(size);
+  new Uint8Array(buf).fill(65);
+  return { name, size, type: 'video/mp4', arrayBuffer: async () => buf.slice(0) };
+}
+function pendingUpload(ctx, id, file) {
+  const m = {
+    type: 'hosted-video-pending', v: 1, id, fromId: ctx.myId, name: ctx.myName, ts: ctx.Date.now(),
+    fileName: file.name, fileSize: file.size, fileType: 'video/mp4',
+    thumb: '', duration: 45, uploadState: 'uploading', uploadPct: 0, pending: true,
+  };
+  ctx.pendingUploads[id] = { file, xhr: null, lastStatus: 0, lastLen: 0, paused: false, autoPaused: false };
+  ctx.messages.push(m);
+  ctx.renderAll();
+  return m;
+}
+
+const app = loadApp();
+const ctx = app.ctx;
+
+async function main() {
+  // ---------------------------------------------------------- rendering / meta
+  let w = show(ctx, textMsg(ctx, 't1', 'hello world'));
+  check('r1 text renders sender + text', w && w.textContent.includes('PeerOne') && w.textContent.includes('hello world'));
+
+  const own = textMsg(ctx, 't2', 'mine', ctx.myId);
+  w = show(ctx, own);
+  const meta = w.querySelector('.meta');
+  check('r2 own meta has double-tick SVG, no glyph', meta && meta.innerHTML.includes('<svg') && !meta.innerHTML.includes('✓'));
+
+  const ownPend = textMsg(ctx, 't3', 'pending', ctx.myId); ownPend.pending = true;
+  w = show(ctx, ownPend);
+  const meta3 = w.querySelector('.meta');
+  check('r3 pending meta has clock SVG, no hourglass glyph', meta3 && meta3.innerHTML.includes('<svg') && !w.textContent.includes('⏳'));
+
+  const img = { type: 'image', v: 1, id: 'img1', fromId: 'peer1', name: 'PeerOne', ts: ctx.Date.now(), data: 'data:image/png;base64,AAAA' };
+  w = show(ctx, img);
+  check('r4 image renders img.chat-img', !!w.querySelector('img.chat-img') && w.querySelector('img.chat-img').getAttribute('src') === 'data:image/png;base64,AAAA');
+
+  const vid = { type: 'video', v: 1, id: 'vid1', fromId: 'peer1', name: 'PeerOne', ts: ctx.Date.now(), data: 'data:video/mp4;base64,AAAA', fileName: 'clip.mp4' };
+  w = show(ctx, vid);
+  check('r5 inline video + Download in same bubble', !!w.querySelector('video.chat-video') && !!w.querySelector('[data-dl]'));
+
+  const fc = { type: 'file', v: 1, id: 'f1', fromId: 'peer1', name: 'PeerOne', ts: ctx.Date.now(), fileName: 'movie.mp4', fileSize: 123456 };
+  w = show(ctx, fc);
+  check('r6 file card uses film SVG, no emoji', w.innerHTML.includes('<svg') && !w.textContent.includes('🎬'));
+
+  const hv = hostedMsg(ctx, 'hv1');
+  w = show(ctx, hv);
+  check('r7 hosted thumbnail has SVG play button, no triangle glyph', !!w.querySelector('.hosted-play') && w.querySelector('.hosted-play').innerHTML.includes('<svg') && !w.textContent.includes('▶'));
+
+  const exp = hostedMsg(ctx, 'hv2', { hostedExpired: true });
+  w = show(ctx, exp);
+  check('r8 expired hosted video shows alert SVG note', !!w.querySelector('.hosted-expired') && w.querySelector('.hosted-expired').innerHTML.includes('<svg'));
+
+  const file = fakeFile();
+  const pm = pendingUpload(ctx, 'up1', file);
+  w = bubble(ctx, 'up1');
+  check('r9 pending uploading shows ring + Uploading + Cancel', !!w.querySelector('.up-ring') && w.textContent.includes('Uploading…') && !!w.querySelector('[data-cancel-upload]'));
+
+  // windowed render: 60 more text messages -> DOM holds at most 50 bubbles
+  for (let i = 0; i < 60; i++) ctx.messages.push(textMsg(ctx, 'w' + i, 'msg ' + i));
+  ctx.renderAll();
+  const domCount = ctx.$('messages').querySelectorAll('.msg').length;
+  check('r10 windowed DOM capped at 50 bubbles', domCount === 50);
+  check('r11 pager bar shows when older messages exist', ctx.$('pagerBar').style.display === 'flex');
+  check('r12 day chip rendered', ctx.$('messages').querySelectorAll('.day-chip').length >= 1);
+
+  // ---------------------------------------------------------- Download %
+  const dlMsg = hostedMsg(ctx, 'dl1');
+  show(ctx, dlMsg);
+  let dlBtn = bubble(ctx, 'dl1').querySelector('[data-hosted-dl]');
+  dlBtn.click();
+  let xhr = app.FakeXHR.instances[app.FakeXHR.instances.length - 1];
+  check('d1 download starts disabled + Downloading…', dlBtn.disabled === true && dlBtn.textContent === 'Downloading…');
+  xhr.progress(Math.round(0.5 * 34506977), 0, false);
+  check('d2 progress with unknown total uses fileSize (50% of 34.51 MB)', dlBtn.textContent.includes('50%') && dlBtn.textContent.includes('of 34.51 MB'));
+  check('d3 progress bar width set', (bubble(ctx, 'dl1').querySelector('.progress > div').style.width || '') === '50%');
+  xhr.progress(25, 100, true);
+  check('d4 progress with computable total uses it', dlBtn.textContent.includes('25%'));
+  xhr.progress(Math.round(0.75 * 34506977), 0, false);
+  const beforeWrap = bubble(ctx, 'dl1');
+  ctx.messages.push(textMsg(ctx, 'ping1', 'ping')); // force a re-render mid-download
+  ctx.renderAll();
+  const afterBtn = bubble(ctx, 'dl1').querySelector('[data-hosted-dl]');
+  check('d5 re-render mid-download keeps % on the visible button', afterBtn.textContent.includes('75%') && afterBtn.textContent.includes('25.88 MB of 34.51 MB'));
+  check('d6 re-render restores bar width', (bubble(ctx, 'dl1').querySelector('.progress > div').style.width || '') === '75%');
+  const rec = ctx.hostedDownloads['dl1'];
+  check('d7 record remembers last text + pct', rec && rec._lastText && rec._lastText.includes('75%') && rec._lastPct === 75);
+  check('d8 syncTransferWraps re-points record at fresh node', rec && rec.wrap === bubble(ctx, 'dl1') && rec.wrap !== beforeWrap);
+  xhr.respond(200, '', new Blob(['x']));
+  check('d9 download success resets button + hides bar', afterBtn.disabled === false && afterBtn.textContent === 'Download' && bubble(ctx, 'dl1').querySelector('.progress').style.display === 'none');
+
+  const dl404 = hostedMsg(ctx, 'dl404');
+  show(ctx, dl404);
+  bubble(ctx, 'dl404').querySelector('[data-hosted-dl]').click();
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(404, '');
+  const dl410 = hostedMsg(ctx, 'dl410');
+  show(ctx, dl410);
+  bubble(ctx, 'dl410').querySelector('[data-hosted-dl]').click();
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(410, '');
+  check('d10 404/410 marks video expired', dl404.hostedExpired === true && !!bubble(ctx, 'dl404').querySelector('.hosted-expired') && dl410.hostedExpired === true);
+
+  const dlErr = hostedMsg(ctx, 'dlErr');
+  show(ctx, dlErr);
+  const errBtn = bubble(ctx, 'dlErr').querySelector('[data-hosted-dl]');
+  errBtn.click();
+  const nAnchors = app.doc.createdAnchors.length;
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].fail();
+  check('d12 download error resets button + opens hosted URL fallback', errBtn.disabled === false && errBtn.textContent === 'Download' && app.doc.createdAnchors.length === nAnchors + 1 && app.doc.createdAnchors[nAnchors].href === dlErr.url);
+
+  const dlDup = hostedMsg(ctx, 'dlDup');
+  show(ctx, dlDup);
+  const dupBtn = bubble(ctx, 'dlDup').querySelector('[data-hosted-dl]');
+  const xhrCount = app.FakeXHR.instances.length;
+  dupBtn.click(); dupBtn.click();
+  check('d13 second tap while downloading creates no second XHR', app.FakeXHR.instances.length === xhrCount + 1);
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, '', new Blob(['x']));
+
+  const dlNoUrl = hostedMsg(ctx, 'dlNoUrl', { url: '' });
+  show(ctx, dlNoUrl);
+  const c0 = app.FakeXHR.instances.length;
+  bubble(ctx, 'dlNoUrl').querySelector('[data-hosted-dl]').click();
+  check('d14 download with no url starts nothing', app.FakeXHR.instances.length === c0);
+  const dlExp = hostedMsg(ctx, 'dlExp2', { hostedExpired: true });
+  show(ctx, dlExp);
+  check('d15 expired video has no Download button at all', !bubble(ctx, 'dlExp2').querySelector('[data-hosted-dl]'));
+  const dlPct = hostedMsg(ctx, 'dlPct');
+  show(ctx, dlPct);
+  const pctBtn = bubble(ctx, 'dlPct').querySelector('[data-hosted-dl]');
+  pctBtn.click();
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].progress(Math.round(0.75 * 34506977), 0, false);
+  check('d16 progress text format exact', pctBtn.textContent === 'Downloading 75% · 25.88 MB of 34.51 MB');
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, '', new Blob(['x']));
+
+  // ---------------------------------------------------------- fetch streaming download
+  // The XHR path above is the fallback; the live path is fetch + a
+  // streaming reader, which counts bytes per chunk instead of relying
+  // on XHR progress events (a live retest showed those can go missing
+  // entirely when the file was just played in the same browser).
+  // NOTE: the base app has no fetch global, so these run in a second
+  // app instance loaded with withFetch.
+  const dlApp = loadApp({ withFetch: true });
+  const dlCtx = dlApp.ctx;
+  const SIZE = 34506977;
+  const chunk = (frac) => new Uint8Array(Math.round(frac * SIZE));
+  const fxMsg = hostedMsg(dlCtx, 'fdl1');
+  dlCtx.messages.push(fxMsg);
+  dlCtx.renderAll();
+  const dlBtnF = bubble(dlCtx, 'fdl1').querySelector('[data-hosted-dl]');
+  const xhrCountBefore = dlApp.FakeXHR.instances.length;
+  dlBtnF.click();
+  const dlCall = dlApp.FakeFetch.calls[dlApp.FakeFetch.calls.length - 1];
+  check('f1 fetch path used when fetch exists (no XHR started)', !!dlCall && dlCall.url === fxMsg.url && dlApp.FakeXHR.instances.length === xhrCountBefore);
+  check('f2 fetch download starts disabled + Downloading…', dlBtnF.disabled === true && dlBtnF.textContent === 'Downloading…');
+  dlCall.respond(200, [chunk(0.5), chunk(0.25), chunk(0.25)], { contentLength: String(SIZE) });
+  await dlApp.flush(2);
+  dlCall.step();
+  await dlApp.flush(2);
+  check('f3 streamed chunk shows 50% + MB on the button', dlBtnF.textContent === 'Downloading 50% · 17.25 MB of 34.51 MB');
+  check('f3b streamed chunk sets bar width 50%', (bubble(dlCtx, 'fdl1').querySelector('.progress > div').style.width || '') === '50%');
+  dlCall.step();
+  await dlApp.flush(2);
+  const beforeWrapDl = bubble(dlCtx, 'fdl1');
+  dlCtx.messages.push(textMsg(dlCtx, 'dlping1', 'ping')); // force a re-render mid-download
+  dlCtx.renderAll();
+  const afterBtnDl = bubble(dlCtx, 'fdl1').querySelector('[data-hosted-dl]');
+  check('f4 re-render mid-download keeps % on the visible button', afterBtnDl.textContent === 'Downloading 75% · 25.88 MB of 34.51 MB');
+  check('f4b re-render restores bar width 75%', (bubble(dlCtx, 'fdl1').querySelector('.progress > div').style.width || '') === '75%');
+  check('f4c record re-pointed at fresh node', dlCtx.hostedDownloads['fdl1'] && dlCtx.hostedDownloads['fdl1'].wrap === bubble(dlCtx, 'fdl1') && dlCtx.hostedDownloads['fdl1'].wrap !== beforeWrapDl);
+  dlCall.step();
+  await dlApp.flush(2);
+  dlCall.step(); // done
+  await dlApp.flush(3);
+  check('f5 stream finish resets button + hides bar + drops record', afterBtnDl.disabled === false && afterBtnDl.textContent === 'Download' && bubble(dlCtx, 'fdl1').querySelector('.progress').style.display === 'none' && !dlCtx.hostedDownloads['fdl1']);
+  check('f5b save used a blob anchor with the original name', dlApp.doc.createdAnchors.length > 0 && dlApp.doc.createdAnchors[dlApp.doc.createdAnchors.length - 1].download === 'big-video.mp4');
+
+  const fx404 = hostedMsg(dlCtx, 'fdl404');
+  dlCtx.messages.push(fx404);
+  dlCtx.renderAll();
+  bubble(dlCtx, 'fdl404').querySelector('[data-hosted-dl]').click();
+  const fx404call = dlApp.FakeFetch.calls[dlApp.FakeFetch.calls.length - 1];
+  fx404call.respond(404, []);
+  await dlApp.flush(2);
+  check('f6 fetch 404 marks video expired', fx404.hostedExpired === true && !!bubble(dlCtx, 'fdl404').querySelector('.hosted-expired'));
+
+  const fxErr = hostedMsg(dlCtx, 'fdlErr');
+  dlCtx.messages.push(fxErr);
+  dlCtx.renderAll();
+  const fxErrBtn = bubble(dlCtx, 'fdlErr').querySelector('[data-hosted-dl]');
+  fxErrBtn.click();
+  const fxErrCall = dlApp.FakeFetch.calls[dlApp.FakeFetch.calls.length - 1];
+  const nAnchorsDl = dlApp.doc.createdAnchors.length;
+  fxErrCall.fail();
+  await dlApp.flush(2);
+  check('f7 fetch network error resets button + opens hosted URL fallback', fxErrBtn.disabled === false && fxErrBtn.textContent === 'Download' && dlApp.doc.createdAnchors.length === nAnchorsDl + 1 && dlApp.doc.createdAnchors[nAnchorsDl].href === fxErr.url);
+
+  const dlNoLen = hostedMsg(dlCtx, 'fdlNoLen');
+  dlCtx.messages.push(dlNoLen);
+  dlCtx.renderAll();
+  const dlNoLenBtn = bubble(dlCtx, 'fdlNoLen').querySelector('[data-hosted-dl]');
+  dlNoLenBtn.click();
+  const dlNoLenCall = dlApp.FakeFetch.calls[dlApp.FakeFetch.calls.length - 1];
+  dlNoLenCall.respond(200, [chunk(0.5)], { contentLength: null });
+  await dlApp.flush(2);
+  dlNoLenCall.step();
+  await dlApp.flush(2);
+  check('f8 no Content-Length falls back to message fileSize for the total', dlNoLenBtn.textContent === 'Downloading 50% · 17.25 MB of 34.51 MB');
+  dlNoLenCall.step();
+  await dlApp.flush(2);
+
+  const dlNoReader = hostedMsg(dlCtx, 'fdlNoReader');
+  dlCtx.messages.push(dlNoReader);
+  dlCtx.renderAll();
+  const dlNoReaderBtn = bubble(dlCtx, 'fdlNoReader').querySelector('[data-hosted-dl]');
+  dlNoReaderBtn.click();
+  const dlNoReaderCall = dlApp.FakeFetch.calls[dlApp.FakeFetch.calls.length - 1];
+  dlNoReaderCall.respond(200, [chunk(1)], { noReader: true });
+  await dlApp.flush(3);
+  check('f9 response without a stream still saves via blob()', dlNoReaderBtn.disabled === false && dlNoReaderBtn.textContent === 'Download' && !dlCtx.hostedDownloads['fdlNoReader']);
+
+  // -------------------------------------------------- burst download: paced pump + timer
+  // Live failure (3 runs, just-played video): the Download button never
+  // showed a % — 'Downloading…' straight to 'Download'. The old tests
+  // could not see it: they read textContent directly (never a painted
+  // frame) and the FakeFetch delivers chunks only when the test steps
+  // them. A cache-served body can hand the reader all its chunks
+  // back-to-back, so every progress write happens between paints.
+  // The fix has two parts, both tested here: (1) the pump yields to
+  // the event loop every ~40 ms of pump time, so intermediate values
+  // get paint slots mid-burst; (2) a 150 ms interval re-asserts the
+  // latest known % on the live button, so a value written to a stale
+  // node or overwritten by a re-render is put back.
+  const dlBurst = hostedMsg(dlCtx, 'fdlBurst');
+  dlCtx.messages.push(dlBurst);
+  dlCtx.renderAll();
+  const burstBtn = bubble(dlCtx, 'fdlBurst').querySelector('[data-hosted-dl]');
+  burstBtn.click();
+  const burstCall = dlApp.FakeFetch.calls[dlApp.FakeFetch.calls.length - 1];
+  burstCall.respond(200, [chunk(0.5), chunk(0.25), chunk(0.25)], { contentLength: String(SIZE) });
+  await dlApp.flush(2);
+  burstCall.step(); // 50%
+  await dlApp.flush(2);
+  check('f10a burst: first chunk shows 50%', burstBtn.textContent === 'Downloading 50% · 17.25 MB of 34.51 MB');
+  dlApp.tick(50); // advance the fake clock past the 40 ms pacing threshold
+  burstCall.step(); // 75% — the pump must now YIELD instead of racing on
+  await dlApp.flush(2);
+  check('f10b burst: pump yields mid-burst (download not yet complete)', !!dlCtx.hostedDownloads['fdlBurst'] && burstBtn.textContent === 'Downloading 75% · 25.88 MB of 34.51 MB');
+  check('f10b2 burst: pump has NOT issued the next read yet (waiting on the yield timer)', burstCall.reader._waiters.length === 0);
+  dlApp.tick(1); // fire the yield timer so the pump reads on
+  burstCall.step(); // 100%
+  await dlApp.flush(2);
+  check('f10c burst: 100% shown after the yield', burstBtn.textContent === 'Downloading 100% · 34.51 MB of 34.51 MB');
+  burstCall.step(); // done
+  await dlApp.flush(3);
+  check('f10d burst: finish resets button + drops record', burstBtn.disabled === false && burstBtn.textContent === 'Download' && !dlCtx.hostedDownloads['fdlBurst']);
+  dlApp.tick(500);
+  check('f10e burst: no stale re-assertion after completion', burstBtn.textContent === 'Download');
+
+  const dlTimer = hostedMsg(dlCtx, 'fdlTimer');
+  dlCtx.messages.push(dlTimer);
+  dlCtx.renderAll();
+  const timerBtn = bubble(dlCtx, 'fdlTimer').querySelector('[data-hosted-dl]');
+  const timerWrapBefore = bubble(dlCtx, 'fdlTimer');
+  timerBtn.click();
+  const timerCall = dlApp.FakeFetch.calls[dlApp.FakeFetch.calls.length - 1];
+  timerCall.respond(200, [chunk(0.5), chunk(0.5)], { contentLength: String(SIZE) });
+  await dlApp.flush(2);
+  timerCall.step(); // 50%
+  await dlApp.flush(2);
+  check('f11a timer: 50% shown', timerBtn.textContent === 'Downloading 50% · 17.25 MB of 34.51 MB');
+  timerBtn.textContent = 'Downloading…'; // simulate an overwrite a re-render missed
+  dlApp.tick(200); // the 150 ms interval must re-assert the known 50%
+  check('f11b timer: interval re-asserts % after an overwrite', timerBtn.textContent === 'Downloading 50% · 17.25 MB of 34.51 MB');
+  check('f11c timer: no re-render happened, so only the interval could restore it', dlCtx.hostedDownloads['fdlTimer'] && dlCtx.hostedDownloads['fdlTimer'].wrap === timerWrapBefore);
+  timerCall.step(); // 100% (pump yields: fake clock advanced 200 ms past threshold)
+  await dlApp.flush(2);
+  dlApp.tick(1); // fire the yield timer
+  timerCall.step(); // done
+  await dlApp.flush(3);
+  check('f11d timer: finish resets button + drops record', timerBtn.disabled === false && timerBtn.textContent === 'Download' && !dlCtx.hostedDownloads['fdlTimer']);
+
+  // Same safety net on the XHR fallback path (base app, no fetch):
+  // the interval must re-assert the % there too.
+  const dlTimerX = hostedMsg(ctx, 'dlTimerX');
+  show(ctx, dlTimerX);
+  const timerXBtn = bubble(ctx, 'dlTimerX').querySelector('[data-hosted-dl]');
+  const timerXWrapBefore = bubble(ctx, 'dlTimerX');
+  timerXBtn.click();
+  const timerXXhr = app.FakeXHR.instances[app.FakeXHR.instances.length - 1];
+  timerXXhr.progress(Math.round(0.5 * 34506977), 0, false);
+  check('f12a xhr timer: 50% shown', timerXBtn.textContent.includes('50%'));
+  timerXBtn.textContent = 'Downloading…'; // simulate an overwrite
+  app.tick(200); // the 150 ms interval must re-assert the known 50%
+  check('f12b xhr timer: interval re-asserts % after an overwrite', timerXBtn.textContent.includes('50%'));
+  check('f12c xhr timer: no re-render happened, so only the interval could restore it', ctx.hostedDownloads['dlTimerX'] && ctx.hostedDownloads['dlTimerX'].wrap === timerXWrapBefore);
+  timerXXhr.respond(200, '', new Blob(['x']));
+  check('f12d xhr timer: finish resets button', timerXBtn.disabled === false && timerXBtn.textContent === 'Download');
+
+  // ---------------------------------------------------------- warm-up
+  const warmId = 'warm1', warmUrl = 'https://blossom.primal.net/' + 'b'.repeat(64) + '.mp4';
+  ctx.warmVideo(warmId, warmUrl);
+  check('w1 warmVideo creates pool element, state warming', !!ctx.warmVideos[warmId] && ctx.warmVideos[warmId].state === 'warming' && !!ctx.warmVideos[warmId].el.parentNode);
+  ctx.warmVideo('warm2', warmUrl);
+  ctx.warmVideo('warm3', warmUrl);
+  check('w2 MAX_WARM caps at 2 active, 1 queued', ctx.warmActive === 2 && ctx.warmQueue.length === 1);
+  const warmedEl = ctx.warmVideos[warmId].el;
+  const taken = ctx.takeWarm(warmId);
+  check('w3 takeWarm returns the element + frees slot (queued starts)', taken === warmedEl && !!ctx.warmVideos['warm3'] && ctx.warmActive === 2);
+  ctx.stopWarm('warm2');
+  check('w4 stopWarm removes element + frees slot', !ctx.warmVideos['warm2'] && ctx.warmActive === 1);
+  ctx.stopWarm('warm3');
+
+  const warmMsg = hostedMsg(ctx, 'warmPlay', { url: warmUrl });
+  show(ctx, warmMsg);
+  ctx.warmVideo('warmPlay', warmUrl);
+  const warmed = ctx.warmVideos['warmPlay'].el;
+  bubble(ctx, 'warmPlay').querySelector('[data-play-hosted]').click();
+  const hvEl = bubble(ctx, 'warmPlay').querySelector('video.hosted-video-el');
+  check('w5 play click adopts warmed element and plays', hvEl === warmed && hvEl.paused === false);
+  // observer path: a fresh on-screen hosted video starts warming
+  const obsMsg = hostedMsg(ctx, 'obs1');
+  const obsWrap = show(ctx, obsMsg);
+  app.FakeIO.fire([{ target: obsWrap, isIntersecting: true }]);
+  check('w6 observer fires warmVideo for on-screen video', !!ctx.warmVideos['obs1']);
+  ctx.stopWarm('obs1');
+
+  // ---------------------------------------------------------- stall / retry
+  // Fresh context: a stalled video's failure calls renderAll(), which would
+  // reset any OTHER playing video's stall clock, so these run alone.
+  const stallApp = loadApp();
+  const sctx = stallApp.ctx;
+  const stick = (ms) => stallApp.tick(ms);
+  const stallMsg = hostedMsg(sctx, 'stall1');
+  show(sctx, stallMsg);
+  bubble(sctx, 'stall1').querySelector('[data-play-hosted]').click();
+  let hv1 = bubble(sctx, 'stall1').querySelector('video.hosted-video-el');
+  stick(51000);
+  check('s1 stall with no progress for 45s fails', stallMsg.playFailed === true);
+
+  const stall2 = hostedMsg(sctx, 'stall2');
+  show(sctx, stall2);
+  bubble(sctx, 'stall2').querySelector('[data-play-hosted]').click();
+  let hv2 = bubble(sctx, 'stall2').querySelector('video.hosted-video-el');
+  stick(40000);
+  hv2.dispatch('progress', { target: hv2 });
+  stick(40000);
+  check('s2 progress resets the 45s stall clock', stall2.playFailed !== true);
+  stick(11000);
+  check('s3 stall fails 45s after last progress', stall2.playFailed === true);
+
+  const stall3 = hostedMsg(sctx, 'stall3');
+  show(sctx, stall3);
+  bubble(sctx, 'stall3').querySelector('[data-play-hosted]').click();
+  let hv3 = bubble(sctx, 'stall3').querySelector('video.hosted-video-el');
+  for (let t = 0; t < 12; t++) { stick(10000); hv3.dispatch('progress', { target: hv3 }); }
+  stick(6000);
+  check('s4 absolute 120s cap fails even with steady progress', stall3.playFailed === true);
+
+  const canMsg = hostedMsg(sctx, 'can1');
+  show(sctx, canMsg);
+  bubble(sctx, 'can1').querySelector('[data-play-hosted]').click();
+  let hv4 = bubble(sctx, 'can1').querySelector('video.hosted-video-el');
+  hv4.dispatch('canplay', { target: hv4 });
+  check('s5 canplay clears stall checker + hides Loading', canMsg._canplay === true && bubble(sctx, 'can1').querySelector('.hosted-loading').style.display === 'none');
+
+  const errMsg = hostedMsg(sctx, 'err1');
+  show(sctx, errMsg);
+  bubble(sctx, 'err1').querySelector('[data-play-hosted]').click();
+  let hv5 = bubble(sctx, 'err1').querySelector('video.hosted-video-el');
+  hv5.dispatch('error', { target: hv5 });
+  check('s6 video error shows retry branch', errMsg.playFailed === true && !!bubble(sctx, 'err1').querySelector('[data-retry-play]'));
+  bubble(sctx, 'err1').querySelector('[data-retry-play]').click();
+  check('s7 retry-play clears failure, stays playing', errMsg.playFailed === false && errMsg.playing === true && !!bubble(sctx, 'err1').querySelector('video.hosted-video-el'));
+  check('s8 playback error never marks expired', errMsg.hostedExpired !== true);
+
+  // ---------------------------------------------------------- history / names
+  const histApp = loadApp();
+  const hctx = histApp.ctx;
+  for (let i = 0; i < 150; i++) hctx.messages.push(textMsg(hctx, 'h' + i, 'x'));
+  hctx.saveHistory();
+  const saved = JSON.parse(histApp.ls('gc_msgs_v1'));
+  check('h1 saveHistory caps at 100', saved.length === 100);
+  hctx.messages.push({ type: 'image', v: 1, id: 'big1', fromId: 'peer1', name: 'P', ts: hctx.Date.now(), data: 'x'.repeat(30000) });
+  hctx.saveHistory();
+  const saved2 = JSON.parse(histApp.ls('gc_msgs_v1'));
+  const bigSaved = saved2.find((m) => m.id === 'big1');
+  check('h2 saveHistory strips big data URLs, marks mediaDropped', bigSaved && bigSaved.data === '' && bigSaved.mediaDropped === true);
+  hctx.messages.push({ type: 'hosted-video-pending', v: 1, id: 'pend9', fromId: hctx.myId, name: 'Me', ts: hctx.Date.now(), fileName: 'v.mp4', fileSize: 1, uploadState: 'uploading', uploadPct: 0 });
+  hctx.saveHistory();
+  const saved3 = JSON.parse(histApp.ls('gc_msgs_v1'));
+  check('h3 saveHistory skips pending uploads', !saved3.some((m) => m.id === 'pend9'));
+  const transient = hostedMsg(hctx, 'tr1', { playing: true, playFailed: true });
+  hctx.messages.push(transient);
+  hctx.saveHistory();
+  const saved4 = JSON.parse(histApp.ls('gc_msgs_v1'));
+  const trSaved = saved4.find((m) => m.id === 'tr1');
+  check('h4 saveHistory strips transient playback flags', trSaved && !('playing' in trSaved) && !('playFailed' in trSaved));
+  const n0 = hctx.messages.length;
+  hctx.addMessage(textMsg(hctx, 'dup1', 'once'));
+  hctx.addMessage(textMsg(hctx, 'dup1', 'twice'));
+  check('h5 addMessage de-dupes identical id', hctx.messages.length === n0 + 1);
+  hctx.addMessage({ type: 'image', v: 1, id: 'stub1', fromId: 'peer1', name: 'P', ts: hctx.Date.now(), data: '', mediaDropped: true });
+  hctx.addMessage({ type: 'image', v: 1, id: 'stub1', fromId: 'peer1', name: 'P', ts: hctx.Date.now(), data: 'data:image/png;base64,ZZZZ' });
+  check('h6 addMessage replaces media stub with full event', hctx.messages.filter((m) => m.id === 'stub1').length === 1 && hctx.messages.find((m) => m.id === 'stub1').data === 'data:image/png;base64,ZZZZ');
+
+  // ---------------------------------------------------------- message ordering (chronological store)
+  // Live 29 Nov 2026: a message with ✓✓ on the sender never appeared for the
+  // receiver — the store was never sorted by ts (local stubs chronological,
+  // Nostr backfill newest-first), so the "latest 50" window could exclude the
+  // newest messages and the prune could drop new ones instead of old ones.
+  const oapp = loadApp();
+  const octx = oapp.ctx;
+  /* The 30-day retention rule judges a message by its ts: a ts from
+     1970 is long expired. These ordering tests use small ts values
+     only as sort keys, so base them on the (fake) now. */
+  const O0 = octx.Date.now() - 100000;
+  const omsg = (id, ts) => ({ type: 'text', v: 1, id, fromId: 'peer1', name: 'PeerOne', ts, text: 'm-' + id });
+  const oids = () => octx.messages.map((m) => m.id);
+  const domIds = () => octx.$('messages').querySelectorAll('.msg').map((n) => n.getAttribute('data-mid'));
+  octx.addMessage(omsg('o-a', O0 + 3000));
+  octx.addMessage(omsg('o-b', O0 + 1000));
+  octx.addMessage(omsg('o-c', O0 + 2000));
+  check('o1 addMessage keeps the store sorted by ts (out-of-order arrivals)',
+    JSON.stringify(oids()) === JSON.stringify(['o-b', 'o-c', 'o-a']));
+  // backfill newest-first, then a live arrival: store and rendered list stay chronological
+  octx.addMessage(omsg('o-d', O0 + 5000));
+  octx.addMessage(omsg('o-e', O0 + 4000));
+  octx.addMessage(omsg('o-f', O0 + 6000));
+  check('o2 backfill newest-first + live arrival still sorted',
+    JSON.stringify(oids()) === JSON.stringify(['o-b', 'o-c', 'o-a', 'o-e', 'o-d', 'o-f']));
+  oapp.tick(300); // flush the 250ms render batch
+  check('o2b rendered bubbles read chronologically after mixed-order arrivals',
+    JSON.stringify(domIds()) === JSON.stringify(['o-b', 'o-c', 'o-a', 'o-e', 'o-d', 'o-f']));
+  // 55 more, newest-first (backfill shape), then an oldest straggler arriving last
+  for (let i = 54; i >= 0; i--) octx.addMessage(omsg('o-w' + i, O0 + 7000 + i * 100));
+  octx.addMessage(omsg('o-old', O0 + 500));
+  oapp.tick(300);
+  check('o3 newest message is in the latest window after mixed-order arrivals',
+    octx.messages.length === 62 && octx.messages[octx.messages.length - 1].id === 'o-w54' &&
+    !!octx.$('messages').querySelector('.msg[data-mid="o-w54"]'));
+  check('o3b oldest straggler arriving last lands at the front of the store, outside the window',
+    octx.messages[0].id === 'o-old' && !octx.$('messages').querySelector('.msg[data-mid="o-old"]'));
+  check('o3c window still shows the latest 50 in chronological order',
+    domIds().length === 50 && domIds()[0] === 'o-w5' && domIds()[49] === 'o-w54');
+  // quote jump still finds the original after mixed-order insertion
+  check('o4 jumpToMessage finds the original by id in a reordered store',
+    octx.jumpToMessage('o-b') === true && octx.windowEnd === 2 &&
+    !!octx.$('messages').querySelector('.msg[data-mid="o-b"]') &&
+    octx.$('messages').querySelector('.msg[data-mid="o-b"]').classList.contains('flash'));
+  octx.windowEnd = octx.messages.length; octx.atLatest = true; octx.renderAll();
+  // prune drops the OLDEST by ts, not by array position
+  const papp = loadApp();
+  const pctx = papp.ctx;
+  for (let i = 0; i < 200; i++) pctx.addMessage(omsg('o-p' + i, O0 + 100 + i));
+  pctx.addMessage(omsg('o-straggler', O0 + 50));
+  check('o5 prune drops an old straggler, not a new message',
+    pctx.messages.length === 200 && !pctx.messages.some((m) => m.id === 'o-straggler') &&
+    pctx.messages[0].ts === O0 + 100);
+  pctx.addMessage(omsg('o-new', O0 + 1000));
+  check('o5b prune drops the oldest by ts when a new message arrives at a full store',
+    pctx.messages.length === 200 && pctx.messages[0].ts === O0 + 101 &&
+    pctx.messages[pctx.messages.length - 1].id === 'o-new');
+  // equal timestamps keep arrival order (stable insertion)
+  const qapp = loadApp();
+  const qctx = qapp.ctx;
+  qctx.addMessage(omsg('o-eq1', O0 + 5000));
+  qctx.addMessage(omsg('o-eq2', O0 + 5000));
+  qctx.addMessage(omsg('o-eq3', O0 + 5000));
+  check('o6 equal timestamps keep arrival order',
+    JSON.stringify(qctx.messages.map((m) => m.id)) === JSON.stringify(['o-eq1', 'o-eq2', 'o-eq3']));
+
+  // Boot-load repair (live 29 Nov 2026): the Mx photo from 04:58 AM sat
+  // at the very bottom of the list, after the 05:57 PM messages, on every
+  // boot — the pre-fix build had appended it at the end of the saved array
+  // (late backfill, plain push) and nothing ever re-sorted it. Seed the
+  // stubs in exactly that old-build order and check the boot sort repairs it.
+  const bootApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([
+    omsg('o-b1', O0 + 1100), omsg('o-b2', O0 + 1200), omsg('o-b3', O0 + 1300), omsg('o-b4', O0 + 1700), omsg('o-b5', O0 + 1757),
+    { type: 'image', v: 1, id: 'o-mxphoto', fromId: 'Mx', name: 'Mx', ts: O0 + 1045, data: '', mediaDropped: true },
+  ]) } });
+  const bootCtx = bootApp.ctx;
+  bootApp.tick(300);
+  check('o7 boot-load sorts unsorted stubs: old photo lands in its chronological spot, not last',
+    JSON.stringify(bootCtx.messages.map((m) => m.id)) ===
+    JSON.stringify(['o-mxphoto', 'o-b1', 'o-b2', 'o-b3', 'o-b4', 'o-b5']) &&
+    JSON.stringify(bootCtx.$('messages').querySelectorAll('.msg').map((n) => n.getAttribute('data-mid'))) ===
+    JSON.stringify(['o-mxphoto', 'o-b1', 'o-b2', 'o-b3', 'o-b4', 'o-b5']));
+  // ...and saveHistory then writes the repaired order back, so the fix sticks
+  bootCtx.addMessage(omsg('o-b6', O0 + 1800));
+  const bootSaved = JSON.parse(bootApp.ls('gc_msgs_v1'));
+  check('o7b saveHistory writes the boot-repaired order (photo first, newest last)',
+    JSON.stringify(bootSaved.map((m) => m.id)) ===
+    JSON.stringify(['o-mxphoto', 'o-b1', 'o-b2', 'o-b3', 'o-b4', 'o-b5', 'o-b6']));
+
+  // A message with no ts at all (live id 'hist-2', a text message with no ts
+  // field) used to float to the end and show a different clock time on every
+  // render. Via Nostr it now takes the relay event's created_at as its ts.
+  const napp = loadApp();
+  const nctx = napp.ctx;
+  nctx.addMessage(omsg('o-n1', 1795901000000));
+  nctx.addMessage(omsg('o-n2', 1795902000000));
+  nctx.handleNostrEvent({
+    kind: 1,
+    tags: [['g', 'max-global-chat-v1'], ['c', 'messages']],
+    content: JSON.stringify({ type: 'text', v: 1, id: 'hist-2', fromId: 'peerX', name: 'Someone', text: 'history test msg 2' }),
+    created_at: 1795901070,
+  });
+  const hist2 = nctx.messages.find((m) => m.id === 'hist-2');
+  check('o8 ts-less Nostr event takes created_at as its ts and sorts to its true spot, not the end',
+    hist2 && hist2.ts === 1795901070000 &&
+    JSON.stringify(nctx.messages.map((m) => m.id)) === JSON.stringify(['o-n1', 'hist-2', 'o-n2']));
+
+  // A stub saved without a ts is re-placed when the full event arrives
+  // with one (de-dupe re-insert, not replace-in-place).
+  // Seeded out of order on purpose, so the checks discriminate: on the
+  // pre-fix code the boot order stays as seeded and the re-insert never
+  // happens, so o9a/o9b both fail there.
+  const tsApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([
+    omsg('o-t3', O0 + 3000),
+    omsg('o-t1', O0 + 1000),
+    { type: 'text', v: 1, id: 'o-t2', fromId: 'peer1', name: 'PeerOne', text: 'no-ts stub' },
+  ]) } });
+  const tsCtx = tsApp.ctx;
+  check('o9a no-ts stub sorts to the front at boot (time unknown, never the bottom)',
+    JSON.stringify(tsCtx.messages.map((m) => m.id)) === JSON.stringify(['o-t2', 'o-t1', 'o-t3']));
+  tsCtx.addMessage(omsg('o-t2', O0 + 2000));
+  check('o9b stub with no ts is re-inserted at its true spot when the full event arrives with a ts',
+    JSON.stringify(tsCtx.messages.map((m) => m.id)) === JSON.stringify(['o-t1', 'o-t2', 'o-t3']) &&
+    tsCtx.messages.filter((m) => m.id === 'o-t2').length === 1);
+  const tsSaved = JSON.parse(tsApp.ls('gc_msgs_v1'));
+  check('o9c the learned ts is persisted (stub no longer ts-less in saved history)',
+    tsSaved.find((m) => m.id === 'o-t2').ts === O0 + 2000);
+
+  // A media stub whose full event carries a different ts is re-inserted
+  // too, instead of being replaced in place at the wrong position.
+  // Seeded out of order on purpose, so o10b discriminates: on the
+  // pre-fix code the in-place replace keeps the seeded order.
+  const mvApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([
+    omsg('o-v3', O0 + 3000),
+    omsg('o-v1', O0 + 1000),
+    { type: 'image', v: 1, id: 'o-v2', fromId: 'peer1', name: 'P', ts: O0 + 5000, data: '', mediaDropped: true },
+  ]) } });
+  const mvCtx = mvApp.ctx;
+  check('o10a media stub boots to its saved-ts spot (last, ts 5000)',
+    JSON.stringify(mvCtx.messages.map((m) => m.id)) === JSON.stringify(['o-v1', 'o-v3', 'o-v2']));
+  mvCtx.addMessage({ type: 'image', v: 1, id: 'o-v2', fromId: 'peer1', name: 'P', ts: O0 + 2000, data: 'data:image/png;base64,ZZZZ' });
+  const mvGot = mvCtx.messages.find((m) => m.id === 'o-v2');
+  check('o10b media stub with a different ts is re-inserted chronologically, with its media',
+    JSON.stringify(mvCtx.messages.map((m) => m.id)) === JSON.stringify(['o-v1', 'o-v2', 'o-v3']) &&
+    mvGot && mvGot.data === 'data:image/png;base64,ZZZZ');
+
+  const nA = hctx.makeRandomName(), nB = hctx.makeRandomName();
+  check('h7 random names unique + match pattern', nA !== nB && /^[A-Z][a-z]+[A-Z][a-z]+-\d{4}$/.test(nA));
+  check('h8 fmtSize formats', hctx.fmtSize(34506977) === '34.51 MB' && hctx.fmtSize(1024) === '1.0 KB' && hctx.fmtSize(999) === '999 B');
+
+  // ---------------------------------------------------------- utils
+  check('u1 fmtDuration formats', ctx.fmtDuration(45) === '0:45' && ctx.fmtDuration(3661) === '61:01' && ctx.fmtDuration(0) === '0:00');
+  check('u2 esc escapes HTML', ctx.esc('<a href="x">&\'') === '&lt;a href=&quot;x&quot;&gt;&amp;&#39;');
+  const uids = new Set(); for (let i = 0; i < 100; i++) uids.add(ctx.uid());
+  check('u3 uid unique across 100 calls', uids.size === 100);
+  check('u4 mediaTypeOf detects video/audio', ctx.mediaTypeOf({ fileType: 'video/mp4' }) === 'video' && ctx.mediaTypeOf({ fileName: 'song.mp3' }) === 'audio' && ctx.mediaTypeOf({ fileName: 'doc.pdf' }) === '');
+  const sendApp = loadApp();
+  const sendCtx = sendApp.ctx;
+  sendCtx.$('msgInput').value = 'x'.repeat(5000);
+  sendCtx.sendText();
+  sendApp.tick(10);
+  const sent = sendCtx.messages[sendCtx.messages.length - 1];
+  check('u5 sendText caps text at 4000 chars + queues offline', sent && sent.text.length === 4000 && sendCtx.outbox.length >= 1);
+
+  // ---------------------------------------------------------- uploads
+  const upFile = fakeFile();
+  const upMsg = pendingUpload(ctx, 'up2', upFile);
+  ctx.uploadFailed(upMsg, 0, 0);
+  check('p1 uploadFailed sets failed state + retry button', upMsg.uploadState === 'failed' && !!bubble(ctx, 'up2').querySelector('[data-retry-upload]'));
+
+  const upMsg2 = pendingUpload(ctx, 'up3', fakeFile());
+  ctx.cancelHostedUpload(upMsg2);
+  check('p2 cancelHostedUpload removes message + record', !ctx.messages.some((m) => m.id === 'up3') && !ctx.pendingUploads['up3'] && !bubble(ctx, 'up3'));
+
+  const upFile3 = fakeFile();
+  const upMsg3 = pendingUpload(ctx, 'up4', upFile3);
+  upMsg3.uploadState = 'failed';
+  ctx.renderAll();
+  bubble(ctx, 'up4').querySelector('[data-retry-upload]').click();
+  await app.flush();
+  let putXhr = app.FakeXHR.instances[app.FakeXHR.instances.length - 1];
+  check('p3 retryHostedUpload restarts a PUT upload', upMsg3.uploadState === 'uploading' && putXhr && putXhr.method === 'PUT' && putXhr.url === 'https://blossom.primal.net/upload' && String(putXhr.headers.Authorization || '').startsWith('Nostr '));
+  const buf3 = await upFile3.arrayBuffer();
+  const hex3 = sha256hex(buf3);
+  ctx.savePendingUploadRecord(upMsg3);
+  putXhr.respond(200, JSON.stringify({ url: 'https://blossom.primal.net/' + hex3 + '.mp4', sha256: hex3 }));
+  await app.flush();
+  check('p4 upload success publishes hosted-video + drops pending record', upMsg3.type === 'hosted-video' && upMsg3.url === 'https://blossom.primal.net/' + hex3 + '.mp4' && !ctx.pendingUploads['up4'] && !(JSON.parse(ctx.localStorage.getItem('gc_pending_uploads') || '[]').some((r) => r.id === 'up4')));
+
+  const upFile4 = fakeFile();
+  const upMsg4 = pendingUpload(ctx, 'up5', upFile4);
+  ctx.uploadHostedVideo(upMsg4);
+  await app.flush();
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, JSON.stringify({ url: 'https://evil.example.com/x.mp4', sha256: '00' }));
+  await app.flush();
+  check('p5 upload rejects wrong-host URL', upMsg4.uploadState === 'failed');
+
+  const upFile5 = fakeFile();
+  const upMsg5 = pendingUpload(ctx, 'up6', upFile5);
+  ctx.uploadHostedVideo(upMsg5);
+  await app.flush();
+  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, JSON.stringify({ url: 'https://blossom.primal.net/' + 'f'.repeat(64) + '.mp4', sha256: 'f'.repeat(64) }));
+  await app.flush();
+  check('p6 upload rejects hash mismatch', upMsg5.uploadState === 'failed');
+
+  const upMsg6 = pendingUpload(ctx, 'up7', fakeFile());
+  upMsg6.uploadPct = 50;
+  ctx.updateUploadRing(upMsg6);
+  const fg = bubble(ctx, 'up7').querySelector('.up-ring-fg');
+  check('p7 updateUploadRing moves the ring', fg && fg.style.strokeDashoffset === '81.7');
+
+  const upFile7 = fakeFile('clip.mp4', 10);
+  const upMsg7 = pendingUpload(ctx, 'up8', upFile7);
+  const beforeOffers = ctx.messages.filter((m) => m.type === 'file-offer').length;
+  ctx.fallbackToDirectTransfer(upMsg7);
+  check('p8 fallback removes pending + creates file-offer', !ctx.messages.some((m) => m.id === 'up8') && ctx.messages.filter((m) => m.type === 'file-offer').length === beforeOffers + 1);
+
+  // ---------------------------------------------------------- theme / typing / meta
+  ctx.applyTheme('dark');
+  check('t1 dark theme sets data-theme + Night vision shows On in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'dark' && ctx.$('hdrMenuNightState').textContent === 'On' && ctx.$('hdrMenuNight').classList.contains('active'));
+  ctx.applyTheme('light');
+  check('t2 light theme sets Night vision Off in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'light' && ctx.$('hdrMenuNightState').textContent === 'Off' && !ctx.$('hdrMenuNight').classList.contains('active'));
+  ctx.typers = { peer1: { name: 'PeerOne', ts: Date.now() } };
+  ctx.renderTyping();
+  check('t3 renderTyping shows typer name', ctx.$('typingBar').textContent.includes('PeerOne'));
+  ctx.typers = {};
+  ctx.renderTyping();
+  check('t4 renderTyping clears when nobody types', ctx.$('typingBar').textContent === '');
+  ctx.applyMeta({ name: 'New Name', logo: '' }, Date.now());
+  check('t5 applyMeta updates group name + header', ctx.groupName === 'New Name' && ctx.$('groupName').textContent === 'New Name');
+  const themeApp = loadApp({ seedLocalStorage: { gc_theme: 'dark' } });
+  check('t6 initTheme follows stored theme', themeApp.ctx.document.documentElement.getAttribute('data-theme') === 'dark');
+
+  // ---------------------------------------------------------- misc
+  const offer = { type: 'file-offer', v: 1, id: 'off1', fileId: 'f_off1', fromId: 'peer1', name: 'PeerOne', ts: ctx.Date.now(), fileName: 'clip.mp4', fileSize: 1000, fileType: 'video/mp4', thumb: 'data:image/jpeg;base64,AAAA' };
+  const ow = show(ctx, offer);
+  const inserted = ctx.insertMediaPlayer(ow, offer, 'blob:fake1');
+  check('m1 insertMediaPlayer creates video + hides thumbnail', !!inserted && inserted.tagName === 'VIDEO' && ow.querySelector('.offer-thumb').style.display === 'none');
+  const expMsg = hostedMsg(ctx, 'exp9');
+  show(ctx, expMsg);
+  ctx.markHostedExpired(expMsg);
+  check('m2 markHostedExpired sets flag + renders note', expMsg.hostedExpired === true && !!bubble(ctx, 'exp9').querySelector('.hosted-expired'));
+  const rmMsg = textMsg(ctx, 'rm1', 'bye');
+  show(ctx, rmMsg);
+  ctx.removeMessageById('rm1');
+  check('m3 removeMessageById removes from store + DOM', !ctx.messages.some((m) => m.id === 'rm1') && !bubble(ctx, 'rm1'));
+
+  const floodApp = loadApp();
+  const fctx = floodApp.ctx;
+  for (let i = 0; i < 50; i++) fctx.addMessage(textMsg(fctx, 'fl' + i, 'flood ' + i));
+  floodApp.tick(300);
+  check('m4 flood of 50 shows the flood banner', fctx.$('floodBanner').style.display === 'block' && fctx.$('floodBanner').textContent.includes('50'));
+
+  const seedApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([textMsg(ctx, 's1', 'saved one'), textMsg(ctx, 's2', 'saved two')]) } });
+  check('m5 boot loads saved history from localStorage', seedApp.ctx.messages.length === 2);
+
+  console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
+  if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(2); });

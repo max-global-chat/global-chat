@@ -1,0 +1,629 @@
+// E2EE harness tests — Signal Protocol Sender Keys through the real app.
+// Two (sometimes three) app instances share one self-built signal-wasm
+// module (the vendored repo-root files) and real nostr-tools; their
+// transports are stubbed per instance and delivery is simulated by
+// calling the receiving instance's own ingress functions /
+// handleNostrEvent, exactly as the MQTT callback and the Nostr
+// subscription would.
+//
+// Run: node test-e2ee.mjs   (exit 0 = all checks pass)
+import { loadApp } from './harness.mjs';
+import { readFileSync } from 'node:fs';
+import { initSync } from '../signal_wasm.js';
+import * as Sig from '../signal_wasm.js';
+import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from '../tools/e2ee-prototype/node_modules/nostr-tools/lib/esm/index.js';
+import { webcrypto } from 'node:crypto';
+
+initSync({ module: readFileSync(new URL('../signal_wasm_bg.wasm', import.meta.url)) });
+
+const TOPIC = 'max-global-chat-v1';
+let pass = 0, fail = 0; const failures = [];
+function check(name, cond, extra = '') {
+  if (cond) { pass++; console.log('PASS: ' + name); }
+  else { fail++; failures.push(name); console.log('FAIL: ' + name + (extra ? ' — ' + extra : '')); }
+}
+const b64 = (u8) => Buffer.from(u8).toString('base64');
+function bubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid="' + id + '"]'); }
+
+// One member: an app instance with real crypto, a Nostr key, and
+// stubbed transports that record everything it publishes.
+function makeMember() {
+  const app = loadApp({ withWindowEvents: true });
+  const ctx = app.ctx;
+  ctx.crypto.subtle = webcrypto.subtle;   // the harness fake has digest only; AES-GCM needs the real one
+  ctx.E2EE_WASM = Sig;
+  // Real nostr-tools, realm-bridged: the app runs in a vm context whose
+  // Object differs from Node's, and nostr-tools validates events with
+  // `obj instanceof Object`. A JSON round-trip re-homes the event into
+  // this realm before nostr-tools touches it (production is single-realm,
+  // so this is a harness-only bridge, not an app workaround).
+  const realm = (ev) => JSON.parse(JSON.stringify(ev));
+  ctx.NostrTools = {
+    generateSecretKey, getPublicKey,
+    finalizeEvent: (ev, sk) => finalizeEvent(realm(ev), sk),
+    verifyEvent: (ev) => verifyEvent(realm(ev)),
+  };
+  const sk = generateSecretKey();
+  ctx.nostrSk = sk;
+  // The harness has no MQTT broker: stub a connected client so the
+  // plaintext (v1) send path can publish. The E2EE path publishes
+  // directly and does not need it.
+  ctx.client = { connected: true };
+  const out = [];
+  ctx.publish = (topic, obj) => { out.push({ via: 'mqtt', topic, obj }); return true; };
+  ctx.nostrPublish = (chan, obj) => { out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+  ctx.nostrPublishEventToRelays = (ev, relays) => { out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+  return { app, ctx, out, sk, pub: getPublicKey(sk) };
+}
+async function bootMember(m) {
+  const ok = await m.ctx.E2EE.boot();
+  await m.app.flush();
+  return ok;
+}
+// Take (and remove) only the items matching `topic`; the rest stay queued.
+function takeOut(m, topic) {
+  const got = [], kept = [];
+  for (const it of m.out.splice(0)) { if (!topic || it.topic === topic) got.push(it); else kept.push(it); }
+  m.out.push(...kept);
+  return got;
+}
+function nostrEv(ctx, chan, obj, sk) {
+  return finalizeEvent({ kind: 1, created_at: Math.floor(ctx.Date.now() / 1000), tags: [['g', TOPIC], ['c', chan]], content: JSON.stringify(obj) }, sk);
+}
+
+const alice = makeMember();
+const bob = makeMember();
+const carol = makeMember();
+
+// --- 1. Boot ------------------------------------------------------------
+check('e1a Alice boots with real WASM + Nostr key', (await bootMember(alice)) === true && alice.ctx.E2EE.isBooted());
+check('e1b Alice identity is bound to her Nostr pubkey', alice.ctx.E2EE.myPubHex() === alice.pub);
+check('e1c Alice has a fresh distribution id after boot', typeof alice.ctx.E2EE._debug.distId() === 'string' && alice.ctx.E2EE._debug.distId().length > 0);
+check('e1d Bob boots too', (await bootMember(bob)) === true);
+check('e1e Carol boots too', (await bootMember(carol)) === true);
+
+// --- 2. Key bundles ------------------------------------------------------
+const aliceBundleEv = takeOut(alice, TOPIC + '/keybundle')[0];
+check('e2a Alice published a signed key-bundle event (MQTT)', !!aliceBundleEv && verifyEvent(aliceBundleEv.obj) === true);
+check('e2b bundle binds the Signal identity to the Nostr pubkey',
+  aliceBundleEv && JSON.parse(aliceBundleEv.obj.content).nostrPub === alice.pub &&
+  JSON.parse(aliceBundleEv.obj.content).preKeys.length === 0 &&
+  !!JSON.parse(aliceBundleEv.obj.content).signedPreKey && !!JSON.parse(aliceBundleEv.obj.content).kyberPreKey);
+const bobBundleEv = takeOut(bob, TOPIC + '/keybundle')[0];
+check('e2c Bob published a signed key-bundle event too', !!bobBundleEv && verifyEvent(bobBundleEv.obj) === true);
+
+// Tampered bundle: same event, swapped identity key — must fail verification.
+const tampered = JSON.parse(JSON.stringify(aliceBundleEv.obj));
+const tc = JSON.parse(tampered.content);
+tc.identityKey = b64(new Uint8Array(33).fill(9));
+tampered.content = JSON.stringify(tc);
+check('e2d tampered bundle fails Nostr signature verification', verifyEvent(tampered) === false);
+
+// --- 3. Bundle exchange + safety numbers ----------------------------------
+await bob.ctx.E2EE.ingressKeyBundle(aliceBundleEv.obj, 'mqtt');
+await alice.ctx.E2EE.ingressKeyBundle(bobBundleEv.obj, 'mqtt');
+await alice.app.flush(); await bob.app.flush();
+check('e3a Bob holds Alice’s verified bundle', !!bob.ctx.E2EE.bundles()[alice.pub]);
+check('e3b Alice holds Bob’s verified bundle', !!alice.ctx.E2EE.bundles()[bob.pub]);
+const snAB = alice.ctx.E2EE.safetyNumber(bob.pub);
+const snAB2 = alice.ctx.E2EE.safetyNumber(bob.pub);
+check('e3c safety number is a 60-digit string, stable across recompute',
+  /^\d{60}$/.test(snAB || '') && snAB === snAB2, snAB);
+const carolBundleEv = takeOut(carol, TOPIC + '/keybundle')[0];
+await alice.ctx.E2EE.ingressKeyBundle(carolBundleEv.obj, 'mqtt');
+const snAC = alice.ctx.E2EE.safetyNumber(carol.pub);
+check('e3d safety number differs per contact', !!snAC && snAC !== snAB);
+check('e3e short Nostr fingerprint is shown for a member',
+  typeof alice.ctx.E2EE.fingerprint(bob.pub) === 'string' && alice.ctx.E2EE.fingerprint(bob.pub).length > 10);
+
+// --- 4. Encrypted send: envelope shape + no plaintext on the wire --------
+alice.ctx.e2eeOn = true; bob.ctx.e2eeOn = true;
+alice.ctx.sendMessage({ type: 'text', text: 'hello encrypted, this is secret' });
+alice.app.tick(10); await alice.app.flush();
+const msgOut = takeOut(alice, TOPIC + '/messages');
+const env = msgOut.length ? msgOut[msgOut.length - 1].obj : null;
+check('e4a Alice published a v2 envelope (not plaintext)',
+  !!env && env.v === 2 && env.enc === 1 && env.from === alice.pub &&
+  typeof env.dist === 'string' && typeof env.skm === 'string' && env.skm.length > 10, JSON.stringify(env || null).slice(0, 120));
+check('e4b the plaintext never appears on the wire',
+  !!env && !JSON.stringify(alice.out).includes('hello encrypted') && !JSON.stringify(msgOut).includes('hello encrypted'));
+check('e4c Alice’s local echo shows the lock (marked encrypted)',
+  alice.ctx.messages.some((m) => m.text === 'hello encrypted, this is secret' && m._e2ee === true));
+const keydists = takeOut(alice, TOPIC + '/keydist');
+check('e4d Alice distributed her sender key to Bob before sending',
+  keydists.some((k) => k.obj && k.obj.to === bob.pub && k.obj.from === alice.pub && typeof k.obj.body === 'string'));
+
+// --- 5. Decrypt on receipt (MQTT path) -------------------------------------
+for (const k of keydists) await bob.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await bob.ctx.E2EE.ingressEnvelope(env, 'mqtt');
+await bob.app.flush();
+const bobMsg = bob.ctx.messages.find((m) => m.text === 'hello encrypted, this is secret');
+check('e5a Bob decrypted Alice’s message (MQTT ingress)', !!bobMsg && bobMsg._e2ee === true && bobMsg.fromId === alice.ctx.myId);
+check('e5b Bob’s copy carries Alice’s display name', !!bobMsg && bobMsg.name === alice.ctx.myName);
+
+// --- 6. Nostr path + duplicate tolerance -----------------------------------
+alice.ctx.sendMessage({ type: 'text', text: 'second secret, via Nostr' });
+alice.app.tick(1100); await alice.app.flush();   // pumpSendQueue enforces a 1000ms gap between publishes
+const env2 = takeOut(alice, TOPIC + '/messages').pop().obj;
+takeOut(alice, TOPIC + '/keydist'); // Bob already has Alice's current key
+const beforeCount = bob.ctx.messages.length;
+await bob.ctx.handleNostrEvent(nostrEv(bob.ctx, 'messages', env2, alice.sk));
+await bob.app.flush();
+check('e6a Bob decrypted the Nostr-delivered envelope',
+  bob.ctx.messages.some((m) => m.text === 'second secret, via Nostr' && m._e2ee === true));
+const afterCount = bob.ctx.messages.length;
+// Same envelope again (both transports deliver it) — benign duplicate, no second bubble.
+await bob.ctx.handleNostrEvent(nostrEv(bob.ctx, 'messages', env2, alice.sk));
+await bob.app.flush();
+check('e6b duplicate delivery of the same envelope adds no second bubble',
+  bob.ctx.messages.length === afterCount && bob.ctx.messages.length === beforeCount + 1);
+
+// --- 7. Migration: v1 plaintext still readable ----------------------------
+const oldMsg = { v: 1, type: 'text', text: 'old hello from before encryption', id: 'm_old1', fromId: 'old-device', name: 'Old', ts: bob.ctx.Date.now() };
+await bob.ctx.handleNostrEvent(nostrEv(bob.ctx, 'messages', oldMsg, alice.sk));
+await bob.app.flush();
+const oldGot = bob.ctx.messages.find((m) => m.id === 'm_old1');
+check('e7a v1 plaintext message still renders (migration)', !!oldGot && oldGot.text === 'old hello from before encryption' && !oldGot._e2ee);
+const dave = makeMember();
+dave.ctx.e2eeOn = false;   // an old client (or a room before the flag flips) sends plaintext
+dave.ctx.sendMessage({ type: 'text', text: 'plaintext from an old client' });
+dave.app.tick(10); await dave.app.flush();
+const plainOut = takeOut(dave, TOPIC + '/messages').pop();
+check('e7b with the flag off, a send is still plain v1 (no silent breakage)',
+  !!plainOut && plainOut.obj && plainOut.obj.v === 1 && plainOut.obj.text === 'plaintext from an old client');
+
+// --- 8. Undecryptable: a stranger's envelope, keys never arrive ------------
+// Bob holds Carol's bundle (so he can open her key distribution when it
+// does arrive), but NOT her sender key — that is the piece that is missing.
+await bob.ctx.E2EE.ingressKeyBundle(carolBundleEv.obj, 'mqtt');
+await bob.app.flush();
+carol.ctx.e2eeOn = true;
+const carolEnv = await carol.ctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'carol secret nobody should read', id: 'm_carol1', fromId: carol.ctx.myId, name: carol.ctx.myName, ts: carol.ctx.Date.now() });
+check('e8a Carol’s envelope is valid ciphertext', !!carolEnv && carolEnv.v === 2 && carolEnv.from === carol.pub);
+await bob.ctx.E2EE.ingressEnvelope(carolEnv, 'mqtt');
+await bob.app.flush();
+check('e8b no undecryptable bubble yet — the retry queue is still waiting',
+  !bob.ctx.messages.some((m) => m.id === 'm_carol1'));
+bob.app.tick(15000); await bob.app.flush();
+bob.app.tick(15000); await bob.app.flush();
+bob.app.tick(15000); await bob.app.flush();
+bob.app.tick(15000); await bob.app.flush();
+const stub = bob.ctx.messages.find((m) => m.id === 'm_carol1');
+check('e8c after the 60s retry window, an honest undecryptable bubble appears',
+  !!stub && stub._undecryptable === true && stub._e2ee === true && !stub.text);
+bob.ctx.renderAll();
+const stubBubble = bubble(bob.ctx, 'm_carol1');
+check('e8d the bubble says it could not be opened and offers a retry',
+  !!stubBubble && stubBubble.innerHTML.includes('could not be opened') && stubBubble.innerHTML.includes('data-retry-enc'));
+check('e8e tap-to-retry re-queues the envelope (keys may have arrived since)',
+  bob.ctx.E2EE.retryFailed('m_carol1') === true);
+// Bob's bundle finally reaches Carol, so her next send distributes her
+// (unchanged) sender key to him — the retry then succeeds and the stub
+// is replaced by the real message, not duplicated.
+await carol.ctx.E2EE.ingressKeyBundle(bobBundleEv.obj, 'mqtt');
+await carol.app.flush();
+carol.ctx.sendMessage({ type: 'text', text: 'carol again' });
+carol.app.tick(10); await carol.app.flush();
+const carolKd = takeOut(carol, TOPIC + '/keydist');
+for (const k of carolKd) await bob.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await bob.app.flush();
+bob.app.tick(15000); await bob.app.flush();
+const stubAfter = bob.ctx.messages.filter((m) => m.id === 'm_carol1');
+check('e8f a later key arrival lets the retry succeed — the stub is replaced by the real message',
+  stubAfter.length === 1 && stubAfter[0].text === 'carol secret nobody should read' && !stubAfter[0]._undecryptable);
+
+// --- 9. Group info: room state + safety numbers ------------------------------
+alice.ctx.renderE2EESection();
+const e2eeHtml = alice.ctx.$('e2eeSection').innerHTML || '';
+check('e9a Group info shows the encrypted room state',
+  e2eeHtml.includes('end-to-end encrypted'));
+check('e9b Group info shows a safety number for a known member',
+  e2eeHtml.includes('Safety numbers') && /\d{5} \d{5}/.test(e2eeHtml));
+check('e9c Group info offers a copy button for the number',
+  e2eeHtml.includes('Copy number'));
+
+// --- 10. Side channels are encrypted too --------------------------------------
+const targetMsg = bob.ctx.messages.find((m) => m.text === 'hello encrypted, this is secret');
+alice.ctx.publishReaction({ id: 'r_e2e1', targetId: targetMsg.id, emoji: '❤️', byId: alice.ctx.myId, byName: alice.ctx.myName, ts: alice.ctx.Date.now() });
+await alice.app.flush();
+const reactOut = takeOut(alice, TOPIC + '/reactions');
+check('e10a a reaction goes out as a v2 envelope, not plaintext',
+  reactOut.length > 0 && reactOut[reactOut.length - 1].obj.v === 2 && reactOut[reactOut.length - 1].obj.enc === 1 &&
+  !JSON.stringify(reactOut).includes('❤️'));
+for (const r of reactOut) await bob.ctx.E2EE.ingressSide(r.obj, 'react', bob.ctx.applyReaction, 'mqtt');
+await bob.app.flush();
+const rxnMap = bob.ctx.reactions[targetMsg.id] || {};
+check('e10b Bob applied the encrypted reaction', rxnMap[alice.ctx.myId] && rxnMap[alice.ctx.myId].emoji === '❤️');
+
+// --- 11. Rotation on join ----------------------------------------------------
+const distBeforeJoin = alice.ctx.E2EE._debug.distId();
+const eve = makeMember();
+await bootMember(eve);
+const eveBundleEv = takeOut(eve, TOPIC + '/keybundle')[0];
+await alice.ctx.E2EE.ingressKeyBundle(eveBundleEv.obj, 'mqtt');
+await alice.app.flush();
+check('e11a a new bundle does not rotate instantly (5s debounce)', alice.ctx.E2EE._debug.distId() === distBeforeJoin);
+alice.app.tick(6000); await alice.app.flush();
+check('e11b joining rotates Alice’s sender key', alice.ctx.E2EE._debug.distId() !== distBeforeJoin);
+const joinKd = takeOut(alice, TOPIC + '/keydist');
+check('e11c the fresh key is distributed to the newcomer (and everyone else)',
+  joinKd.some((k) => k.obj && k.obj.to === eve.pub));
+
+// --- 12. Rotation on boot + persistence -------------------------------------
+// Copy Alice's whole durable E2EE store (identity, prekeys, sessions,
+// sender keys, indexes) into a fresh app — the "reload".
+const aliceLs = {};
+for (const k of ['identity', 'regId', 'signedPrekey', 'kyberPrekey', 'sessions', 'senderkeys', 'distId', 'trusted']) {
+  const v = alice.app.ls('gc_e2ee_v1_' + k);
+  if (v !== undefined) aliceLs['gc_e2ee_v1_' + k] = v;
+}
+for (const pub of JSON.parse(aliceLs['gc_e2ee_v1_sessions'] || '[]')) {
+  const v = alice.app.ls('gc_e2ee_v1_session:' + pub);
+  if (v !== undefined) aliceLs['gc_e2ee_v1_session:' + pub] = v;
+}
+for (const k of JSON.parse(aliceLs['gc_e2ee_v1_senderkeys'] || '[]')) {
+  const v = alice.app.ls('gc_e2ee_v1_senderkey:' + k);
+  if (v !== undefined) aliceLs['gc_e2ee_v1_senderkey:' + k] = v;
+}
+const aliceReload = loadApp({ withWindowEvents: true, seedLocalStorage: aliceLs });
+const rctx = aliceReload.ctx;
+rctx.crypto.subtle = webcrypto.subtle;
+rctx.E2EE_WASM = Sig;
+rctx.NostrTools = {
+  generateSecretKey, getPublicKey,
+  finalizeEvent: (ev, sk) => finalizeEvent(JSON.parse(JSON.stringify(ev)), sk),
+  verifyEvent: (ev) => verifyEvent(JSON.parse(JSON.stringify(ev))),
+};
+rctx.nostrSk = alice.sk;   // same Nostr key => same Signal identity
+rctx.publish = (topic, obj) => true;
+rctx.nostrPublish = (chan, obj) => Promise.resolve(true);
+rctx.nostrPublishEventToRelays = (ev, relays) => Promise.resolve([true]);
+rctx.e2eeOn = true;
+const okReload = await rctx.E2EE.boot();
+await aliceReload.flush();
+check('e12a reloaded identity boots from the persisted store', okReload === true && rctx.E2EE.myPubHex() === alice.pub);
+check('e12b a reload never reuses the old distribution id (rotate on boot)',
+  rctx.E2EE._debug.distId() !== alice.ctx.E2EE._debug.distId());
+// The reloaded client encrypts (identity + keys survived the reload).
+const envR = await rctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'hello again after reload', id: 'm_reload1', fromId: rctx.myId, name: rctx.myName, ts: rctx.Date.now() });
+check('e12c reloaded identity encrypts (identity + keys survived)',
+  !!envR && envR.v === 2 && envR.from === alice.pub);
+// And it still decrypts: Bob speaks to the reloaded Alice, whose
+// rehydrated session must open his pairwise message.
+bob.ctx.sendMessage({ type: 'text', text: 'bob to reloaded alice' });
+bob.app.tick(10); await bob.app.flush();
+const bEnv = takeOut(bob, TOPIC + '/messages').pop().obj;
+const bKd = takeOut(bob, TOPIC + '/keydist');
+// The reloaded client needs Bob's bundle before his key distribution
+// can be opened (mirrors the relay backfill after a real reload).
+await rctx.E2EE.ingressKeyBundle(bobBundleEv.obj, 'mqtt');
+await aliceReload.flush();
+for (const k of bKd) await rctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await rctx.E2EE.ingressEnvelope(bEnv, 'mqtt');
+await aliceReload.flush();
+check('e12d reloaded identity decrypts Bob’s message (sessions persisted)',
+  rctx.messages.some((m) => m.text === 'bob to reloaded alice' && m._e2ee === true));
+
+// --- 13. Media keys (AES-256-GCM) --------------------------------------------
+const mediaPlain = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+const mediaEnc = await alice.ctx.E2EE.encryptMedia(mediaPlain);
+check('e13a encryptMedia returns key/iv/tag/hash + ciphertext',
+  !!mediaEnc && mediaEnc.key.length === 32 && mediaEnc.iv.length === 12 &&
+  mediaEnc.tag.length === 16 && mediaEnc.bytes.length === mediaPlain.length + 16 &&
+  typeof mediaEnc.hash === 'string' && mediaEnc.hash.length === 64);
+const mediaDec = await alice.ctx.E2EE.decryptMedia(mediaEnc.bytes, b64(mediaEnc.key), b64(mediaEnc.iv));
+check('e13b decryptMedia round-trips the bytes',
+  mediaDec.length === mediaPlain.length && mediaDec.every((b, i) => b === mediaPlain[i]));
+const hostedBlob = new Blob([mediaEnc.bytes], { type: 'video/mp4' });
+const plainBlob = await alice.ctx.E2EE.decryptHostedBlob(
+  { mediaKey: b64(mediaEnc.key), mediaIv: b64(mediaEnc.iv), mediaHash: mediaEnc.hash, fileType: 'video/mp4' }, hostedBlob);
+const plainBytes = new Uint8Array(await plainBlob.arrayBuffer());
+check('e13c decryptHostedBlob verifies the hash and returns the playable bytes',
+  plainBytes.length === mediaPlain.length && plainBytes.every((b, i) => b === mediaPlain[i]));
+let hashMismatch = false;
+try {
+  await alice.ctx.E2EE.decryptHostedBlob(
+    { mediaKey: b64(mediaEnc.key), mediaIv: b64(mediaEnc.iv), mediaHash: '00'.repeat(32), fileType: 'video/mp4' }, hostedBlob);
+} catch (e) { hashMismatch = true; }
+check('e13d a hash mismatch refuses to decrypt (tampered hosted file)', hashMismatch === true);
+
+// --- 14. Chunked file transfer, encrypted -------------------------------------
+const chunkFile = { name: 'clip.mp4', size: 100, type: 'video/mp4', arrayBuffer: async () => { const b = new ArrayBuffer(100); new Uint8Array(b).fill(66); return b; } };
+alice.ctx.e2eeOn = true;
+alice.ctx.offerFile(chunkFile, '');
+await alice.app.flush();
+const offerMsg = alice.ctx.messages.find((m) => m.type === 'file-offer' && m.fileName === 'clip.mp4');
+check('e14a an encrypted offer carries a per-file key (inside the encrypted message)',
+  !!offerMsg && typeof offerMsg.fileKey === 'string' && offerMsg.fileKey.length > 20);
+const chunkOut = [];
+alice.ctx.nostrPublish = (chan, obj) => { if (chan === 'chunk') chunkOut.push(obj); return Promise.resolve(true); };
+const chunkP = alice.ctx.sendFileChunks('bob', offerMsg.fileId, chunkFile);
+await alice.app.flush();   // let the async send reach its 60ms batch-gap timer first
+alice.app.tick(200);
+await chunkP; await alice.app.flush();
+check('e14b chunks are published encrypted (IV present, ciphertext not the plaintext)',
+  chunkOut.length > 0 && chunkOut.every((c) => typeof c.iv === 'string' && typeof c.data === 'string' &&
+    Buffer.from(c.data, 'base64').toString('latin1').indexOf('B'.repeat(10)) === -1));
+let chunkDecOk = chunkOut.length === 1;
+for (const c of chunkOut) {
+  try {
+    const pt = await alice.ctx.E2EE.decryptMedia(new Uint8Array(Buffer.from(c.data, 'base64')), offerMsg.fileKey, c.iv);
+    if (pt.length !== 100 || !pt.every((b) => b === 66)) chunkDecOk = false;
+  } catch (e) { chunkDecOk = false; }
+}
+check('e14c every encrypted chunk decrypts with the offer key', chunkDecOk);
+
+// --- 15. Absence sweep (7 days) + 24h epoch ---------------------------------
+const distBeforeSweep = alice.ctx.E2EE._debug.distId();
+alice.app.tick(8 * 24 * 60 * 60 * 1000); await alice.app.flush();
+check('e15a a member absent 7 days is dropped from the member set',
+  !alice.ctx.E2EE.members()[bob.pub] && !alice.ctx.E2EE.bundles()[bob.pub]);
+check('e15b the absence sweep rotated the sender key',
+  alice.ctx.E2EE._debug.distId() !== distBeforeSweep);
+
+// --- 16. The flag flip ---------------------------------------------------------
+const frank = makeMember();
+await bootMember(frank);
+check('e16a before any meta, the room flag is off', frank.ctx.e2eeOn === false);
+frank.ctx.applyMeta({ v: 1, name: 'X', ts: frank.ctx.Date.now(), e2ee: true, e2eeTs: frank.ctx.Date.now() }, frank.ctx.Date.now());
+await frank.app.flush();
+check('e16b a meta with e2ee:true flips the flag on', frank.ctx.e2eeOn === true);
+frank.ctx.applyMeta({ v: 1, name: 'X', ts: frank.ctx.Date.now() + 1000, e2ee: false, e2eeTs: frank.ctx.Date.now() + 1000 }, frank.ctx.Date.now() + 1000);
+await frank.app.flush();
+check('e16c the flag never flips back (one-way)', frank.ctx.e2eeOn === true);
+
+// --- 17. Live failure, 1 Dec 2026: the bundle is published once, at
+// E2EE boot — which runs before any transport is up (WASM loads in
+// ~1s, a cold MQTT connect takes 7–21s) and with Nostr at 0/2 both
+// legs fail silently. Nothing re-publishes it, so no key material
+// ever leaves the device and every message is undecryptable on
+// arrival. Reproduced here by failing both transports at boot.
+const ivan = makeMember();
+const judy = makeMember();
+ivan.ctx.publish = () => false;
+ivan.ctx.nostrPublish = () => Promise.resolve(false);
+ivan.ctx.nostrPublishEventToRelays = () => Promise.resolve(false);
+judy.ctx.publish = () => false;
+judy.ctx.nostrPublish = () => Promise.resolve(false);
+judy.ctx.nostrPublishEventToRelays = () => Promise.resolve(false);
+check('e17a Ivan boots with both transports down', (await bootMember(ivan)) === true);
+check('e17b Judy boots with both transports down', (await bootMember(judy)) === true);
+check('e17c no bundle left either device at boot (the live failure)',
+  takeOut(ivan, TOPIC + '/keybundle').length === 0 && takeOut(judy, TOPIC + '/keybundle').length === 0 &&
+  !ivan.ctx.E2EE.bundles()[judy.pub] && !judy.ctx.E2EE.bundles()[ivan.pub]);
+// Transports come up (MQTT connects). The connect handler now calls
+// onTransportReady — simulate it — and the bundle goes out.
+ivan.ctx.publish = (topic, obj) => { ivan.out.push({ via: 'mqtt', topic, obj }); return true; };
+ivan.ctx.nostrPublish = (chan, obj) => { ivan.out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+ivan.ctx.nostrPublishEventToRelays = (ev, relays) => { ivan.out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+judy.ctx.publish = (topic, obj) => { judy.out.push({ via: 'mqtt', topic, obj }); return true; };
+judy.ctx.nostrPublish = (chan, obj) => { judy.out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+judy.ctx.nostrPublishEventToRelays = (ev, relays) => { judy.out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+ivan.ctx.E2EE.onTransportReady();
+judy.ctx.E2EE.onTransportReady();
+await ivan.app.flush(); await judy.app.flush();
+const ivanBundle2 = takeOut(ivan, TOPIC + '/keybundle')[0];
+const judyBundle2 = takeOut(judy, TOPIC + '/keybundle')[0];
+check('e17d onTransportReady re-publishes the bundle once the transport is up',
+  !!ivanBundle2 && !!judyBundle2 && verifyEvent(ivanBundle2.obj) === true && verifyEvent(judyBundle2.obj) === true);
+await judy.ctx.E2EE.ingressKeyBundle(ivanBundle2.obj, 'mqtt');
+await ivan.ctx.E2EE.ingressKeyBundle(judyBundle2.obj, 'mqtt');
+await ivan.app.flush(); await judy.app.flush();
+check('e17e after the re-publish, both sides hold each other’s bundles',
+  !!ivan.ctx.E2EE.bundles()[judy.pub] && !!judy.ctx.E2EE.bundles()[ivan.pub]);
+// The join rotation (5s debounce) distributes both sender keys; deliver them.
+ivan.app.tick(6000); judy.app.tick(6000);
+await ivan.app.flush(); await judy.app.flush();
+for (const k of takeOut(ivan, TOPIC + '/keydist')) await judy.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+for (const k of takeOut(judy, TOPIC + '/keydist')) await ivan.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await ivan.app.flush(); await judy.app.flush();
+ivan.ctx.e2eeOn = true; judy.ctx.e2eeOn = true;
+ivan.ctx.sendMessage({ type: 'text', text: 'hello after the fix' });
+ivan.app.tick(10); await ivan.app.flush();
+const fixEnv = takeOut(ivan, TOPIC + '/messages').pop().obj;
+await judy.ctx.E2EE.ingressEnvelope(fixEnv, 'mqtt');
+await judy.app.flush();
+check('e17f the first message after the fix decrypts (the live failure, healed)',
+  judy.ctx.messages.some((m) => m.text === 'hello after the fix' && m._e2ee === true));
+// The 60s re-publish timer is the backstop when no connect event
+// fires: a third member boots with transports down, they come up,
+// and the timer alone gets the bundle out.
+const karl = makeMember();
+karl.ctx.publish = () => false;
+karl.ctx.nostrPublish = () => Promise.resolve(false);
+karl.ctx.nostrPublishEventToRelays = () => Promise.resolve(false);
+await bootMember(karl);
+karl.ctx.publish = (topic, obj) => { karl.out.push({ via: 'mqtt', topic, obj }); return true; };
+karl.ctx.nostrPublish = (chan, obj) => { karl.out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+karl.ctx.nostrPublishEventToRelays = (ev, relays) => { karl.out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+karl.app.tick(60000); await karl.app.flush();
+check('e17g the 60s re-publish timer gets the bundle out with no connect event',
+  takeOut(karl, TOPIC + '/keybundle').length >= 1);
+
+// --- 18. Explicit key requests ---------------------------------------------
+// Lena and Mike hold each other’s bundles, but Lena’s sender-key
+// distribution to Mike is lost in transit. The retry must ask Lena
+// for keys by name — not just hope she notices a bundle.
+const lena = makeMember();
+const mike = makeMember();
+await bootMember(lena); await bootMember(mike);
+const lenaB = takeOut(lena, TOPIC + '/keybundle')[0];
+const mikeB = takeOut(mike, TOPIC + '/keybundle')[0];
+await mike.ctx.E2EE.ingressKeyBundle(lenaB.obj, 'mqtt');
+await lena.ctx.E2EE.ingressKeyBundle(mikeB.obj, 'mqtt');
+await lena.app.flush(); await mike.app.flush();
+lena.app.tick(6000); mike.app.tick(6000);
+await lena.app.flush(); await mike.app.flush();
+takeOut(lena, TOPIC + '/keydist'); takeOut(mike, TOPIC + '/keydist');
+takeOut(lena, TOPIC + '/keybundle'); takeOut(mike, TOPIC + '/keybundle');
+lena.ctx.e2eeOn = true; mike.ctx.e2eeOn = true;
+const lenaEnv = await lena.ctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'lena secret, keydist lost', id: 'm_lena1', fromId: lena.ctx.myId, name: lena.ctx.myName, ts: lena.ctx.Date.now() });
+takeOut(lena, TOPIC + '/keydist'); // the distribution is lost — deliver only the envelope
+await mike.ctx.E2EE.ingressEnvelope(lenaEnv, 'mqtt');
+await mike.app.flush();
+check('e18a the envelope is undecryptable without the key (retry queued)',
+  !mike.ctx.messages.some((m) => m.text === 'lena secret, keydist lost') &&
+  mike.ctx.E2EE._debug.pendingRetry().includes('m_lena1'));
+const reqs = takeOut(mike, TOPIC + '/keyreq');
+check('e18b Mike asked Lena for keys by name (keyreq)',
+  reqs.some((r) => r.obj && r.obj.type === 'keyreq' && r.obj.from === mike.pub && r.obj.need === lena.pub));
+const req = reqs.find((r) => r.obj && r.obj.need === lena.pub).obj;
+await lena.ctx.E2EE.ingressKeyReq(req, 'mqtt');
+await lena.app.flush();
+const lenaKd = takeOut(lena, TOPIC + '/keydist');
+check('e18c Lena re-sent her sender key to Mike on the key request',
+  lenaKd.some((k) => k.obj && k.obj.to === mike.pub && k.obj.from === lena.pub));
+for (const k of lenaKd) await mike.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await mike.app.flush();
+mike.app.tick(15000); await mike.app.flush();
+check('e18d the retry now succeeds — Mike reads Lena’s message',
+  mike.ctx.messages.some((m) => m.id === 'm_lena1' && m.text === 'lena secret, keydist lost' && !m._undecryptable));
+
+// --- 19. Reload-proof retry --------------------------------------------------
+// Nina cannot open Omar’s message (his new sender key never arrived).
+// After the 60s window the stub must keep the ciphertext, so a reload
+// does not strand it with a dead "Try again" button.
+const nina = makeMember();
+const omar = makeMember();
+await bootMember(nina); await bootMember(omar);
+const ninaB = takeOut(nina, TOPIC + '/keybundle')[0];
+const omarB = takeOut(omar, TOPIC + '/keybundle')[0];
+await omar.ctx.E2EE.ingressKeyBundle(ninaB.obj, 'mqtt');
+await nina.ctx.E2EE.ingressKeyBundle(omarB.obj, 'mqtt');
+await nina.app.flush(); await omar.app.flush();
+nina.app.tick(6000); omar.app.tick(6000);
+await nina.app.flush(); await omar.app.flush();
+takeOut(nina, TOPIC + '/keydist'); takeOut(omar, TOPIC + '/keydist');
+nina.ctx.e2eeOn = true; omar.ctx.e2eeOn = true;
+await omar.ctx.E2EE.rotateSenderKey();
+await omar.app.flush();
+takeOut(omar, TOPIC + '/keydist'); // the new key never reaches Nina
+const omarEnv = await omar.ctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'omar secret, new key lost', id: 'm_omar1', fromId: omar.ctx.myId, name: omar.ctx.myName, ts: omar.ctx.Date.now() });
+takeOut(omar, TOPIC + '/keydist');
+await nina.ctx.E2EE.ingressEnvelope(omarEnv, 'mqtt');
+await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+const omarStub = nina.ctx.messages.find((m) => m.id === 'm_omar1');
+check('e19a the stub keeps the ciphertext and the sender after the 60s window',
+  !!omarStub && omarStub._undecryptable === true && typeof omarStub.skm === 'string' && omarStub.skm.length > 10 &&
+  omarStub._e2eeFrom === omar.pub);
+const savedHist = JSON.parse(nina.app.ls('gc_msgs_v1') || '[]');
+const savedStub = savedHist.find((m) => m && m.id === 'm_omar1');
+check('e19b the stub (with its ciphertext) is persisted in local history',
+  !!savedStub && savedStub._undecryptable === true && typeof savedStub.skm === 'string' && savedStub.skm.length > 10);
+// A reload wipes the in-memory failed map — "Try again" must still work,
+// rebuilt from the stored stub.
+delete nina.ctx.E2EE.failed()['m_omar1'];
+takeOut(nina, TOPIC + '/keyreq'); // drain requests from the first retry queue
+const retryOk = nina.ctx.E2EE.retryFailed('m_omar1');
+await nina.app.flush(); // let the rebuilt ingress run before asserting
+check('e19c retry works after the in-memory state is lost (reload)',
+  retryOk === true &&
+  nina.ctx.E2EE._debug.pendingRetry().includes('m_omar1'));
+check('e19d the rebuilt retry asks Omar for keys by name',
+  takeOut(nina, TOPIC + '/keyreq').some((r) => r.obj && r.obj.need === omar.pub));
+// A second stranded message, healed the way boot heals it: the stored
+// stubs are re-queued (see retryStoredUndecryptable), no failed map needed.
+await omar.ctx.E2EE.rotateSenderKey();
+await omar.app.flush();
+takeOut(omar, TOPIC + '/keydist');
+const omarEnv2 = await omar.ctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'omar secret two, also lost', id: 'm_omar2', fromId: omar.ctx.myId, name: omar.ctx.myName, ts: omar.ctx.Date.now() });
+takeOut(omar, TOPIC + '/keydist');
+await nina.ctx.E2EE.ingressEnvelope(omarEnv2, 'mqtt');
+await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+nina.app.tick(15000); await nina.app.flush();
+delete nina.ctx.E2EE.failed()['m_omar2'];
+nina.ctx.E2EE.retryStoredUndecryptable();
+await nina.app.flush();
+check('e19e boot re-queues stored undecryptable stubs and asks for keys',
+  nina.ctx.E2EE._debug.pendingRetry().includes('m_omar2') &&
+  takeOut(nina, TOPIC + '/keyreq').some((r) => r.obj && r.obj.need === omar.pub));
+
+// --- 20. Live failure, round 2 (1 Dec 2026, fixed build): the Nostr
+// router passed ev.pubkey — a bare string — where ingressKeyBundle
+// expects the whole signed event (it calls verifyEvent(ev) and reads
+// ev.content). verifyEvent throws on a string, so EVERY bundle
+// delivered over Nostr was dropped, no member ever learned another's
+// keys, and every message stayed undecryptable — even though the
+// MQTT topics, the Nostr filters, onTransportReady and the 60s
+// republish timer were all correct, and MQTT was down live ("Live
+// via Nostr · 0 of 2 relays"), so Nostr was the only path. The
+// harness missed it because every bundle exchange called
+// ingressKeyBundle(..., 'mqtt') directly, never through
+// handleNostrEvent with channel 'keybundle'. This section delivers
+// the bundles through the REAL Nostr router, using the exact events
+// the members published.
+const quinn = makeMember();
+const ruth = makeMember();
+// Harness fidelity: the app creates its Nostr pool at boot
+// (nostrConnect, top level), so live the `if(nostrPool)` guards on
+// the keydist/keyreq Nostr legs always pass. The harness never runs
+// nostrConnect, so the pool stays null and those legs are silently
+// skipped — a truthy stub here mirrors a live client.
+quinn.ctx.nostrPool = {}; ruth.ctx.nostrPool = {};
+await bootMember(quinn); await bootMember(ruth);
+const quinnB = takeOut(quinn, TOPIC + '/keybundle')[0];
+const ruthB = takeOut(ruth, TOPIC + '/keybundle')[0];
+// Structural: every key channel the code publishes is in the real
+// subscribe/filter list, named by the code's own topic constants
+// (not by stubs) — a publish/subscribe name mismatch fails here
+// by construction, on either transport.
+const filterChans = quinn.ctx.nostrFilters().map((f) => (f['#c'] || [])[0]);
+check('e20a every key channel is in the real Nostr filter list, named by the code’s own topic constants',
+  ['keybundle', 'keydist', 'keyreq'].every((ch) =>
+    quinn.ctx['T_' + ch.toUpperCase()] === quinn.ctx.TOPIC_BASE + '/' + ch && filterChans.includes(ch)));
+// The exact events the members published, delivered through the
+// real Nostr router (handleNostrEvent, channel 'keybundle').
+await ruth.ctx.handleNostrEvent(quinnB.obj);
+await quinn.ctx.handleNostrEvent(ruthB.obj);
+await quinn.app.flush(); await ruth.app.flush();
+check('e20b Ruth holds Quinn’s bundle after Nostr delivery (the live failure)',
+  !!ruth.ctx.E2EE.bundles()[quinn.pub]);
+check('e20c Quinn holds Ruth’s bundle after Nostr delivery',
+  !!quinn.ctx.E2EE.bundles()[ruth.pub]);
+// A tampered bundle through the same router must still be rejected
+// — the fix passes the event through, it does not skip verification.
+const sam = makeMember();
+await bootMember(sam);
+const samB = takeOut(sam, TOPIC + '/keybundle')[0];
+const samTampered = JSON.parse(JSON.stringify(samB.obj));
+const samTc = JSON.parse(samTampered.content);
+samTc.identityKey = b64(new Uint8Array(33).fill(7));
+samTampered.content = JSON.stringify(samTc);
+await ruth.ctx.handleNostrEvent(samTampered);
+await ruth.app.flush();
+check('e20d a tampered bundle via the Nostr router is still rejected (verification intact)',
+  !ruth.ctx.E2EE.bundles()[sam.pub]);
+// End-to-end on the Nostr path alone: the join rotation distributes
+// both sender keys; deliver ONLY the Nostr copies of the key
+// distributions, then the envelope — no MQTT ingress anywhere.
+function takeNostr(m, chan) {
+  const got = [], kept = [];
+  for (const it of m.out.splice(0)) { if (it.chan === chan) got.push(it); else kept.push(it); }
+  m.out.push(...kept);
+  return got;
+}
+quinn.app.tick(6000); ruth.app.tick(6000);
+await quinn.app.flush(); await ruth.app.flush();
+for (const k of takeNostr(quinn, 'keydist')) await ruth.ctx.handleNostrEvent(nostrEv(ruth.ctx, 'keydist', k.obj, quinn.sk));
+for (const k of takeNostr(ruth, 'keydist')) await quinn.ctx.handleNostrEvent(nostrEv(quinn.ctx, 'keydist', k.obj, ruth.sk));
+await quinn.app.flush(); await ruth.app.flush();
+quinn.ctx.e2eeOn = true; ruth.ctx.e2eeOn = true;
+quinn.ctx.sendMessage({ type: 'text', text: 'nostr-only hello, keys exchanged over Nostr' });
+quinn.app.tick(1100); await quinn.app.flush();
+const nostrEnv = takeOut(quinn, TOPIC + '/messages').pop().obj;
+await ruth.ctx.handleNostrEvent(nostrEv(ruth.ctx, 'messages', nostrEnv, quinn.sk));
+await ruth.app.flush();
+check('e20e Ruth decrypts Quinn’s message delivered over Nostr only (bundles + keydist + envelope)',
+  ruth.ctx.messages.some((m) => m.text === 'nostr-only hello, keys exchanged over Nostr' && m._e2ee === true));
+check('e20f Ruth’s Group info can show Quinn’s safety number (keys seen)',
+  typeof ruth.ctx.E2EE.safetyNumber(quinn.pub) === 'string' && /^\d{60}$/.test(ruth.ctx.E2EE.safetyNumber(quinn.pub) || ''));
+
+console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
+process.exit(fail ? 1 : 0);

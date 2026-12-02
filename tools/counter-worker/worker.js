@@ -34,6 +34,10 @@ const RUDE = new Set([
   'DYKE', 'FUCK', 'FUKK', 'GOOK', 'JIZZ', 'KIKE', 'PISS', 'PORN',
   'SHIT', 'SLUT', 'SPIC', 'TWAT', 'WANK', 'WHOR', 'SH1T', '5HIT',
   'F0CK', 'C0CK', 'D1CK', 'P1SS', 'TW4T', 'SLU7', 'CUN7', 'FUKC',
+  // '0000' is not rude, but seq 1214832 maps to it and an all-zero
+  // code looks like a missing/unset code — burn that seq too.
+  // Kept in sync with the client's CODE_RUDE in index.html.
+  '0000',
 ]);
 
 function codeForSeq(seq) {

@@ -18,7 +18,15 @@ no paid features.
    — no payment method needed.
 2. Install Wrangler (the Cloudflare CLI):
    `npm i -g wrangler` (or use `npx wrangler` without installing).
-3. Log in: `wrangler login` — this opens a browser window to approve.
+3. Log in. `wrangler login` opens a browser window to approve — that
+   works on a normal machine. If the browser callback cannot reach
+   your machine (for example when working from a remote VM), use a
+   one-time API token instead: in the Cloudflare dashboard, My Profile
+   → API Tokens → Create Token → use the "Edit Cloudflare Workers"
+   template (no expiry needed for a one-off deploy), then run
+   `CLOUDFLARE_API_TOKEN=<the token> wrangler deploy`. Do not store
+   the token in the repo — it is a secret, and it is only needed once
+   per deploy.
 4. From the repo root, deploy:
    ```
    cd tools/counter-worker

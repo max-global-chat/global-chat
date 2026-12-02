@@ -26,18 +26,18 @@
      There is no Join Now screen in the app any more — opening the link
      drops the user straight into the live chat. -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="X">
-<meta property="og:title" content="X">
-<meta property="og:description" content="Join the X group — open in your browser, no account needed.">
+<meta property="og:site_name" content="Home Test">
+<meta property="og:title" content="Home Test">
+<meta property="og:description" content="Join the Home Test group — open in your browser, no account needed.">
 <meta property="og:url" content="https://global-chat.is-a.dev/">
 <meta property="og:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:alt" content="X">
+<meta property="og:image:alt" content="Home Test">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="X">
-<meta name="twitter:description" content="Join the X group — open in your browser, no account needed.">
+<meta name="twitter:title" content="Home Test">
+<meta name="twitter:description" content="Join the Home Test group — open in your browser, no account needed.">
 <meta name="twitter:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <style>
   :root{
@@ -1805,6 +1805,7 @@ function readGroups(){
 var groups = readGroups();
 function saveGroups(){
   try{ localStorage.setItem(LS_GROUPS, JSON.stringify(groups.slice(0,100))); }catch(e){}
+  try{ syncPushRoomsToSW(); }catch(e){}
 }
 var currentGroupId = DEFAULT_GROUP_ID;
 try{
@@ -1901,15 +1902,21 @@ function saveRoomState(){
   try{ savePins(); }catch(e){}
   try{ saveStarred(); }catch(e){}
 }
-/* Leave the old room's transports: MQTT unsubscribes the old topics
-   (a connected client would otherwise keep receiving the old room),
-   Nostr drops its subscriptions (the health check would otherwise
-   keep re-establishing the OLD filters — nostrFilters reads the
-   rebound TOPIC_BASE, so re-subscribing after the bind is what
-   moves the room). Both are guarded: the harness has no transports. */
+/* Leave the old room's transports: MQTT unsubscribes the topics
+   actually subscribed (current room + background rooms — see
+   refreshBackgroundSubscriptions), Nostr drops its subscriptions
+   (the health check would otherwise keep re-establishing the OLD
+   filters — nostrFilters reads the rebound TOPIC_BASE, so
+   re-subscribing after the bind is what moves the room). Both are
+   guarded: the harness has no transports. */
 function leaveRoomTransports(oldTopics){
-  if(typeof client!=='undefined' && client && client.connected && oldTopics && oldTopics.length){
-    try{ client.unsubscribe(oldTopics, function(){}); }catch(e){}
+  if(typeof client!=='undefined' && client && client.connected){
+    var topics=(typeof subscribedMqttTopics!=='undefined' && subscribedMqttTopics && subscribedMqttTopics.length)
+      ? subscribedMqttTopics : (oldTopics||[]);
+    if(topics.length){
+      try{ client.unsubscribe(topics, function(){}); }catch(e){}
+    }
+    if(typeof subscribedMqttTopics!=='undefined') subscribedMqttTopics=[];
   }
   if(typeof nostrPool!=='undefined' && nostrPool && typeof nostrSubs==='object' && nostrSubs){
     for(var url in nostrSubs){
@@ -1918,17 +1925,20 @@ function leaveRoomTransports(oldTopics){
     }
   }
 }
-/* Join the new room's transports (after the bind): MQTT subscribes
-   the rebound topics if already connected — if it is mid-failover
-   the connect handler subscribes MQTT_TOPICS when it connects, and
-   those are the new room's by then. Nostr re-subscribes every relay
-   with the rebound filters. */
+/* Join the new room's transports (after the bind): refresh the
+   background subscription set (MQTT delta subscribe/unsubscribe,
+   Nostr re-subscribe when the filter set changed) so the new room
+   and every background room are covered. The Nostr branch of the
+   refresh re-subscribes when the filters changed; the guard below
+   re-subscribes anyway when there are no live subscriptions at all
+   (e.g. after leaveRoomTransports wiped them and the filter
+   signature somehow did not change). */
 function joinRoomTransports(){
-  if(typeof client!=='undefined' && client && client.connected){
-    try{ client.subscribe(MQTT_TOPICS, {qos:0}, function(){}); }catch(e){}
-  }
+  try{ refreshBackgroundSubscriptions(); }catch(e){}
   if(typeof nostrPool!=='undefined' && nostrPool && typeof NOSTR_RELAYS!=='undefined'){
-    NOSTR_RELAYS.forEach(function(url){ try{ nostrSubscribeRelay(url); }catch(e){} });
+    var any=false;
+    try{ for(var u in nostrSubs){ any=true; break; } }catch(e){}
+    if(!any) NOSTR_RELAYS.forEach(function(url){ try{ nostrSubscribeRelay(url); }catch(e){} });
   }
 }
 /* The switch itself: save old room, leave its transports, rebind,
@@ -1959,6 +1969,17 @@ function switchRoom(id, opts){
   if(kind==='dm'){ e2eeOn=true; lastE2eeTs=Date.now(); }   /* a DM is always encrypted — no meta flag needed */
   try{ purgeExpired(); }catch(e){}
   if(typeof E2EE!=='undefined' && E2EE.onRoomSwitch){ try{ E2EE.onRoomSwitch(); }catch(e){} }
+  /* Background messages for this room may have arrived undecryptable
+     (their sender key had not reached us yet) and been filed as
+     placeholders in this room's stored history — now that the room
+     is open and the key exchange runs, retry those only. An
+     unconditional retry on every switch would re-ask for the keys
+     of the permanently-dead 1 Dec stubs on every open. */
+  if(typeof roomsWithBackgroundPlaceholders!=='undefined' && roomsWithBackgroundPlaceholders[currentGroupId]
+     && typeof E2EE!=='undefined' && E2EE.retryStoredUndecryptable){
+    try{ E2EE.retryStoredUndecryptable(); }catch(e){}
+    try{ delete roomsWithBackgroundPlaceholders[currentGroupId]; }catch(e){}
+  }
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
   try{ joinRoomTransports(); }catch(e){}
@@ -1969,6 +1990,319 @@ function switchRoom(id, opts){
 /* Group switch — the public shape boot, the groups dialog,
    create/join/leave and the tests call. */
 function switchGroup(id, opts){ return switchRoom(id, opts||{}); }
+
+/* ==================================================================
+   Background (multi-room) subscription — the DM fix, 2 Dec 2026.
+
+   The app used to subscribe to ONE room at a time on both
+   transports: nostrFilters() filtered only the current room, MQTT
+   subscribed only the current room's topics, and both handlers
+   assumed every event belonged to the room open now. So a DM sent
+   to a room the recipient was not viewing could never arrive live
+   on either transport — and a DM has no discovery channel, so the
+   recipient never even learned the room existed. Groups had the
+   same hole, but home-list entries made them discoverable.
+
+   The fix: the device stays subscribed to every room it belongs
+   to (current room fully, background rooms on the channels that
+   matter), events are routed by room id, and a first-time DM is
+   announced on the recipient's DM inbox so the entry appears.
+   ================================================================== */
+var subscribedMqttTopics=[];   /* what the MQTT client is actually subscribed to right now */
+var lastBgSig='';              /* signature of the last Nostr filter set applied */
+var roomsWithBackgroundPlaceholders={};   /* rooms whose stored history holds an undecryptable background stub */
+/* Rooms to subscribe to in the background, DMs first (they have no
+   other discovery channel), then groups. Capped at 31 rooms
+   (current + 30): each room costs MQTT topics and Nostr filter
+   values, and a device in more rooms than that still gets the
+   rest on open (backfill), just not live in the background. */
+function backgroundRoomIds(){
+  var rooms=myRoomIds();
+  var dmsOnly=[], groupsOnly=[];
+  rooms.forEach(function(id){ if(isDM(id)) dmsOnly.push(id); else groupsOnly.push(id); });
+  return dmsOnly.concat(groupsOnly).slice(0, 31);
+}
+/* Channels a background room needs. Messages (delivery),
+   keybundle/keydist (E2EE for that room), profile (names/flags)
+   and meta (group name/logo for the home list). The rest —
+   presence, typing, signal, keyreq, reaction, edit, delete, vote,
+   pin, rsvp, chunk, pushsub — is current-room UI state and arrives
+   again via backfill when the room is opened. A key request for a
+   background room is answered when the room is next opened (the
+   foreground exchange heals it); answering it in the background
+   would publish the distribution to the room open now. */
+function roomBgTopics(roomId){
+  var chans=['messages','keybundle','keydist','profile'];
+  if(!isDM(roomId)) chans.push('meta');
+  return chans.map(function(c){ return roomId+'/'+c; });
+}
+/* My DM inbox id: the first 24 hex of my Nostr pubkey. Read-only —
+   it must NEVER mint a key: this is called from filter-signature
+   computations that run during boot, before the key is created. */
+function myInboxTrunc(){
+  try{
+    if(typeof nostrSk!=='undefined' && nostrSk && typeof NostrTools!=='undefined' && NostrTools.getPublicKey) return NostrTools.getPublicKey(nostrSk).slice(0,24);
+    var h=null; try{ h=localStorage.getItem('gc_nostr_sk'); }catch(e){}
+    if(h && /^[0-9a-f]{64}$/.test(h) && typeof NostrTools!=='undefined' && NostrTools.getPublicKey){
+      var bytes=new Uint8Array(h.match(/../g).map(function(x){ return parseInt(x,16); }));
+      return NostrTools.getPublicKey(bytes).slice(0,24);
+    }
+  }catch(e){}
+  return null;
+}
+function dmInboxTopic(){ var t=myInboxTrunc(); return t ? ('dm-inbox/'+t+'/hello') : null; }
+function dmInboxTag(){ var t=myInboxTrunc(); return t ? ('dm-inbox-'+t) : null; }
+/* The full MQTT topic set the client should be subscribed to:
+   the current room's 17 topics, the background rooms' channels,
+   and my DM inbox topic. */
+function desiredMqttTopics(){
+  var out=[], seen={};
+  function add(t){ if(t && !seen[t]){ seen[t]=true; out.push(t); } }
+  try{ (typeof MQTT_TOPICS!=='undefined' && MQTT_TOPICS || []).forEach(add); }catch(e){}
+  try{
+    backgroundRoomIds().forEach(function(id){
+      if(id===currentGroupId) return;
+      roomBgTopics(id).forEach(add);
+    });
+  }catch(e){}
+  var inbox=dmInboxTopic();
+  if(inbox) add(inbox);
+  return out;
+}
+function nostrFilterSig(){
+  try{ return JSON.stringify(nostrFilters()); }catch(e){ return ''; }
+}
+/* Recompute the background subscription set and apply the delta.
+   MQTT: unsubscribe topics we no longer want, subscribe new ones.
+   Nostr: when the filter set changed, drop the old subscriptions
+   and re-subscribe every relay with the new filters (the
+   `if(nostrSubs[url]) return` guard in nostrSubscribeRelay would
+   otherwise keep the old filters forever). Called from
+   joinRoomTransports, the transport-ready handlers, and the
+   registry saves (saveGroups/saveDMs) — it is signature-guarded,
+   so a call that changes nothing subscribes to nothing. */
+function refreshBackgroundSubscriptions(){
+  try{
+    if(typeof client!=='undefined' && client && client.connected){
+      var want=desiredMqttTopics();
+      var drop=subscribedMqttTopics.filter(function(t){ return want.indexOf(t)<0; });
+      var add=want.filter(function(t){ return subscribedMqttTopics.indexOf(t)<0; });
+      if(drop.length){ try{ client.unsubscribe(drop, function(){}); }catch(e){} }
+      if(add.length){ try{ client.subscribe(add, {qos:0}, function(){}); }catch(e){} }
+      subscribedMqttTopics=want;
+    }
+    var sig=nostrFilterSig();
+    if(sig!==lastBgSig){
+      lastBgSig=sig;
+      if(typeof nostrPool!=='undefined' && nostrPool && typeof nostrSubs==='object' && nostrSubs){
+        for(var url in nostrSubs){
+          try{ var s=nostrSubs[url]; if(s && typeof s.unsub==='function') s.unsub(); }catch(e){}
+          delete nostrSubs[url];
+        }
+        if(typeof NOSTR_RELAYS!=='undefined'){
+          NOSTR_RELAYS.forEach(function(url){ try{ nostrSubscribeRelay(url); }catch(e){} });
+        }
+      }
+    }
+  }catch(e){}
+}
+/* File a message into a room that is NOT open — the background
+   counterpart of addMessage. It reads that room's stored history
+   (never the in-memory list), dedups by id (both transports
+   deliver every message, and a relay re-subscribe replays the
+   backfill), inserts in ts order, caps at MAX_HISTORY, and saves.
+   No expiry beyond the 30-day rule (isExpired): the pre-reset
+   cutoff belongs to the room open now, not this room. Returns
+   true when the message was newly stored. */
+function storeMessageInRoom(roomId, m){
+  if(!roomId || !m || !m.id) return false;
+  try{
+    if(isExpired(m)) return false;
+    var key=roomKeyFor('gc_msgs_v1', roomId);
+    var arr=[];
+    try{ arr=JSON.parse(localStorage.getItem(key)||'[]'); if(!Array.isArray(arr)) arr=[]; }catch(e){ arr=[]; }
+    for(var i=0;i<arr.length;i++){ if(arr[i] && arr[i].id===m.id) return false; }
+    var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : Date.now();
+    var j=arr.length;
+    while(j>0 && ((arr[j-1].ts||0)>ts)) j--;
+    arr.splice(j, 0, m);
+    if(arr.length>MAX_HISTORY) arr.splice(0, arr.length-MAX_HISTORY);
+    try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){}
+    if(m._undecryptable && m.skm) noteBackgroundPlaceholder(roomId);
+    if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
+    try{ maybeNotifyBackground(roomId, m); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+function noteBackgroundPlaceholder(roomId){ if(roomId) roomsWithBackgroundPlaceholders[roomId]=true; }
+/* The background notification for a message in a room that is not
+   open — the same guards as the foreground Notif.maybeNotify
+   (notifications enabled, tab hidden, fresh, not my own message),
+   but titled with THAT room's name instead of the open room's. */
+function maybeNotifyBackground(roomId, m){
+  if(!m || m.type==='notice') return;
+  if(m.fromId===myId) return;
+  if(typeof Notif==='undefined' || !Notif.enabled()) return;
+  if(!(typeof document!=='undefined' && document.hidden)) return;
+  var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
+  if(!ts || Date.now()-ts>120000) return;
+  var title='Global Chat';
+  try{
+    if(isDM(roomId)){ var e=dmEntryByRoom(roomId); if(e && e.name) title=e.name; }
+    else { var g=groupEntry(roomId); if(g && g.name) title=g.name; }
+  }catch(err){}
+  notifCount++; Badge.inc();
+  notifLastFrom=(m.name||'Someone'); notifLastPreview=notifPreview(m);
+  Notif.show(title, notifBody());
+}
+/* Merge a background room's meta (name/logo) into that room's
+   SAVED meta — pure localStorage surgery, no in-memory room
+   state. The per-field clocks (nameTs/logoTs) decide, exactly as
+   applyMeta does for the open room, and the registry entry follows
+   the saved meta (the same rule the home list uses to display the
+   name). This is the other half of the H2 fix: a room's name
+   stays correct in the list even when it is never opened. */
+function mergeSavedMeta(roomId, data){
+  if(!roomId || !data || typeof data!=='object' || isDM(roomId)) return;
+  try{
+    var key=roomKeyFor('gc_meta_v1', roomId);
+    var sm=null;
+    try{ sm=JSON.parse(localStorage.getItem(key)||'null'); }catch(e){ sm=null; }
+    if(!sm || typeof sm!=='object') sm={};
+    var gts=(typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : 0;
+    var nts=(typeof data.nameTs==='number' && isFinite(data.nameTs)) ? data.nameTs : gts;
+    var lts=(typeof data.logoTs==='number' && isFinite(data.logoTs)) ? data.logoTs : gts;
+    var oldTs=sm.ts||0, changed=false;
+    if(typeof data.name==='string' && data.name.trim() && nts>=(sm.nameTs||0)){
+      var nn=data.name.trim().slice(0,40);
+      if(nn && nn!==sm.name){ sm.name=nn; changed=true; }
+      if(nts>(sm.nameTs||0)){ sm.nameTs=nts; changed=true; }
+    }
+    if(typeof data.logo==='string' && lts>=(sm.logoTs||0)){
+      if(data.logo!==sm.logo){ sm.logo=data.logo; changed=true; }
+      if(lts>(sm.logoTs||0)){ sm.logoTs=lts; changed=true; }
+    }
+    if(gts>oldTs) sm.ts=gts;
+    if(changed || gts>oldTs){ try{ localStorage.setItem(key, JSON.stringify(sm)); }catch(e){} }
+    if(changed) touchGroupEntry(roomId, {name:sm.name, logo:sm.logo});
+    if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
+  }catch(e){}
+}
+/* Resolve the peer behind a background DM event: a v2 envelope
+   (or a keydist) carries the sender's Nostr pubkey in `from`; a
+   Nostr event carries it as the author; a v1 message only has a
+   device id, which the E2EE peer map can translate when known. */
+function backgroundDmPeerPub(roomId, data, ev){
+  if(data && typeof data.from==='string' && /^[0-9a-f]{64}$/.test(data.from)) return data.from;
+  if(ev && typeof ev.pubkey==='string' && /^[0-9a-f]{64}$/.test(ev.pubkey)) return ev.pubkey;
+  if(data && data.fromId && typeof E2EE!=='undefined' && E2EE.pubForId){
+    try{ var p=E2EE.pubForId(data.fromId); if(p) return p; }catch(e){}
+  }
+  return null;
+}
+/* A DM message arrived for a room I have no entry for: create the
+   entry so the home list shows it (discovery) and the background
+   subscription covers the room. The room id must match the two
+   keys — a spoofed id never creates an entry. */
+function ensureBackgroundDM(roomId, data, ev){
+  if(dmEntryByRoom(roomId)) return;
+  var pub=backgroundDmPeerPub(roomId, data, ev);
+  if(!pub) return;
+  var mine=myNostrPub();
+  if(!mine) return;
+  if(dmRoomId(mine, pub)!==roomId) return;
+  try{ ensureDM(pub); }catch(e){}
+  if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
+}
+/* Route an event for a background room. 'messages' is filed into
+   that room's stored history (v2 envelopes go through the
+   room-aware E2EE decryptor, v1 messages straight in); 'keydist'
+   imports that room's sender key (dropping, not queueing, when
+   the bundle is unknown — it arrives on the same subscription, or
+   on open via backfill); 'keybundle' is recorded only (no join
+   rotation, no distribution, no drain — those act on the room open
+   now); 'profile' feeds the global member directory; 'meta'
+   merges into the room's saved meta. Every other channel is
+   current-room UI state and is skipped — it backfills on open. */
+function handleBackgroundEvent(roomId, chan, data, ev){
+  if(!roomId || !chan || !data) return;
+  if(chan==='messages'){
+    if(isDM(roomId)) ensureBackgroundDM(roomId, data, ev);
+    if(data.v===2 && data.enc===1){
+      if(typeof E2EE!=='undefined' && E2EE.ingressEnvelopeForRoom){ try{ E2EE.ingressEnvelopeForRoom(data, roomId); }catch(e){} }
+      else {
+        storeMessageInRoom(roomId, {id:data.id, type:'text', text:'', name:'', fromId:'', ts:(typeof data.ts==='number' && isFinite(data.ts))?data.ts:Date.now(), _undecryptable:true, _e2ee:true, skm:data.skm||'', dist:data.dist||'', _e2eeFrom:data.from||''});
+      }
+    }else{
+      storeMessageInRoom(roomId, data);
+    }
+  }else if(chan==='keydist'){
+    if(isDM(roomId)) ensureBackgroundDM(roomId, data, ev);
+    if(typeof E2EE!=='undefined' && E2EE.ingressKeyDistBackground){ try{ E2EE.ingressKeyDistBackground(data, roomId); }catch(e){} }
+  }else if(chan==='keybundle'){
+    if(typeof E2EE!=='undefined' && E2EE.ingressKeyBundleBackground){ try{ E2EE.ingressKeyBundleBackground(data, ev?'nostr':'mqtt', ev); }catch(e){} }
+  }else if(chan==='profile'){
+    if(typeof Profiles!=='undefined' && Profiles.ingress){ try{ Profiles.ingress(data, ev?'nostr':'mqtt'); }catch(e){} }
+  }else if(chan==='meta'){
+    if(!isDM(roomId)) mergeSavedMeta(roomId, data);
+  }
+}
+/* Announce a new DM to the peer's inbox. Without this, a first-time
+   DM can never arrive: the peer is not subscribed to our DM room
+   (they have no entry for it) and has no other way to learn the
+   room exists. The hello carries only my public profile (name,
+   code, country) and the room id; the peer creates the DM entry,
+   subscribes, and my first message — already on both transports
+   plus Nostr backfill — reaches them. Sent on both transports:
+   MQTT to the peer's inbox topic, Nostr as a dmhello event on
+   their inbox tag (the generic nostrPublish tags the current room,
+   so the event is built and sent directly here). */
+function publishDmHello(peerPub){
+  try{
+    if(!peerPub || !/^[0-9a-f]{64}$/.test(peerPub)) return;
+    var mine=myNostrPub(); if(!mine) return;
+    var room=dmRoomId(mine, peerPub); if(!room) return;
+    var trunc=peerPub.slice(0,24);
+    var hello={v:1, from:mine, fromId:myId, name:myName, code:UserCode.code(), country:myCountry||'', room:room, ts:Date.now()};
+    try{ publish('dm-inbox/'+trunc+'/hello', hello); }catch(e){}
+    try{
+      if(typeof nostrPublishEventToRelays==='function' && typeof NostrTools!=='undefined' && NostrTools.finalizeEvent && nostrSk){
+        var ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000), tags:[['g','dm-inbox-'+trunc],['c','dmhello']], content:JSON.stringify(hello)}, nostrSk);
+        nostrPublishEventToRelays(ev, NOSTR_RELAYS);
+      }
+    }catch(e){}
+  }catch(e){}
+}
+/* A peer started a DM with me (hello on my inbox): create the DM
+   entry so the home list shows it and the background subscription
+   covers the room, and use the hello's public profile so the row
+   shows their name/code/flag at once instead of "Someone" until a
+   profile event arrives. The room id must match the two keys. A
+   hello older than 24h is a Nostr backfill replay (the inbox
+   filter replays the last 20 on every subscribe) — it is ignored,
+   so leaving a DM cannot resurrect it on the next subscribe; a
+   fresh hello means the peer just (re)started the DM. */
+function handleDmHello(hello, via){
+  if(!hello || typeof hello.from!=='string' || !/^[0-9a-f]{64}$/.test(hello.from)) return;
+  if(typeof hello.room!=='string' || !isDMFormat(hello.room)) return;
+  if(typeof hello.ts!=='number' || !isFinite(hello.ts)) return;
+  var age=Date.now()-hello.ts;
+  if(age<-3600000 || age>=86400000) return;
+  var mine=myNostrPub(); if(!mine) return;
+  if(dmRoomId(mine, hello.from)!==hello.room) return;
+  if(dmEntryByRoom(hello.room)) return;
+  try{
+    var e=ensureDM(hello.from);
+    if(e){
+      if(typeof hello.name==='string' && hello.name.trim()) e.name=hello.name.trim().slice(0,30);
+      if(typeof hello.code==='string' && /^[0-9A-Z]{4,5}$/.test(hello.code)) e.code=hello.code;
+      if(typeof hello.country==='string') e.country=cleanCountryCode(hello.country);
+      saveDMs();
+      try{ refreshBackgroundSubscriptions(); }catch(err){}
+      if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
+    }
+  }catch(err){}
+}
 /* Create a group: random unguessable id, join it immediately, and
    announce it (name/logo) on both transports so anyone with the
    invite link learns the name on join. The creator is the group's
@@ -2278,11 +2612,11 @@ $('myPhotoInput').addEventListener('change', async function(){
     var small=await compressImage(f, 96, 0.7);
     var url=await fileToDataUrl(small);
     if(setMyPhoto(url)) renderMyProfileModal();
-    else alert('That photo is too big to use. Try a smaller one.');
+    else showToast('That photo is too big to use. Try a smaller one.');
   }catch(e){
     if(f.size<300*1024){
       try{ var url2=await fileToDataUrl(f); if(setMyPhoto(url2)) renderMyProfileModal(); }catch(e2){}
-    }else alert('That photo could not be used. Try a smaller one.');
+    }else showToast('That photo could not be used. Try a smaller one.');
   }
   this.value='';
 });
@@ -2359,11 +2693,58 @@ function readDMs(){
   try{
     var arr=JSON.parse(localStorage.getItem(LS_DMS)||'null');
     if(!Array.isArray(arr)) return [];
-    return arr.filter(function(d){ return d && typeof d.peerPub==='string' && /^[0-9a-f]{64}$/.test(d.peerPub) && isDMFormat(d.roomId); });
+    var out=[], seenPub={}, seenRoom={};
+    arr.forEach(function(d){
+      if(!d || typeof d.peerPub!=='string' || !/^[0-9a-f]{64}$/.test(d.peerPub) || !isDMFormat(d.roomId)) return;
+      /* De-duplicate: the same peer (or the same room) must never
+         list twice, however the stored array got that way. */
+      if(seenPub[d.peerPub] || seenRoom[d.roomId]) return;
+      seenPub[d.peerPub]=true; seenRoom[d.roomId]=true; out.push(d);
+    });
+    return out;
   }catch(e){ return []; }
 }
-function saveDMs(){ try{ localStorage.setItem(LS_DMS, JSON.stringify(dms)); }catch(e){} }
+function saveDMs(){ try{ localStorage.setItem(LS_DMS, JSON.stringify(dms)); }catch(e){} try{ syncPushRoomsToSW(); }catch(e){} }
 var dms=readDMs();
+/* Every room this device belongs to: the room open now, every joined
+   group, every DM. Capped — a user in hundreds of rooms must not
+   make the subscription list (or the service worker's room list)
+   unbounded. The current room is always first. */
+function myRoomIds(){
+  var out=[], seen={};
+  function add(id){ if(typeof id==='string' && id && !seen[id] && out.length<100){ seen[id]=true; out.push(id); } }
+  add(currentGroupId);
+  try{ groups.forEach(function(g){ if(g && g.id) add(g.id); }); }catch(e){}
+  try{ dms.forEach(function(d){ if(d && d.roomId) add(d.roomId); }); }catch(e){}
+  return out;
+}
+/* Closed-app Web Push (A2): the service worker only shows a push for
+   a room this device belongs to, so the page posts its room list to
+   it on boot and whenever rooms change (see sw.js). The signature
+   check keeps this quiet: saveGroups/saveDMs run on every meta
+   arrival, but the list only ever changes when a room is added or
+   removed. The controller post covers a live worker; the ready()
+   post covers a worker that is still installing. */
+var lastPushRoomsSig='';
+function syncPushRoomsToSW(){
+  try{
+    if(typeof navigator==='undefined' || !navigator.serviceWorker) return;
+    var rooms=myRoomIds();
+    var sig=rooms.slice().sort().join('|');
+    if(sig===lastPushRoomsSig) return;
+    lastPushRoomsSig=sig;
+    var msg={type:'gc-rooms', rooms:rooms};
+    var sw=navigator.serviceWorker;
+    if(sw.controller && sw.controller.postMessage){ try{ sw.controller.postMessage(msg); }catch(e){} }
+    if(sw.ready && typeof sw.ready.then==='function'){
+      sw.ready.then(function(reg){
+        var t=null;
+        try{ t=(reg && (reg.active||reg.waiting||reg.installing)) || null; }catch(e){}
+        if(t && t.postMessage && t!==sw.controller){ try{ t.postMessage(msg); }catch(e){} }
+      }).catch(function(){});
+    }
+  }catch(e){}
+}
 function dmEntry(peerPub){ for(var i=0;i<dms.length;i++){ if(dms[i].peerPub===peerPub) return dms[i]; } return null; }
 function dmEntryByRoom(id){ for(var i=0;i<dms.length;i++){ if(dms[i].roomId===id) return dms[i]; } return null; }
 function ensureDM(peerPub){
@@ -2381,6 +2762,11 @@ function ensureDM(peerPub){
   dms.push(e);
   refreshDmProfile(e);
   saveDMs();
+  /* A brand-new DM entry means I started a chat with this peer:
+     announce it on their DM inbox, so they learn the room exists
+     and subscribe to it (see publishDmHello). A re-opened entry
+     needs no hello — it was sent when the entry was created. */
+  try{ publishDmHello(peerPub); }catch(err){}
   return e;
 }
 function refreshDmProfile(e){
@@ -2822,16 +3208,34 @@ function homeTime(ts){
   return d.toLocaleDateString([], {day:'2-digit', month:'2-digit', year:'2-digit'});
 }
 function homeChats(){
-  var list=[];
+  var list=[], seenIds={};
+  function addChat(c){
+    /* One row per room, however the registries got that way — a room
+       listed twice (live, 2 Dec 2026) is a duplicate row for the
+       same chat, never two chats. */
+    if(!c || !c.id || seenIds[c.id]) return;
+    seenIds[c.id]=true; list.push(c);
+  }
   groups.forEach(function(g){
     if(!validGroupId(g.id)) return;
-    list.push({kind:'group', id:g.id, name:g.name||'Group', logo:g.logo||'', code:'', country:'', peerPub:''});
+    /* The registry entry's name can go stale (it is only refreshed
+       when that room's meta arrives while it is open — see H2): the
+       room's own saved meta is the fresher truth, so prefer it when
+       it names the room. A list that needs the room opened before it
+       shows the real name is a stale list. */
+    var nm=g.name||'Group', lg=g.logo||'';
+    try{
+      var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1', g.id))||'null');
+      if(sm && typeof sm.name==='string' && sm.name.trim()) nm=sm.name.trim().slice(0,40);
+      if(sm && typeof sm.logo==='string') lg=sm.logo;
+    }catch(e){}
+    addChat({kind:'group', id:g.id, name:nm, logo:lg, code:'', country:'', peerPub:''});
   });
   dms.forEach(function(d){
     refreshDmProfile(d);
     var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(d.peerPub) : '';
     var mi=peerId ? memberInfo(peerId) : null;
-    list.push({kind:'dm', id:d.roomId, name:(mi&&mi.name&&mi.name!=='Someone')?mi.name:(d.name||'Someone'),
+    addChat({kind:'dm', id:d.roomId, name:(mi&&mi.name&&mi.name!=='Someone')?mi.name:(d.name||'Someone'),
       logo:(mi&&mi.photo)?mi.photo:(d.logo||''), code:(mi&&mi.code)||d.code||'',
       country:(mi&&mi.country)||d.country||'', peerPub:d.peerPub});
   });
@@ -2845,6 +3249,11 @@ function homeChats(){
   return list;
 }
 function renderHomeList(){
+  /* H3: while a press is in progress the list must not re-sort under
+     the finger — a live arrival re-rendering mid-tap used to slide a
+     different row under the tap. Defer the re-render until the press
+     ends (the pointerup handler re-renders if this flag was set). */
+  if(typeof homePressActive!=='undefined' && homePressActive){ homeListDirty=true; return; }
   var listEl=$('homeList'); if(!listEl) return;
   var q=(($('homeSearchInput')&&$('homeSearchInput').value)||'').trim().toLowerCase();
   var chats=homeChats();
@@ -3021,13 +3430,51 @@ function renderDmInfo(){
   var sel=$('dmDisappearSelect'); if(sel) sel.value=String(disappearMs);
 }
 
+/* ---- H3: a tap opens the row that was under the finger ----
+   The home list live-updates and re-sorts as messages arrive, so a
+   row could shift under a tap and the tap would open a different
+   chat (live, 2 Dec 2026: aiming for "X" opened "Home Test").
+   Two guards: (1) pointerdown captures the pressed row, and the
+   click opens THAT row even if the list re-sorted before the click;
+   (2) while a press is active renderHomeList defers (see above) so
+   the list cannot move mid-press at all. The capture is cleared on
+   the next tick after pointerup — a click always fires before any
+   timer callback, so the click still sees it, while a press that
+   never becomes a click (dragged away) leaves nothing stale behind
+   for a later keyboard-activated click. */
+var homePressActive=false, homePressedRow=null, homeListDirty=false;
+$('homeList').addEventListener('pointerdown', function(e){
+  var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
+  homePressedRow = row ? {kind:row.getAttribute('data-kind'), id:row.getAttribute('data-id'), pub:row.getAttribute('data-pub')} : null;
+  homePressActive=true; homeListDirty=false;
+});
+$('homeList').addEventListener('pointerup', function(){
+  homePressActive=false;
+  if(homeListDirty){ homeListDirty=false; try{ renderHomeList(); }catch(e){} }
+  setTimeout(function(){ homePressedRow=null; }, 0);
+});
+$('homeList').addEventListener('pointercancel', function(){ homePressedRow=null; homePressActive=false; homeListDirty=false; });
+if(typeof window!=='undefined' && window.addEventListener){
+  /* A press released outside the list (mouse) still ends the freeze. */
+  window.addEventListener('pointerup', function(){
+    if(homePressActive){ homePressActive=false; if(homeListDirty){ homeListDirty=false; try{ renderHomeList(); }catch(e){} } }
+  });
+  window.addEventListener('pointercancel', function(){ homePressedRow=null; homePressActive=false; homeListDirty=false; });
+}
 /* ---- Home + DM wiring (elements exist by now: the script runs at the end of <body>) ---- */
 $('homeList').addEventListener('click', function(e){
-  var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
-  if(!row) return;
-  var kind=row.getAttribute('data-kind'), id=row.getAttribute('data-id');
+  var kind='', id='', pub='';
+  if(homePressedRow && homePressedRow.id){
+    /* The row under the finger at press time wins over whichever row
+       the list re-sorted under the pointer before the click. */
+    kind=homePressedRow.kind; id=homePressedRow.id; pub=homePressedRow.pub||'';
+    homePressedRow=null;
+  }else{
+    var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
+    if(!row) return;
+    kind=row.getAttribute('data-kind'); id=row.getAttribute('data-id'); pub=row.getAttribute('data-pub')||'';
+  }
   if(kind==='dm'){
-    var pub=row.getAttribute('data-pub');
     if(pub && switchDM(pub)) showChatView();
   }else if(id){
     if(switchGroup(id)) showChatView();
@@ -3414,7 +3861,7 @@ var CODE_ALPHABET='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 var CODE_MOD=1679616;            /* 36^4 */
 var CODE_MULTIPLIER=1138573;     /* coprime to CODE_MOD (gcd 1138573, 1679616 = 1) */
 var CODE_OFFSET=618576;          /* seq 1 -> "1NTP" */
-var CODE_RUDE=['ANAL','ANUS','ARSE','CLIT','COCK','CRAP','CUNT','DICK','DYKE','FUCK','FUKK','GOOK','JIZZ','KIKE','PISS','PORN','SHIT','SLUT','SPIC','TWAT','WANK','WHOR','SH1T','5HIT','F0CK','C0CK','D1CK','P1SS','TW4T','SLU7','CUN7','FUKC'];
+var CODE_RUDE=['ANAL','ANUS','ARSE','CLIT','COCK','CRAP','CUNT','DICK','DYKE','FUCK','FUKK','GOOK','JIZZ','KIKE','PISS','PORN','SHIT','SLUT','SPIC','TWAT','WANK','WHOR','SH1T','5HIT','F0CK','C0CK','D1CK','P1SS','TW4T','SLU7','CUN7','FUKC','0000'];
 var CODE_RUDE_SET={}; CODE_RUDE.forEach(function(w){ CODE_RUDE_SET[w]=true; });
 var LS_USER_CODE='gc_user_code_v1';
 function seqToCode(seq){
@@ -3726,6 +4173,9 @@ var Profiles={
       if(photo) peers[data.id].photo=photo;
     }
     if(typeof renderMemberList==='function'){ try{ renderMemberList(); }catch(e){} }
+    /* A profile is also how the peer's name first becomes known —
+       resolve a still-blank DM header now. */
+    if(typeof refreshDmHeaderIfUnresolved==='function'){ try{ refreshDmHeaderIfUnresolved(); }catch(e){} }
     return true;
   }
 };
@@ -4532,6 +4982,20 @@ function closeThemeModal(){
 }
 
 /* ---------------- UI: header / meta ---------------- */
+/* A 1-to-1 header's name/photo come from the peer, and the peer's
+   name is often unknown when the room opens — it arrives with the
+   history backfill, a v2 envelope (which now maps the sender, see
+   decryptEnvelopeOnce), a profile, or a presence heartbeat. When
+   the header still shows the "Someone" placeholder, re-resolve it
+   now: renderHeader re-reads the peer's name from the member
+   directory, the registry entry, and the messages in the room.
+   Cheap no-op once the name is known (and a no-op entirely outside
+   a DM room). */
+function refreshDmHeaderIfUnresolved(){
+  if(!isDM(currentGroupId)) return;
+  if(groupName!=='Someone') return;
+  try{ renderHeader(); }catch(e){}
+}
 function renderHeader(){
   /* In a 1-to-1 chat the header shows the peer: refresh the name and
      photo from the peer's live profile (they may have renamed or
@@ -4546,6 +5010,22 @@ function renderHeader(){
         else if(e.name) groupName=e.name;
         if(mi && mi.photo) groupLogo=mi.photo;
         else if(e.logo) groupLogo=e.logo;
+      }
+      /* Last resort: the latest message in this room from someone
+         other than me carries the sender's name (and photo) inline
+         — the peer's name is known the moment their first message
+         is in the room, even before any presence, profile, or
+         pubkey→device-id mapping exists (a v2-only peer whose
+         first message arrived as a backfilled envelope). */
+      if(groupName==='Someone' && typeof messages!=='undefined' && Array.isArray(messages)){
+        for(var _mi=messages.length-1;_mi>=0;_mi--){
+          var _mm=messages[_mi];
+          if(_mm && _mm.fromId && _mm.fromId!==myId && _mm.name && _mm.name!=='Someone'){
+            groupName=_mm.name;
+            if(_mm.photo && !groupLogo) groupLogo=_mm.photo;
+            break;
+          }
+        }
       }
     }catch(err){}
   }
@@ -4615,6 +5095,9 @@ function renderMembers(){
   if(isDM(currentGroupId)){
     /* A 1-to-1 chat shows the peer's presence, not a head count. */
     $('memberCount').textContent = others>0 ? 'Online' : 'Last seen recently';
+    /* A presence heartbeat is also how the peer's name first
+       becomes known — resolve a still-blank DM header now. */
+    refreshDmHeaderIfUnresolved();
   }else{
     $('memberCount').textContent = peersCapped ? (n + '+ online') : (n + ' online');
   }
@@ -4750,6 +5233,10 @@ function addMessage(m, opts){
   renderQueue.push(m);
   if(opts.scroll!==false) renderScrollPending=true;
   scheduleRenderFlush();
+  /* A 1-to-1 header whose peer name was still unknown ("Someone")
+     resolves the moment the peer's first message lands — the
+     message carries the sender's name inline. */
+  if(isDM(currentGroupId) && m.fromId && m.fromId!==myId) refreshDmHeaderIfUnresolved();
 }
 function scheduleRenderFlush(){
   if(renderTimer) return;
@@ -6361,7 +6848,13 @@ function connectToBroker(index){
     connectedBrokerName=BROKERS[index].name;
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
-    client.subscribe(MQTT_TOPICS, {qos:0}, function(){});
+    /* Subscribe the full desired set — the current room's topics
+       plus the background rooms' (see refreshBackgroundSubscriptions)
+       — so messages for a DM or another group still arrive while a
+       different room is open. */
+    var _wantTopics=desiredMqttTopics();
+    client.subscribe(_wantTopics, {qos:0}, function(){});
+    subscribedMqttTopics=_wantTopics;
     sendPresence();
     flushOutbox();
     /* E2EE: the bundle was (re-)published at boot, which usually
@@ -6402,6 +6895,26 @@ function connectToBroker(index){
   client.on('message', function(topic, payload){
     var data = safeJson(payload.toString());
     if(!data) return;
+    /* Multi-room routing: this handler used to assume every message
+       belonged to the room open now. A topic outside the current
+       room's namespace is either a DM hello for my inbox, or a
+       message for a background room I belong to — route it there and
+       never let it touch the room open now (an event from another
+       room applied to the open one renamed rooms live). A topic for
+       a room I do not belong to is dropped. */
+    if(topic!==TOPIC_BASE && topic.indexOf(TOPIC_BASE+'/')!==0){
+      var _inbox=dmInboxTopic();
+      if(_inbox && topic===_inbox){ try{ handleDmHello(data, 'mqtt'); }catch(e){} return; }
+      var _slash=topic.indexOf('/');
+      if(_slash>0){
+        var _room=topic.slice(0, _slash);
+        if(myRoomIds().indexOf(_room)>=0){
+          var _chan=topic.slice(_slash+1).split('/')[0];
+          try{ handleBackgroundEvent(_room, _chan, data, null); }catch(e){}
+        }
+      }
+      return;
+    }
     if(topic===T_MSG){
       if(data.type==='file-offer' && data.fromId===myId){ /* own offer: render locally */ }
       /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
@@ -6622,10 +7135,24 @@ function nostrConnectedRelayCount(){
 function handleNostrEvent(ev){
   if(!ev || ev.kind!==1) return;
   if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
-  var chan=null;
-  (ev.tags||[]).forEach(function(t){ if(t && t[0]==='c' && t[1]) chan=t[1]; });
+  var chan=null, roomTag=null;
+  (ev.tags||[]).forEach(function(t){ if(t && t[0]==='c' && t[1]) chan=t[1]; if(t && t[0]==='g' && t[1]) roomTag=t[1]; });
   var data=safeJson(ev.content||'');
   if(!data) return;
+  /* Multi-room routing: an event tagged for a room other than the
+     one open now is NEVER applied to the open room — a stale
+     subscription used to let another room's meta rename the room
+     open now (the H1/H2 live symptom). A DM hello for my inbox
+     creates the DM entry; an event for a background room I belong
+     to goes to the background handler; an event for a room I do
+     not belong to is dropped. An untagged event (old clients)
+     keeps the old current-room behaviour. */
+  if(roomTag && roomTag!==TOPIC_BASE){
+    var _inboxTag=dmInboxTag();
+    if(_inboxTag && roomTag===_inboxTag && chan==='dmhello'){ try{ handleDmHello(data, 'nostr'); }catch(e){} return; }
+    if(myRoomIds().indexOf(roomTag)>=0){ try{ handleBackgroundEvent(roomTag, chan, data, ev); }catch(e){} }
+    return;
+  }
   if(chan==='messages'){
     /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
        never to the renderer. A v1 (plaintext) message renders as before. */
@@ -6775,6 +7302,33 @@ function nostrFilters(){
        the directory only ever renders the members actually seen. */
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['profile'], limit:100}
   ];
+  /* Background rooms: the room open now keeps its own 17 filters
+     above, untouched — its backfill must never be crowded out by
+     another room's events (a shared limit:100 across rooms would
+     starve the current room's history on a busy group). The other
+     rooms I belong to get ONE filter each for the channels that
+     matter while a room is not open: messages (delivery),
+     keybundle/keydist (E2EE for that room), profile (names/flags)
+     and meta (group name/logo for the home list). The rest
+     (presence, typing, reactions, edits, votes, pins, RSVPs,
+     signal, keyreq, chunk, pushsub) is current-room UI state and
+     arrives again via backfill when the room is opened. The
+     backfill shared across background rooms may miss some of
+     their history — that is fine, because opening a room
+     re-subscribes it as the current room and fetches it properly. */
+  var bgRooms=backgroundRoomIds().filter(function(id){ return id!==TOPIC_BASE; });
+  if(bgRooms.length){
+    ['messages','keybundle','keydist','profile','meta'].forEach(function(chan){
+      filters.push({kinds:[1], '#g':bgRooms.slice(), '#c':[chan], limit:(chan==='messages'||chan==='keydist'||chan==='profile')?100:20});
+    });
+  }
+  /* My DM inbox: a peer who starts a DM with me sends a hello
+     here (see publishDmHello / handleDmHello) — without it, a
+     first-time DM can never arrive, because I am not subscribed
+     to a DM room I have no entry for. */
+  var inboxTag=dmInboxTag();
+  if(inboxTag) filters.push({kinds:[1], '#g':[inboxTag], '#c':['dmhello'], limit:20});
+  return filters;
 }
 function onNostrRelayReady(url){
   var st=nostrRelayStateFor(url);
@@ -6792,6 +7346,10 @@ function onNostrRelayReady(url){
      fields — the one re-publish that happened never carried the key. */
   republishMeta();
   if(typeof Push!=='undefined'){ try{ Push.ensureVapid(); }catch(e){} if(typeof Notif!=='undefined' && Notif.enabled()){ try{ Push.ensureSubscription(true); }catch(e){} } }
+  /* The key is known now (and the relay is back): refresh the
+     background subscription set so the MQTT side picks up the DM
+     inbox topic and any room the filters now cover. */
+  try{ refreshBackgroundSubscriptions(); }catch(e){}
 }
 function nostrSubscribeRelay(url){
   if(!nostrPool) return;
@@ -6813,7 +7371,15 @@ function nostrSubscribeRelay(url){
       onclose: function(){ dead=true; delete nostrSubs[url]; st.connected=false; if(nostrLive) refreshStatus(); }
     });
   }catch(e){ delete nostrSubs[url]; return; }
-  if(sub && !dead) nostrSubs[url]=sub;
+  if(sub && !dead){
+    nostrSubs[url]=sub;
+    /* This subscription was built from the current filters, so
+       record their signature: a refreshBackgroundSubscriptions
+       right after a subscribe (e.g. the one at the end of
+       nostrConnect) must be a no-op, not a redundant
+       unsubscribe + re-subscribe of every relay. */
+    try{ lastBgSig=nostrFilterSig(); }catch(e){}
+  }
 }
 function nostrHealthCheck(){
   if(!nostrPool) return;
@@ -6846,6 +7412,11 @@ function nostrConnect(){
     if(typeof E2EE!=='undefined' && E2EE.onNostrReady) E2EE.onNostrReady();
     nostrPool=new NostrTools.SimplePool();
     NOSTR_RELAYS.forEach(function(url){ nostrSubscribeRelay(url); });
+    /* The Nostr key exists now, so the DM inbox id is computable:
+       refresh the background subscription set so the MQTT side
+       subscribes the inbox topic too (the Nostr subscribe above
+       already covers it). */
+    try{ refreshBackgroundSubscriptions(); }catch(e){}
     if(!nostrHealthTimer) nostrHealthTimer=setInterval(nostrHealthCheck, NOSTR_HEALTH_MS);
     scheduleNostrRetry();
   }catch(e){
@@ -7465,7 +8036,11 @@ var E2EE = (function(){
     var list=pendingBundles; pendingBundles=[];
     for(var i=0;i<list.length;i++){ try{ await ingressKeyBundle(list[i].data, list[i].via, list[i].ev); }catch(e){} }
   }
-  async function ingressKeyBundle(data, via, ev){
+  /* background=true records the bundle only (see
+     ingressKeyBundleBackground): no join rotation, no bundle
+     re-publish, no distribution and no keydist drain — those act
+     on the room open now, which is a different room. */
+  async function ingressKeyBundle(data, via, ev, background){
     if(!booted || !W){ queueBundle(data, via, ev); return 'queued'; }
     var b=null, authorPub=null;
     try{
@@ -7499,6 +8074,7 @@ var E2EE = (function(){
       persistTrusted();
       if(typeof renderE2EESection==='function'){ try{ renderE2EESection(); }catch(e){} }
     }
+    if(background) return isNew?'new-member':'refresh';
     if(isNew){
       /* A newcomer: rotate (debounced — a backfill burst must not
          rotate once per bundle) so they can never read messages
@@ -7519,6 +8095,14 @@ var E2EE = (function(){
     }
     drainKeyDist();
     return isNew?'new-member':'refresh';
+  }
+  /* A key bundle for a background room: record it (and the
+     member) so a later keydist for that room can be imported —
+     nothing more. The bundle is wiped with the rest of the
+     in-memory peer state on the next room switch, and arrives
+     again via backfill when the room is opened. */
+  async function ingressKeyBundleBackground(data, via, ev){
+    return ingressKeyBundle(data, via, ev, true);
   }
 
   /* ---------- pairwise sessions + sender-key distribution ---------- */
@@ -7568,10 +8152,19 @@ var E2EE = (function(){
     return ok;
   }
   function memberPubs(){ return Object.keys(members); }
-  async function ingressKeyDist(data, via){
+  /* background=true (see ingressKeyDistBackground): a sender-key
+     distribution for a room that is not open. The crypto is
+     room-agnostic, so it imports exactly like a foreground one —
+     but a distribution whose bundle is unknown is DROPPED, not
+     queued: the bundle arrives on the same background subscription
+     (or on open via backfill), and the sender re-distributes.
+     After a successful import, retry any undecryptable placeholders
+     already filed in that room. Never drainRetry here: the pending
+     retries belong to the room open now. */
+  async function ingressKeyDist(data, via, background, roomId){
     if(!data || data.to!==myPub) return 'not-for-me';
-    if(!booted || !W){ queueKeyDist(data); return 'queued'; }
-    if(!bundles[data.from]){ queueKeyDist(data); return 'no-bundle'; }
+    if(!booted || !W){ if(background) return 'queued'; queueKeyDist(data); return 'queued'; }
+    if(!bundles[data.from]){ if(background) return 'no-bundle'; queueKeyDist(data); return 'no-bundle'; }
     try{
       var res=await W.decryptMessage(ub64(data.body), data.type,
         new W.WasmProtocolAddress(data.from, 1), myAddr,
@@ -7581,9 +8174,14 @@ var E2EE = (function(){
       /* Persist the received sender key under the distribution id the
          sender included, so a reload still decrypts their messages. */
       if(data.dist) await persistSenderKey(data.from, data.dist);
-      drainRetry();
+      if(background){ if(roomId) await retryRoomStubs(roomId); }
+      else drainRetry();
       return 'ok';
     }catch(e){ return 'decrypt-failed'; }
+  }
+  /* A sender-key distribution for a background room. */
+  async function ingressKeyDistBackground(data, roomId){
+    return ingressKeyDist(data, 'background', true, roomId);
   }
   function queueKeyDist(data){ if(pendingKeyDist.length<20) pendingKeyDist.push(data); }
   async function drainKeyDist(){
@@ -7682,14 +8280,30 @@ var E2EE = (function(){
   }
 
   /* ---------- ingress: group envelopes ---------- */
-  async function decryptEnvelopeOnce(env, kind, applyFn){
+  async function decryptEnvelopeOnce(env, kind, applyFn, roomId){
     if(!env || env.v!==2 || env.enc!==1) return 'dead';
     if(env.from===myPub) return 'ok';   /* own envelope — the local echo already rendered */
     if(!booted || !W || wasmDead) return 'retry';
     try{
       var pt=await W.decryptGroupMessage(new W.WasmProtocolAddress(env.from, 1), ub64(env.skm), senderKeyStore);
       var obj=JSON.parse(new TextDecoder().decode(pt));
-      if(kind==='message'){ obj._e2ee=true; addMessage(obj); }
+      /* The decrypted message carries the sender's device id
+         (fromId) and the envelope carries their Nostr pubkey — map
+         the two, exactly as the v1 path does for a plaintext
+         message's event author (see handleNostrEvent). Without
+         this, a v2-only peer never gets a pubkey→device-id mapping
+         (no presence heartbeat has necessarily arrived), so the
+         member directory, the DM registry entry and the DM header
+         cannot resolve their name from the peer's key. */
+      try{ if(obj && obj.fromId) noteMemberPub(obj.fromId, env.from); }catch(e){}
+      if(kind==='message'){
+        obj._e2ee=true;
+        /* A room id names a background room (see
+           ingressEnvelopeForRoom): file it in THAT room's stored
+           history, never in the room open now. */
+        if(roomId && roomId!==currentGroupId) storeMessageInRoom(roomId, obj);
+        else addMessage(obj);
+      }
       else if(applyFn){ applyFn(obj); }
       return 'ok';
     }catch(e){
@@ -7704,6 +8318,43 @@ var E2EE = (function(){
     if(r==='retry') queueRetry(env, 'message', null);
     else if(r==='dead') showUndecryptable(env);
     return r;
+  }
+  /* A v2 envelope for a room that is not open. The crypto is
+     room-agnostic (one global sender-key store), so it decrypts
+     exactly like a foreground envelope — but a failure must NOT
+     queue a retry in the room open now: queueRetry publishes the
+     key request to the current room, which is the wrong room.
+     Instead the ciphertext is filed as a placeholder in THAT
+     room's stored history, and opening the room retries it (see
+     retryStoredUndecryptable on room switch). */
+  async function ingressEnvelopeForRoom(env, roomId){
+    var r=await decryptEnvelopeOnce(env, 'message', null, roomId);
+    if(r==='retry' || r==='dead'){
+      storeMessageInRoom(roomId, {id:env.id, type:'text', text:'', name:nameForPub(env.from), fromId:idByPub[env.from]||'',
+        ts:(typeof env.ts==='number' && isFinite(env.ts))?env.ts:Date.now(), _undecryptable:true, _e2ee:true,
+        skm:env.skm||'', dist:env.dist||'', _e2eeFrom:env.from||''});
+    }
+    return r;
+  }
+  /* Retry the undecryptable placeholders already filed in one
+     background room's stored history (after its sender key arrived
+     via a background keydist). Bounded: at most 20 stubs per call.
+     A stub that still cannot open re-files itself as a placeholder
+     (storeMessageInRoom dedups by id, so nothing duplicates). */
+  async function retryRoomStubs(roomId){
+    try{
+      if(!roomId || roomId===currentGroupId) return;   /* the open room uses retryStoredUndecryptable */
+      var arr=[];
+      try{ arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', roomId))||'[]'); if(!Array.isArray(arr)) arr=[]; }catch(e){ arr=[]; }
+      var n=0;
+      for(var i=0;i<arr.length && n<20;i++){
+        var m=arr[i];
+        if(m && m._undecryptable && m.skm && m._e2eeFrom){
+          n++;
+          try{ await ingressEnvelopeForRoom({v:2, enc:1, id:m.id, from:m._e2eeFrom, skm:m.skm, dist:m.dist||'', ts:m.ts}, roomId); }catch(e){}
+        }
+      }
+    }catch(e){}
   }
   async function ingressSide(env, kind, applyFn, via){
     var r=await decryptEnvelopeOnce(env, kind, applyFn);
@@ -7927,6 +8578,14 @@ var E2EE = (function(){
     onRoomEncrypted: onRoomEncrypted, flipE2ee: flipE2ee, onRoomSwitch: onRoomSwitch,
     ingressEnvelope: ingressEnvelope, ingressSide: ingressSide,
     ingressKeyBundle: ingressKeyBundle, ingressKeyDist: ingressKeyDist,
+    /* Background rooms (see handleBackgroundEvent): a v2 envelope,
+       a keydist, or a key bundle for a room that is not open. The
+       crypto is room-agnostic, so these decrypt/import exactly like
+       the foreground ones — but they file into that room's stored
+       history and never touch the room open now. */
+    ingressEnvelopeForRoom: ingressEnvelopeForRoom,
+    ingressKeyBundleBackground: ingressKeyBundleBackground,
+    ingressKeyDistBackground: ingressKeyDistBackground,
     noteMemberPub: noteMemberPub, nameForPub: nameForPub,
     /* 1-to-1 chats: the pub ↔ device-id mapping the presence and
        message paths already maintain (noteMemberPub). A DM is
@@ -13392,6 +14051,27 @@ setTimeout(function(){ installBannerReady = true; maybeShowInstallBanner(); }, 1
    only; live chat data is never cached (see sw.js). */
 if(typeof navigator !== 'undefined' && 'serviceWorker' in navigator){
   try{ navigator.serviceWorker.register('/sw.js').catch(function(){}); }catch(e){}
+  /* Closed-app push: the worker needs this device's room list (see
+     syncPushRoomsToSW) — post it once the worker is ready, and again
+     whenever rooms change (saveGroups/saveDMs do that). */
+  try{ syncPushRoomsToSW(); }catch(e){}
+}
+/* Cross-window sync: two windows of the same browser share
+   localStorage but keep separate in-memory registries — a group
+   created (or a DM started) in one window is invisible in the other
+   until it reloads, and a stale window re-saving its own registry
+   could wipe the other's rooms. The storage event fires in every
+   OTHER window when localStorage changes, so re-read the changed
+   registry here and refresh the home list, the push room list and
+   the background subscriptions. */
+if(typeof window!=='undefined' && window.addEventListener){
+  window.addEventListener('storage', function(e){
+    if(!e || (e.key!==LS_GROUPS && e.key!==LS_DMS)) return;
+    try{ if(e.key===LS_GROUPS) groups=readGroups(); else dms=readDMs(); }catch(err){}
+    try{ syncPushRoomsToSW(); }catch(err){}
+    try{ refreshBackgroundSubscriptions(); }catch(err){}
+    if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
+  });
 }
 /* Notifications: the permission prompt (Layer 1) and the Web Push
    subscription (Layer 2) start here — never blocking the chat. */

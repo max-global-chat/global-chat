@@ -415,6 +415,58 @@ async function main() {
   check('dh4 the DM header shows the peer’s name from stored history on open',
     erin.ctx.groupName === alice.ctx.myName, 'groupName=' + erin.ctx.groupName);
 
+  // ------------------------------------------------ DM hello fills the opener's entry (3 Dec 2026)
+  // Live 3 Dec 2026: a fresh browser opening a #d= link saw "Someone" —
+  // the opener creates the entry at boot with no name, and the peer's
+  // return hello was dropped by handleDmHello's early return for an
+  // existing entry, so the name only arrived with the peer's first
+  // message. The hello's profile now merges into an existing entry,
+  // filling only fields not yet known.
+  const henry = makeMember();
+  const ivy = makeMember();
+  check('dh5 Henry and Ivy boot E2EE', (await bootMember(henry)) === true && (await bootMember(ivy)) === true);
+  const henryDmId = henry.ctx.dmRoomId(henry.pub, ivy.pub);
+  const openedHenry = henry.ctx.switchDM(ivy.pub);
+  check('dh5a opening a DM with an unseen peer shows "Someone" (entry exists, no name yet)',
+    openedHenry && henry.ctx.groupName === 'Someone' && !!henry.ctx.dmEntryByRoom(henryDmId) && !henry.ctx.dmEntryByRoom(henryDmId).name,
+    'groupName=' + henry.ctx.groupName);
+  // Ivy learns of Henry from his hello (entry created, Henry's name in it).
+  const henryHello = { v: 1, from: henry.pub, fromId: henry.ctx.myId, name: henry.ctx.myName, code: 'HEN1', country: 'gb', room: henryDmId, ts: ivy.ctx.Date.now() };
+  await ivy.ctx.handleNostrEvent(nostrEvFor(ivy.ctx, 'dm-inbox-' + ivy.pub.slice(0, 24), 'dmhello', henryHello, henry.sk));
+  await ivy.app.flush();
+  check('dh5b the peer’s hello creates their entry with the sender’s name',
+    !!ivy.ctx.dmEntryByRoom(henryDmId) && ivy.ctx.dmEntryByRoom(henryDmId).name === henry.ctx.myName,
+    JSON.stringify(ivy.ctx.dmEntryByRoom(henryDmId)));
+  // Ivy's side creates its entry, which sends a hello back to Henry —
+  // deliver it, and Henry's existing entry gains Ivy's name.
+  const ivyHellos = hellosOut(ivy);
+  check('dh5c the peer sends a hello back on entry creation', ivyHellos.length >= 1,
+    JSON.stringify(ivyHellos.map((h) => h.via)));
+  const ivyMqttHello = ivyHellos.find((it) => it.via === 'mqtt');
+  const ivyHelloObj = ivyMqttHello ? ivyMqttHello.obj : JSON.parse(ivyHellos[0].ev.content);
+  await henry.ctx.handleNostrEvent(nostrEvFor(henry.ctx, 'dm-inbox-' + henry.pub.slice(0, 24), 'dmhello', ivyHelloObj, ivy.sk));
+  await henry.app.flush();
+  const henryEntry = henry.ctx.dmEntryByRoom(henryDmId);
+  check('dh5d the return hello fills the opener’s entry with the peer’s name and code',
+    !!henryEntry && henryEntry.name === ivy.ctx.myName && henryEntry.code === ivyHelloObj.code,
+    JSON.stringify(henryEntry));
+  check('dh5e the DM header shows the peer’s name once the return hello lands',
+    henry.ctx.groupName === ivy.ctx.myName, 'groupName=' + henry.ctx.groupName);
+  // A later hello with a different name must never overwrite the known one.
+  const renamedHello = { v: 1, from: ivy.pub, fromId: ivy.ctx.myId, name: 'Renamed Ivy', code: 'ZZZ9', country: 'fr', room: henryDmId, ts: henry.ctx.Date.now() };
+  await henry.ctx.handleNostrEvent(nostrEvFor(henry.ctx, 'dm-inbox-' + henry.pub.slice(0, 24), 'dmhello', renamedHello, ivy.sk));
+  await henry.app.flush();
+  check('dh5f a later hello never overwrites a known name/code',
+    henry.ctx.dmEntryByRoom(henryDmId).name === ivy.ctx.myName && henry.ctx.dmEntryByRoom(henryDmId).code === ivyHelloObj.code,
+    JSON.stringify(henry.ctx.dmEntryByRoom(henryDmId)));
+  // A stale (replayed) hello changes nothing on an existing entry either.
+  const staleHello2 = { v: 1, from: ivy.pub, fromId: ivy.ctx.myId, name: 'Stale Ivy', code: 'STL1', country: 'de', room: henryDmId, ts: henry.ctx.Date.now() - 25 * 3600 * 1000 };
+  await henry.ctx.handleNostrEvent(nostrEvFor(henry.ctx, 'dm-inbox-' + henry.pub.slice(0, 24), 'dmhello', staleHello2, ivy.sk));
+  await henry.app.flush();
+  check('dh5g a stale hello leaves an existing entry untouched',
+    henry.ctx.dmEntryByRoom(henryDmId).name === ivy.ctx.myName && henry.ctx.dmEntryByRoom(henryDmId).code === ivyHelloObj.code,
+    JSON.stringify(henry.ctx.dmEntryByRoom(henryDmId)));
+
   // ------------------------------------------------ DM hello reliability (2 Dec 2026)
   // Live 2 Dec 2026, 16:20–16:24: a DM hello sent exactly once, when
   // the entry was created, was silently dropped — on a fresh #d=

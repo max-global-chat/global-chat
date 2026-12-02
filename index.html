@@ -2399,7 +2399,32 @@ function handleDmHello(hello, via){
   if(age<-3600000 || age>=86400000) return;
   var mine=myNostrPub(); if(!mine) return;
   if(dmRoomId(mine, hello.from)!==hello.room) return;
-  if(dmEntryByRoom(hello.room)) return;
+  /* The peer's hello also carries their public profile — and the
+     opener of a #d= link already HAS an entry (created at boot with
+     no name), so their return hello used to be dropped here and the
+     header stayed "Someone" until the peer's first message (live
+     3 Dec 2026: a fresh browser opening a DM link saw "Someone").
+     Merge the profile into an existing entry instead — filling only
+     fields this device does not know yet, so a known name is never
+     overwritten by a replayed hello — and refresh the header/home
+     list so the name shows at once. This creates nothing: a stale
+     hello still never creates an entry (see the 24h check above),
+     and a deleted DM stays deleted. */
+  var existing=dmEntryByRoom(hello.room);
+  if(existing){
+    try{
+      var changed=false;
+      if(typeof hello.name==='string' && hello.name.trim() && !existing.name){ existing.name=hello.name.trim().slice(0,30); changed=true; }
+      if(typeof hello.code==='string' && /^[0-9A-Z]{4,5}$/.test(hello.code) && !existing.code){ existing.code=hello.code; changed=true; }
+      if(typeof hello.country==='string' && hello.country && !existing.country){ existing.country=cleanCountryCode(hello.country); changed=true; }
+      if(changed){
+        saveDMs();
+        if(currentGroupId===hello.room){ try{ renderHeader(); }catch(err){} }
+        if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
+      }
+    }catch(err){}
+    return;
+  }
   try{
     var e=ensureDM(hello.from);
     if(e){

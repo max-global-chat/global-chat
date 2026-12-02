@@ -26,18 +26,18 @@
      There is no Join Now screen in the app any more — opening the link
      drops the user straight into the live chat. -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Home Test">
-<meta property="og:title" content="Home Test">
-<meta property="og:description" content="Join the Home Test group — open in your browser, no account needed.">
+<meta property="og:site_name" content="X">
+<meta property="og:title" content="X">
+<meta property="og:description" content="Join the X group — open in your browser, no account needed.">
 <meta property="og:url" content="https://global-chat.is-a.dev/">
 <meta property="og:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:alt" content="Home Test">
+<meta property="og:image:alt" content="X">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Home Test">
-<meta name="twitter:description" content="Join the Home Test group — open in your browser, no account needed.">
+<meta name="twitter:title" content="X">
+<meta name="twitter:description" content="Join the X group — open in your browser, no account needed.">
 <meta name="twitter:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <style>
   :root{
@@ -2256,22 +2256,131 @@ function handleBackgroundEvent(roomId, chan, data, ev){
    plus Nostr backfill — reaches them. Sent on both transports:
    MQTT to the peer's inbox topic, Nostr as a dmhello event on
    their inbox tag (the generic nostrPublish tags the current room,
-   so the event is built and sent directly here). */
-function publishDmHello(peerPub){
+   so the event is built and sent directly here).
+   RELIABILITY (2 Dec 2026): this used to be sent exactly once,
+   when the DM entry was created — but on a fresh #d= deep-link
+   load the entry is created at boot, before MQTT connects (7–21s)
+   and before any Nostr relay connects, so the hello was silently
+   dropped on both transports and the peer never learned the room
+   existed (live: zero dmhello events for the recipient's inbox on
+   either relay). A hello is therefore queued per leg and flushed
+   when each transport becomes ready (see flushPendingHellos): a
+   leg only counts as sent once its publish is confirmed, and the
+   hello is rebuilt at flush time so its ts is always fresh (a
+   hello older than 24h is ignored by the receiver). */
+var helloLegsSent={}; /* peerPub -> {mqtt: ms, nostr: ms} — last confirmed hello send per leg, this session only. In-memory on purpose: the owed set is re-derived at flush time from the DM registry (see dmHelloNeeded), so a reload never loses a hello that was owed. */
+var helloLegsInFlight={}; /* peerPub -> {nostr: bool} — a Nostr hello publish awaiting its relay ACK. The ACK is async, so without this a flush running right after publishDmHello (e.g. the one in switchDM) would double-send the Nostr leg while the first attempt is still unconfirmed. */
+function buildDmHello(peerPub){
   try{
-    if(!peerPub || !/^[0-9a-f]{64}$/.test(peerPub)) return;
-    var mine=myNostrPub(); if(!mine) return;
-    var room=dmRoomId(mine, peerPub); if(!room) return;
-    var trunc=peerPub.slice(0,24);
-    var hello={v:1, from:mine, fromId:myId, name:myName, code:UserCode.code(), country:myCountry||'', room:room, ts:Date.now()};
-    try{ publish('dm-inbox/'+trunc+'/hello', hello); }catch(e){}
-    try{
-      if(typeof nostrPublishEventToRelays==='function' && typeof NostrTools!=='undefined' && NostrTools.finalizeEvent && nostrSk){
-        var ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000), tags:[['g','dm-inbox-'+trunc],['c','dmhello']], content:JSON.stringify(hello)}, nostrSk);
-        nostrPublishEventToRelays(ev, NOSTR_RELAYS);
+    if(!peerPub || !/^[0-9a-f]{64}$/.test(peerPub)) return null;
+    var mine=myNostrPub(); if(!mine) return null;
+    var room=dmRoomId(mine, peerPub); if(!room) return null;
+    return {hello:{v:1, from:mine, fromId:myId, name:myName, code:UserCode.code(), country:myCountry||'', room:room, ts:Date.now()}, trunc:peerPub.slice(0,24)};
+  }catch(e){ return null; }
+}
+function sendDmHelloMqtt(built){
+  try{ return !!publish('dm-inbox/'+built.trunc+'/hello', built.hello); }catch(e){ return false; }
+}
+function sendDmHelloNostr(built){
+  /* Returns a promise of true once a relay ACKed the hello. No pool
+     yet (or no key) means the leg was not sent at all — the caller
+     keeps it owed for the next flush. A relay that ACKs late still
+     resolves true; a relay that never answers never settles, so the
+     leg stays owed too (and the existing Nostr retry queue covers
+     relays that reject outright). */
+  try{
+    if(typeof nostrPool==='undefined' || !nostrPool) return Promise.resolve(false);
+    if(typeof nostrPublishEventToRelays!=='function' || typeof NostrTools==='undefined' || !NostrTools.finalizeEvent || !nostrSk) return Promise.resolve(false);
+    var ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000), tags:[['g','dm-inbox-'+built.trunc],['c','dmhello']], content:JSON.stringify(built.hello)}, nostrSk);
+    return Promise.resolve(nostrPublishEventToRelays(ev, NOSTR_RELAYS)).then(function(v){ return !!v; }, function(){ return false; });
+  }catch(e){ return Promise.resolve(false); }
+}
+function dmHelloNeeded(peerPub){
+  /* The peer has not yet answered in this DM room: no message from
+     anyone but me in the room's stored history. Decryptable messages
+     carry fromId; an undecryptable background stub carries the
+     sender's pubkey in _e2eeFrom. A peer who has spoken already
+     knows the room exists, so no hello is ever owed for them — and
+     a deleted DM has no entry, so it is pruned automatically. */
+  var e=dmEntry(peerPub); if(!e) return false;
+  var mine=null; try{ mine=myNostrPub(); }catch(err){}
+  try{
+    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', e.roomId))||'[]');
+    if(Array.isArray(arr)){
+      for(var i=0;i<arr.length;i++){
+        var m=arr[i]; if(!m) continue;
+        if(m.fromId && m.fromId!==myId) return false;
+        if(m._e2eeFrom && mine && m._e2eeFrom!==mine) return false;
       }
-    }catch(e){}
-  }catch(e){}
+    }
+  }catch(err){}
+  return true;
+}
+function helloLegsOwed(peerPub){
+  /* Which hello legs are still owed for this peer: the peer has not
+     responded yet, and the leg was never sent this session, or was
+     last sent over 24h ago. A hello only lives 24h (see
+     handleDmHello), so an older one cannot announce anything
+     anymore — re-sending after 24h is what keeps a long-lived tab
+     (or a peer who comes online a day late) working. Within a
+     session a sent leg is never re-sent on reconnect/failover, and
+     a leg with a publish still awaiting its relay ACK is not owed
+     either — re-sending it would double-send (see
+     helloLegsInFlight). */
+  if(!dmHelloNeeded(peerPub)) return {mqtt:false, nostr:false};
+  var sent=helloLegsSent[peerPub]||{mqtt:0, nostr:0};
+  var fl=helloLegsInFlight[peerPub]||{nostr:false};
+  var now=Date.now();
+  return {mqtt: !sent.mqtt || (now-sent.mqtt>=86400000), nostr: (!fl.nostr) && (!sent.nostr || (now-sent.nostr>=86400000))};
+}
+function sendDmHelloNostrTracked(peerPub, built){
+  /* Start the Nostr leg unless one is already awaiting its ACK for
+     this peer; returns true when a publish was started. The ACK
+     clears the in-flight mark and, on success, records the leg as
+     sent; on failure the leg stays owed for the next flush. */
+  var fl=helloLegsInFlight[peerPub] || (helloLegsInFlight[peerPub]={nostr:false});
+  if(fl.nostr) return false;
+  fl.nostr=true;
+  try{
+    sendDmHelloNostr(built).then(function(ok){
+      var f2=helloLegsInFlight[peerPub]; if(f2) f2.nostr=false;
+      if(ok){ var s=helloLegsSent[peerPub] || (helloLegsSent[peerPub]={mqtt:0, nostr:0}); s.nostr=Date.now(); }
+    });
+  }catch(e){ fl.nostr=false; }
+  return true;
+}
+function publishDmHello(peerPub){
+  var built=buildDmHello(peerPub); if(!built) return;
+  var sent=helloLegsSent[peerPub] || (helloLegsSent[peerPub]={mqtt:0, nostr:0});
+  try{ if(sendDmHelloMqtt(built)) sent.mqtt=Date.now(); }catch(e){}
+  try{ sendDmHelloNostrTracked(peerPub, built); }catch(e){}
+}
+function flushPendingHellos(){
+  /* Re-send the hellos owed for DM entries whose peer has not yet
+     responded. Called when a transport becomes ready (MQTT connect,
+     a Nostr relay coming back) and when a DM room is opened — the
+     same re-publish-on-connect pattern the E2EE bundle, the meta
+     and the push subscription already use. Each leg is attempted
+     only while it is owed (see helloLegsOwed); a leg that fails
+     stays owed for the next flush. The hello is rebuilt at flush
+     time, so its ts is always fresh. */
+  try{
+    if(!Array.isArray(dms)) return;
+    dms.slice().forEach(function(e){
+      if(!e || !e.peerPub) return;
+      var owed=helloLegsOwed(e.peerPub);
+      if(!owed.mqtt && !owed.nostr) return;
+      var sent=helloLegsSent[e.peerPub] || (helloLegsSent[e.peerPub]={mqtt:0, nostr:0});
+      if(owed.mqtt){
+        var built=buildDmHello(e.peerPub);
+        if(built){ try{ if(sendDmHelloMqtt(built)) sent.mqtt=Date.now(); }catch(err){} }
+      }
+      if(owed.nostr){
+        var built2=buildDmHello(e.peerPub);
+        if(built2){ try{ sendDmHelloNostrTracked(e.peerPub, built2); }catch(err){} }
+      }
+    });
+  }catch(err){}
 }
 /* A peer started a DM with me (hello on my inbox): create the DM
    entry so the home list shows it and the background subscription
@@ -2806,6 +2915,11 @@ function switchDM(peerPub){
   var id=dmRoomId(pub, peerPub);
   if(!id) return false;
   ensureDM(peerPub);
+  /* DM hello: if this peer has never responded, make sure the hello
+     goes out now that the room is open (it may have been queued
+     while the transports were down, or the last one may be over
+     24h old — see flushPendingHellos). */
+  try{ flushPendingHellos(); }catch(e){}
   return switchRoom(id, {kind:'dm', peerPub:peerPub});
 }
 function leaveDM(peerPub){
@@ -2815,6 +2929,7 @@ function leaveDM(peerPub){
   if(!e) return false;
   var wasCurrent=(e.roomId===currentGroupId);
   dms=dms.filter(function(d){ return d.peerPub!==peerPub; });
+  try{ delete helloLegsSent[peerPub]; delete helloLegsInFlight[peerPub]; }catch(e){}
   saveDMs();
   deleteRoomStorage(e.roomId);
   if(wasCurrent){ switchGroup(DEFAULT_GROUP_ID); navReplace({v:'home'}); }   /* one replace: the DM info entry becomes home, no stale chat entry below it */
@@ -6857,6 +6972,10 @@ function connectToBroker(index){
     subscribedMqttTopics=_wantTopics;
     sendPresence();
     flushOutbox();
+    /* DM hello: a hello queued while the transports were down goes
+       out now that MQTT is up (see flushPendingHellos) — without
+       it the peer never learns the DM room exists. */
+    try{ flushPendingHellos(); }catch(e){}
     /* E2EE: the bundle was (re-)published at boot, which usually
        runs BEFORE this connection exists (WASM loads in ~1s, a cold
        MQTT connect takes 7–21s) — so a boot-time publish silently
@@ -7242,7 +7361,10 @@ function handleNostrEvent(ev){
    channel), merged by message id in addMessage — so a relay that
    comes back fills the gaps instead of leaving them. */
 function nostrFilters(){
-  return [
+  /* The current room keeps its own 17 filters (below), untouched —
+     its backfill must never be crowded out by another room's events.
+     Background-room and inbox filters are appended after the list. */
+  var filters=[
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20},
@@ -7350,6 +7472,9 @@ function onNostrRelayReady(url){
      background subscription set so the MQTT side picks up the DM
      inbox topic and any room the filters now cover. */
   try{ refreshBackgroundSubscriptions(); }catch(e){}
+  /* DM hello: same story on the Nostr leg — a hello queued while
+     the relays were down goes out now that one is back. */
+  try{ flushPendingHellos(); }catch(e){}
 }
 function nostrSubscribeRelay(url){
   if(!nostrPool) return;

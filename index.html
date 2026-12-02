@@ -783,6 +783,14 @@
     align-items:center; justify-content:center; z-index:20; padding:16px;
   }
   .modal-bg.open{display:flex;}
+  /* Group info is three pages inside one modal shell — info, member
+     list, edit name/logo — so Back unwinds one page at a time (see
+     the Navigation section). Only one page is visible at a time;
+     the pages share the modal's descendant selectors, so no other
+     CSS changes are needed. */
+  .meta-page{display:none;}
+  .meta-page.active{display:block;}
+  .meta-name-display{font-size:19px; font-weight:700; text-align:center; margin:8px 0 0;}
   .modal{
     background:var(--modal-bg); color:var(--wa-text); border-radius:14px; width:100%; max-width:420px; padding:20px;
     box-shadow:0 8px 30px rgba(0,0,0,.3); max-height:92dvh; overflow-y:auto;
@@ -1054,27 +1062,18 @@
   <!-- ===== Group info: name & logo, disappearing timer, admins — the ONLY editable settings ===== -->
   <div class="modal-bg" id="metaModalBg">
     <div class="modal">
+      <div class="meta-page active" id="metaPageInfo">
       <h2>Group info</h2>
       <p>Anyone in the group can change the group name, the logo, the group status and the group wallpaper. Admins can also change the disappearing-messages timer, delete any member's message for everyone, and manage the admin list. There are no other settings and nothing else can be edited.</p>
       <div class="center">
-        <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
-        <div class="logo-fallback" id="logoPreviewFallback">G</div>
+        <img class="logo-preview" id="infoLogoImg" style="display:none" alt="Group logo">
+        <div class="logo-fallback" id="infoLogoFallback">G</div>
       </div>
-      <div class="row" style="margin-top:4px;">
-        <button class="btn ghost" id="logoChangeBtn">Change logo</button>
-        <button class="btn danger" id="logoRemoveBtn">Remove logo</button>
+      <div class="meta-name-display" id="infoNameText">X</div>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn ghost" id="metaEditBtn" type="button">Edit name &amp; logo</button>
+        <button class="btn ghost" id="metaMembersBtn" type="button">Members</button>
       </div>
-      <input type="file" id="logoInput" accept="image/*" hidden>
-      <label for="metaNameInput">Group name</label>
-      <input type="text" id="metaNameInput" maxlength="40" placeholder="Global Chat">
-      <label for="disappearSelect">Disappearing messages</label>
-      <select id="disappearSelect">
-        <option value="0">Off</option>
-        <option value="86400000">24 hours</option>
-        <option value="604800000">7 days</option>
-        <option value="7776000000">90 days</option>
-      </select>
-      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays. Once the room has admins, only admins can change the timer.</p>
       <label for="statusInput">Group status</label>
       <div id="statusNow" class="small" style="display:none"></div>
       <input type="text" id="statusInput" maxlength="140" placeholder="e.g. Weekend hike on Sunday" autocomplete="off">
@@ -1100,19 +1099,8 @@
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
       <p class="small">Notifications appear when the app is in the background. While you are looking at the chat, no notification is shown. Turning this off stops them on this device only — other members are not affected.</p>
-      <label>Members</label>
-      <input type="text" id="memberSearchInput" placeholder="Search members by name or code" autocomplete="off">
-      <div id="memberList"></div>
-      <div class="row" style="margin-top:4px;">
-        <button class="btn ghost" id="memberMoreBtn" type="button" style="display:none">Show more members</button>
-      </div>
-      <p class="small">The directory only ever lists the members this device has actually seen — people online and recent chatters — never the whole group at once, so a huge group cannot freeze the app. Search by name or by 4-character code; the flag shows automatically.</p>
       <label>Diagnostics — this device, this group</label>
       <div class="small" id="diagSection"></div>
-      <div class="row">
-        <button class="btn ghost" id="metaCancelBtn">Cancel</button>
-        <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
-      </div>
       <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name, logo, disappearing-messages timer and admin list can be changed.<br>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Everything else — the room, the code, the connection, the settings — is fixed and cannot be changed from this app.</div>
       <div class="row">
@@ -1131,7 +1119,52 @@
       <div class="row">
         <button class="btn danger" id="metaLeaveBtn" type="button">Leave group</button>
       </div>
+      <div class="row">
+        <button class="btn ghost" id="metaCloseBtn" type="button">Close</button>
+      </div>
       <p class="small" id="iosInstallHint" style="display:none">On iPhone: tap Share → Add to Home Screen to save this chat on your home screen.<button class="hint-x" id="iosInstallHintClose" type="button" aria-label="Dismiss">×</button></p>
+      </div>
+      <div class="meta-page" id="metaPageMembers">
+      <div class="row" style="margin-top:0;">
+        <button class="btn ghost" id="metaMembersBackBtn" type="button">‹ Back</button>
+      </div>
+      <h2>Members</h2>
+      <input type="text" id="memberSearchInput" placeholder="Search members by name or code" autocomplete="off">
+      <div id="memberList"></div>
+      <div class="row" style="margin-top:4px;">
+        <button class="btn ghost" id="memberMoreBtn" type="button" style="display:none">Show more members</button>
+      </div>
+      <p class="small">The directory only ever lists the members this device has actually seen — people online and recent chatters — never the whole group at once, so a huge group cannot freeze the app. Search by name or by 4-character code; the flag shows automatically.</p>
+      </div>
+      <div class="meta-page" id="metaPageEdit">
+      <div class="row" style="margin-top:0;">
+        <button class="btn ghost" id="metaEditBackBtn" type="button">‹ Back</button>
+      </div>
+      <h2>Edit group</h2>
+      <div class="center">
+        <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
+        <div class="logo-fallback" id="logoPreviewFallback">G</div>
+      </div>
+      <div class="row" style="margin-top:4px;">
+        <button class="btn ghost" id="logoChangeBtn">Change logo</button>
+        <button class="btn danger" id="logoRemoveBtn">Remove logo</button>
+      </div>
+      <input type="file" id="logoInput" accept="image/*" hidden>
+      <label for="metaNameInput">Group name</label>
+      <input type="text" id="metaNameInput" maxlength="40" placeholder="Global Chat">
+      <label for="disappearSelect">Disappearing messages</label>
+      <select id="disappearSelect">
+        <option value="0">Off</option>
+        <option value="86400000">24 hours</option>
+        <option value="604800000">7 days</option>
+        <option value="7776000000">90 days</option>
+      </select>
+      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays. Once the room has admins, only admins can change the timer.</p>
+      <div class="row">
+        <button class="btn ghost" id="metaCancelBtn">Cancel</button>
+        <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
+      </div>
+      </div>
     </div>
   </div>
 
@@ -2151,18 +2184,25 @@ function renderGroupsList(){
   list.innerHTML=html;
 }
 function openGroups(){
+  if(!navRendering) navGo({v:'home', o:'groups'});
   renderGroupsList();
   var note=$('groupsNote'); if(note) note.style.display='none';
   $('groupsModalBg').classList.add('open');
 }
-function closeGroups(){ $('groupsModalBg').classList.remove('open'); }
+function closeGroups(){
+  if(navOverlay()==='groups' && !navRendering){ navBack(); return; }
+  $('groupsModalBg').classList.remove('open');
+}
 $('groupsCloseBtn').addEventListener('click', closeGroups);
 $('createGroupBtn').addEventListener('click', function(){
   var name=$('newGroupName').value.trim();
   if(!name){ $('newGroupName').focus(); return; }
-  createGroup(name, '');
+  var id=createGroup(name, '');
   $('newGroupName').value='';
-  closeGroups();
+  /* One replace: the groups entry becomes the new chat — a
+     close-then-open here would push while a back is still in
+     flight and the late popstate would clobber the new room. */
+  if(id) navReplace({v:'chat', r:id});
   showToast('Group “'+name+'” created — share its invite link to bring people in.');
 });
 $('joinGroupBtn').addEventListener('click', function(){
@@ -2174,7 +2214,7 @@ $('joinGroupBtn').addEventListener('click', function(){
     return;
   }
   $('joinGroupLink').value='';
-  closeGroups();
+  navReplace({v:'chat', r:id});
 });
 $('groupsList').addEventListener('click', function(e){
   var t=e.target;
@@ -2188,8 +2228,12 @@ $('groupsList').addEventListener('click', function(e){
   var row=(t && t.closest) ? t.closest('.group-row') : null;
   if(row){
     var id=row.getAttribute('data-group');
-    if(id && id!==currentGroupId) switchGroup(id);
-    closeGroups();
+    if(id){
+      var same=(id===currentGroupId);
+      if(!same) switchGroup(id);
+      if(same) closeGroups();
+      else navReplace({v:'chat', r:id});   /* the groups entry becomes the chat */
+    }
   }
 });
 $('memberSearchInput').addEventListener('input', function(){
@@ -2387,7 +2431,7 @@ function leaveDM(peerPub){
   dms=dms.filter(function(d){ return d.peerPub!==peerPub; });
   saveDMs();
   deleteRoomStorage(e.roomId);
-  if(wasCurrent){ showHome(); switchGroup(DEFAULT_GROUP_ID); }
+  if(wasCurrent){ switchGroup(DEFAULT_GROUP_ID); navReplace({v:'home'}); }   /* one replace: the DM info entry becomes home, no stale chat entry below it */
   return true;
 }
 
@@ -2438,40 +2482,319 @@ function roomUnread(id){
 
 /* ---------- Views: home <-> chat ---------- */
 var currentView='home';
-var chatStatePushed=false;
 function setView(v){
   currentView=v;
   var app=$('app'); if(app) app.setAttribute('data-view', v);
 }
 function showHome(){
-  setView('home');
-  renderHomeList();
+  /* Thin wrapper over the navigation core: home is one step. */
+  navGo({v:'home'});
 }
 function showChatView(opts){
   opts=opts||{};
-  setView('chat');
-  /* Browser back from a chat returns to the home list (like
-     WhatsApp): push one history state per chat opened from home.
-     The popstate handler (see the fullscreen player section) pops
-     it back to home. Deep links push one too, so back from a
-     deep-linked chat lands on home instead of leaving the site. */
-  if(window.history && window.history.pushState && !chatStatePushed){
-    try{ window.history.pushState({view:'chat'}, ''); chatStatePushed=true; }catch(e){}
-  }
-  try{ markRoomRead(currentGroupId); }catch(e){}
-  renderHeader(); renderAll(); renderMembers();
+  /* Thin wrapper over the navigation core: opening a chat pushes one
+     history entry (browser back returns to the home list, like
+     WhatsApp). For a 1-to-1 chat the peer's key rides along so a
+     Back/Forward can re-derive the DM room. */
+  var r={v:'chat', r:currentGroupId};
+  if(isDM(currentGroupId)){ var e=dmEntryByRoom(currentGroupId); if(e) r.p=e.peerPub; }
+  navGo(r);
 }
 function goHome(){
-  /* The header back arrow: if a chat state was pushed for this chat,
-     the browser back pops it and the popstate handler shows home; if
-     there is no pushed state (deep-linked straight into a chat with
-     no history to pop), go home directly. */
-  if(chatStatePushed && window.history && typeof window.history.back==='function'){
-    chatStatePushed=false;
-    try{ window.history.back(); }catch(e){ showHome(); }
-  }else{
-    showHome();
+  /* The header back arrow: exactly one step back, through history —
+     the same thing the browser/Android back button does. */
+  navBack();
+}
+
+/* ---------------- Navigation: browser history is the single source of truth ----------------
+   THE BUG THIS REPLACES (reported from the user's phone, 2 Dec 2026):
+   history was pushed in only two places — opening a chat and opening
+   the fullscreen player — and the popstate handler only knew the
+   player and chat→home. Group info, the member list, the edit
+   screen, search and every other overlay pushed NO history entry, so
+   pressing Back inside one popped the CHAT entry instead: showHome()
+   ran (closing no modal, since it never touched one), Group info
+   stayed open on top of the home list, and a second Back left the
+   site because no pushed state remained. The same state machine
+   also swallowed Backs after showHome() callers that bypassed
+   history ("All chats", Leave group), ignored Forward entirely,
+   and left Escape closing only the player/menu/search.
+   THE PATTERN (Gemini, ChatGPT and Grok all agree — full texts in
+   ~/workspace/research_notes/navigation-back-flow-20261202/):
+   - window.history + popstate is the ONLY stack. No separate manual
+     view stack: it drifts on gestures, hardware back and Forward.
+   - Every screen and every meaningful overlay is one history entry
+     with a small serialisable state {v, r, o, d, t, p} (view, room,
+     overlay, data id, tab, peer key). One central navRender(state)
+     is the ONLY place that toggles DOM visibility.
+   - Forward navigation goes through navGo() (pushState, skipping a
+     duplicate of the current entry, then render). pushState never
+     fires popstate, so navGo renders explicitly.
+   - The in-app back arrow, an overlay's Close/backdrop and Escape
+     all go through navBack() — history.back() — never a direct DOM
+     close. popstate only renders; it never pushes and never calls
+     history.back() inside the handler.
+   - replaceState only for the boot anchor, same-level switches and
+     repairing a stale entry — never for a hierarchical step.
+   - Save flows goBack() so Back from Group info goes to the room,
+     not back into the edit form.
+   - Truly ephemeral UI (toast, spinner, the two confirmation
+     dialogs, the transient popups) holds NO history entry.
+   - The #g= / #d= deep links keep working: they are read at boot
+     (bootSwitch) and the hash is never rewritten by navigation.
+   ROUTES: {v:'home'} | {v:'chat', r:roomId} | {v:'chat', r:roomId,
+   o:overlay} — overlays: groupinfo | members | edit | dminfo |
+   theme | myname | groups | newchat | saved (+t pinned/starred) |
+   poll | event (+d msgId) | vote | rsvp | rxn (+d msgId, +t tab) |
+   invite | install | search | fs (+d msgId). A home route can also
+   carry an overlay (myname, groups, newchat, install). */
+var navLastRoute=null;     /* the route the UI currently shows */
+var navRendering=false;    /* true while navRender drives the UI: open/close functions then do UI work only and never touch history */
+var navBackPending=false;  /* a history.back() is in flight — a second one while it is pending would pop an extra entry */
+function navFromState(st){
+  if(st && typeof st==='object'){
+    if(st.v==='home' || st.v==='chat') return st;
+    /* Stale pre-fix states (same session, old build): the old chat
+       push was {view:'chat'}, the old player push {fs:1, id}. */
+    if(st.fs) return {v:'chat', r:currentGroupId, o:'fs', d:st.id};
+    if(st.view==='chat') return {v:'chat', r:currentGroupId};
   }
+  return {v:'home'};
+}
+function navSameRoute(a, b){
+  if(!a || !b) return false;
+  return a.v===b.v && (a.r||null)===(b.r||null) && (a.o||null)===(b.o||null) &&
+    (a.d||null)===(b.d||null) && (a.t||null)===(b.t||null) && (a.p||null)===(b.p||null);
+}
+function navOverlay(){ return navLastRoute ? (navLastRoute.o||null) : null; }
+function navRoomKnown(r){
+  if(!validRoomId(r)) return false;
+  if(isDM(r)) return !!dmEntryByRoom(r);
+  return !!groupEntry(r);
+}
+function navRouteFor(o, extra){
+  var r={v:(currentView==='chat'?'chat':'home'), o:o};
+  if(r.v==='chat'){
+    r.r=currentGroupId;
+    if(isDM(currentGroupId)){ var e=dmEntryByRoom(currentGroupId); if(e) r.p=e.peerPub; }
+  }
+  if(extra) for(var k in extra){ if(extra.hasOwnProperty(k)) r[k]=extra[k]; }
+  return r;
+}
+function navParentOf(route){
+  if(!route) return {v:'home'};
+  if(route.from) return route.from;
+  if(route.o==='members' || route.o==='edit'){
+    var p={v:route.v, o:'groupinfo'}; if(route.r) p.r=route.r; if(route.p) p.p=route.p; return p;
+  }
+  if(route.o){
+    var q={v:route.v}; if(route.r) q.r=route.r; if(route.p) q.p=route.p; return q;
+  }
+  if(route.v==='chat') return {v:'home'};
+  return {v:'home'};
+}
+function navGo(route, force){
+  route=navFromState(route);
+  /* The fullscreen player re-opens with force: its guard-close
+     (fsShowItem, message left the gallery) closes without popping
+     history, so a stale fs entry can sit below while the player is
+     closed — deduping against it would leave the new open with no
+     entry of its own, and a back tap would pop nothing (fs34). */
+  if(!force && navSameRoute(route, navLastRoute)) return false;
+  /* Overlays whose parent is not derivable from the route (my name
+     and the install sheet can be opened from the room, from Group
+     info, or from home) remember the route below them, so a Back
+     without history still lands on the right screen. */
+  if((route.o==='myname'||route.o==='install') && navLastRoute){
+    var from={};
+    for(var k in navLastRoute){ if(navLastRoute.hasOwnProperty(k)) from[k]=navLastRoute[k]; }
+    route.from=from;
+  }
+  var pushed=false;
+  if(window.history && window.history.pushState){
+    try{ window.history.pushState(route, ''); pushed=true; }catch(e){}
+  }
+  navRender(route);
+  return pushed;
+}
+function navReplace(route){
+  route=navFromState(route);
+  if(window.history && window.history.replaceState){
+    try{ window.history.replaceState(route, ''); }catch(e){}
+  }
+  navRender(route);
+}
+function navBack(){
+  var cur=navLastRoute;
+  if(!cur || (cur.v==='home' && !cur.o)) return;   /* at the root: nothing to pop */
+  if(navBackPending) return;   /* a back is already in flight */
+  if(window.history && typeof window.history.back==='function'){
+    navBackPending=true;
+    try{ window.history.back(); }catch(e){ navBackPending=false; navRender(navParentOf(cur)); }
+    /* Watchdog: if no popstate arrives (no in-app entry below — a
+       restored session, or a browser that swallowed the traversal),
+       render the parent directly instead of stranding the user on
+       a screen whose Back did nothing. */
+    setTimeout(function(){
+      if(navBackPending){ navBackPending=false; navRender(navParentOf(navLastRoute)); }
+    }, 100);
+  }else{
+    navRender(navParentOf(cur));
+  }
+}
+function navRender(route){
+  route=navFromState(route);
+  /* A chat route for a room this device no longer has (a group it
+     left, a DM it deleted) must never resurrect it: repair the
+     entry by replacing it with home. (switchRoom would re-create a
+     left group via ensureGroup, so the check must come first.) */
+  if(route.v==='chat' && !navRoomKnown(route.r)){
+    navReplace({v:'home'});
+    return;
+  }
+  var prev=navLastRoute||{v:null};
+  navRendering=true;
+  try{
+    /* --- view / room: the message list is only re-rendered when the
+       room actually changes, so opening an overlay never disturbs
+       the scroll position or the composer --- */
+    if(route.v==='chat'){
+      if(prev.v!=='chat' || prev.r!==route.r){
+        if(route.r!==currentGroupId){
+          if(isDM(route.r)){
+            var peer=route.p||((dmEntryByRoom(route.r)||{}).peerPub||'');
+            if(peer) switchDM(peer);
+          }else{
+            switchGroup(route.r);
+          }
+          /* A room switch renders the header, the message list and
+             the members itself. */
+        }
+        /* Same room, only the view changed (home→chat): the message
+           list is already rendered for this room — boot and every
+           room switch render it — so re-rendering here would
+           rebuild live bubbles, destroying a warmed or playing
+           video element for no visible change. */
+        setView('chat');
+      }
+      try{ markRoomRead(route.r); }catch(e){}
+    }else if(prev.v!=='home'){
+      setView('home');
+      renderHomeList();
+    }
+    /* --- overlays: exactly the route's one is visible --- */
+    var o=route.o||null;
+    if(o==='groupinfo'||o==='members'||o==='edit') openMeta(o); else closeMeta();
+    if(o==='dminfo') openDmInfo(); else closeDmInfo();
+    if(o==='theme') openThemeModal(); else closeThemeModal();
+    if(o==='myname') openMyName(); else closeMyName();
+    if(o==='groups') openGroups(); else closeGroups();
+    if(o==='newchat') openNewChat(); else closeNewChat();
+    if(o==='saved') openSavedList(route.t==='starred'?'starred':'pinned'); else closeSavedList();
+    if(o==='poll') openPollModal(); else closePollModal();
+    if(o==='event') openEventModal(route.d?findMessage(route.d):null); else closeEventModal();
+    if(o==='vote') openVotePanel(route.d, route.t); else closeVotePanel();
+    if(o==='rsvp') openRsvpPanel(route.d, route.t); else closeRsvpPanel();
+    if(o==='rxn') openRxnPanel(route.d, route.t); else closeRxnPanel();
+    if(o==='invite') openInvite(); else closeInvite();
+    if(o==='install') showInstallSheet(); else closeInstallSheet();
+    if(o==='search') openSearch(); else closeSearch();
+    /* Ephemeral UI never survives a route change. */
+    closeHdrMenu(); closeMsgMenu(); closeAttachMenu(); closeRxnPicker();
+    closeEmojiPanel(); closeMentionPicker(); closeDeleteModal(); closePinCapModal();
+    /* --- fullscreen player: a route of its own, like any overlay --- */
+    if(o==='fs'){
+      if(!fsOpen || fsMsgId!==route.d) fsOpenFromNav(route.d);
+    }else if(fsOpen){
+      closeFsPlayer();
+    }
+    navLastRoute=route;
+  }finally{
+    navRendering=false;
+  }
+}
+function fsOpenFromNav(msgId){
+  /* Re-open the player for a Forward into its route (or a popstate
+     landing on it): resolve by id, never by position, and never
+     push — the entry is already on the stack. A message that left
+     the gallery cannot be shown: leave the player closed. */
+  if(!msgId) return;
+  var items=buildGallery();
+  var idx=-1;
+  for(var i=0;i<items.length;i++){ if(items[i].id===msgId){ idx=i; break; } }
+  if(idx<0) return;
+  fsItems=items; fsIndex=idx; fsMsgId=msgId;
+  delete videoStoppedByBack[msgId];
+  var be=fsBubbleEl();
+  if(be){ try{ be.muted=true; }catch(e){} }
+  fsOpenNow({fromNav:true});
+}
+function closeEmojiPanel(){
+  var p=$('emojiPanel');
+  if(p) p.classList.remove('open');
+  emojiPanelMode=null; rxnTarget=null;
+  if(typeof syncPanelChrome==='function') syncPanelChrome();
+}
+if(window.addEventListener){
+  /* THE one popstate listener: it only renders, never pushes and
+     never calls history.back(). The fullscreen player's own
+     back-button path (fsCloseViaBack) closes synchronously at tap
+     time and pops the state itself — the popstate that follows is
+     swallowed here, so it can never close a player the user
+     reopened in the meantime. */
+  window.addEventListener('popstate', function(e){
+    navBackPending=false;
+    if(fsPoppedByClose){ fsPoppedByClose=false; fsClosing=false; navLastRoute=navFromState(e && e.state); return; }
+    if(fsOpen){ closeFsPlayer(); }
+    navRender(navFromState(e && e.state));
+  });
+}
+/* THE one Escape handler (replacing the scattered ones for the
+   player, the header menu/install sheet and search): Escape
+   unwinds exactly one step, like Back — ephemeral confirmations
+   and transient popups first, then the player, then the route.
+   It listens on BOTH document and window: in a real browser the
+   event bubbles document→window, so the flag below makes the
+   second firing a no-op; a dispatch on either target alone (as
+   the harness does) must also work. */
+function navOnEscape(e){
+  if(!e || e.key!=='Escape') return;
+  if(e._navEscapeHandled) return;
+  e._navEscapeHandled=true;
+  if(fsClosing) return;   /* a player close is in flight: swallow the second Escape */
+  /* Ephemeral confirmations hold no history entry: close them directly. */
+  var del=$('delModalBg');
+  if(del && del.classList.contains('open')){ closeDeleteModal(); return; }
+  var pc=$('pinCapModalBg');
+  if(pc && pc.classList.contains('open')){ closePinCapModal(); return; }
+  if(fsOpen){ fsCloseViaBack(); return; }
+  /* Transient popups close first, without touching history. */
+  if($('msgMenu') && $('msgMenu').classList.contains('open')){ closeMsgMenu(); return; }
+  if($('attachMenu') && $('attachMenu').classList.contains('open')){ closeAttachMenu(); return; }
+  if($('rxnPicker') && $('rxnPicker').classList.contains('open')){ closeRxnPicker(); return; }
+  if($('emojiPanel') && $('emojiPanel').classList.contains('open')){ closeEmojiPanel(); return; }
+  if($('hdrMenu') && $('hdrMenu').classList.contains('open')){ closeHdrMenu(); return; }
+  /* A mention picker open with focus elsewhere closes here (with
+     focus in the composer, the composer's own Escape handler
+     already stopped the event). */
+  if(typeof mentionQuery!=='undefined' && mentionQuery!==null){ closeMentionPicker(); return; }
+  /* An overlay is the top layer: Escape pops one step even when
+     the composer still holds focus (it does — the boot and every
+     send leave it focused). There is no blur-only step here: a
+     blur-only Escape is exactly the "Escape does nothing" the user
+     reported, and the draft survives the view switch (msgInput is
+     a persistent element). While the mention picker is open the
+     composer's own Escape handler owns the key (stopPropagation)
+     and this handler is never reached. */
+  if(navLastRoute && navLastRoute.o){ navBack(); return; }
+  /* Otherwise: one step back — never off the home root. */
+  navBack();
+}
+if(window.addEventListener){
+  window.addEventListener('keydown', navOnEscape);
+}
+if(document.addEventListener){
+  document.addEventListener('keydown', navOnEscape);
 }
 
 /* ---------- Home list ---------- */
@@ -2562,6 +2885,7 @@ function renderHomeHeader(){
 
 /* ---------- New-chat modal (from the home page) ---------- */
 function openNewChat(){
+  if(!navRendering) navGo({v:'home', o:'newchat'});
   renderNcDmList('');
   var s=$('ncDmSearch'); if(s) s.value='';
   var g=$('ncGroupName'); if(g) g.value='';
@@ -2574,7 +2898,10 @@ function openNewChat(){
   }
   var bg=$('newChatModalBg'); if(bg) bg.classList.add('open');
 }
-function closeNewChat(){ var bg=$('newChatModalBg'); if(bg) bg.classList.remove('open'); }
+function closeNewChat(){
+  if(navOverlay()==='newchat' && !navRendering){ navBack(); return; }
+  var bg=$('newChatModalBg'); if(bg) bg.classList.remove('open');
+}
 function renderNcDmList(q){
   var el=$('ncDmList'); if(!el) return;
   q=(q||'').trim().toLowerCase();
@@ -2644,9 +2971,11 @@ function inviteMemberToGroup(peerId, peerPub){
   var gname=groupName;
   var who='';
   try{ who=memberInfo(peerId).name||''; }catch(e){}
-  closeMeta();
   if(!switchDM(peerPub)) return false;
-  showChatView();
+  /* One replace: the Group info entry becomes the DM chat — a
+     close-then-open here would push while a back is still in
+     flight and the late popstate would clobber the new room. */
+  navReplace({v:'chat', r:currentGroupId, p:peerPub});
   try{ sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}); }catch(e){}
   try{ showToast('Invite sent to '+(who||'them')); }catch(e){}
   return true;
@@ -2655,10 +2984,14 @@ function inviteMemberToGroup(peerId, peerPub){
 /* ---------- 1-to-1 chat info (the DM equivalent of Group info) ---------- */
 function openDmInfo(){
   if(!isDM(currentGroupId)) return;
+  if(!navRendering) navGo(navRouteFor('dminfo'));
   renderDmInfo();
   var bg=$('dmInfoModalBg'); if(bg) bg.classList.add('open');
 }
-function closeDmInfo(){ var bg=$('dmInfoModalBg'); if(bg) bg.classList.remove('open'); }
+function closeDmInfo(){
+  if(navOverlay()==='dminfo' && !navRendering){ navBack(); return; }
+  var bg=$('dmInfoModalBg'); if(bg) bg.classList.remove('open');
+}
 function renderDmInfo(){
   var e=dmEntryByRoom(currentGroupId);
   if(!e) return;
@@ -2710,9 +3043,8 @@ $('newChatCloseBtn').addEventListener('click', function(){ closeNewChat(); });
 $('ncCreateGroupBtn').addEventListener('click', function(){
   var g=$('ncGroupName');
   var name=g ? g.value : '';
-  closeNewChat();
   var id=createGroup(name);
-  if(id) showChatView();
+  if(id) navReplace({v:'chat', r:id});   /* the new-chat entry becomes the new group */
 });
 $('ncJoinBtn').addEventListener('click', function(){
   var j=$('ncJoinLink');
@@ -2727,8 +3059,7 @@ $('ncJoinBtn').addEventListener('click', function(){
     if(note){ note.style.display='block'; note.textContent='Could not join that group — check the link and try again.'; }
     return;
   }
-  closeNewChat();
-  showChatView();
+  navReplace({v:'chat', r:id});   /* the new-chat entry becomes the joined group */
 });
 $('ncDmSearch').addEventListener('input', function(){ renderNcDmList(this.value); });
 $('ncDmList').addEventListener('click', function(e){
@@ -2736,8 +3067,7 @@ $('ncDmList').addEventListener('click', function(e){
   if(!b) return;
   var pub=b.getAttribute('data-dm-pub');
   if(!pub) return;
-  closeNewChat();
-  if(switchDM(pub)) showChatView();
+  if(switchDM(pub)) navReplace({v:'chat', r:currentGroupId, p:pub});   /* the new-chat entry becomes the DM */
 });
 $('ncCopyDmLinkBtn').addEventListener('click', function(){
   var pub=myNostrPub();
@@ -2755,8 +3085,7 @@ $('dmInfoCloseBtn').addEventListener('click', function(){ closeDmInfo(); });
 $('dmDeleteBtn').addEventListener('click', function(){
   var e=dmEntryByRoom(currentGroupId);
   if(!e) return;
-  closeDmInfo();
-  leaveDM(e.peerPub);
+  leaveDM(e.peerPub);   /* its navReplace to home closes the info modal */
   showToast('Chat deleted');
 });
 $('dmDisappearSelect').addEventListener('change', function(){
@@ -4193,10 +4522,14 @@ function renderThemeModal(){
   swatchRow('accentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'accent');
 }
 function openThemeModal(){
+  if(!navRendering) navGo(navRouteFor('theme'));
   renderThemeModal();
   $('themeModalBg').classList.add('open');
 }
-function closeThemeModal(){ $('themeModalBg').classList.remove('open'); }
+function closeThemeModal(){
+  if(navOverlay()==='theme' && !navRendering){ navBack(); return; }
+  $('themeModalBg').classList.remove('open');
+}
 
 /* ---------------- UI: header / meta ---------------- */
 function renderHeader(){
@@ -5492,6 +5825,14 @@ function fsShowItem(i, expectId){
   });
   try{ var pr=v.play(); if(pr && pr.catch) pr.catch(function(){}); }catch(e){}
   updateFsPlayPause(); updateFsSeek();
+  /* Swiping to another item moves the pushed player entry with it,
+     so Back/Forward still land on the item showing — never a
+     replaceState for a hierarchical step, only an update of the
+     entry this open already owns. */
+  if(fsStatePushed && window.history && window.history.replaceState){
+    try{ window.history.replaceState({v:'chat', r:currentGroupId, o:'fs', d:fsMsgId}, ''); }catch(e){}
+    if(navLastRoute && navLastRoute.o==='fs') navLastRoute.d=fsMsgId;
+  }
 }
 function stopFsClipNow(){
   /* Pause + tear down every copy of the clip the player is
@@ -5597,6 +5938,18 @@ function closeFsPlayer(){
      re-render above and after layout settles). */
   restoreFsScroll();
   fsMsgId=null; fsItems=[]; fsIndex=-1; fsStatePushed=false; fsClosing=false;
+  /* The player route is no longer showing: keep navLastRoute honest.
+     A close that does not pop history (fsShowItem's guard-close when
+     the message left the gallery, or a close whose back is still in
+     flight) must not leave the stale fs route behind — the next open
+     would dedup against it and never push, so a later browser Back
+     would have no player entry to pop (fs33/sc5). The popstate
+     handler re-syncs it again when a back lands, to the same value. */
+  if(typeof navLastRoute!=='undefined' && navLastRoute && navLastRoute.o==='fs'){
+    var cr={v:'chat', r:currentGroupId};
+    if(isDM(currentGroupId)){ var ce=dmEntryByRoom(currentGroupId); if(ce) cr.p=ce.peerPub; }
+    navLastRoute=cr;
+  }
 }
 function fsCloseViaBack(){
   /* The back arrow (and Escape) behave exactly like the browser
@@ -5738,15 +6091,9 @@ function wireFsPlayer(){
     });
   }
   if(window.addEventListener){
-    window.addEventListener('popstate', function(){
-      if(fsPoppedByClose){ fsPoppedByClose=false; fsClosing=false; return; }   /* the popstate from fsCloseViaBack's own history.back(): the close already ran synchronously at tap time — swallow it, or it would close a player the user reopened in the meantime */
-      if(fsOpen){ closeFsPlayer(); return; }
-      /* A chat state popped: the user pressed back in a chat — show
-         the home list (the state was pushed when the chat was
-         opened from home, see showChatView). */
-      if(typeof currentView!=='undefined' && currentView==='chat'){ chatStatePushed=false; showHome(); }
-    });
-    window.addEventListener('keydown', function(e){ if(e && e.key==='Escape' && fsOpen) fsCloseViaBack(); });
+    /* popstate and Escape are handled by the single central handlers
+       in the Navigation section (they keep the player's swallow
+       rules: fsPoppedByClose, fsOpen→closeFsPlayer, fsClosing). */
     window.addEventListener('mouseup', function(e){
       /* Safety net: a drag that ends outside the stage (or whose
          stage mouseup was swallowed) must still end the swipe —
@@ -9547,11 +9894,41 @@ async function toggleMic(){
   }
 }
 
-/* ---------------- group name & logo modal ---------------- */
-function openMeta(){
+/* ---------------- group name & logo modal ----------------
+   Group info is three pages inside one modal shell — info, member
+   list, edit — each a distinct history step (see Navigation):
+   openMeta('members') / openMeta('edit') push their page on top of
+   Group info, so Back unwinds one page at a time. */
+function showMetaPage(page){
+  var map={groupinfo:'metaPageInfo', members:'metaPageMembers', edit:'metaPageEdit'};
+  ['metaPageInfo','metaPageMembers','metaPageEdit'].forEach(function(id){
+    var el=$(id); if(el) el.classList.toggle('active', id===map[page]);
+  });
+  if(page==='groupinfo') syncMetaInfoPage();
+  if(page==='members') renderMemberList();
+}
+function syncMetaInfoPage(){
+  /* The info page shows the current logo/name (read-only) and the
+     member count on the entry button. */
+  var initial=(groupName.trim().charAt(0)||'G').toUpperCase();
+  var img=$('infoLogoImg'), fb=$('infoLogoFallback'), nm=$('infoNameText');
+  if(img && fb){
+    if(groupLogo){ img.src=groupLogo; img.style.display='block'; fb.style.display='none'; }
+    else{ img.style.display='none'; fb.style.display='flex'; fb.textContent=initial; }
+  }
+  if(nm) nm.textContent=groupName;
+  var mb=$('metaMembersBtn');
+  if(mb){
+    var n=0; try{ n=seenMembers().length; }catch(e){}
+    mb.textContent='Members'+(n?' ('+n+')':'');
+  }
+}
+function openMeta(page){
   /* In a 1-to-1 chat this opens the DM info modal instead — a DM has
      no group name/logo/admins to edit. */
   if(isDM(currentGroupId)){ openDmInfo(); return; }
+  page=(page==='members'||page==='edit')?page:'groupinfo';
+  if(!navRendering) navGo(navRouteFor(page));
   pendingMeta = groupLogo;
   $('metaNameInput').value = groupName;
   var sel=$('disappearSelect');
@@ -9574,11 +9951,23 @@ function openMeta(){
   renderHeader();
   updateInstallUI();   /* Install button / iPhone hint reflect the current state */
   $('metaModalBg').classList.add('open');
+  showMetaPage(page);
 }
-function closeMeta(){ $('metaModalBg').classList.remove('open'); pendingMeta=null; }
+function closeMeta(){
+  var o=navOverlay();
+  if((o==='groupinfo'||o==='members'||o==='edit') && !navRendering){ navBack(); return; }
+  $('metaModalBg').classList.remove('open'); pendingMeta=null;
+}
 $('groupLogoBtn').addEventListener('click', openMeta);
 $('groupInfo').addEventListener('click', openMeta);
 $('metaCancelBtn').addEventListener('click', closeMeta);
+/* Group info pages: the entry buttons push their page on top of
+   Group info; the ‹ Back buttons and Close unwind one step. */
+$('metaEditBtn').addEventListener('click', function(){ openMeta('edit'); });
+$('metaMembersBtn').addEventListener('click', function(){ openMeta('members'); });
+$('metaMembersBackBtn').addEventListener('click', function(){ navBack(); });
+$('metaEditBackBtn').addEventListener('click', function(){ navBack(); });
+$('metaCloseBtn').addEventListener('click', closeMeta);
 $('logoChangeBtn').addEventListener('click', function(){ $('logoInput').click(); });
 $('logoInput').addEventListener('change', async function(){
   var f=this.files && this.files[0]; if(!f) return;
@@ -9615,14 +10004,13 @@ $('metaSaveBtn').addEventListener('click', function(){
 /* ---------------- group status + chat theme (from Group info) ---------------- */
 $('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('statusInput').value); });
 $('statusClearBtn').addEventListener('click', function(){ $('statusInput').value=''; setGroupStatus(''); });
-$('metaThemeBtn').addEventListener('click', function(){ closeMeta(); openThemeModal(); });
+$('metaThemeBtn').addEventListener('click', function(){ openThemeModal(); });   /* pushes on top of Group info: Back returns to it */
 $('metaLeaveBtn').addEventListener('click', function(){
   /* Leaving from Group info: the default room "X" cannot be left.
      After leaving, the chat is gone — go back to the home list. */
   if(currentGroupId===DEFAULT_GROUP_ID){ showToast('The X group cannot be left — it is the public home room.'); return; }
   var id=currentGroupId;
-  closeMeta();
-  if(leaveGroup(id)) showHome();
+  if(leaveGroup(id)) navReplace({v:'home'});   /* the Group info entry becomes home */
 });
 $('themeCloseBtn').addEventListener('click', closeThemeModal);
 /* ---------------- installable app (PWA) ----------------
@@ -9760,6 +10148,7 @@ function installSheetSteps(){
   ]};
 }
 function showInstallSheet(){
+  if(!navRendering) navGo(navRouteFor('install'));
   var spec = installSheetSteps();
   var t = $('installSheetTitle'); if(t) t.textContent = spec.title;
   var ol = $('installSheetSteps');
@@ -9771,7 +10160,10 @@ function showInstallSheet(){
   }
   var bg = $('installSheetBg'); if(bg) bg.classList.add('open');
 }
-function closeInstallSheet(){ var bg=$('installSheetBg'); if(bg) bg.classList.remove('open'); }
+function closeInstallSheet(){
+  if(navOverlay()==='install' && !navRendering){ navBack(); return; }
+  var bg=$('installSheetBg'); if(bg) bg.classList.remove('open');
+}
 /* The install flow, shared by the Group info button, the header ⋮
    menu item and the top banner — one function, so all three do
    exactly the same thing on every device. */
@@ -9793,11 +10185,8 @@ async function runInstallFlow(){
   showInstallSheet();
 }
 $('installAppBtn').addEventListener('click', runInstallFlow);
-/* The sheet is a bottom sheet: tapping its backdrop dismisses it. */
-(function(){
-  var bg = $('installSheetBg');
-  if(bg) bg.addEventListener('click', function(e){ if(e && e.target === bg) closeInstallSheet(); });
-})();
+/* The sheet is a bottom sheet: tapping its backdrop dismisses it
+   (via the generic nav-aware backdrop handler near the boot code). */
 /* ---------------- install banner (top notification) ----------------
    A slim notification, not a prompt that takes over the screen. It
    slides in about a second after load, only when the app is not
@@ -9956,14 +10345,20 @@ function scheduleFitToVisibleViewport(){
 
 /* ---------------- my display name (never blocks chatting) ---------------- */
 function openMyName(){
-  closeMeta();
+  /* No closeMeta() first: the name editor pushes on top of whatever
+     opened it (Group info, the header menu, home), so Back returns
+     to that screen instead of the room. */
+  if(!navRendering) navGo(navRouteFor('myname'));
   $('myNameNote').textContent='Your current name is “'+myName+'” — assigned automatically, no login. Pick a new one below if you like.';
   $('myNameInput').value=myName;
   renderMyProfileModal();   /* photo, code, country */
   $('myNameModalBg').classList.add('open');
   $('myNameInput').focus(); $('myNameInput').select();
 }
-function closeMyName(){ $('myNameModalBg').classList.remove('open'); }
+function closeMyName(){
+  if(navOverlay()==='myname' && !navRendering){ navBack(); return; }
+  $('myNameModalBg').classList.remove('open');
+}
 $('myNameBtn').addEventListener('click', openMyName);
 $('myNameCancelBtn').addEventListener('click', closeMyName);
 $('myNameRandomBtn').addEventListener('click', function(){
@@ -10022,14 +10417,11 @@ $('hdrMenuInfo').addEventListener('click', function(){ closeHdrMenu(); openMeta(
 $('hdrMenuSearch').addEventListener('click', function(){ closeHdrMenu(); toggleSearchBar(); });
 $('hdrMenuNight').addEventListener('click', function(){ closeHdrMenu(); toggleTheme(); });
 $('hdrMenuName').addEventListener('click', function(){ closeHdrMenu(); openMyName(); });
-$('hdrMenuGroups').addEventListener('click', function(){ closeHdrMenu(); showHome(); });
+$('hdrMenuGroups').addEventListener('click', function(){ closeHdrMenu(); navBack(); });   /* one step back to the home list — showHome() here used to leave a stale chat entry below home */
 $('hdrMenuInstall').addEventListener('click', function(){ closeHdrMenu(); runInstallFlow(); });
-/* Escape closes the header menu and the install sheet. */
-if(document.addEventListener){
-  document.addEventListener('keydown', function(e){
-    if(e && e.key === 'Escape'){ closeHdrMenu(); closeInstallSheet(); }
-  });
-}
+/* Escape is handled by the single central handler in the
+   Navigation section (popups first, then the player, then one
+   history step back). */
 
 /* ---------------- toast (share / copy confirmations) ---------------- */
 var _toastTimer = null;
@@ -10072,9 +10464,14 @@ async function copyTextToClipboard(text){
    link in a selectable input so it can be copied by hand. */
 function inviteUrl(){ return inviteLinkFor(currentGroupId); }
 function openInvite(){
+  if(!navRendering) navGo(navRouteFor('invite'));
   $('inviteLink').textContent=inviteUrl();
   $('shareText').textContent='Join our ' + (groupName || 'Global Chat') + ' group — no login, just open and chat: '+inviteUrl();
   $('inviteModalBg').classList.add('open');
+}
+function closeInvite(){
+  if(navOverlay()==='invite' && !navRendering){ navBack(); return; }
+  $('inviteModalBg').classList.remove('open');
 }
 /* Last resort when copying fails: show the link in a selectable
    readonly input inside the invite modal, so the user can
@@ -10116,7 +10513,7 @@ async function shareChatLink(){
 }
 $('shareHeaderBtn').addEventListener('click', shareChatLink);
 $('shareBtn').addEventListener('click', shareChatLink);
-$('inviteCloseBtn').addEventListener('click', function(){ $('inviteModalBg').classList.remove('open'); });
+$('inviteCloseBtn').addEventListener('click', closeInvite);
 $('copyLinkBtn').addEventListener('click', async function(){
   var ok = await copyTextToClipboard(inviteUrl());
   if(ok){ this.innerHTML='Copied '+IC.check; }
@@ -10569,11 +10966,15 @@ function openEmojiForReaction(){
 var rxnPanelMsgId=null, rxnPanelTab='All';
 function openRxnPanel(msgId, tab){
   if(!msgId) return;
+  if(!navRendering) navGo(navRouteFor('rxn', {d:msgId, t:tab||'All'}));
   rxnPanelMsgId=msgId; rxnPanelTab=tab||'All';
   renderRxnPanel();
   $('rxnModalBg').classList.add('open');
 }
-function closeRxnPanel(){ $('rxnModalBg').classList.remove('open'); rxnPanelMsgId=null; }
+function closeRxnPanel(){
+  if(navOverlay()==='rxn' && !navRendering){ navBack(); return; }
+  $('rxnModalBg').classList.remove('open'); rxnPanelMsgId=null;
+}
 function renderRxnPanel(){
   if(!rxnPanelMsgId) return;
   var agg=reactionAgg(rxnPanelMsgId);
@@ -11162,11 +11563,15 @@ function sendPollQuestionEdit(targetId, question){
 var votePanelPollId=null, votePanelTab='All';
 function openVotePanel(pollId, tab){
   var m=findMessage(pollId); if(!m || m.type!=='poll' || m.hideVoters) return;
+  if(!navRendering) navGo(navRouteFor('vote', {d:pollId, t:tab||'All'}));
   votePanelPollId=pollId; votePanelTab=tab||'All';
   renderVotePanel();
   $('voteModalBg').classList.add('open');
 }
-function closeVotePanel(){ $('voteModalBg').classList.remove('open'); votePanelPollId=null; }
+function closeVotePanel(){
+  if(navOverlay()==='vote' && !navRendering){ navBack(); return; }
+  $('voteModalBg').classList.remove('open'); votePanelPollId=null;
+}
 function renderVotePanel(){
   if(!votePanelPollId) return;
   var m=findMessage(votePanelPollId); if(!m || m.type!=='poll') return;
@@ -11219,6 +11624,7 @@ $('voteCloseBtn').addEventListener('click', closeVotePanel);
 /* ---- poll creator modal ---- */
 function openPollModal(){
   closeAttachMenu();
+  if(!navRendering) navGo(navRouteFor('poll'));
   $('pollQuestionInput').value='';
   $('pollMultiToggle').checked=true;
   $('pollHideToggle').checked=false;
@@ -11229,7 +11635,10 @@ function openPollModal(){
   $('pollModalBg').classList.add('open');
   try{ $('pollQuestionInput').focus(); }catch(e){}
 }
-function closePollModal(){ $('pollModalBg').classList.remove('open'); }
+function closePollModal(){
+  if(navOverlay()==='poll' && !navRendering){ navBack(); return; }
+  $('pollModalBg').classList.remove('open');
+}
 function pollOptionInputs(){ return Array.prototype.slice.call($('pollOptions').querySelectorAll('input')); }
 function pollOptionValues(){ return pollOptionInputs().map(function(inp){ return inp.value; }); }
 function renderPollOptions(values){
@@ -11534,12 +11943,14 @@ function sendEventEdit(targetId, v){
 /* ---- Who's coming panel ---- */
 function openRsvpPanel(eventId, tab){
   var m=findMessage(eventId); if(!m || m.type!=='event') return;
+  if(!navRendering) navGo(navRouteFor('rsvp', {d:eventId, t:tab||'All'}));
   rsvpPanelEventId=eventId;
   rsvpPanelTab=tab||'All';
   renderRsvpPanel();
   $('rsvpModalBg').classList.add('open');
 }
 function closeRsvpPanel(){
+  if(navOverlay()==='rsvp' && !navRendering){ navBack(); return; }
   rsvpPanelEventId=null;
   $('rsvpModalBg').classList.remove('open');
 }
@@ -11590,6 +12001,7 @@ function fmtTimeInput(d){
 }
 function openEventModal(editMsg){
   closeAttachMenu();
+  if(!navRendering) navGo(navRouteFor('event', editMsg?{d:editMsg.id}:null));
   eventEditing=editMsg||null;
   $('eventModalTitle').textContent=eventEditing?'Edit event':'Create an event';
   $('eventCreateBtn').textContent=eventEditing?'Save changes':'Create event';
@@ -11614,6 +12026,7 @@ function openEventModal(editMsg){
   try{ $('eventTitleInput').focus(); }catch(e){}
 }
 function closeEventModal(){
+  if(navOverlay()==='event' && !navRendering){ navBack(); return; }
   eventEditing=null;
   $('eventModalBg').classList.remove('open');
 }
@@ -11672,7 +12085,6 @@ $('eventCancelEventBtn').addEventListener('click', function(){
   var m=eventEditing; closeEventModal();
   if(m) sendEventCancel(m.id);
 });
-$('eventModalBg').addEventListener('click', function(ev){ if(ev.target===$('eventModalBg')) closeEventModal(); });
 ['eventTitleInput','eventDateInput','eventTimeInput','eventLocationInput','eventDescInput'].forEach(function(id){
   $(id).addEventListener('input', updateEventCreateBtn);
 });
@@ -12017,10 +12429,14 @@ function toggleStar(m){
 var savedListKind='pinned';
 function openSavedList(kind){
   savedListKind=(kind==='starred')?'starred':'pinned';
+  if(!navRendering) navGo(navRouteFor('saved', {t:savedListKind}));
   renderSavedList();
   $('savedModalBg').classList.add('open');
 }
-function closeSavedList(){ $('savedModalBg').classList.remove('open'); }
+function closeSavedList(){
+  if(navOverlay()==='saved' && !navRendering){ navBack(); return; }
+  $('savedModalBg').classList.remove('open');
+}
 function renderSavedList(){
   var title=$('savedTitle'); if(title) title.textContent=(savedListKind==='starred')?'Starred messages':'Pinned messages';
   var list=$('savedList'); if(!list) return;
@@ -12047,8 +12463,8 @@ function renderSavedList(){
     list.appendChild(d);
   });
 }
-$('metaPinnedBtn').addEventListener('click', function(){ closeMeta(); openSavedList('pinned'); });
-$('metaStarredBtn').addEventListener('click', function(){ closeMeta(); openSavedList('starred'); });
+$('metaPinnedBtn').addEventListener('click', function(){ openSavedList('pinned'); });   /* pushes on top of Group info: Back returns to it */
+$('metaStarredBtn').addEventListener('click', function(){ openSavedList('starred'); });
 $('savedCloseBtn').addEventListener('click', closeSavedList);
 /* ---- in-chat search ---- */
 var searchState={q:'', matches:[], idx:-1};   /* matches: message ids, chronological */
@@ -12071,6 +12487,7 @@ function searchTextOf(m){
   return parts.join(' ');
 }
 function openSearch(){
+  if(!navRendering) navGo(navRouteFor('search'));
   var bar=$('searchBar'); if(bar) bar.classList.add('open');
   var res=$('searchResults'); if(res) res.classList.add('open');
   hideInstallBanner();   /* the banner never covers the search bar */
@@ -12078,6 +12495,7 @@ function openSearch(){
   try{ $('searchInput').focus(); }catch(e){}
 }
 function closeSearch(){
+  if(navOverlay()==='search' && !navRendering){ navBack(); return; }
   searchState={q:'', matches:[], idx:-1};
   var inp=$('searchInput'); if(inp) inp.value='';
   var bar=$('searchBar'); if(bar) bar.classList.remove('open');
@@ -12139,7 +12557,7 @@ function searchGo(dir){
 $('searchInput').addEventListener('input', function(){ runSearch(); });
 $('searchInput').addEventListener('keydown', function(e){
   if(!e) return;
-  if(e.key==='Escape'){ closeSearch(); if(e.preventDefault) e.preventDefault(); }
+  if(e.key==='Escape'){ closeSearch(); if(e.preventDefault) e.preventDefault(); if(e.stopPropagation) e.stopPropagation(); }   /* stopPropagation: the central Escape handler must not also pop a history step */
   else if(e.key==='ArrowDown'){ searchGo(1); if(e.preventDefault) e.preventDefault(); }
   else if(e.key==='ArrowUp'){ searchGo(-1); if(e.preventDefault) e.preventDefault(); }
   else if(e.key==='Enter'){
@@ -12718,7 +13136,8 @@ function scheduleLateFsRecheck(saved){
     if(Math.abs(contentPos-savedContentPos)>2){ b.scrollTop += (off-(saved.anchorOffset||0)); }
   }, 250);
 }
-function fsOpenNow(){
+function fsOpenNow(opts){
+  opts=opts||{};
   fsClosing=false;   /* a new open: no close is in flight, so the fresh player's back button must work. fsPoppedByClose is deliberately NOT cleared here: a stale popstate from the previous close may still be queued, and it must be swallowed when it arrives — clearing the flag on open would let it close this fresh player. It is cleared by the popstate handler itself (or by the catch in fsCloseViaBack if history.back() throws). */
   saveFsScroll();   /* anchor-based: id + offset + distance-from-bottom */
   fsOpen=true;
@@ -12726,9 +13145,13 @@ function fsOpenNow(){
   if(p){ p.classList.add('open'); p.setAttribute('aria-hidden','false'); p.classList.remove('fs-hide-ui'); }
   fsShowItem(fsIndex, fsMsgId);
   if(!fsOpen) return;   /* the guard closed it (the message left the gallery): nothing to push */
-  if(window.history && window.history.pushState && !fsStatePushed){
-    try{ window.history.pushState({fs:1, id:fsMsgId}, ''); fsStatePushed=true; }catch(e){}
-  }
+  /* The player is a route like any overlay: opening it pushes
+     {v:'chat', r, o:'fs', d:msgId}. A reopen from navRender
+     (Forward/popstate onto the route) never pushes — the entry is
+     already on the stack — but a back tap must still pop it, so
+     fsStatePushed is true then too. */
+  if(opts.fromNav){ fsStatePushed=true; return; }
+  if(navGo({v:'chat', r:currentGroupId, o:'fs', d:fsMsgId}, true)) fsStatePushed=true;
 }
 function openViewOnce(m){
   if(!m || !m.viewOnce || viewOnceViewed[m.id] || isViewOnceExpired(m)) return;
@@ -12892,9 +13315,25 @@ $('cameraInput').addEventListener('change', function(){
 });
 $('micBtn').addEventListener('click', toggleMic);
 
-/* close modals by tapping the backdrop */
+/* Close modals by tapping the backdrop — through the same one-step
+   back as the × button and the browser back button, so the history
+   entry never outlives the modal (a bare classList.remove here used
+   to leave a stale entry behind, and the next Back then did nothing
+   visible). The two confirmation dialogs hold no history entry and
+   close directly. */
+var NAV_MODAL_CLOSE={
+  metaModalBg: closeMeta, groupsModalBg: closeGroups, newChatModalBg: closeNewChat,
+  dmInfoModalBg: closeDmInfo, themeModalBg: closeThemeModal, myNameModalBg: closeMyName,
+  inviteModalBg: closeInvite, savedModalBg: closeSavedList, pollModalBg: closePollModal,
+  eventModalBg: closeEventModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
+  rxnModalBg: closeRxnPanel, installSheetBg: closeInstallSheet
+};
 document.querySelectorAll('.modal-bg').forEach(function(bg){
-  bg.addEventListener('click', function(e){ if(e.target===bg) bg.classList.remove('open'); });
+  bg.addEventListener('click', function(e){
+    if(e.target!==bg) return;
+    var fn=NAV_MODAL_CLOSE[bg.id];
+    if(fn) fn(); else bg.classList.remove('open');
+  });
 });
 
 /* ---------------- boot ---------------- */
@@ -12918,7 +13357,13 @@ renderMembers();
 /* Home is the landing page: a deep link (#g= for a group, #d= for
    a 1-to-1 chat) opens straight into that chat, otherwise the app
    opens to the chats list. A malformed deep link lands on home
-   instead of opening a phantom room. */
+   instead of opening a phantom room.
+   Navigation anchor: the first entry is replaceState'd to home so
+   popstate never sees a null state — and a deep link ALSO anchors
+   a home entry underneath the chat (showChatView pushes on top of
+   it), so Back from a deep-linked chat lands on the home list
+   instead of leaving the site. The hash itself is never rewritten. */
+navReplace({v:'home'});
 if(groupIdFromHash() || dmPubFromHash()) showChatView();
 else showHome();
 connect();       /* MQTT, with multi-broker failover */

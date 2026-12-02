@@ -10,7 +10,7 @@
    Bump CACHE when the shell changes; activate() deletes every older
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
-var CACHE = 'global-chat-v6';
+var CACHE = 'global-chat-v7';
 var SHELL = [
   '/',
   '/index.html',
@@ -20,7 +20,6 @@ var SHELL = [
   '/icons/icon-512-maskable.png',
   '/icons/apple-touch-icon-180.png',
   '/icons/favicon-32.png',
-  '/og-image.jpg',
   /* Multi-group: the country-flag sprite (flags are SVG pictures,
      never emoji — Windows Chrome renders flag emoji as letters). */
   '/flags.svg',
@@ -28,6 +27,10 @@ var SHELL = [
      offline too (the module script fetches them same-origin). */
   '/signal_wasm.js',
   '/signal_wasm_bg.wasm'
+  /* NOTE: /og-image.jpg is deliberately NOT precached (removed 2 Dec
+     2026): nothing in the app ever requests it — only the og meta
+     tags reference it, and crawlers do not run the service worker —
+     so precaching it was ~51 KB no client ever used. */
 ];
 
 self.addEventListener('install', function (e) {
@@ -40,7 +43,7 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; })
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== PUSH_ROOMS_CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -65,7 +68,7 @@ self.addEventListener('fetch', function (e) {
     );
     return;
   }
-  /* Versioned same-origin static assets (icons, manifest, image): cache-first. */
+  /* Versioned same-origin static assets (icons, manifest, flags, wasm): cache-first. */
   e.respondWith(
     caches.match(e.request).then(function (hit) {
       return hit || fetch(e.request);
@@ -76,12 +79,67 @@ self.addEventListener('fetch', function (e) {
 /* Web Push (see the Notifications section in index.html): a push
    event carries a payload the push service already decrypted for
    this device (the sender encrypted it to this subscription's
-   p256dh key). Only a payload that validates for this group
-   (g === 'max-global-chat-v1', string from/preview) shows a
-   notification; anything else — data-less, wrong group, malformed
+   p256dh key). Only a payload that validates for a room this device
+   belongs to (g is one of the room ids the page posted — see the
+   gc-rooms message below — string from/preview) shows a
+   notification; anything else — data-less, foreign room, malformed
    — is ignored silently: no notification, no error. The tag
    collapses repeats so a flood shows the latest with a count,
-   same as the in-page notifications. */
+   same as the in-page notifications. When the worker has never been
+   told the room list (a fresh worker, or an older page that never
+   posts), only the legacy default room 'max-global-chat-v1' is
+   accepted, so existing group-X pushes keep working. */
+/* The page posts its room list (every group + DM room this device
+   belongs to) on boot and whenever rooms change. The list is kept in
+   memory AND persisted in its own cache (PUSH_ROOMS_CACHE — exempt
+   from the activate() cleanup above), because a service worker is
+   stopped when idle: a push that wakes a freshly started worker
+   must still have the list, or every DM / non-X group push would be
+   dropped exactly when the app is closed — the case push exists for.
+   The list is only ever a set of room ids (no names, no content). */
+var PUSH_ROOMS_CACHE = 'gc-push-rooms-v1';
+var pushRooms = null;        /* null = no list known yet in this worker lifetime */
+var pushRoomsReady = false;  /* the persisted list has been read at least once */
+var pushRoomsLoadPromise = null;
+function pushRoomsSave(list){
+  try{
+    if(typeof caches==='undefined' || typeof Response==='undefined') return;
+    var body=null;
+    try{ body=JSON.stringify({rooms:list, ts:Date.now()}); }catch(e){ return; }
+    caches.open(PUSH_ROOMS_CACHE).then(function(c){
+      try{ return c.put('/__gc_rooms__', new Response(body)); }catch(e){}
+    }).catch(function(){});
+  }catch(e){}
+}
+function pushRoomsLoad(){
+  pushRoomsReady=true;
+  try{
+    if(typeof caches==='undefined') return Promise.resolve(null);
+    return caches.open(PUSH_ROOMS_CACHE).then(function(c){
+      try{ return c.match('/__gc_rooms__'); }catch(e){ return null; }
+    }).then(function(r){
+      if(!r || typeof r.json!=='function') return null;
+      return r.json().catch(function(){ return null; });
+    }).then(function(o){
+      if(o && Array.isArray(o.rooms)){
+        var list=[];
+        for(var i=0;i<o.rooms.length && list.length<200;i++){
+          var r=o.rooms[i];
+          if(typeof r==='string' && r && list.indexOf(r)<0) list.push(r);
+        }
+        pushRooms=list;
+        return pushRooms;
+      }
+      return null;
+    }).catch(function(){ return null; });
+  }catch(e){ return Promise.resolve(null); }
+}
+function pushRoomsEnsure(){
+  if(pushRoomsReady) return Promise.resolve(pushRooms);
+  if(pushRoomsLoadPromise) return pushRoomsLoadPromise;
+  pushRoomsLoadPromise=pushRoomsLoad();
+  return pushRoomsLoadPromise;
+}
 /* App-icon badge from the worker (closed-app pushes): the Badging
    API is available in the service-worker scope in Chrome
    (navigator.setAppBadge); Safari does not support it for web apps,
@@ -98,35 +156,42 @@ function setSwBadge(n){
     }
   }catch(e){}
 }
-var PUSH_GROUP = 'max-global-chat-v1';
+var PUSH_GROUP = 'max-global-chat-v1';   /* legacy default room: accepted when no room list is known yet */
 var pushCount = 0;
 self.addEventListener('push', function (e) {
   var data = null;
   try { if (e.data) data = e.data.json(); } catch (err) { data = null; }
-  if (!data || data.g !== PUSH_GROUP || typeof data.from !== 'string' || typeof data.preview !== 'string') return;
-  /* If the user is looking at the chat in an open tab, the page
-     shows the message itself — the worker must not also pop a
-     notification (and must not double-count the badge). If every
-     open tab is hidden, the push still shows: the page may not
-     have received the message over MQTT/Nostr yet. */
-  var show = Promise.resolve([]);
-  try{
-    if (self.clients && typeof self.clients.matchAll === 'function') show = self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  }catch(err){ show = Promise.resolve([]); }
-  show = show.then(function (list) {
-    list = list || [];
-    for (var i = 0; i < list.length; i++) {
-      if (list[i] && list[i].visibilityState === 'visible') return;
-    }
-    pushCount++;
-    setSwBadge(pushCount);
-    var title = (typeof data.t === 'string' && data.t) ? data.t : 'Global Chat';
-    var body = pushCount > 1
-      ? (pushCount + ' new messages · ' + data.from + ': ' + data.preview)
-      : (data.from + ': ' + data.preview);
-    return self.registration.showNotification(title, {
-      body: body, tag: 'gc-group',
-      icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png'
+  if (!data || typeof data.from !== 'string' || typeof data.preview !== 'string') return;
+  /* The room gate is async (the list may need restoring from the
+     cache first), so the whole decision — gate, then visible-client
+     check, then notification — is one promise chain. */
+  var show = pushRoomsEnsure().then(function (rooms) {
+    if (rooms && rooms.length) { if (rooms.indexOf(data.g) < 0) return; }
+    else if (data.g !== PUSH_GROUP) return;
+    /* If the user is looking at the chat in an open tab, the page
+       shows the message itself — the worker must not also pop a
+       notification (and must not double-count the badge). If every
+       open tab is hidden, the push still shows: the page may not
+       have received the message over MQTT/Nostr yet. */
+    var clientsP = Promise.resolve([]);
+    try{
+      if (self.clients && typeof self.clients.matchAll === 'function') clientsP = self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    }catch(err){ clientsP = Promise.resolve([]); }
+    return clientsP.then(function (list) {
+      list = list || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].visibilityState === 'visible') return;
+      }
+      pushCount++;
+      setSwBadge(pushCount);
+      var title = (typeof data.t === 'string' && data.t) ? data.t : 'Global Chat';
+      var body = pushCount > 1
+        ? (pushCount + ' new messages · ' + data.from + ': ' + data.preview)
+        : (data.from + ': ' + data.preview);
+      return self.registration.showNotification(title, {
+        body: body, tag: 'gc-group',
+        icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png'
+      });
     });
   }).catch(function () {});
   if (e.waitUntil) e.waitUntil(show);
@@ -134,9 +199,20 @@ self.addEventListener('push', function (e) {
 
 /* The page clears the badge when the chat is opened (see Badge in
    index.html) and tells the worker to reset its push counter too,
-   so a badge set by a closed-app push does not come back. */
+   so a badge set by a closed-app push does not come back. The page
+   also posts its room list here (see above): validated, capped at
+   200 rooms, de-duplicated, kept in memory and persisted. */
 self.addEventListener('message', function (e) {
   if (e && e.data && e.data.type === 'gc-badge-reset'){ pushCount = 0; setSwBadge(0); }
+  else if (e && e.data && e.data.type === 'gc-rooms' && Array.isArray(e.data.rooms)){
+    var list=[];
+    for (var i = 0; i < e.data.rooms.length && list.length < 200; i++){
+      var r = e.data.rooms[i];
+      if (typeof r === 'string' && r && list.indexOf(r) < 0) list.push(r);
+    }
+    pushRooms = list; pushRoomsReady = true;
+    pushRoomsSave(list);
+  }
 });
 
 /* Tapping a notification focuses the app if it is open, or opens

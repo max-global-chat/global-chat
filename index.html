@@ -21,14 +21,17 @@
      page's live sync, so a shared link's preview always shows this
      default image/name until a new version is published (and already-sent
      messages keep their old card; a fresh share needs a cache refresh or
-     a new ?v= URL). The image is a 1200x630 JPG under 300 KB, with the
-     group name and logo centred so it survives cropping to a square.
-     There is no Join Now screen in the app any more — opening the link
-     drops the user straight into the live chat. -->
+     a new ?v= URL). The image is the group picture, full-bleed
+     1200x630, with no text or logo in it — the preview card shows
+     only the group image, the group name (og:title) and the link.
+     The descriptions are deliberately EMPTY: any description text
+     would add a fourth line to the card. There is no Join Now
+     screen in the app any more — opening the link drops the user
+     straight into the live chat. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="X">
 <meta property="og:title" content="X">
-<meta property="og:description" content="Join the X group — open in your browser, no account needed.">
+<meta property="og:description" content="">
 <meta property="og:url" content="https://global-chat.is-a.dev/">
 <meta property="og:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <meta property="og:image:width" content="1200">
@@ -37,7 +40,7 @@
 <meta property="og:image:alt" content="X">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="X">
-<meta name="twitter:description" content="Join the X group — open in your browser, no account needed.">
+<meta name="twitter:description" content="">
 <meta name="twitter:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <style>
   :root{
@@ -256,26 +259,24 @@
     font-size:15px; background:var(--modal-bg); color:var(--wa-text); outline:none;
   }
   #homeSearchInput:focus{border-color:var(--wa-green-light);}
-  #homeActions{display:flex; gap:8px; padding:10px 12px 4px; flex:0 0 auto;}
-  #homeActions .btn{flex:1 1 auto; min-height:44px; font-size:15px;}
   #homeList{flex:1 1 auto; overflow-y:auto; padding:4px 0 84px;}
   .chat-row{
-    display:flex; align-items:center; gap:12px; width:100%; min-height:72px;
+    display:flex; align-items:center; gap:12px; width:100%; min-height:64px;
     border:none; background:none; color:var(--wa-text); text-align:left;
-    cursor:pointer; padding:10px 12px;
+    cursor:pointer; padding:8px 12px;
   }
   .chat-row:hover{background:var(--surface-2);}
   .chat-row .chat-avatar{
-    width:52px; height:52px; min-width:52px; border-radius:50%; object-fit:cover;
-    background:var(--wa-green-light); color:#fff; font-size:20px; font-weight:700;
+    width:48px; height:48px; min-width:48px; border-radius:50%; object-fit:cover;
+    background:var(--wa-green-light); color:#fff; font-size:19px; font-weight:700;
     display:flex; align-items:center; justify-content:center;
   }
   .chat-row .chat-main{flex:1 1 auto; min-width:0;}
   .chat-row .chat-top{display:flex; align-items:baseline; gap:8px;}
-  .chat-row .chat-name{font-size:16.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .chat-row .chat-name{font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .chat-row .chat-time{font-size:12px; color:var(--text-dim); flex:0 0 auto; margin-left:auto;}
   .chat-row .chat-preview{
-    font-size:14px; color:var(--text-dim); white-space:nowrap; overflow:hidden;
+    font-size:13.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden;
     text-overflow:ellipsis; display:flex; align-items:center; gap:4px;
   }
   .chat-row .chat-preview .chat-flag{width:16px; height:12px; flex:0 0 auto;}
@@ -294,6 +295,23 @@
     box-shadow:0 4px 14px rgba(0,0,0,.35);
   }
   #homeFab:hover{background:#1da851;}
+  /* FAB menu (home): the two actions that used to be big buttons at
+     the top of the home page — "New group" and "New chat" — live
+     here now, in a small WhatsApp-style sheet above the + button. */
+  #homeFabMenu{
+    position:absolute; right:16px; bottom:calc(84px + env(safe-area-inset-bottom));
+    min-width:190px; background:var(--modal-bg); color:var(--wa-text);
+    border:1px solid var(--border); border-radius:12px;
+    box-shadow:0 8px 24px rgba(0,0,0,.30); padding:6px; z-index:30; display:none;
+  }
+  #homeFabMenu.open{display:block;}
+  #homeFabMenu button{
+    display:flex; align-items:center; gap:12px; width:100%; border:none; background:none;
+    color:var(--wa-text); font-size:15px; text-align:left; cursor:pointer;
+    padding:11px 12px; border-radius:8px;
+  }
+  #homeFabMenu button:hover{background:var(--surface-2);}
+  #homeFabMenu button svg{width:20px; height:20px; flex:0 0 auto; color:var(--wa-green);}
   /* The back arrow in the chat header (returns to the home list). */
   #chatBackBtn{flex:0 0 auto;}
   /* "Make admin" button on a member row (Group info → Members). */
@@ -456,8 +474,10 @@
   .avatar-img{width:36px; height:36px; border-radius:50%; object-fit:cover; flex:0 0 auto;}
   .avatar.lg{width:56px; height:56px; font-size:22px;}
   .avatar-img.lg{width:56px; height:56px;}
-  .member-row{display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 0; border-bottom:1px solid var(--border);}
+  .member-row{display:flex; align-items:center; gap:10px; min-height:56px; padding:6px 0; border-bottom:1px solid var(--border);}
   .member-row:last-child{border-bottom:none;}
+  /* WhatsApp density for member rows: ~56px rows with 40px avatars. */
+  .member-row .avatar, .member-row .avatar-img{width:40px; height:40px; font-size:15px;}
   .member-row .member-name{flex:1 1 auto; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .member-row .member-code{color:var(--text-dim); font-size:13px; font-weight:400;}
   .member-row .member-you{color:var(--text-dim); font-weight:400; font-size:13px;}
@@ -1110,7 +1130,7 @@
     <div class="modal">
       <div class="meta-page active" id="metaPageInfo">
       <h2>Group info</h2>
-      <p>Anyone in the group can change the group name, the logo, the group status and the group wallpaper. Admins can also change the disappearing-messages timer, delete any member's message for everyone, and manage the admin list. There are no other settings and nothing else can be edited.</p>
+      <p>Anyone can change the group name, logo, status and wallpaper. Admins can also change the disappearing-messages timer, delete any member's message for everyone, and manage the admin list. Nothing else can be edited.</p>
       <div class="center">
         <img class="logo-preview" id="infoLogoImg" style="display:none" alt="Group logo">
         <div class="logo-fallback" id="infoLogoFallback">G</div>
@@ -1127,7 +1147,7 @@
         <button class="btn primary" id="statusSetBtn" type="button">Set status</button>
         <button class="btn ghost" id="statusClearBtn" type="button">Clear</button>
       </div>
-      <p class="small">A short line for the whole group, shown under the group name — it disappears after 24 hours, like a WhatsApp Status. Anyone can set it, like the name and logo.</p>
+      <p class="small">A short line for the whole group, shown under the group name. It disappears after 24 hours. Anyone can set it.</p>
       <label>Group admins</label>
       <div id="adminSection"></div>
       <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
@@ -1136,7 +1156,7 @@
       <p class="small">You can only invite people this device has already seen — in a group or in a 1-to-1 chat — there is no global directory and no contact access. Anyone with the invite link can also join directly.</p>
       <label>End-to-end encryption</label>
       <div id="e2eeSection"></div>
-      <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: check the safety number below. (No QR code: the number itself is the check — read it out, or copy it, and compare it with the other person's.)</p>
+      <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: to check someone, open a 1-to-1 chat with them and compare the safety number shown in that chat's info.</p>
       <label>Notifications — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Get notified when someone writes in the group</span>
@@ -1144,7 +1164,7 @@
       </div>
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
-      <p class="small">Notifications appear when the app is in the background. While you are looking at the chat, no notification is shown. Turning this off stops them on this device only — other members are not affected. They only work once this device has opened the app with notifications on — a device that never has cannot be woken while closed, and a first message can still be missed if the other device has not opened the app in over a week.</p>
+      <p class="small">Notifications appear when the app is in the background. Turning this off stops them on this device only. They only work once this device has opened the app with notifications on.</p>
       <label>Diagnostics — this device, this group</label>
       <div class="small" id="diagSection"></div>
       <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name, logo, disappearing-messages timer and admin list can be changed.<br>
@@ -1572,15 +1592,15 @@
       <button id="homeSettingsBtn" class="home-icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
     <div id="homeSearchWrap">
-      <input type="text" id="homeSearchInput" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
-    </div>
-    <div id="homeActions">
-      <button id="homeNewGroupBtn" class="btn primary" type="button">＋ New group</button>
-      <button id="homeNewChatBtn" class="btn ghost" type="button">New chat</button>
+      <input type="text" id="homeSearchInput" placeholder="Search chats, names and codes" autocomplete="off" aria-label="Search chats, names and codes">
     </div>
     <div id="homeList" role="list" aria-label="Chats"></div>
     <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
-    <button id="homeFab" type="button" aria-label="New chat">＋</button>
+    <button id="homeFab" type="button" aria-label="New chat or group">＋</button>
+    <div id="homeFabMenu" role="menu" aria-label="Create new">
+      <button type="button" id="homeFabNewGroupBtn" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> New group</button>
+      <button type="button" id="homeFabNewChatBtn" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> New chat</button>
+    </div>
   </div>
 
   <!-- ===== Settings (WhatsApp-style, personal only — this device) =====
@@ -1635,7 +1655,7 @@
         <div class="row">
           <button class="btn ghost" id="settingsSafetyBtn" type="button">Safety numbers</button>
         </div>
-        <p class="small">Safety numbers live in Group info (for a group) or a 1-to-1 chat's info — compare the number with the other person to be sure nobody is in the middle. Honest limits: display names are untrusted, so a name alone never proves who someone is; and while message contents are encrypted, the relays can still see who sent what, and when.</p>
+        <p class="small">Safety numbers live in a 1-to-1 chat's info — open the chat, then its info, and compare the number with the other person to be sure nobody is in the middle. Honest limits: display names are untrusted, so a name alone never proves who someone is; and while message contents are encrypted, the relays can still see who sent what, and when.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Storage</div>
@@ -1646,6 +1666,24 @@
         <div class="settings-label">About</div>
         <p class="small" id="settingsAboutInfo"></p>
         <p class="small">Free, no account, no ads: messages travel over public Nostr relays and MQTT brokers, and media is stored briefly on Blossom. There is no server of ours to log in to — your profile and settings live only on this device.</p>
+      </div>
+      <div class="settings-sec">
+        <div class="settings-label">Help</div>
+        <p class="small"><b>How it works.</b> There is no account — your profile lives only on this device. Messages travel over public Nostr relays and MQTT brokers, and media is stored briefly on Blossom. Messages disappear 30 days after they are sent.</p>
+        <p class="small"><b>A message is locked?</b> It is encrypted and the key has not arrived yet — it usually opens on its own within a minute. Tap “Try again” on the message if it stays locked.</p>
+        <p class="small"><b>How do I add someone to a group?</b> Share the group invite link, or pick them in Group info → Add people — they tap the link to join. Nobody can be added without choosing to.</p>
+        <p class="small"><b>How do I start a 1-to-1 chat?</b> Tap ＋ on the home page, then New chat, and pick someone this device has already seen — or share your personal chat link from there.</p>
+        <p class="small"><b>What is my code?</b> A short code, unique to you, assigned automatically — people can find you by it in search. It may show a temporary code first, then update on its own.</p>
+        <p class="small"><b>Why no phone number?</b> This app never asks for one — there is no account and nothing to sign in to.</p>
+      </div>
+      <div class="settings-sec">
+        <div class="settings-label">Invite friends</div>
+        <p class="small">Share the group link — anyone can join, no login. The preview shows only the group image, the group name and the link.</p>
+        <div class="invite-link" id="settingsInviteLink"></div>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn primary" id="settingsInviteBtn" type="button">Share invite link</button>
+          <button class="btn ghost" id="settingsInviteCopyBtn" type="button">Copy link</button>
+        </div>
       </div>
     </div>
   </div>
@@ -3731,6 +3769,39 @@ function homeChats(){
   list.sort(function(a,b){ return (b.ts||0)-(a.ts||0) || ((a.name<b.name)?-1:(a.name>b.name?1:0)); });
   return list;
 }
+/* People this device knows (across all groups and 1-to-1 chats) who
+   have NO chat row yet — so a home search for their display name or
+   4-char code finds them instantly instead of finding nothing.
+   Sources: profiles seen anywhere (hello/profile/presence), the
+   persisted per-room member sets, and live presence of the current
+   room. People who already have a chat row are excluded (they are
+   already in the list above). */
+function searchKnownPeople(q){
+  q=(q||'').trim().toLowerCase(); if(!q) return [];
+  var have={};
+  try{ homeChats().forEach(function(c){ if(c.kind==='dm' && c.peerPub) have[c.peerPub]=true; }); }catch(e){}
+  var out=[], seen={};
+  function consider(id){
+    if(!id || id===myId || seen[id]) return;
+    seen[id]=true;
+    var mi=null; try{ mi=memberInfo(id); }catch(e){}
+    if(!mi) return;
+    var name=(mi.name||'').toLowerCase(), code=(mi.code||'').toLowerCase();
+    if(name.indexOf(q)<0 && code.indexOf(q)<0) return;
+    var pub='';
+    try{ pub=(typeof E2EE!=='undefined' && E2EE.pubForId) ? E2EE.pubForId(id) : ''; }catch(e){}
+    if(pub && have[pub]) return;   /* already has a chat row */
+    out.push({id:id, name:(mi.name&&mi.name!=='Someone')?mi.name:'Someone', code:mi.code||'', country:mi.country||'', photo:mi.photo||'', peerPub:pub});
+  }
+  try{ Object.keys((typeof Profiles!=='undefined' && Profiles._map)||{}).forEach(consider); }catch(e){}
+  try{
+    var cache=membersSeenCache();
+    Object.keys(cache).forEach(function(roomId){ (cache[roomId]||[]).forEach(consider); });
+  }catch(e){}
+  try{ Object.keys(peers||{}).forEach(consider); }catch(e){}
+  out.sort(function(a,b){ return (a.name<b.name)?-1:(a.name>b.name?1:0); });
+  return out.slice(0, 10);
+}
 function renderHomeList(){
   /* H3: while a press is in progress the list must not re-sort under
      the finger — a live arrival re-rendering mid-tap used to slide a
@@ -3741,7 +3812,8 @@ function renderHomeList(){
   var q=(($('homeSearchInput')&&$('homeSearchInput').value)||'').trim().toLowerCase();
   var chats=homeChats();
   if(q) chats=chats.filter(function(c){ return (c.name||'').toLowerCase().indexOf(q)>=0 || (c.code||'').toLowerCase().indexOf(q)>=0; });
-  var empty=$('homeEmptyNote'); if(empty) empty.style.display = chats.length ? 'none' : 'block';
+  var people = q ? searchKnownPeople(q) : [];
+  var empty=$('homeEmptyNote'); if(empty) empty.style.display = (chats.length || people.length) ? 'none' : 'block';
   var html='';
   chats.forEach(function(c){
     var av = (typeof c.logo==='string' && c.logo.indexOf('data:image/')===0)
@@ -3757,6 +3829,21 @@ function renderHomeList(){
       + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(c.name)+code+'</span><span class="chat-time">'+esc(tm)+'</span></span>'
       + '<span class="chat-preview">'+flag+esc(pv)+'</span></span>'
       + un + '</button>';
+  });
+  /* Known people with no chat row yet (from the search above) —
+     same row shape, so a code typed in search opens a 1-to-1 chat
+     with one tap. */
+  people.forEach(function(p){
+    var av = (typeof p.photo==='string' && p.photo.indexOf('data:image/')===0)
+      ? '<img class="chat-avatar" src="'+esc(p.photo)+'" alt="">'
+      : '<span class="chat-avatar" style="background:'+avatarColorFor(p.id)+'">'+esc(initialsFor(p.name))+'</span>';
+    var flag = p.country ? flagHtml(p.country) : '';
+    var code = p.code ? ' <span class="chat-code">'+esc(p.code)+'</span>' : '';
+    html += '<button type="button" class="chat-row chat-row-person" data-kind="person" data-id="'+esc(p.id)+'" data-pub="'+esc(p.peerPub||'')+'" role="listitem">'
+      + av
+      + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(p.name)+code+'</span></span>'
+      + '<span class="chat-preview">'+flag+esc(p.peerPub ? 'Tap to start a 1-to-1 chat' : 'Chat link not known yet — they need to be online once')+'</span></span>'
+      + '</button>';
   });
   listEl.innerHTML=html;
   renderHomeHeader();
@@ -4270,14 +4357,50 @@ $('homeList').addEventListener('click', function(e){
   }
   if(kind==='dm'){
     if(pub && switchDM(pub)) showChatView();
+  }else if(kind==='person'){
+    /* A known person with no chat row yet (from home search): open
+       a 1-to-1 chat if their chat link is known, otherwise say so. */
+    if(pub && switchDM(pub)) showChatView();
+    else showToast('Chat link not known yet — they need to be online once with the current app, or share their chat link.');
   }else if(id){
     if(switchGroup(id)) showChatView();
   }
 });
 $('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });
-$('homeNewGroupBtn').addEventListener('click', function(){ openNewChat(); var g=$('ncGroupName'); if(g) g.focus(); });
-$('homeNewChatBtn').addEventListener('click', function(){ openNewChat(); });
-$('homeFab').addEventListener('click', function(){ openNewChat(); });
+/* ---------- FAB menu (home): "New group" / "New chat" ----------
+   The two big top buttons are gone — both actions live in this
+   small menu above the circular + button. Each option runs the
+   SAME flow its old button ran (openNewChat; "New group" focuses
+   the group-name field). The menu closes on an option, on a tap
+   anywhere else, and whenever the new-chat modal opens. */
+function closeHomeFabMenu(){
+  var m=$('homeFabMenu'); if(m) m.classList.remove('open');
+}
+function toggleHomeFabMenu(){
+  var m=$('homeFabMenu'); if(!m) return;
+  m.classList.toggle('open');
+}
+$('homeFab').addEventListener('click', function(e){
+  if(e && e.stopPropagation) e.stopPropagation();
+  toggleHomeFabMenu();
+});
+$('homeFabNewGroupBtn').addEventListener('click', function(){
+  closeHomeFabMenu();
+  openNewChat(); var g=$('ncGroupName'); if(g) g.focus();
+});
+$('homeFabNewChatBtn').addEventListener('click', function(){
+  closeHomeFabMenu();
+  openNewChat();
+});
+if(typeof document!=='undefined' && document.addEventListener){
+  document.addEventListener('click', function(e){
+    var m=$('homeFabMenu');
+    if(!m || !m.classList.contains('open')) return;
+    var t=e && e.target;
+    if(t && t.closest && (t.closest('#homeFabMenu') || t.closest('#homeFab'))) return;
+    closeHomeFabMenu();
+  });
+}
 $('homeMyProfileBtn').addEventListener('click', function(){ if(typeof openSettings==='function') openSettings(); });
 $('chatBackBtn').addEventListener('click', function(){ goHome(); });
 $('newChatCloseBtn').addEventListener('click', function(){ closeNewChat(); });
@@ -12110,7 +12233,7 @@ function openMeta(page){
   renderStatusSection();
   renderAdminSection();
   renderAddPeople();       /* invite link + invite a seen member by DM */
-  renderE2EESection();   /* encryption state + per-member safety numbers */
+  renderE2EESection();   /* encryption state line only */
   renderNotifSection();   /* per-device notifications toggle + permission state */
   renderMemberList();      /* lazy member directory + search (multi-group) */
   renderDiag();            /* read-only diagnostics for this group */
@@ -12560,11 +12683,17 @@ $('myNameInput').addEventListener('keydown', function(e){ if(e.key==='Enter') sa
    - Chats: night vision (toggleTheme, gc_theme) + the existing
      personal wallpaper/bubble setters (setMyWallpaper/setMyAccent,
      gc_chat_theme) — same 6 wallpapers, same 6 colours
-   - Privacy: E2EE state text + a route to the existing Group info /
-     DM info safety numbers (openMeta) — nothing rebuilt
+   - Privacy: E2EE state text + a route to the safety number in the
+     most recent 1-to-1 chat's info (openDmInfo via the settings
+     button) — Group info no longer lists safety numbers
    - Storage: counts/sizes computed live from the room keys this
      device actually stored (gc_msgs_v1[:room]) — no invented numbers
    - About: build marker + the free-stack note
+   - Help: static, accurate in-app answers (no account, 30-day
+     expiry, locked messages, adding people, codes)
+   - Invite friends: shares the main group's link (navigator.share
+     with a clipboard fallback) — the preview shows only the group
+     image, name and link
    Deliberately ABSENT: any group name/logo control (that stays in
    Group info's edit UI), and the shared group wallpaper (it lives
    in the group meta — Settings must never touch group state). */
@@ -12623,6 +12752,17 @@ function renderSettingsSwatches(){
   });
   row('settingsAccentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'setAccent');
 }
+/* The main group (X) invite, for Settings → Invite friends: the
+   group's live name from the registry, falling back to "X", and the
+   group's link (the root URL — the main group has no #g= suffix). */
+function mainGroupInvite(){
+  var gname='X';
+  try{
+    var gg=(typeof groups!=='undefined' && groups) ? groups.filter(function(g){ return g.id===DEFAULT_GROUP_ID; })[0] : null;
+    if(gg && gg.name) gname=gg.name;
+  }catch(e){}
+  return {name:gname, url:inviteLinkFor(DEFAULT_GROUP_ID)};
+}
 function renderSettings(){
   var av=$('settingsAvatar');
   if(av) av.innerHTML=avatarHtml(myId, myName, myPhoto);
@@ -12665,6 +12805,8 @@ function renderSettings(){
   if(si) si.textContent=st.messages+' message'+(st.messages===1?'':'s')+' in '+st.rooms+' chat'+(st.rooms===1?'':'s')+' · about '+fmtSettingsBytes(st.bytes)+' stored on this device.';
   var ab=$('settingsAboutInfo');
   if(ab) ab.textContent='Global Chat — build '+APP_BUILD+'. Free group chat on the web: no account, no server, no ads.';
+  var il=$('settingsInviteLink');
+  if(il) il.textContent=mainGroupInvite().url;
 }
 function openSettings(){
   if(!navRendering) navGo(navRouteFor('settings'));
@@ -12689,7 +12831,39 @@ $('settingsNotifBtn').addEventListener('click', function(){
   renderSettings();
 });
 $('settingsDarkBtn').addEventListener('click', function(){ toggleTheme(); renderSettings(); });
-$('settingsSafetyBtn').addEventListener('click', function(){ openMeta(); });
+$('settingsSafetyBtn').addEventListener('click', function(){
+  /* Safety numbers live in a 1-to-1 chat's info (Group info no
+     longer lists them). In a DM this opens that chat's info; from
+     anywhere else it opens the most recent 1-to-1 chat's info. */
+  if(isDM(currentGroupId)){ openMeta(); return; }
+  var recent=null;
+  try{ recent=(homeChats()||[]).filter(function(c){ return c.kind==='dm'; })[0]||null; }catch(e){}
+  if(recent && recent.peerPub){
+    if(switchDM(recent.peerPub)){
+      /* No close-then-open here: Settings stays as the history entry
+         below, the DM chat pushes above it, and the DM info pushes
+         above that — Back unwinds one step at a time, like every
+         other screen in the app. */
+      openDmInfo();
+    }else{
+      showToast('Could not open that chat.');
+    }
+    return;
+  }
+  showToast('No 1-to-1 chats yet — safety numbers appear in a 1-to-1 chat\u2019s info once you have started one.');
+});
+$('settingsInviteBtn').addEventListener('click', function(){
+  var inv=mainGroupInvite();
+  try{
+    if(navigator.share){ navigator.share({title:inv.name, text:inv.name, url:inv.url}); }
+    else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(inv.url); showToast('Invite link copied'); }
+  }catch(e){}
+});
+$('settingsInviteCopyBtn').addEventListener('click', function(){
+  var inv=mainGroupInvite();
+  try{ copyTextToClipboard(inv.url); }catch(e){}
+  showToast('Invite link copied');
+});
 
 /* ---------------- header ⋮ menu ----------------
    The header holds only Share + this menu. Every removed header
@@ -12778,7 +12952,7 @@ function inviteUrl(){ return inviteLinkFor(currentGroupId); }
 function openInvite(){
   if(!navRendering) navGo(navRouteFor('invite'));
   $('inviteLink').textContent=inviteUrl();
-  $('shareText').textContent='Join our ' + (groupName || 'Global Chat') + ' group — no login, just open and chat: '+inviteUrl();
+  $('shareText').textContent=(groupName || 'Global Chat')+'\n'+inviteUrl();
   $('inviteModalBg').classList.add('open');
 }
 function closeInvite(){
@@ -12803,11 +12977,10 @@ function shareChatPayload(){
     var url=pub ? dmLinkFor(pub) : inviteUrl();
     return {title:'Global Chat', text:'Chat with me on Global Chat — open the link, no login needed.', url:url};
   }
-  return {
-    title: groupName || 'Global Chat',
-    text: 'Join ' + (groupName || 'Global Chat') + ' — open the link to join the conversation.',
-    url: inviteUrl()
-  };
+  /* Group: just the group name + the link — nothing else. The
+     preview card shows the group image, the name and the link. */
+  var nm=groupName || 'Global Chat';
+  return { title: nm, text: nm, url: inviteUrl() };
 }
 async function shareChatLink(){
   var data = shareChatPayload();
@@ -15224,14 +15397,12 @@ function renderAdminSection(){
   }
 }
 /* ---- End-to-end encryption (Group info) ----
-   Room state line + one safety number per member. The 60-digit
-   number is the fingerprint of the two Signal identities — if it
-   matches on both sides, nobody is sitting in the middle. A member
-   whose identity CHANGED (same Nostr key, different Signal key —
-   a reinstall, or an impersonation attempt) is flagged until the
-   user confirms the new number. Deliberately no QR image: there is
-   no QR encoder in the app, and the number itself is the check —
-   read it out or copy it and compare. */
+   One short state line only. The per-member safety numbers used to
+   live here (60-digit number + Copy/Confirm per member) — removed
+   Dec 2026: a group is the wrong place to compare them, and the
+   rows made Group info long and cluttered. Safety-number checks
+   now live only in a 1-to-1 chat's info, where there is one number
+   for one person (see renderDmInfo / dmE2eeSection). */
 function renderE2EESection(){
   var el=$('e2eeSection'); if(!el) return;
   var h='';
@@ -15250,46 +15421,7 @@ function renderE2EESection(){
   }else{
     h+='<div class="small">Encryption is ready on this device. It switches on automatically for the whole room.</div>';
   }
-  var bundles=E2EE.bundles(), pubs=Object.keys(bundles);
-  if(pubs.length && E2EE.isBooted()){
-    h+='<div class="small" style="margin-top:8px"><b>Safety numbers</b> — compare with the other person to be sure nobody is in the middle.</div>';
-    var changed=E2EE.changedIdentity(), trusted=E2EE.trusted();
-    pubs.forEach(function(pub){
-      var name=E2EE.nameForPub(pub);
-      var sn=E2EE.safetyNumber(pub);
-      var fp=E2EE.fingerprint(pub);
-      h+='<div class="small" style="margin-top:6px"><b>'+esc(name)+'</b> <span style="opacity:.7">'+esc(fp)+'</span>';
-      if(changed[pub]) h+=' <b style="color:#b3261e">Identity changed — confirm the new number below before trusting this member again.</b>';
-      else if(trusted[pub]) h+=' <span style="opacity:.7">Confirmed</span>';
-      if(sn){
-        var grouped=sn.replace(/(\d{5})(?=\d)/g, '$1 ');
-        h+='<div style="font-family:monospace; font-size:11px; overflow-wrap:anywhere; margin:2px 0">'+esc(grouped)+'</div>';
-        h+='<div class="row" style="margin-top:2px"><button class="btn ghost" data-copy-sn="'+esc(pub)+'">Copy number</button>';
-        if(changed[pub] || !trusted[pub]) h+='<button class="btn ghost" data-confirm-id="'+esc(pub)+'">I confirm this number</button>';
-        h+='</div>';
-      }else{
-        h+='<div>No safety number yet — their key is still arriving.</div>';
-      }
-      h+='</div>';
-    });
-  }else if(pubs.length===0 && E2EE.isBooted()){
-    h+='<div class="small" style="margin-top:8px">No other members’ keys seen yet — safety numbers appear as members join.</div>';
-  }
   el.innerHTML=h;
-  var copies=el.querySelectorAll ? el.querySelectorAll('[data-copy-sn]') : [];
-  for(var i=0;i<copies.length;i++){
-    copies[i].addEventListener('click', function(){
-      var pub=this.getAttribute('data-copy-sn');
-      var sn=E2EE.safetyNumber(pub);
-      if(sn) copyTextToClipboard(sn);
-    });
-  }
-  var confirms=el.querySelectorAll ? el.querySelectorAll('[data-confirm-id]') : [];
-  for(var j=0;j<confirms.length;j++){
-    confirms[j].addEventListener('click', function(){
-      E2EE.confirmIdentity(this.getAttribute('data-confirm-id'));
-    });
-  }
 }
 /* ---- kept messages: personal, like stars ---- */
 function isKept(id){ return !!kept[id]; }

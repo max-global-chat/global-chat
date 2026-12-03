@@ -303,10 +303,15 @@ async function main() {
   const amApp = loadApp();
   const actx = amApp.ctx;
   const amGid = actx.createGroup('Add Members Test', '');
-  actx.peers['peer-am-1'] = { name: 'Amy', lastSeen: actx.Date.now(), code: 'AMY1', country: 'in', photo: '' };
-  actx.peers['peer-am-2'] = { name: 'Ben', lastSeen: actx.Date.now(), code: 'BEN2', country: 'de', photo: '' };
+  /* Round 4: Amy/Ben are DM-only contacts (never seen in this
+     group) — the picker offers them. People in the room's
+     presence are members already and are never offered (am23). */
   const AM_PUB1 = 'aa'.repeat(32);
   const AM_PUB2 = 'bb'.repeat(32);
+  actx.ensureDM(AM_PUB1);
+  actx.dmEntry(AM_PUB1).name = 'Amy'; actx.dmEntry(AM_PUB1).code = 'AMY1'; actx.dmEntry(AM_PUB1).country = 'in';
+  actx.ensureDM(AM_PUB2);
+  actx.dmEntry(AM_PUB2).name = 'Ben'; actx.dmEntry(AM_PUB2).code = 'BEN2'; actx.dmEntry(AM_PUB2).country = 'de';
   actx.E2EE.noteMemberPub('peer-am-1', AM_PUB1);
   actx.E2EE.noteMemberPub('peer-am-2', AM_PUB2);
   actx.renderAddPeople();
@@ -369,13 +374,16 @@ async function main() {
     actx.sendGroupInvite(actx.myId, actx.myNostrPub(), amGid) === false);
   check('am15 leaving the group forgets its invited list',
     actx.leaveGroup(amGid) === true && amApp.ls('gc_invited_v1:' + amGid) === undefined);
-  /* The Send button reads the ticked boxes from the DOM. */
+  /* The Send button reads the ticked boxes from the DOM. (Round 4:
+     a peer in the room's presence is a member, so the picker no
+     longer offers them — the wiring test uses a DM-only peer.) */
   const uiApp = loadApp();
   const uctx = uiApp.ctx;
   const uiGid = uctx.createGroup('Picker UI Test', '');
-  uctx.peers['peer-ui-1'] = { name: 'Uma', lastSeen: uctx.Date.now(), code: 'UMA1', country: 'in', photo: '' };
   const UI_PUB = 'ee'.repeat(32);
-  uctx.E2EE.noteMemberPub('peer-ui-1', UI_PUB);
+  uctx.ensureDM(UI_PUB);
+  const uiEnt = uctx.dmEntry(UI_PUB);
+  uiEnt.name = 'Uma'; uiEnt.code = 'UMA1'; uiEnt.country = 'in';
   uctx.renderAddPeople();
   const uiBoxes = uctx.$('apMemberList').querySelectorAll('input[data-pick-pub]');
   check('am16 the picker renders a tick box per person with a known chat link',
@@ -383,7 +391,7 @@ async function main() {
   uiBoxes[0].checked = true;
   uctx.$('addPeopleSection').dispatch('click', { target: uctx.$('apSendBtn') });
   check('am17 ticking a person and tapping Send invites them (button wiring)',
-    uctx.isInvited('peer-ui-1', UI_PUB, uiGid) && countInvites(dmHist(uiApp, uctx, UI_PUB), uiGid) === 1);
+    uctx.isInvited('', UI_PUB, uiGid) && countInvites(dmHist(uiApp, uctx, UI_PUB), uiGid) === 1);
 
   // ------------------------------------------------ add members: DM-only contacts (Dec 2026)
   /* Live 3 Dec 2026: the picker was empty in a fresh group even
@@ -416,17 +424,23 @@ async function main() {
   check('am20 ticking a DM-only peer and tapping Send invites them, and the stored invite keeps their name',
     danaBox !== null && dpctx.isInvited('', DM_PUB, dmGid) && countInvites(dmHist(dmApp, dpctx, DM_PUB), dmGid) === 1 &&
     dpctx.invitedList(dmGid).some((iv) => iv.peerPub === DM_PUB && iv.name === 'Dana'));
-  /* The same peer seen in the group too (presence + pub mapping)
-     is still listed exactly once — the DM merge dedupes. */
+  /* Round 4: the same peer seen in the group too (presence + pub
+     mapping) is a member now, so the picker must NOT offer them —
+     while the already-invited DM-only peer keeps her single
+     "Invited ✓" row and is not duplicated. */
   dpctx.peers['peer-eli'] = { name: 'Eli', lastSeen: dpctx.Date.now(), code: 'ELI5', country: 'de', photo: '' };
   dpctx.E2EE.noteMemberPub('peer-eli', DM_PUB2);
   dpctx.renderAddPeople();
   const dmHtml2 = dpctx.$('addPeopleSection').innerHTML;
-  check('am21 a peer seen both in the group and in a DM is listed once, not twice',
-    (dmHtml2.match(new RegExp('data-pick-pub="' + DM_PUB2 + '"', 'g')) || []).length === 1);
-  /* A DM peer who is already a member of this group (a bundle
-     holder here) is not offered an invite. The membership set is
-     stubbed through the same E2EE.members() seam the picker reads. */
+  check('am21 a peer who joined the group is not offered an invite even though they also have a DM thread',
+    !dmHtml2.includes('data-pick-pub="' + DM_PUB2 + '"') && !dmHtml2.includes('Eli') &&
+    (dmHtml2.match(/Invited ✓/g) || []).length === 1);
+  /* Round 4 (a): a DM peer whose bundle IS held is still listed.
+     The old code skipped anyone in E2EE.members() — but that map
+     holds bundle holders from EVERY room (DM bundles included),
+     so the live DM contacts were hidden. Membership is now tested
+     against this room's member ids, so a held bundle alone hides
+     nobody. The members() stub stands in for a held bundle. */
   const memApp2 = loadApp();
   const xctx = memApp2.ctx;
   const xGid = xctx.createGroup('Member Exclusion Test', '');
@@ -438,9 +452,68 @@ async function main() {
   xctx.E2EE.members = function () { const o = {}; o[X_PUB] = { lastSeen: 1 }; return o; };
   xctx.renderAddPeople();
   const xHtml = xctx.$('addPeopleSection').innerHTML;
-  check('am22 a DM peer who is already a member of this group is not offered an invite',
-    !xHtml.includes('Fay') && !xHtml.includes('data-pick-pub="' + X_PUB + '"') && xHtml.includes('No one seen yet'));
+  check('am22 a DM peer whose bundle is held is still offered an invite (bundle-holding is not membership)',
+    xHtml.includes('Fay') && xHtml.includes('data-pick-pub="' + X_PUB + '"'));
   xctx.E2EE.members = realMembers;
+
+  /* Round 4 (b): the seenMembers() path offers nobody — everyone
+     in the room's presence is already a member. A peer in the
+     room's peers with no DM thread and no invite must not appear
+     at all, and the picker falls back to "No one seen yet". */
+  const memApp3 = loadApp();
+  const yctx = memApp3.ctx;
+  const yGid = yctx.createGroup('Seen Path Test', '');
+  yctx.peers['peer-yara'] = { name: 'Yara', lastSeen: yctx.Date.now(), code: 'YAR7', country: 'gb', photo: '' };
+  yctx.renderAddPeople();
+  const yHtml = yctx.$('addPeopleSection').innerHTML;
+  check('am23 a current member from the room presence is not offered an invite (seenMembers path)',
+    !yHtml.includes('Yara') && !yHtml.includes('data-pick-pub') && yHtml.includes('No one seen yet'));
+  /* An invited person who has since joined (presence + pub
+     mapping) is a member now and is not offered a Re-invite. */
+  const memApp4 = loadApp();
+  const zctx = memApp4.ctx;
+  const zGid = zctx.createGroup('Invited Then Joined Test', '');
+  const Z_PUB = 'd0'.repeat(32);
+  zctx.ensureDM(Z_PUB);
+  const zEnt = zctx.dmEntry(Z_PUB);
+  zEnt.name = 'Zed'; zEnt.code = 'ZED8'; zEnt.country = 'us';
+  zctx.renderAddPeople();
+  const zBoxes = zctx.$('apMemberList').querySelectorAll('input[data-pick-pub]');
+  if (zBoxes.length) zBoxes[0].checked = true;
+  zctx.$('addPeopleSection').dispatch('click', { target: zctx.$('apSendBtn') });
+  /* Zed joins via the link: presence now shows him, and his pub
+     maps to his device id. */
+  zctx.peers['peer-zed'] = { name: 'Zed', lastSeen: zctx.Date.now(), code: 'ZED8', country: 'us', photo: '' };
+  zctx.E2EE.noteMemberPub('peer-zed', Z_PUB);
+  zctx.renderAddPeople();
+  const zHtml = zctx.$('addPeopleSection').innerHTML;
+  check('am24 an invited person who has since joined is not offered a Re-invite',
+    zBoxes.length === 1 && zctx.isInvited('', Z_PUB, zGid) &&
+    !zHtml.includes('Zed') && !zHtml.includes('Re-invite') && zHtml.includes('No one seen yet'));
+
+  /* Round 4 (d): a link-join (no invite record) still gets its
+     "joined the group" note — posted once, by the group's creator
+     (first admin) only, so two members cannot race and post it
+     twice. */
+  const ljApp = loadApp();
+  const lctx = ljApp.ctx;
+  const ljGid = lctx.createGroup('Link Join Note Test', '');
+  lctx.peers['peer-ned'] = { name: 'Ned', lastSeen: lctx.Date.now(), code: 'NED9', country: 'ca', photo: '' };
+  const noted = lctx.maybeNoteJoin('peer-ned', ljGid);
+  check('am25 the group creator posts the joined note for a link-joiner (no invite record)',
+    noted === true && lctx.messages.some((m) => m.type === 'notice' && String(m.text || '').includes('Ned joined the group')));
+  check('am26 the note is posted once — a second first-seen event for the same person posts nothing',
+    lctx.maybeNoteJoin('peer-ned', ljGid) === false &&
+    lctx.messages.filter((m) => m.type === 'notice' && String(m.text || '').includes('Ned joined')).length === 1);
+  /* A non-creator member posts no link-join note. */
+  const ljApp2 = loadApp();
+  const l2ctx = ljApp2.ctx;
+  const l2Gid = l2ctx.createGroup('Link Join Note Test 2', '');
+  l2ctx.admins = [{ id: 'someone-else', name: 'Other' }];
+  l2ctx.peers['peer-ned'] = { name: 'Ned', lastSeen: l2ctx.Date.now(), code: 'NED9', country: 'ca', photo: '' };
+  check('am27 a non-creator member posts no link-join note',
+    l2ctx.maybeNoteJoin('peer-ned', l2Gid) === false &&
+    !l2ctx.messages.some((m) => m.type === 'notice' && String(m.text || '').includes('Ned joined')));
 
   // ------------------------------------------------ diagnostics
   const dgApp = loadApp();

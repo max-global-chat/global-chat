@@ -230,6 +230,86 @@ async function main() {
     check('m28 createGroup still returns the new group id', typeof id === 'string' && id.length > 0);
   }
 
+  // ------------------------------------------------ DM timer: background meta merges into the saved meta
+  // Live 4 Dec 2026: a peer's 7-day timer change in a DM, made while
+  // I was in another room, never reached that DM room's saved meta —
+  // the background meta branch dropped DMs outright, and the merge
+  // itself refused DM rooms and never merged the timer fields. The
+  // 1-to-1 info dialog then showed Off while the DM was on 7 days.
+  const DM_A = 'dm-' + 'a'.repeat(24) + '-' + 'b'.repeat(24);
+  const DM_B = 'dm-' + 'c'.repeat(24) + '-' + 'd'.repeat(24);
+  const WEEK = 7 * 24 * 60 * 60 * 1000;
+  function savedMetaOf(ctx, roomId) {
+    try { return JSON.parse(ctx.localStorage.getItem('gc_meta_v1:' + roomId) || 'null'); } catch (e) { return null; }
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.mergeSavedMeta(DM_A, { disappear: WEEK, disappearTs: 2000, ts: 2000 });
+    const sm = savedMetaOf(ctx, DM_A);
+    check('dt1a mergeSavedMeta merges a background timer into a DM room\'s saved meta',
+      !!sm && sm.disappear === WEEK && sm.disappearTs === 2000);
+    check('dt1b the same merge does NOT write a name/logo into a DM room\'s saved meta',
+      !!sm && !('name' in sm) && !('logo' in sm));
+    /* A stale timer (older disappearTs) must not overwrite the newer one. */
+    ctx.mergeSavedMeta(DM_A, { disappear: 0, disappearTs: 1000, ts: 3000 });
+    const sm2 = savedMetaOf(ctx, DM_A);
+    check('dt1c a stale background timer (older disappearTs) does NOT overwrite the newer one',
+      !!sm2 && sm2.disappear === WEEK && sm2.disappearTs === 2000);
+    /* A stray value outside DISAPPEAR_MS is rejected, never coerced. */
+    ctx.mergeSavedMeta(DM_A, { disappear: 12345, disappearTs: 4000, ts: 4000 });
+    const sm3 = savedMetaOf(ctx, DM_A);
+    check('dt1d a stray timer value outside DISAPPEAR_MS is rejected by the merge',
+      !!sm3 && sm3.disappear === WEEK && sm3.disappearTs === 2000);
+    /* A newer timer wins. */
+    ctx.mergeSavedMeta(DM_A, { disappear: 0, disappearTs: 5000, ts: 5000 });
+    const sm4 = savedMetaOf(ctx, DM_A);
+    check('dt1e a newer background timer (fresh disappearTs) replaces the old one',
+      !!sm4 && sm4.disappear === 0 && sm4.disappearTs === 5000);
+  }
+  {
+    /* The background-event route: a meta for a DM room reaches the
+       merge instead of being dropped. */
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.handleBackgroundEvent(DM_B, 'meta', { disappear: WEEK, disappearTs: 2000, ts: 2000 });
+    const sm = savedMetaOf(ctx, DM_B);
+    check('dt2a handleBackgroundEvent routes a DM room meta into the saved meta (no longer dropped)',
+      !!sm && sm.disappear === WEEK && sm.disappearTs === 2000);
+    /* ...and a name/logo riding along in that DM meta is NOT stored. */
+    ctx.handleBackgroundEvent(DM_B, 'meta', { name: 'Spoof', logo: 'data:image/png;base64,X', disappear: WEEK, disappearTs: 3000, ts: 3000 });
+    const sm2 = savedMetaOf(ctx, DM_B);
+    check('dt2b a name/logo riding a DM background meta is NOT written to the DM saved meta',
+      !!sm2 && !('name' in sm2) && !('logo' in sm2) && sm2.disappear === WEEK);
+  }
+  {
+    /* Admin gate, mirrored from applyMeta: once the room has admins
+       (from the saved list), a timer change stamped by a non-admin
+       is ignored by the merge — a background merge must never
+       smuggle a bogus timer past it. */
+    const app = loadApp();
+    const ctx = app.ctx;
+    const grp = 'gc-testgroup1';
+    ctx.localStorage.setItem('gc_meta_v1:' + grp, JSON.stringify({
+      name: 'G', ts: 1000, nameTs: 1000, logoTs: 1000,
+      disappear: WEEK, disappearTs: 1000,
+      admins: [{ id: 'admin-dev-1', name: 'Admin' }], adminsTs: 1000,
+    }));
+    ctx.mergeSavedMeta(grp, { disappear: 0, disappearTs: 2000, disappearBy: 'intruder-dev-9', ts: 2000 });
+    const sm = savedMetaOf(ctx, grp);
+    check('dt2c a non-admin timer change is ignored by the merge once the room has admins',
+      !!sm && sm.disappear === WEEK && sm.disappearTs === 1000);
+    ctx.mergeSavedMeta(grp, { disappear: 0, disappearTs: 2000, disappearBy: 'admin-dev-1', ts: 2000 });
+    const sm2 = savedMetaOf(ctx, grp);
+    check('dt2d an admin timer change merges fine',
+      !!sm2 && sm2.disappear === 0 && sm2.disappearTs === 2000);
+    /* Group name/logo merging is untouched by the DM work. */
+    ctx.mergeSavedMeta(grp, { name: 'Renamed', logo: 'data:image/png;base64,NEW', nameTs: 3000, logoTs: 3000, ts: 3000 });
+    const sm3 = savedMetaOf(ctx, grp);
+    check('dt2e group name/logo merging is unchanged (still merges on fresh clocks)',
+      !!sm3 && sm3.name === 'Renamed' && sm3.logo === 'data:image/png;base64,NEW');
+  }
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
   process.exit(fail ? 1 : 0);

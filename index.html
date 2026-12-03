@@ -2190,7 +2190,15 @@ function backgroundRoomIds(){
    foreground exchange heals it); answering it in the background
    would publish the distribution to the room open now. */
 function roomBgTopics(roomId){
-  var chans=['messages','keybundle','keydist','profile'];
+  /* Round 7: 'keyreq' rides along — a peer stuck on an
+     undecryptable message in a room I am not sitting in asks for
+     my key by name (see E2EE.ingressKeyReqBackground), and the
+     answer is published back on THAT room's topics. Without this
+     the "Try again" button is dead whenever the sender sits in
+     another room (live 3 Dec 2026: F's retry in the DM never
+     reached A in the group). Presence/typing/reactions stay
+     current-room-only — they are UI state, not key material. */
+  var chans=['messages','keybundle','keydist','keyreq','profile'];
   if(!isDM(roomId)) chans.push('meta');
   return chans.map(function(c){ return roomId+'/'+c; });
 }
@@ -2288,7 +2296,25 @@ function storeMessageInRoom(roomId, m){
     var key=roomKeyFor('gc_msgs_v1', roomId);
     var arr=[];
     try{ arr=JSON.parse(localStorage.getItem(key)||'[]'); if(!Array.isArray(arr)) arr=[]; }catch(e){ arr=[]; }
-    for(var i=0;i<arr.length;i++){ if(arr[i] && arr[i].id===m.id) return false; }
+    for(var i=0;i<arr.length;i++){
+      if(arr[i] && arr[i].id===m.id){
+        /* Round 7: a placeholder for this id is already filed — a
+           readable replacement (the stub just decrypted, e.g. after
+           its sender key arrived via a background keydist) takes
+           its place in situ, so a background stub can actually
+           heal (see retryRoomStubs). Without this the decrypted
+           message was deduped away and the placeholder stayed
+           forever, healing only when the room was opened. Any
+           other duplicate is still dropped. */
+        if(arr[i]._undecryptable && !m._undecryptable){
+          arr[i]=m;
+          try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){}
+          if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
+          return true;
+        }
+        return false;
+      }
+    }
     var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : Date.now();
     var j=arr.length;
     while(j>0 && ((arr[j-1].ts||0)>ts)) j--;
@@ -2409,6 +2435,13 @@ function handleBackgroundEvent(roomId, chan, data, ev){
     if(typeof E2EE!=='undefined' && E2EE.ingressKeyDistBackground){ try{ E2EE.ingressKeyDistBackground(data, roomId); }catch(e){} }
   }else if(chan==='keybundle'){
     if(typeof E2EE!=='undefined' && E2EE.ingressKeyBundleBackground){ try{ E2EE.ingressKeyBundleBackground(data, ev?'nostr':'mqtt', ev); }catch(e){} }
+  }else if(chan==='keyreq'){
+    /* Round 7: a key request for a room that is not open — the
+       sender sits in another room, so the answer must go back on
+       THIS room's topics (see E2EE.ingressKeyReqBackground), not
+       the open room's. Without this, "Try again" in a DM never
+       reaches a sender who is looking at a group. */
+    if(typeof E2EE!=='undefined' && E2EE.ingressKeyReqBackground){ try{ E2EE.ingressKeyReqBackground(data, roomId); }catch(e){} }
   }else if(chan==='profile'){
     if(typeof Profiles!=='undefined' && Profiles.ingress){ try{ Profiles.ingress(data, ev?'nostr':'mqtt'); }catch(e){} }
   }else if(chan==='meta'){
@@ -3128,8 +3161,13 @@ function ensureDM(peerPub){
   var id=pub ? dmRoomId(pub, peerPub) : null;
   var e=dmEntry(peerPub);
   if(e){
-    if(id && e.roomId!==id){ e.roomId=id; saveDMs(); }
+    if(id && e.roomId!==id){ e.roomId=id; }
     refreshDmProfile(e);
+    /* Round 7: a refreshed code/name must survive a reload — the
+       entry used to keep the hello-time provisional code in
+       storage even after the live profile had the real one (live
+       3 Dec 2026: BCID after a full reload, never PUJZ). */
+    saveDMs();
     return e;
   }
   if(!id) return null;
@@ -3160,6 +3198,32 @@ function refreshDmProfile(e){
       if(mi.country) e.country=mi.country;
     }
   }catch(err){}
+}
+function syncDmEntryFromPeer(deviceId){
+  /* Round 7: a peer's profile/heartbeat just arrived with newer
+     info (e.g. their real code after the counter answered) — fold
+     it into their DM entry now, instead of waiting for the next DM
+     open, and persist it (see ensureDM): the home list reads the
+     entry, and a reload otherwise restores the stale code. Only
+     saves/re-renders when something actually changed, so a
+     heartbeat every ~20s costs nothing once the entry is current.
+     Returns true when the entry changed. */
+  try{
+    if(!deviceId) return false;
+    var pub=(typeof E2EE!=='undefined' && E2EE.pubForId) ? E2EE.pubForId(deviceId) : '';
+    if(!pub) return false;
+    var e=dmEntry(pub);
+    if(!e) return false;
+    var before=(e.code||'')+'|'+(e.name||'');
+    refreshDmProfile(e);
+    var after=(e.code||'')+'|'+(e.name||'');
+    if(after!==before){
+      saveDMs();
+      if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
+      return true;
+    }
+  }catch(err){}
+  return false;
 }
 function dmResetEntry(peerPub){
   var e=dmEntry(peerPub) || {};
@@ -4045,7 +4109,7 @@ async function sendGroupInvite(peerId, peerPub, groupId, force){
   }
   if(!switchDM(peerPub)) return false;
   var pubP=null;
-  try{ pubP=sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}); }catch(e){ return false; }
+  try{ pubP=sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}, {invite:true}); }catch(e){ return false; }
   /* Await the publish while this DM is still current (see the
      header comment) — the room must not change under it. */
   try{ if(pubP && typeof pubP.then==='function') await pubP; }catch(e){}
@@ -4693,6 +4757,26 @@ var UserCode={
   _announce:function(){
     try{ sendPresence(); }catch(e){}
     try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
+    /* Round 7: the counter just upgraded my code from provisional
+       to real — re-send my DM hello to every DM peer with the real
+       code. The hello is the only channel that writes the peer's
+       DM entry directly (see handleDmHello), and it is otherwise
+       never re-sent once the peer has spoken (see dmHelloNeeded),
+       so without this the peer's home list keeps the provisional
+       code forever — live 3 Dec 2026: A's entry for F stayed BCID
+       after a full reload, although F's own header showed PUJZ.
+       Presence + profile alone cannot fix it: background presence
+       is not subscribed, and a profile only reaches the entry
+       through a refresh that was never persisted (see ensureDM).
+       One hello per peer, once per upgrade (this runs only on the
+       provisional→real transition); the receiver merges it (a
+       prov:false hello overwrites a stored provisional code, never
+       a real one). */
+    try{
+      if(typeof dms!=='undefined' && Array.isArray(dms) && typeof publishDmHello==='function'){
+        dms.slice().forEach(function(e){ if(e && e.peerPub){ try{ publishDmHello(e.peerPub); }catch(err){} } });
+      }
+    }catch(e){}
   },
   _attempt:function(triesLeft){
     var self=this;
@@ -4964,6 +5048,10 @@ var Profiles={
       if(country) peers[data.id].country=country;
       if(photo) peers[data.id].photo=photo;
     }
+    /* Round 7: fold a newer code into the DM entry now (and persist
+       it) instead of waiting for the next DM open — see
+       syncDmEntryFromPeer. */
+    try{ if(typeof syncDmEntryFromPeer==='function') syncDmEntryFromPeer(data.id); }catch(e){}
     if(typeof renderMemberList==='function'){ try{ renderMemberList(); }catch(e){} }
     /* A profile is also how the peer's name first becomes known —
        resolve a still-blank DM header now. */
@@ -7834,6 +7922,10 @@ function connectToBroker(index){
         /* E2EE: a heartbeat carries the sender's Nostr pubkey, so a
            member can be mapped to their key for rotation purposes. */
         if(data.pub && typeof data.pub==='string') E2EE.noteMemberPub(data.id, data.pub);
+        /* Round 7: fold a newer code into the DM entry now (see
+           syncDmEntryFromPeer) — a heartbeat is how the real code
+           first arrives after the counter answers. */
+        try{ if(typeof syncDmEntryFromPeer==='function') syncDmEntryFromPeer(data.id); }catch(e){}
       }
     }else if(topic===T_TYPING){
       if(data.id && data.id!==myId){
@@ -8125,6 +8217,8 @@ function handleNostrEvent(ev){
       }
       /* E2EE: a heartbeat carries the sender's Nostr pubkey. */
       if(data.pub && typeof data.pub==='string') E2EE.noteMemberPub(data.id, data.pub);
+      /* Round 7: same DM-entry sync as the MQTT path. */
+      try{ if(typeof syncDmEntryFromPeer==='function') syncDmEntryFromPeer(data.id); }catch(e){}
     }
   }
   else if(chan==='chunk'){ handleChunk(data); }
@@ -8224,17 +8318,20 @@ function nostrFilters(){
      starve the current room's history on a busy group). The other
      rooms I belong to get ONE filter each for the channels that
      matter while a room is not open: messages (delivery),
-     keybundle/keydist (E2EE for that room), profile (names/flags)
-     and meta (group name/logo for the home list). The rest
-     (presence, typing, reactions, edits, votes, pins, RSVPs,
-     signal, keyreq, chunk, pushsub) is current-room UI state and
-     arrives again via backfill when the room is opened. The
-     backfill shared across background rooms may miss some of
-     their history — that is fine, because opening a room
-     re-subscribes it as the current room and fetches it properly. */
+     keybundle/keydist (E2EE for that room), keyreq (round 7: a peer
+     stuck on an undecryptable message asks for my key by name —
+     without it "Try again" is dead whenever the sender sits in
+     another room), profile (names/flags) and meta (group name/logo
+     for the home list). The rest (presence, typing, reactions,
+     edits, votes, pins, RSVPs, signal, chunk, pushsub) is
+     current-room UI state and arrives again via backfill when the
+     room is opened. The backfill shared across background rooms
+     may miss some of their history — that is fine, because opening
+     a room re-subscribes it as the current room and fetches it
+     properly. */
   var bgRooms=backgroundRoomIds().filter(function(id){ return id!==TOPIC_BASE; });
   if(bgRooms.length){
-    ['messages','keybundle','keydist','profile','meta'].forEach(function(chan){
+    ['messages','keybundle','keydist','keyreq','profile','meta'].forEach(function(chan){
       filters.push({kinds:[1], '#g':bgRooms.slice(), '#c':[chan], limit:(chan==='messages'||chan==='keydist'||chan==='profile')?100:20});
     });
   }
@@ -8642,6 +8739,17 @@ var E2EE = (function(){
   var identity=null, regId=0, signedPrekey=null, kyberPrekey=null;
   var identityStore=null, sessionStore=null, prekeyStore=null, signedPrekeyStore=null, kyberPrekeyStore=null, senderKeyStore=null;
   var distId=null, distBytes=null, distSent={};
+  /* Round 7 (3 Dec 2026): every validated bundle ever seen this
+     session (pubkey -> identityKey). onRoomSwitch wipes
+     bundles/members on every switch, so a re-arriving bundle looks
+     "new" — but it is NOT a newcomer, and rotating for it destroys
+     the sender key that in-flight DM messages (e.g. a just-sent
+     group invite) were encrypted under. Only a bundle from a pubkey
+     never seen before may schedule a join rotation. This survives
+     room switches by design (it is identity knowledge, not room
+     membership); a reload clears it, and the boot-time rotation is
+     harmless (no DM message is in flight at boot). */
+  var seenBundleKeys={};
   var bundles={}, members={}, pubById={}, idByPub={}, trusted={}, changedIdentity={};
   var pendingRetry={}, failed={};
   var pendingBundles=[], pendingKeyDist=[];
@@ -8914,16 +9022,22 @@ var E2EE = (function(){
       kyberPreKey: {id: kyberPrekey.id, pub: b64(kyberPrekey.public_key), sig: b64(kyberPrekey.signature)}
     };
   }
-  async function publishMyBundle(){
+  async function publishMyBundle(){ return publishMyBundleTo(TOPIC_BASE); }
+  /* Round 7: the bundle for a room that is not open (a keyreq
+     answer — see ingressKeyReqBackground). The event is built with
+     THAT room's tag and published on THAT room's topics, so the
+     requester — who is not subscribed to the room I am looking at
+     — actually receives it. */
+  async function publishMyBundleTo(roomId){
     if(!booted || !W || !nostrSk) return false;
     try{
       /* ONE signed event, published verbatim on both transports, so
          verification is identical everywhere: the Nostr signature
          binds this Signal identity to my Nostr pubkey. */
       var ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
-        tags:[['g',TOPIC_BASE],['c','keybundle']], content:JSON.stringify(bundle())}, nostrSk);
+        tags:[['g',roomId],['c','keybundle']], content:JSON.stringify(bundle())}, nostrSk);
       var ok=false;
-      try{ if(publish(T_KEYBUNDLE, ev)) ok=true; }catch(e){}
+      try{ if(publish(roomId+'/keybundle', ev)) ok=true; }catch(e){}
       try{ var r=await nostrPublishEventToRelays(ev, NOSTR_RELAYS); if(r) ok=true; }catch(e){}
       return ok;
     }catch(e){ return false; }
@@ -9032,6 +9146,10 @@ var E2EE = (function(){
     var prev=bundles[b.nostrPub];
     var isNew=!prev;
     var identityChanged=!!(prev && prev.identityKey!==b.identityKey);
+    /* Round 7: remember this bundle across room switches (see
+       seenBundleKeys) — before overwriting the map entry. */
+    var wasSeen=!!seenBundleKeys[b.nostrPub];
+    seenBundleKeys[b.nostrPub]=b.identityKey;
     bundles[b.nostrPub]=b;
     members[b.nostrPub]=members[b.nostrPub]||{lastSeen:0};
     members[b.nostrPub].lastSeen=Date.now();
@@ -9075,7 +9193,17 @@ var E2EE = (function(){
            sent to them before their bundle arrived (their key may
            have been rotated away since). */
         try{ resendDmPending(b.nostrPub); }catch(e){}
-      }else{
+      }else if(!wasSeen){
+        /* Round 7: only a genuinely new member rotates the key. A
+           bundle re-arriving after onRoomSwitch wiped the map is
+           the same member — rotating for them destroys the key
+           that a just-sent DM message (a group invite) was
+           encrypted under, and the peer may never have received a
+           distribution of it (live 3 Dec 2026: the first invite
+           stayed a permanent locked placeholder at the recipient,
+           and "Try again" could not help because the key was gone,
+           not late). A newcomer still rotates; the 24h epoch still
+           rotates. */
         scheduleJoinRotate();
       }
       /* And announce myself back: the newcomer may have learned of
@@ -9127,15 +9255,32 @@ var E2EE = (function(){
     await persistSession(peerPub);
     return true;
   }
-  async function sendEncryptedTo(peerPub, bytes, dist){
+  async function sendEncryptedTo(peerPub, bytes, dist, roomId){
     if(!(await ensureSession(peerPub))) return false;
     var ct=await W.encryptMessage(bytes, new W.WasmProtocolAddress(peerPub, 1), myAddr, sessionStore, identityStore);
     await persistSession(peerPub);
     /* The distribution id rides along so the receiver can persist
        the sender-key record under it (a reload must still decrypt). */
     var obj={to:peerPub, from:myPub, type:ct.message_type, body:b64(ct.body), dist:dist||null};
-    try{ publish(T_KEYDIST, obj); }catch(e){}
-    try{ if(nostrPool) nostrPublish('keydist', obj); }catch(e){}
+    /* Round 7: roomId targets the distribution at a keyreq from a
+       room that is not open (see ingressKeyReqBackground) — it must
+       travel on THAT room's topics, or the requester never sees it.
+       Without a room the current room's topics are used, exactly as
+       before. The Nostr leg is built by hand for the same reason:
+       nostrPublish tags the current room. */
+    var kdTopic=roomId?roomId+'/keydist':T_KEYDIST;
+    try{ publish(kdTopic, obj); }catch(e){}
+    try{
+      if(nostrPool){
+        if(roomId && typeof NostrTools!=='undefined' && NostrTools.finalizeEvent && nostrSk){
+          var ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
+            tags:[['g',roomId],['c','keydist']], content:JSON.stringify(obj)}, nostrSk);
+          nostrPublishEventToRelays(ev, NOSTR_RELAYS);
+        }else{
+          nostrPublish('keydist', obj);
+        }
+      }
+    }catch(e){}
     return true;
   }
   async function createDistribution(){
@@ -9146,12 +9291,12 @@ var E2EE = (function(){
     distSent={};
     return distId;
   }
-  async function sendDistributionTo(peerPub, force){
+  async function sendDistributionTo(peerPub, force, roomId){
     if(!force && distSent[peerPub]===distId) return true;
     if(force) delete distSent[peerPub];
     await createDistribution();
     var ok=false;
-    try{ ok=await sendEncryptedTo(peerPub, distBytes, distId); }catch(e){ ok=false; }
+    try{ ok=await sendEncryptedTo(peerPub, distBytes, distId, roomId||null); }catch(e){ ok=false; }
     if(ok) distSent[peerPub]=distId;
     return ok;
   }
@@ -9222,7 +9367,7 @@ var E2EE = (function(){
     try{ if(nostrPool){ nostrPublish('keyreq', obj); ok=true; } }catch(e){}
     return ok;
   }
-  async function ingressKeyReq(data, via){
+  async function ingressKeyReq(data, via, roomId){
     if(!data || data.type!=='keyreq' || !booted || !W) return 'ignored';
     if(typeof data.from!=='string' || !/^[0-9a-f]{64}$/.test(data.from)) return 'bad-from';
     if(typeof data.need!=='string' || !/^[0-9a-f]{64}$/.test(data.need)) return 'bad-need';
@@ -9240,9 +9385,16 @@ var E2EE = (function(){
        bundle I just published lets them announce themselves back
        (see ingressKeyBundle), and their arrival then triggers the
        distribution through the refresh branch. */
-    publishMyBundle();
+    /* Round 7: a request from a room that is not open (roomId) is
+       answered on THAT room's topics — the requester is not
+       subscribed to the room I am looking at, so an answer on my
+       topics would never reach them (live 3 Dec 2026: "Try again"
+       in the DM while the sender sat in the group). Without a room
+       the answer goes on the current room's topics, as before. */
+    if(roomId){ try{ publishMyBundleTo(roomId); }catch(e){} }
+    else publishMyBundle();
     if(bundles[data.from]){
-      try{ await sendDistributionTo(data.from, true); }catch(e){}
+      try{ await sendDistributionTo(data.from, true, roomId||null); }catch(e){}
       /* Round 3: the requester is asking because they hold an
          undecryptable message from me — if this is the DM with
          them, re-send any first messages sent while they were
@@ -9251,6 +9403,12 @@ var E2EE = (function(){
       try{ resendDmPending(data.from); }catch(e){}
     }
     return 'answered';
+  }
+  /* A key request for a room that is not open (see
+     handleBackgroundEvent). The crypto is room-agnostic, so the
+     answer is the same — only the topics differ. */
+  async function ingressKeyReqBackground(data, roomId){
+    return ingressKeyReq(data, 'background', roomId);
   }
 
   /* ---------- rotation ---------- */
@@ -9725,7 +9883,7 @@ var E2EE = (function(){
     encryptMedia: encryptMedia, decryptMedia: decryptMedia,
     decryptHostedBlob: decryptHostedBlob, ensureDecryptedUrl: ensureDecryptedUrl,
     rotateSenderKey: rotateSenderKey, publishMyBundle: publishMyBundle,
-    onTransportReady: onTransportReady, requestKeys: requestKeys, ingressKeyReq: ingressKeyReq,
+    onTransportReady: onTransportReady, requestKeys: requestKeys, ingressKeyReq: ingressKeyReq, ingressKeyReqBackground: ingressKeyReqBackground,
     retryStoredUndecryptable: retryStoredUndecryptable, resendDmPending: resendDmPending,
     safetyNumber: safetyNumber, fingerprint: fingerprint, confirmIdentity: confirmIdentity,
     retryFailed: retryFailed,
@@ -10735,6 +10893,16 @@ function sendMessage(m, opts){
       var _pe=dmEntryByRoom(m._room);
       if(_pe && _pe.peerPub && !E2EE.members()[_pe.peerPub]) markDmPending(m._room, m.id);
     }
+    /* Round 7: an invite is sent in a flow that switches rooms
+       immediately — mark it for the re-send backstop
+       unconditionally (see resendDmPending), not only when the
+       peer's bundle is unknown: the distribution of the key it is
+       encrypted under is best-effort (distSent is a belief, not a
+       receipt — the one distribution at DM entry can be lost on
+       the QoS-0 leg), and the re-send under the current key is
+       deduped by id on receipt, so a peer who already read the
+       invite is unaffected. */
+    if(e2eeOn && isDM(m._room) && opts && opts.invite) markDmPending(m._room, m.id);
   }catch(e){}
   stampExpiry(m);   /* disappearing-messages timer: new messages carry their expiry (notices and View Once exempt) */
   /* A reply in progress attaches to whatever is sent next — text,

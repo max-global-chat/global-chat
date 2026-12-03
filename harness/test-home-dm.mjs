@@ -94,6 +94,16 @@ function hellosOut(m) {
     (it.via === 'mqtt' && it.topic && it.topic.indexOf('dm-inbox/') === 0) ||
     (it.via === 'nostr-ev' && it.ev && (it.ev.tags || []).some((t) => t[0] === 'c' && t[1] === 'dmhello')));
 }
+/* Round 6: the invite flow is async — each pick's publish is
+   awaited while its DM is current, and the publish itself runs on
+   the rate-limited pump (a fake timer). One tick+flush round
+   settles one pick (the timer fires, then the microtasks resume
+   the flow to the next pick), so drive one round per pick plus
+   one, then await the result. */
+async function settleInvites(app, p, picks) {
+  for (let i = 0; i < picks + 1; i++) { app.tick(2000); await app.flush(); }
+  return await p;
+}
 
 async function main() {
   // ------------------------------------------------ home list: boot, render, order, search
@@ -1291,7 +1301,7 @@ async function main() {
     pctx.$('addPeopleSection').innerHTML.includes('#g=' + gid));
   check('p2 the Add people section says honestly there is no global directory',
     pctx.$('addPeopleSection').innerHTML.includes('no global directory'));
-  const invited = pctx.inviteMemberToGroup('peer-dev-9', INV_PUB);
+  const invited = await settleInvites(addApp, pctx.inviteMemberToGroup('peer-dev-9', INV_PUB), 1);
   check('p3 inviting a seen member opens a 1-to-1 DM with them',
     invited === true && pctx.currentGroupId === pctx.dmRoomId(pctx.myNostrPub(), INV_PUB));
   check('p4 the invite link is sent as a DM message (not into the group)',
@@ -1421,8 +1431,9 @@ async function main() {
   // Invite a different, DM-only contact — the flow switches rooms and back.
   r5cctx.peers[Q_ID] = { name: 'QuietFox', lastSeen: r5cctx.Date.now(), code: 'QFOX', country: 'us', photo: '' };
   r5cctx.E2EE.noteMemberPub(Q_ID, Q_PUB);
-  r5cctx.inviteMemberToGroup(Q_ID, Q_PUB);
-  await r5cApp.flush();
+  /* Round 6: the Re-invite is async now — drive the pump so the
+     publish settles before the switch back. */
+  await settleInvites(r5cApp, r5cctx.inviteMemberToGroup(Q_ID, Q_PUB), 1);
   r5cctx.switchGroup(r5cgid);
   await r5cApp.flush();
   r5cctx.renderAddPeople();
@@ -1443,8 +1454,9 @@ async function main() {
   dAlice.ctx.peers['peer-dev-9'] = { name: 'Invitee', lastSeen: dAlice.ctx.Date.now(), code: 'INV1', country: 'in', photo: '' };
   dAlice.ctx.E2EE.noteMemberPub('peer-dev-9', D_PUB);
   dAlice.out.length = 0;
-  const dInvited = dAlice.ctx.sendGroupInvite('peer-dev-9', D_PUB, dgid, true);
-  dAlice.app.tick(10); await dAlice.app.flush();
+  /* Round 6: sendGroupInvite is async now — drive the pump so the
+     publish settles while the DM is current. */
+  const dInvited = await settleInvites(dAlice.app, dAlice.ctx.sendGroupInvite('peer-dev-9', D_PUB, dgid, true), 1);
   const dDmId = dAlice.ctx.dmRoomId(dAlice.pub, D_PUB);
   check('r5d1 sendGroupInvite opens the DM and sends the invite there',
     dInvited === true && dAlice.ctx.currentGroupId === dDmId,
@@ -1463,6 +1475,111 @@ async function main() {
       return dmMsgs.some((m) => m.type === 'text' && String(m.text || '').includes('#g=' + dgid)) &&
         !gMsgs.some((m) => m.type === 'text' && String(m.text || '').includes('#g=' + dgid) && m.fromId === dAlice.ctx.myId);
     })());
+
+  // (e) Round 6 (r6a): the FIRST invite — sent from the group via
+  // the picker flow — must publish to the DM room, never the group.
+  // Live 3 Dec 2026: the first invite leaked into the group (the
+  // recipient saw it there, never in the DM) because the picker
+  // switched back to the group before the rate-limited publish ran.
+  // r5d covers only the Re-invite, which never switches back.
+  const r6aAlice = makeMember();
+  check('r6a0 the first-invite pair boots E2EE', (await bootMember(r6aAlice)) === true);
+  const r6aGid = r6aAlice.ctx.createGroup('Add Test', '');
+  const R6A_PUB = 'ee'.repeat(32);
+  r6aAlice.ctx.peers['peer-r6a-1'] = { name: 'Invitee', lastSeen: r6aAlice.ctx.Date.now(), code: 'INV1', country: 'in', photo: '' };
+  r6aAlice.ctx.E2EE.noteMemberPub('peer-r6a-1', R6A_PUB);
+  r6aAlice.out.length = 0;
+  const r6aSent = await settleInvites(r6aAlice.app, r6aAlice.ctx.inviteMembersToGroup([{ peerId: 'peer-r6a-1', peerPub: R6A_PUB }], r6aGid), 1);
+  const r6aDmId = r6aAlice.ctx.dmRoomId(r6aAlice.pub, R6A_PUB);
+  check('r6a1 the first invite (picker flow) sends one invite and returns to the group',
+    r6aSent === 1 && r6aAlice.ctx.currentGroupId === r6aGid,
+    'sent=' + r6aSent + ' room=' + r6aAlice.ctx.currentGroupId);
+  check('r6a2 the first invite is published to the DM room (MQTT topic carries the DM id)',
+    r6aAlice.out.some((it) => it.via === 'mqtt' && it.topic === r6aDmId + '/messages'),
+    'out=' + JSON.stringify(r6aAlice.out.map((it) => it.topic || it.chan)));
+  /* Scoped to the group's /messages topic: switching back to the
+     group legitimately publishes its keybundle / presence / profile
+     on the group topics — only a message publish there is a leak. */
+  check('r6a3 the first invite is NEVER published to the group room',
+    !r6aAlice.out.some((it) => it.via === 'mqtt' && it.topic === r6aGid + '/messages'),
+    'out=' + JSON.stringify(r6aAlice.out.map((it) => it.topic || it.chan)));
+
+  // (f) Round 6 (r6b): URLs in message text render as real links.
+  // Live 3 Dec 2026: the recipient tapped the invite link in the
+  // DM bubble twice — nothing happened; the URL was plain text.
+  const r6bApp = loadApp();
+  const r6bCtx = r6bApp.ctx;
+  r6bCtx.addMessage(textMsg(r6bCtx, 'r6b-m1', 'Join the "Add Test" group on Global Chat: https://global-chat.is-a.dev/#g=gc-abc123', 'peer1'));
+  r6bCtx.renderAll();
+  const r6bBub = bubble(r6bCtx, 'r6b-m1');
+  const r6bLinks = r6bBub ? r6bBub.querySelectorAll('a') : [];
+  check('r6b0 an invite link in a message bubble renders as a link element',
+    r6bLinks.length === 1 && r6bLinks[0].getAttribute('href') === 'https://global-chat.is-a.dev/#g=gc-abc123',
+    'bubble=' + (r6bBub ? r6bBub.innerHTML.slice(0, 300) : 'NONE'));
+  check('r6b1 our own invite link has no target=_blank (it opens in-app, same tab)',
+    r6bLinks.length === 1 && r6bLinks[0].getAttribute('target') === null,
+    'target=' + (r6bLinks[0] ? r6bLinks[0].getAttribute('target') : 'NONE'));
+  const r6bExt = r6bCtx.formatHtml('see https://example.com/page?a=1&b=2 ok');
+  check('r6b2 an external URL renders as a link opening in a new tab',
+    r6bExt.includes('<a href="https://example.com/page?a=1&amp;b=2" target="_blank" rel="noopener">'),
+    r6bExt.slice(0, 200));
+  check('r6b3 a URL inside a code span is not linkified',
+    !r6bCtx.formatHtml('run `https://example.com/x` first').includes('<a href'),
+    r6bCtx.formatHtml('run `https://example.com/x` first').slice(0, 200));
+  check('r6b4 trailing punctuation stays outside the link',
+    r6bCtx.formatHtml('see https://example.com/x.').includes('<a href="https://example.com/x" target="_blank" rel="noopener">https://example.com/x</a>.'),
+    r6bCtx.formatHtml('see https://example.com/x.').slice(0, 200));
+  check('r6b5 bold markers around a link still format, and the link survives',
+    r6bCtx.formatHtml('*see https://example.com/x*').includes('<b>see <a href="https://example.com/x" target="_blank" rel="noopener">https://example.com/x</a></b>'),
+    r6bCtx.formatHtml('*see https://example.com/x*').slice(0, 200));
+
+  // (g) Round 6 (r6c): a peer's real code is never overwritten by a
+  // provisional one. Live 3 Dec 2026: after a reload the home list
+  // showed E's provisional code, then flipped to the real code on
+  // DM open — a backfilled early profile overwrote the live
+  // heartbeat in memberInfo, and the DM entry stamped it as real.
+  const r6cApp = loadApp();
+  const r6cCtx = r6cApp.ctx;
+  const R6C_ID = 'peer-r6c-1', R6C_PUB = 'cc'.repeat(32), R6C_SK = generateSecretKey();
+  /* The peer's deterministic provisional code (the same mapping the
+     app uses for its own provisional code) — the stale value a
+     backfill replays. 'REAL' is the counter-assigned code. */
+  function r6cProvCode(id) {
+    let seq = r6cCtx.provisionalSeqFor(id), guard = 0;
+    while (r6cCtx.isRudeCode(r6cCtx.seqToCode(seq)) && guard < 100) { seq = (seq % (r6cCtx.CODE_MOD - 1)) + 1; guard++; }
+    return r6cCtx.seqToCode(seq);
+  }
+  const R6C_PROV = r6cProvCode(R6C_ID);
+  // 1) A backfilled early profile carries the provisional code, then
+  //    the live heartbeat carries the real code: memberInfo must
+  //    show the real one.
+  r6cCtx.Profiles.ingress({ v: 1, id: R6C_ID, name: 'Coder', code: R6C_PROV, prov: true, country: 'in', photo: '', ts: r6cCtx.Date.now() }, 'nostr');
+  await r6cCtx.handleNostrEvent(nostrEvFor(r6cCtx, 'max-global-chat-v1', 'presence',
+    { id: R6C_ID, name: 'Coder', code: 'REAL', prov: false, country: 'in', pub: R6C_PUB, ts: r6cCtx.Date.now() }, R6C_SK));
+  await r6cApp.flush();
+  check('r6c0 a live heartbeat with the real code beats a backfilled provisional profile',
+    r6cCtx.memberInfo(R6C_ID).code === 'REAL' && r6cCtx.memberInfo(R6C_ID).codeProv === false,
+    'code=' + r6cCtx.memberInfo(R6C_ID).code + ' prov=' + r6cCtx.memberInfo(R6C_ID).codeProv);
+  // 2) A later provisional heartbeat must not knock the real code out.
+  await r6cCtx.handleNostrEvent(nostrEvFor(r6cCtx, 'max-global-chat-v1', 'presence',
+    { id: R6C_ID, name: 'Coder', code: R6C_PROV, prov: true, country: 'in', pub: R6C_PUB, ts: r6cCtx.Date.now() }, R6C_SK));
+  await r6cApp.flush();
+  check('r6c1 a provisional heartbeat never overwrites a known real code',
+    r6cCtx.memberInfo(R6C_ID).code === 'REAL',
+    'code=' + r6cCtx.memberInfo(R6C_ID).code);
+  // 3) A real profile, then a newer provisional profile: the stored
+  //    real code must survive the ingress.
+  r6cCtx.Profiles.ingress({ v: 1, id: R6C_ID, name: 'Coder', code: 'REAL', prov: false, country: 'in', photo: '', ts: r6cCtx.Date.now() + 2000 }, 'nostr');
+  r6cCtx.Profiles.ingress({ v: 1, id: R6C_ID, name: 'Coder', code: R6C_PROV, prov: true, country: 'in', photo: '', ts: r6cCtx.Date.now() + 3000 }, 'nostr');
+  check('r6c2 a newer provisional profile never overwrites a stored real code',
+    r6cCtx.Profiles._map[R6C_ID].code === 'REAL' && r6cCtx.memberInfo(R6C_ID).code === 'REAL',
+    'stored=' + r6cCtx.Profiles._map[R6C_ID].code + ' shown=' + r6cCtx.memberInfo(R6C_ID).code);
+  // 4) The DM entry follows the real code (the home list reads it).
+  r6cCtx.E2EE.noteMemberPub(R6C_ID, R6C_PUB);
+  const r6cEnt = r6cCtx.ensureDM(R6C_PUB);
+  check('r6c3 the DM entry keeps the real code after a refresh',
+    r6cEnt && r6cEnt.code === 'REAL' && r6cEnt.codeProv === false,
+    'code=' + (r6cEnt && r6cEnt.code) + ' prov=' + (r6cEnt && r6cEnt.codeProv));
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) console.log('Failures:\n - ' + failures.join('\n - '));

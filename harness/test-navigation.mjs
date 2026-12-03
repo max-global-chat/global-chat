@@ -143,6 +143,51 @@ function openChat(ctx) {
     ctx.currentView === 'home');
 }
 
+// ------------------------------------------------ boot restores a non-default room (round 4, 3 Dec 2026)
+{
+  const NOW = 1793000000000;
+  const seedMsgs = [{ v: 1, id: 'm_add1', type: 'text', text: 'hello from Add Test', fromId: 'u1', name: 'A', ts: NOW - 1000 }];
+  const seedGroups = [{ id: 'gc-abcdefghij', name: 'Add Test', logo: '', joinedAt: NOW }];
+  const seedMeta = { name: 'Add Test', logo: '', ts: NOW, resetAt: 0, resetTs: 0 };
+  const seedLS = {
+    gc_current_group_v1: 'gc-abcdefghij',
+    gc_groups_v1: JSON.stringify(seedGroups),
+    'gc_meta_v1:gc-abcdefghij': JSON.stringify(seedMeta),
+    'gc_msgs_v1:gc-abcdefghij': JSON.stringify(seedMsgs),
+  };
+  /* Live 3 Dec 2026: after a reload while in "Add Test", every
+     click on its home row — and a reload on its own #g= link —
+     opened group X's chat instead. Boot restored currentGroupId
+     from storage but never BOUND the room (no bindRoom, no
+     reset/load), so the topics and storage keys still pointed at
+     X and every same-room switch no-opped. Only a switch to a
+     DIFFERENT room ever bound anything, which is why the DM and
+     Logo Test rows worked. */
+  const app = navApp({ seedLocalStorage: seedLS });
+  const ctx = app.ctx;
+  check('n29 a cold boot with a non-default room restored binds that room (topics, name, history)',
+    ctx.currentGroupId === 'gc-abcdefghij' && ctx.TOPIC_BASE === 'gc-abcdefghij' &&
+    ctx.groupName === 'Add Test' && ctx.messages.length === 1 && ctx.messages[0].text === 'hello from Add Test');
+  check('n30 the same boot lands on home with the restored room in the list',
+    ctx.currentView === 'home' &&
+    ctx.$('homeList').innerHTML.includes('Add Test'));
+  /* The row click must open the restored room, not X. */
+  const rows = ctx.$('homeList').querySelectorAll('.chat-row');
+  let addRow = null;
+  for (const r of rows) { if (r.getAttribute('data-id') === 'gc-abcdefghij') addRow = r; }
+  ctx.$('homeList').dispatch('click', { target: addRow });
+  check('n31 clicking the restored room\'s home row opens that room (not X)',
+    addRow !== null && ctx.currentView === 'chat' && ctx.currentGroupId === 'gc-abcdefghij' &&
+    ctx.TOPIC_BASE === 'gc-abcdefghij' && ctx.groupName === 'Add Test');
+  /* And a reload on the group's own #g= link opens the group. */
+  const app2 = navApp({ seedLocalStorage: seedLS, locationHash: '#g=gc-abcdefghij' });
+  const ctx2 = app2.ctx;
+  check('n32 reloading on the group\'s own #g= link opens that group (not X)',
+    ctx2.currentView === 'chat' && ctx2.currentGroupId === 'gc-abcdefghij' &&
+    ctx2.TOPIC_BASE === 'gc-abcdefghij' && ctx2.groupName === 'Add Test' &&
+    ctx2.messages.length === 1 && ctx2.messages[0].text === 'hello from Add Test');
+}
+
 // ------------------------------------------------ rapid double-tap Back lands cleanly
 {
   const app = navApp();

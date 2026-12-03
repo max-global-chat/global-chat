@@ -870,6 +870,188 @@ async function main() {
   check('fx4b a hashchange with no deep link does nothing',
     fxGina.ctx.currentGroupId === fxDmId3, 'room=' + fxGina.ctx.currentGroupId);
 
+  // ------------------------------------------------ DM first message: the DESTROYED key (live 3 Dec 2026)
+  // Round 2's fix assumed the first message's key was merely LATE.
+  // Live it is GONE: a fresh client receives a GROUP member's bundle
+  // while sitting in group X, so ingressKeyBundle's isNew branch
+  // schedules a join rotation (5s); the client then opens a DM and
+  // sends its first message under the pre-rotation key; the rotation
+  // fires and DESTROYS that key (remove_sender_key + the persisted
+  // copy is deleted) before the peer ever receives a distribution
+  // of it. The second message (under the new key) decrypts; the
+  // first never can — "Try again" cannot help, because there is no
+  // key left to retry with. The fix: a DM message sent while the
+  // peer is unknown is marked (persisted), and once the peer's
+  // bundle is learned the sender re-sends it under the CURRENT key
+  // with the SAME id, so the placeholder is replaced in place.
+  const grAlice = makeMember();
+  const grBob = makeMember();
+  check('gr0 the destroyed-key pair boots E2EE', (await bootMember(grAlice)) === true && (await bootMember(grBob)) === true);
+  const grDmId = grAlice.ctx.dmRoomId(grAlice.pub, grBob.pub);
+  // Bob sits in group X and receives Alice's X-bundle (foreground):
+  // isNew, current room is X (not a DM) — the join rotation is scheduled.
+  await grAlice.ctx.E2EE.publishMyBundle();
+  await grAlice.app.flush();
+  const grAliceXBundle = takeOut(grAlice, TOPIC + '/keybundle')[0];
+  await grBob.ctx.E2EE.ingressKeyBundle(grAliceXBundle.obj, 'mqtt');
+  await grBob.app.flush();
+  const grDist0 = grBob.ctx.E2EE._debug.distId();
+  // Bob opens the DM and sends the first message BEFORE the rotation fires.
+  grBob.ctx.switchDM(grAlice.pub);
+  grBob.ctx.sendMessage({ type: 'text', text: 'first dm — destroyed key' });
+  grBob.app.tick(10); await grBob.app.flush();
+  const grFirstEnv = takeOut(grBob, grDmId + '/messages').pop().obj;
+  const grFirstId = grFirstEnv.id, grFirstDist = grFirstEnv.dist;
+  check('gr1a the first message is encrypted under the pre-rotation key',
+    grFirstDist === grDist0 && !!grFirstDist, 'dist0=' + grDist0 + ' firstDist=' + grFirstDist);
+  const grPending = JSON.parse(grBob.app.ls('gc_dm_pending_v1') || '{}');
+  check('gr1b a DM message sent while the peer is unknown is marked for re-send',
+    Array.isArray(grPending[grDmId]) && grPending[grDmId].indexOf(grFirstId) >= 0,
+    JSON.stringify(grPending));
+  // The rotation fires (~5s after the bundle): the key is destroyed.
+  grBob.app.tick(5000); await grBob.app.flush();
+  check('gr1c the join rotation changed the sender key between message 1 and message 2',
+    grBob.ctx.E2EE._debug.distId() !== grFirstDist && !!grBob.ctx.E2EE._debug.distId(),
+    'firstDist=' + grFirstDist + ' now=' + grBob.ctx.E2EE._debug.distId());
+  // Alice receives Bob's hello + the first message, then opens the DM.
+  const grHello = { v: 1, from: grBob.pub, fromId: grBob.ctx.myId, name: grBob.ctx.myName, code: 'BOB1', country: 'in', room: grDmId, ts: grAlice.ctx.Date.now() };
+  await grAlice.ctx.handleNostrEvent(nostrEvFor(grAlice.ctx, 'dm-inbox-' + grAlice.pub.slice(0, 24), 'dmhello', grHello, grBob.sk));
+  await grAlice.app.flush();
+  await grAlice.ctx.handleNostrEvent(nostrEvFor(grAlice.ctx, grDmId, 'messages', grFirstEnv, grBob.sk));
+  await grAlice.app.flush();
+  grAlice.ctx.switchDM(grBob.pub);
+  await grAlice.app.flush();
+  // Expire the retry window (4x15s) so the stub is filed, as live.
+  for (let i = 0; i < 4; i++) { grAlice.app.tick(15000); await grAlice.app.flush(); }
+  const grStub = JSON.parse(grAlice.app.ls('gc_msgs_v1:' + grDmId) || '[]');
+  check('gr1d the first message is a filed placeholder at Alice (its key is gone, not late)',
+    grStub.some((m) => m.id === grFirstId && m._undecryptable === true && m.text === ''),
+    JSON.stringify(grStub));
+  // Alice's bundle reaches Bob (foreground, DM room): he learns the peer.
+  const grAliceDmBundle = takeOut(grAlice, grDmId + '/keybundle')[0];
+  await grBob.ctx.E2EE.ingressKeyBundle(grAliceDmBundle.obj, 'mqtt');
+  await grBob.app.flush();
+  // Bob distributes the CURRENT key to Alice AND re-sends message 1 under it (same id).
+  const grKd = takeOut(grBob, grDmId + '/keydist').filter((k) => k.obj && k.obj.to === grAlice.pub);
+  const grResent = takeOut(grBob, grDmId + '/messages').filter((it) => it.obj && it.obj.id === grFirstId);
+  const grPendingAfter = JSON.parse(grBob.app.ls('gc_dm_pending_v1') || '{}');
+  check('gr1e learning the peer distributes the current key (not the destroyed one)',
+    grKd.length >= 1 && grKd.some((k) => k.obj.dist === grBob.ctx.E2EE._debug.distId()),
+    'sent=' + grKd.map((k) => k.obj.dist).join(',') + ' current=' + grBob.ctx.E2EE._debug.distId());
+  check('gr1f the first message is re-sent under the current key with the same id',
+    grResent.length >= 1 && grResent.some((it) => it.obj.dist === grBob.ctx.E2EE._debug.distId()),
+    'resent=' + JSON.stringify(grResent.map((it) => ({ id: it.obj.id, dist: it.obj.dist }))));
+  check('gr1g the pending mark clears once the message is re-sent',
+    !grPendingAfter[grDmId] || grPendingAfter[grDmId].length === 0,
+    JSON.stringify(grPendingAfter));
+  // The keydist arrives at Alice first, then the re-sent message: the placeholder heals.
+  // Bob's bundle must reach Alice first — a keydist cannot be
+  // imported without the sender's bundle (no session yet), and
+  // Alice's onRoomSwitch wiped it. Live, Bob publishes his bundle
+  // on entering the DM and every 60s; here it is delivered by hand.
+  const grBobDmBundle = takeOut(grBob, grDmId + '/keybundle')[0];
+  await grAlice.ctx.E2EE.ingressKeyBundle(grBobDmBundle.obj, 'mqtt');
+  await grAlice.app.flush();
+  for (const k of grKd) await grAlice.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await grAlice.app.flush();
+  for (const r of grResent) await grAlice.ctx.handleNostrEvent(nostrEvFor(grAlice.ctx, grDmId, 'messages', r.obj, grBob.sk));
+  await grAlice.app.flush();
+  const grStored = JSON.parse(grAlice.app.ls('gc_msgs_v1:' + grDmId) || '[]');
+  check('gr1 the destroyed-key first message reads at Alice after the re-send (no tap, no reload)',
+    grStored.some((m) => m.id === grFirstId && m.text === 'first dm — destroyed key' && m._e2ee === true) &&
+    !grStored.some((m) => m.id === grFirstId && m._undecryptable === true),
+    JSON.stringify(grStored));
+  // And a second message after the exchange reads as before.
+  grBob.ctx.sendMessage({ type: 'text', text: 'second dm — after the exchange' });
+  grBob.app.tick(10); await grBob.app.flush();
+  const grSecondEnv = takeOut(grBob, grDmId + '/messages').pop().obj;
+  await grAlice.ctx.handleNostrEvent(nostrEvFor(grAlice.ctx, grDmId, 'messages', grSecondEnv, grBob.sk));
+  await grAlice.app.flush();
+  const grStored2 = JSON.parse(grAlice.app.ls('gc_msgs_v1:' + grDmId) || '[]');
+  check('gr1h the second message still reads (no regression)',
+    grStored2.some((m) => m.text === 'second dm — after the exchange' && m._e2ee === true),
+    JSON.stringify(grStored2));
+
+  // ------------------------------------------------ DM code: provisional vs reserved (live 3 Dec 2026)
+  // B's own header showed its code as PKYL; A's DM entry for the
+  // same peer showed XBV8 — a hello built before the free counter
+  // answered carries the PROVISIONAL code, and handleDmHello only
+  // ever filled an EMPTY code, so the provisional code froze. The
+  // fix: the hello carries a prov flag, and a non-provisional hello
+  // overwrites a provisional code. The hello also now records the
+  // pubkey<->device-id mapping, so the peer's profile resolves.
+  const grCarol = makeMember();
+  const grDave = makeMember();
+  check('gr2a the code pair boots E2EE', (await bootMember(grCarol)) === true && (await bootMember(grDave)) === true);
+  const grDmId2 = grCarol.ctx.dmRoomId(grCarol.pub, grDave.pub);
+  const grProvCode = grDave.ctx.UserCode.code();
+  check('gr2b Dave starts on a provisional code', grDave.ctx.UserCode.isProvisional() === true, 'code=' + grProvCode);
+  // Dave's hello (provisional) reaches Carol.
+  const grHelloProv = { v: 1, from: grDave.pub, fromId: grDave.ctx.myId, name: grDave.ctx.myName, code: grProvCode, prov: true, country: 'in', room: grDmId2, ts: grCarol.ctx.Date.now() };
+  await grCarol.ctx.handleNostrEvent(nostrEvFor(grCarol.ctx, 'dm-inbox-' + grCarol.pub.slice(0, 24), 'dmhello', grHelloProv, grDave.sk));
+  await grCarol.app.flush();
+  check('gr2c Carol’s entry takes Dave’s provisional code',
+    grCarol.ctx.dmEntryByRoom(grDmId2) && grCarol.ctx.dmEntryByRoom(grDmId2).code === grProvCode,
+    JSON.stringify(grCarol.ctx.dmEntryByRoom(grDmId2)));
+  // The counter answers: Dave's code upgrades to a reserved one.
+  grDave.ctx.UserCode._state = { seq: 12345, code: 'PKYL', provisional: false };
+  grDave.ctx.UserCode._save();
+  check('gr2d Dave’s code is now reserved', grDave.ctx.UserCode.code() === 'PKYL' && grDave.ctx.UserCode.isProvisional() === false);
+  // Dave re-announces (a fresh hello with the reserved code).
+  const grHelloRes = { v: 1, from: grDave.pub, fromId: grDave.ctx.myId, name: grDave.ctx.myName, code: 'PKYL', prov: false, country: 'in', room: grDmId2, ts: grCarol.ctx.Date.now() };
+  await grCarol.ctx.handleNostrEvent(nostrEvFor(grCarol.ctx, 'dm-inbox-' + grCarol.pub.slice(0, 24), 'dmhello', grHelloRes, grDave.sk));
+  await grCarol.app.flush();
+  check('gr2 the reserved code overwrites the provisional code in Carol’s entry',
+    grCarol.ctx.dmEntryByRoom(grDmId2) && grCarol.ctx.dmEntryByRoom(grDmId2).code === 'PKYL',
+    JSON.stringify(grCarol.ctx.dmEntryByRoom(grDmId2)));
+  // And the hello recorded the pubkey<->device-id mapping, so the peer's profile resolves.
+  check('gr2e the hello maps Dave’s pubkey to his device id',
+    grCarol.ctx.E2EE.idForPub(grDave.pub) === grDave.ctx.myId,
+    'idForPub=' + grCarol.ctx.E2EE.idForPub(grDave.pub) + ' myId=' + grDave.ctx.myId);
+
+  // ------------------------------------------------ placeholder attribution (live 3 Dec 2026)
+  // The placeholder showed sender "Someone" and preview "New
+  // message" even though the DM entry knew the peer's name: the
+  // stub is filed with an empty sender (the message raced ahead of
+  // the hello), so no pubkey was ever looked up. The fix resolves
+  // the sender live from the DM room's peer at render time, and
+  // carries the undecryptable flag through groupLastMessage so the
+  // home preview reads "Encrypted message".
+  const grErin = makeMember();
+  const grFrank2 = makeMember();
+  check('gr3a the attribution pair boots E2EE', (await bootMember(grErin)) === true && (await bootMember(grFrank2)) === true);
+  const grDmId3 = grErin.ctx.dmRoomId(grErin.pub, grFrank2.pub);
+  // Frank's first message reaches Erin BEFORE his hello (the race).
+  grFrank2.ctx.switchDM(grErin.pub);
+  grFrank2.ctx.sendMessage({ type: 'text', text: 'first dm — attribution' });
+  grFrank2.app.tick(10); await grFrank2.app.flush();
+  const grAttrEnv = takeOut(grFrank2, grDmId3 + '/messages').pop().obj;
+  await grErin.ctx.handleNostrEvent(nostrEvFor(grErin.ctx, grDmId3, 'messages', grAttrEnv, grFrank2.sk));
+  await grErin.app.flush();
+  // Expire the retry window so the stub is filed as "Someone" (no hello yet).
+  for (let i = 0; i < 4; i++) { grErin.app.tick(15000); await grErin.app.flush(); }
+  const grAttrStub = JSON.parse(grErin.app.ls('gc_msgs_v1:' + grDmId3) || '[]');
+  check('gr3b the stub is filed nameless when the message races ahead of the hello',
+    grAttrStub.some((m) => m.id === grAttrEnv.id && m._undecryptable === true && (!m.name || m.name === 'Someone')),
+    JSON.stringify(grAttrStub));
+  // Now Frank's hello arrives and names the entry.
+  const grAttrHello = { v: 1, from: grFrank2.pub, fromId: grFrank2.ctx.myId, name: grFrank2.ctx.myName, code: 'FRK2', country: 'in', room: grDmId3, ts: grErin.ctx.Date.now() };
+  await grErin.ctx.handleNostrEvent(nostrEvFor(grErin.ctx, 'dm-inbox-' + grErin.pub.slice(0, 24), 'dmhello', grAttrHello, grFrank2.sk));
+  await grErin.app.flush();
+  grErin.ctx.switchDM(grFrank2.pub);
+  await grErin.app.flush();
+  grErin.ctx.renderAll();
+  const grAttrBubble = bubble(grErin.ctx, grAttrEnv.id);
+  const grSender = grAttrBubble ? grAttrBubble.querySelector('.sender') : null;
+  check('gr3 the placeholder names the DM peer (not "Someone")',
+    !!grSender && grSender.textContent.indexOf(grFrank2.ctx.myName) >= 0 && grSender.textContent.indexOf('Someone') < 0,
+    grSender ? grSender.textContent : 'no bubble');
+  // And the home preview is truthful about the locked message.
+  const grLm = grErin.ctx.groupLastMessage(grDmId3);
+  check('gr3c the home preview reads "Encrypted message" for the locked first message',
+    !!grLm && grLm._undecryptable === true && grErin.ctx.chatPreviewText(grLm) === 'Encrypted message',
+    JSON.stringify(grLm));
+
   // ------------------------------------------------ #d= boot: what actually fails, and what does not
   // The earlier analysis (3 Dec 15:28) said the deep-link open is a
   // single synchronous attempt and myNostrPub() must be non-null.

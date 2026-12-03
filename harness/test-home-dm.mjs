@@ -644,8 +644,11 @@ async function main() {
   check('fm6 the first message arrives at A — at first only as an undecryptable placeholder',
     fmStored1.length === 1 && fmStored1[0]._undecryptable === true && fmStored1[0].text === '',
     JSON.stringify(fmStored1));
-  check('fm6b the placeholder counts as NO unread (its fromId is empty — the peer is unmapped)',
-    fAlice.ctx.roomUnread(fmDmId) === 0, 'unread=' + fAlice.ctx.roomUnread(fmDmId));
+  check('fm6b the placeholder DOES count as unread (its _e2eeFrom names the sender even though fromId is empty until decrypt)',
+    fAlice.ctx.roomUnread(fmDmId) === 1, 'unread=' + fAlice.ctx.roomUnread(fmDmId));
+  check('fm6c the placeholder carries the sender’s name from the hello (not "Someone")',
+    fmStored1.length === 1 && fmStored1[0].name === fBob.ctx.myName,
+    JSON.stringify(fmStored1));
   fAlice.ctx.switchDM(fBob.pub);
   await fAlice.app.flush();
   const fmABundle = takeOut(fAlice, fmDmId + '/keybundle')[0];
@@ -707,6 +710,165 @@ async function main() {
   check('fm12 Dave reads Carol’s first message after the exchange',
     fmStored3.some((m) => m.text === 'first dm from carol' && m._e2ee === true),
     JSON.stringify(fmStored3));
+
+  // ------------------------------------------------ DM first message: the LATE key (live 3 Dec 2026)
+  // The fm flow above heals the first message because the key
+  // exchange completes while the retry window is still open. Live,
+  // the exchange took ~3 minutes (broker failover cycling, Nostr
+  // 0/2): A opened the DM at 04:11, the 4×15s retry window expired
+  // at ~04:12, two "Try again" taps opened fresh windows that also
+  // expired, and the sender key only arrived at ~04:14 (proven: the
+  // SECOND message decrypted). The first message stayed a permanent
+  // placeholder although the key was now in the store — because a
+  // keydist arrival only drains the in-flight retry queue
+  // (drainRetry), and a filed stub is never retried on key arrival.
+  // The fix: ingressKeyDist now retries that sender's stored stubs
+  // when their key arrives, so a late key still heals them.
+  const fxEve = makeMember();
+  const fxFrank = makeMember();
+  check('fx0 the late-key pair boots E2EE', (await bootMember(fxEve)) === true && (await bootMember(fxFrank)) === true);
+  const fxDmId = fxEve.ctx.dmRoomId(fxEve.pub, fxFrank.pub);
+  fxFrank.ctx.switchDM(fxEve.pub);
+  fxFrank.ctx.sendMessage({ type: 'text', text: 'first dm — late key' });
+  fxFrank.app.tick(10); await fxFrank.app.flush();
+  const fxFirstEnv = takeOut(fxFrank, fxDmId + '/messages').pop().obj;
+  const fxFirstDist = fxFirstEnv.dist;
+  const fxHello = { v: 1, from: fxFrank.pub, fromId: fxFrank.ctx.myId, name: fxFrank.ctx.myName, code: 'FRK1', country: 'in', room: fxDmId, ts: fxEve.ctx.Date.now() };
+  await fxEve.ctx.handleNostrEvent(nostrEvFor(fxEve.ctx, 'dm-inbox-' + fxEve.pub.slice(0, 24), 'dmhello', fxHello, fxFrank.sk));
+  await fxEve.app.flush();
+  await fxEve.ctx.handleNostrEvent(nostrEvFor(fxEve.ctx, fxDmId, 'messages', fxFirstEnv, fxFrank.sk));
+  await fxEve.app.flush();
+  fxEve.ctx.switchDM(fxFrank.pub);
+  await fxEve.app.flush();
+  check('fx1a opening the DM queues the stub for retry',
+    fxEve.ctx.E2EE._debug.pendingRetry().length === 1,
+    'pending=' + JSON.stringify(fxEve.ctx.E2EE._debug.pendingRetry()));
+  // The exchange never happens while the window runs: expire the
+  // 4×15s cycle (one tick+flush per attempt — each attempt's async
+  // decrypt must settle before the next timer is scheduled) so the
+  // stub is filed dead with an empty retry queue.
+  for (let i = 0; i < 4; i++) { fxEve.app.tick(15000); await fxEve.app.flush(); }
+  const fxStubDead = JSON.parse(fxEve.app.ls('gc_msgs_v1:' + fxDmId) || '[]');
+  check('fx1b after 61s the retry window expired and the stub is still a placeholder',
+    fxEve.ctx.E2EE._debug.pendingRetry().length === 0 &&
+    fxStubDead.some((m) => m._undecryptable === true && m.text === ''),
+    'pending=' + JSON.stringify(fxEve.ctx.E2EE._debug.pendingRetry()) + ' stored=' + JSON.stringify(fxStubDead));
+  // NOW the key finally arrives: Frank learns Eve's bundle and
+  // distributes the CURRENT key (the one the first message used).
+  const fxEveBundle = takeOut(fxEve, fxDmId + '/keybundle')[0];
+  await fxFrank.ctx.E2EE.ingressKeyBundle(fxEveBundle.obj, 'mqtt');
+  await fxFrank.app.flush();
+  const fxKd = takeOut(fxFrank, fxDmId + '/keydist').filter((k) => k.obj && k.obj.to === fxEve.pub);
+  check('fx1c Frank distributes the first message’s distribution (not a rotation)',
+    fxKd.length >= 1 && fxKd.some((k) => k.obj.dist === fxFirstDist),
+    'firstDist=' + fxFirstDist + ' sent=' + fxKd.map((k) => k.obj.dist).join(','));
+  const fxFrankBundle = takeOut(fxFrank, fxDmId + '/keybundle')[0];
+  await fxEve.ctx.E2EE.ingressKeyBundle(fxFrankBundle.obj, 'mqtt');
+  await fxEve.app.flush();
+  // The keydist arrives at Eve — foreground, with NO manual retry
+  // and NO retryStoredUndecryptable call after it: the arrival
+  // itself must heal the stub (this is the fix; pre-fix the stub
+  // stays dead here).
+  for (const k of fxKd) await fxEve.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await fxEve.app.flush();
+  const fxStored = JSON.parse(fxEve.app.ls('gc_msgs_v1:' + fxDmId) || '[]');
+  check('fx1 the late key heals the first message on arrival (no tap, no reload)',
+    fxStored.some((m) => m.text === 'first dm — late key' && m._e2ee === true),
+    JSON.stringify(fxStored));
+  // Scoping: a key from ANOTHER sender must not retry this stub —
+  // otherwise every key arrival would re-ask for the permanently
+  // dead 1 Dec stubs whose keys are gone for good. Fresh pair, so
+  // the receiver holds no key from the stub's sender yet.
+  const fxIvy = makeMember();
+  const fxJack = makeMember();
+  const fxGrace2 = makeMember();
+  check('fx2a the scoping trio boots E2EE',
+    (await bootMember(fxIvy)) === true && (await bootMember(fxJack)) === true && (await bootMember(fxGrace2)) === true);
+  const fxDmId2 = fxIvy.ctx.dmRoomId(fxIvy.pub, fxJack.pub);
+  fxJack.ctx.switchDM(fxIvy.pub);
+  fxJack.ctx.sendMessage({ type: 'text', text: 'first dm — scoping' });
+  fxJack.app.tick(10); await fxJack.app.flush();
+  const fxJackEnv = takeOut(fxJack, fxDmId2 + '/messages').pop().obj;
+  const fxJackDist = fxJackEnv.dist;
+  const fxJackHello = { v: 1, from: fxJack.pub, fromId: fxJack.ctx.myId, name: fxJack.ctx.myName, code: 'JCK1', country: 'in', room: fxDmId2, ts: fxIvy.ctx.Date.now() };
+  await fxIvy.ctx.handleNostrEvent(nostrEvFor(fxIvy.ctx, 'dm-inbox-' + fxIvy.pub.slice(0, 24), 'dmhello', fxJackHello, fxJack.sk));
+  await fxIvy.app.flush();
+  await fxIvy.ctx.handleNostrEvent(nostrEvFor(fxIvy.ctx, fxDmId2, 'messages', fxJackEnv, fxJack.sk));
+  await fxIvy.app.flush();
+  fxIvy.ctx.switchDM(fxJack.pub);
+  await fxIvy.app.flush();
+  for (let i = 0; i < 4; i++) { fxIvy.app.tick(15000); await fxIvy.app.flush(); }
+  const fxStubDead2 = JSON.parse(fxIvy.app.ls('gc_msgs_v1:' + fxDmId2) || '[]');
+  check('fx2b Jack’s first message is filed dead after its window expired',
+    fxIvy.ctx.E2EE._debug.pendingRetry().length === 0 &&
+    fxStubDead2.some((m) => m._undecryptable === true && m.text === ''),
+    JSON.stringify(fxStubDead2));
+  // Grace's key arrives at Ivy (foreground): Jack's stub must not move.
+  const fxIvyBundle2 = takeOut(fxIvy, fxDmId2 + '/keybundle')[0];
+  await fxGrace2.ctx.E2EE.ingressKeyBundleBackground(fxIvyBundle2.obj, 'mqtt');
+  // Grace never opened the DM: her bundle and keydist ride her
+  // current room's topics (group X), not the DM's — the crypto is
+  // room-agnostic, so the objects are the same either way.
+  const fxGrace2Bundle = takeOut(fxGrace2, TOPIC + '/keybundle')[0];
+  await fxIvy.ctx.E2EE.ingressKeyBundleBackground(fxGrace2Bundle.obj, 'mqtt');
+  await fxGrace2.ctx.E2EE.ingressKeyBundle(fxIvyBundle2.obj, 'mqtt');
+  await fxGrace2.app.flush();
+  const fxGrace2Kd = takeOut(fxGrace2, TOPIC + '/keydist').filter((k) => k.obj && k.obj.to === fxIvy.pub);
+  check('fx2c Grace distributes her key to Ivy (refresh branch)',
+    fxGrace2Kd.length >= 1, 'keydists=' + fxGrace2Kd.length);
+  for (const k of fxGrace2Kd) await fxIvy.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await fxIvy.app.flush();
+  const fxStored2 = JSON.parse(fxIvy.app.ls('gc_msgs_v1:' + fxDmId2) || '[]');
+  check('fx2 a key from another sender does NOT heal Jack’s stub',
+    fxStored2.some((m) => m._undecryptable === true),
+    JSON.stringify(fxStored2));
+  // And Jack's own key still heals it (the fix is not sender-blind).
+  // (takeOut consumes every matching publish, so re-publish Ivy's
+  // bundle fresh instead of relying on a leftover copy.)
+  await fxIvy.ctx.E2EE.publishMyBundle();
+  await fxIvy.app.flush();
+  const fxIvyBundle3 = takeOut(fxIvy, fxDmId2 + '/keybundle')[0];
+  await fxJack.ctx.E2EE.ingressKeyBundle(fxIvyBundle3.obj, 'mqtt');
+  await fxJack.app.flush();
+  const fxJackKd = takeOut(fxJack, fxDmId2 + '/keydist').filter((k) => k.obj && k.obj.to === fxIvy.pub);
+  check('fx2d Jack distributes the first message’s distribution (not a rotation)',
+    fxJackKd.length >= 1 && fxJackKd.some((k) => k.obj.dist === fxJackDist),
+    'firstDist=' + fxJackDist + ' sent=' + fxJackKd.map((k) => k.obj.dist).join(','));
+  const fxJackBundle = takeOut(fxJack, fxDmId2 + '/keybundle')[0];
+  await fxIvy.ctx.E2EE.ingressKeyBundle(fxJackBundle.obj, 'mqtt');
+  await fxIvy.app.flush();
+  for (const k of fxJackKd) await fxIvy.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await fxIvy.app.flush();
+  const fxStored3 = JSON.parse(fxIvy.app.ls('gc_msgs_v1:' + fxDmId2) || '[]');
+  check('fx2e Jack’s own key heals his stub on arrival',
+    fxStored3.some((m) => m.text === 'first dm — scoping' && m._e2ee === true),
+    JSON.stringify(fxStored3));
+
+  // ------------------------------------------------ same-tab #d= navigation (live 3 Dec 2026)
+  // B's first attempt at A's link landed on home: navigating from
+  // the app's own URL to a #d= link changes only the fragment — no
+  // page load, so bootSwitch never re-runs, and nothing listened
+  // for hashchange (only popstate). A reload opened the DM. The fix
+  // is a hashchange listener that opens the hash target when it
+  // names a room that is not already open.
+  const fxGina = makeMember();
+  const fxHank = makeMember();
+  check('fx3a the hashchange pair boots E2EE', (await bootMember(fxGina)) === true && (await bootMember(fxHank)) === true);
+  const fxDmId3 = fxGina.ctx.dmRoomId(fxGina.pub, fxHank.pub);
+  fxGina.ctx.location.hash = '#d=' + fxHank.pub;
+  fxGina.ctx.dispatchEvent({ type: 'hashchange' });
+  await fxGina.app.flush();
+  check('fx3 a #d= link opened in the same tab (hashchange, no reload) opens the DM',
+    fxGina.ctx.currentGroupId === fxDmId3, 'room=' + fxGina.ctx.currentGroupId);
+  fxGina.ctx.dispatchEvent({ type: 'hashchange' });
+  await fxGina.app.flush();
+  check('fx4a a hashchange for the room already open is a no-op',
+    fxGina.ctx.currentGroupId === fxDmId3, 'room=' + fxGina.ctx.currentGroupId);
+  fxGina.ctx.location.hash = '';
+  fxGina.ctx.dispatchEvent({ type: 'hashchange' });
+  await fxGina.app.flush();
+  check('fx4b a hashchange with no deep link does nothing',
+    fxGina.ctx.currentGroupId === fxDmId3, 'room=' + fxGina.ctx.currentGroupId);
 
   // ------------------------------------------------ #d= boot: what actually fails, and what does not
   // The earlier analysis (3 Dec 15:28) said the deep-link open is a

@@ -191,18 +191,19 @@ async function applyChange(meta, state) {
     const regenLine = (out || '').trim();
 
     // 2. Prepare the new index.html (only the name changes the tags).
+    // NOTE (Dec 2026 redesign): og:description and twitter:description
+    // are deliberately EMPTY — the preview card shows only the group
+    // image, the group name and the link. They carry no name, so a
+    // rename does not touch them and there is nothing to replace here.
     let newIndex = null;
     if (nameChanged) {
       newIndex = fs.readFileSync(INDEX_PATH, 'utf8');
       const esc = htmlEscape(newName);
-      const desc = 'Join the ' + newName + ' group — open in your browser, no account needed.';
       const tagReplacements = [
         [`<meta property="og:site_name" content="${htmlEscape(oldName)}">`, `<meta property="og:site_name" content="${esc}">`],
         [`<meta property="og:title" content="${htmlEscape(oldName)}">`, `<meta property="og:title" content="${esc}">`],
-        [`<meta property="og:description" content="Join the ${htmlEscape(oldName)} group — open in your browser, no account needed.">`, `<meta property="og:description" content="${htmlEscape(desc)}">`],
         [`<meta property="og:image:alt" content="${htmlEscape(oldName)}">`, `<meta property="og:image:alt" content="${esc}">`],
         [`<meta name="twitter:title" content="${htmlEscape(oldName)}">`, `<meta name="twitter:title" content="${esc}">`],
-        [`<meta name="twitter:description" content="Join the ${htmlEscape(oldName)} group — open in your browser, no account needed.">`, `<meta name="twitter:description" content="${htmlEscape(desc)}">`],
       ];
       for (const [oldF, newF] of tagReplacements) {
         newIndex = replaceAllOrFail(newIndex, oldF, newF, 1, oldF.slice(0, 60));
@@ -210,6 +211,9 @@ async function applyChange(meta, state) {
     }
 
     // 3. Prepare the new harness file (the checks that pin the preview strings).
+    // The og/twitter descriptions are empty and name-independent now,
+    // so the harness no longer pins a description string — there is
+    // no description replacement to do on a rename.
     let newHarness = null;
     if (nameChanged) {
       newHarness = fs.readFileSync(HARNESS_PATH, 'utf8');
@@ -227,9 +231,6 @@ async function applyChange(meta, state) {
       newHarness = replaceAllOrFail(newHarness,
         `<meta name="twitter:title" content="${oldEsc}">`,
         `<meta name="twitter:title" content="${newEsc}">`, 1, 'pwa-h6 twitter:title');
-      newHarness = replaceAllOrFail(newHarness,
-        `Join the ${oldEsc} group — open in your browser, no account needed\\.`,
-        `Join the ${newEsc} group — open in your browser, no account needed\\.`, 3, 'og/twitter descriptions');
       newHarness = replaceAllOrFail(newHarness,
         `are the group name "${oldName}"`,
         `are the group name "${newName}"`, 1, 'dom5 check title');

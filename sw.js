@@ -83,12 +83,20 @@ self.addEventListener('fetch', function (e) {
    belongs to (g is one of the room ids the page posted — see the
    gc-rooms message below — string from/preview) shows a
    notification; anything else — data-less, foreign room, malformed
-   — is ignored silently: no notification, no error. The tag
-   collapses repeats so a flood shows the latest with a count,
-   same as the in-page notifications. When the worker has never been
-   told the room list (a fresh worker, or an older page that never
-   posts), only the legacy default room 'max-global-chat-v1' is
-   accepted, so existing group-X pushes keep working. */
+   — is ignored silently: no notification, no error. A first-contact
+   DM is the one exception to the room list (3 Dec 2026): the page
+   also posts this device's Nostr pubkey, and a push whose g is a DM
+   room id containing this device's key is accepted even before the
+   DM is in the list — the room id is derived from the two sorted
+   pubkeys, so the worker can check it without knowing the peer
+   (see isMyDmRoom). A forged push still needs the recipient's
+   endpoint and the shared VAPID key, exactly as for a known room,
+   and the worker only ever shows text. The tag collapses repeats
+   so a flood shows the latest with a count, same as the in-page
+   notifications. When the worker has never been told the room list
+   (a fresh worker, or an older page that never posts), only the
+   legacy default room 'max-global-chat-v1' is accepted, so existing
+   group-X pushes keep working. */
 /* The page posts its room list (every group + DM room this device
    belongs to) on boot and whenever rooms change. The list is kept in
    memory AND persisted in its own cache (PUSH_ROOMS_CACHE — exempt
@@ -96,16 +104,35 @@ self.addEventListener('fetch', function (e) {
    stopped when idle: a push that wakes a freshly started worker
    must still have the list, or every DM / non-X group push would be
    dropped exactly when the app is closed — the case push exists for.
-   The list is only ever a set of room ids (no names, no content). */
+   The list is only ever a set of room ids (no names, no content).
+   The same message may carry the device's Nostr pubkey (see
+   isMyDmRoom): it is persisted alongside the list so a first-contact
+   DM push is still recognised after a worker restart. */
 var PUSH_ROOMS_CACHE = 'gc-push-rooms-v1';
 var pushRooms = null;        /* null = no list known yet in this worker lifetime */
 var pushRoomsReady = false;  /* the persisted list has been read at least once */
 var pushRoomsLoadPromise = null;
+var pushMyPub = '';          /* my Nostr pubkey (64 hex), posted by the page with the room list — see isMyDmRoom */
+function pushMyPubTrunc(){
+  return (typeof pushMyPub === 'string' && /^[0-9a-f]{64}$/.test(pushMyPub)) ? pushMyPub.slice(0, 24) : '';
+}
+/* First-contact DM (3 Dec 2026): is this push for a 1-to-1 room
+   involving me? A DM room id is 'dm-' + the first 24 hex of each
+   of the two sorted pubkeys (see dmRoomId in index.html), so either
+   half may be mine — the worker needs only my own key to check it,
+   never the peer's in advance. Anything else (a group I am not in,
+   a DM between two other people, a malformed id) is not mine. */
+function isMyDmRoom(g){
+  var t = pushMyPubTrunc();
+  if (!t) return false;
+  var m = /^dm-([0-9a-f]{24})-([0-9a-f]{24})$/.exec(String(g || ''));
+  return !!m && (m[1] === t || m[2] === t);
+}
 function pushRoomsSave(list){
   try{
     if(typeof caches==='undefined' || typeof Response==='undefined') return;
     var body=null;
-    try{ body=JSON.stringify({rooms:list, ts:Date.now()}); }catch(e){ return; }
+    try{ body=JSON.stringify({rooms:list, pub:pushMyPub, ts:Date.now()}); }catch(e){ return; }
     caches.open(PUSH_ROOMS_CACHE).then(function(c){
       try{ return c.put('/__gc_rooms__', new Response(body)); }catch(e){}
     }).catch(function(){});
@@ -128,6 +155,12 @@ function pushRoomsLoad(){
           if(typeof r==='string' && r && list.indexOf(r)<0) list.push(r);
         }
         pushRooms=list;
+        /* The pubkey rides in the same persisted object (see
+           pushRoomsSave); a cache written by an older worker has
+           no pub field, and that simply means no DM exception
+           until the page posts again — the room-list gate is
+           unchanged. A malformed pub is never trusted. */
+        if(typeof o.pub==='string' && /^[0-9a-f]{64}$/.test(o.pub)) pushMyPub=o.pub;
         return pushRooms;
       }
       return null;
@@ -166,7 +199,12 @@ self.addEventListener('push', function (e) {
      cache first), so the whole decision — gate, then visible-client
      check, then notification — is one promise chain. */
   var show = pushRoomsEnsure().then(function (rooms) {
-    if (rooms && rooms.length) { if (rooms.indexOf(data.g) < 0) return; }
+    /* Room-list gate, with the first-contact DM exception (see
+       isMyDmRoom): a DM addressed to me is accepted even before
+       the DM is in the list. The legacy fallback is untouched — a
+       worker that knows no rooms at all still accepts only the
+       default room. */
+    if (rooms && rooms.length) { if (rooms.indexOf(data.g) < 0 && !isMyDmRoom(data.g)) return; }
     else if (data.g !== PUSH_GROUP) return;
     /* If the user is looking at the chat in an open tab, the page
        shows the message itself — the worker must not also pop a
@@ -210,6 +248,11 @@ self.addEventListener('message', function (e) {
       var r = e.data.rooms[i];
       if (typeof r === 'string' && r && list.indexOf(r) < 0) list.push(r);
     }
+    /* The page may post its Nostr pubkey with the room list (see
+       isMyDmRoom). A missing or malformed pub never clears a
+       stored one — an early boot-time post may not know the key
+       yet, and the good key must survive it. */
+    if (typeof e.data.pub === 'string' && /^[0-9a-f]{64}$/.test(e.data.pub)) pushMyPub = e.data.pub;
     pushRooms = list; pushRoomsReady = true;
     pushRoomsSave(list);
   }

@@ -385,6 +385,63 @@ async function main() {
   check('am17 ticking a person and tapping Send invites them (button wiring)',
     uctx.isInvited('peer-ui-1', UI_PUB, uiGid) && countInvites(dmHist(uiApp, uctx, UI_PUB), uiGid) === 1);
 
+  // ------------------------------------------------ add members: DM-only contacts (Dec 2026)
+  /* Live 3 Dec 2026: the picker was empty in a fresh group even
+     though the device had three live DM threads — seenMembers()
+     only looks at this room's presence/messages, so DM-only peers
+     were invisible. The picker now merges the DM registry. */
+  const dmApp = loadApp();
+  const dpctx = dmApp.ctx;
+  const dmGid = dpctx.createGroup('DM Picker Test', '');
+  const DM_PUB = 'dd'.repeat(32);
+  const DM_PUB2 = 'de'.repeat(32);
+  dpctx.ensureDM(DM_PUB);
+  const dmEnt = dpctx.dmEntry(DM_PUB);
+  dmEnt.name = 'Dana'; dmEnt.code = 'DAN4'; dmEnt.country = 'in';
+  dpctx.ensureDM(DM_PUB2);
+  const dmEnt2 = dpctx.dmEntry(DM_PUB2);
+  dmEnt2.name = 'Eli'; dmEnt2.code = 'ELI5'; dmEnt2.country = 'de';
+  dpctx.renderAddPeople();
+  const dmHtml = dpctx.$('addPeopleSection').innerHTML;
+  check('am18 a peer known only via a DM (never seen in any group) appears in the picker with a tick box',
+    dmHtml.includes('Dana') && dmHtml.includes('DAN4') && dmHtml.includes('data-pick-pub="' + DM_PUB + '"') &&
+    dmHtml.includes('Eli') && !dmHtml.includes('No one seen yet'));
+  const dmBoxes = dpctx.$('apMemberList').querySelectorAll('input[data-pick-pub]');
+  check('am19 the DM-only peers each get exactly one tick box (no duplicates from the DM merge)',
+    dmBoxes.length === 2);
+  let danaBox = null;
+  for (let i = 0; i < dmBoxes.length; i++) { if (dmBoxes[i].getAttribute('data-pick-pub') === DM_PUB) danaBox = dmBoxes[i]; }
+  if (danaBox) danaBox.checked = true;
+  dpctx.$('addPeopleSection').dispatch('click', { target: dpctx.$('apSendBtn') });
+  check('am20 ticking a DM-only peer and tapping Send invites them, and the stored invite keeps their name',
+    danaBox !== null && dpctx.isInvited('', DM_PUB, dmGid) && countInvites(dmHist(dmApp, dpctx, DM_PUB), dmGid) === 1 &&
+    dpctx.invitedList(dmGid).some((iv) => iv.peerPub === DM_PUB && iv.name === 'Dana'));
+  /* The same peer seen in the group too (presence + pub mapping)
+     is still listed exactly once — the DM merge dedupes. */
+  dpctx.peers['peer-eli'] = { name: 'Eli', lastSeen: dpctx.Date.now(), code: 'ELI5', country: 'de', photo: '' };
+  dpctx.E2EE.noteMemberPub('peer-eli', DM_PUB2);
+  dpctx.renderAddPeople();
+  const dmHtml2 = dpctx.$('addPeopleSection').innerHTML;
+  check('am21 a peer seen both in the group and in a DM is listed once, not twice',
+    (dmHtml2.match(new RegExp('data-pick-pub="' + DM_PUB2 + '"', 'g')) || []).length === 1);
+  /* A DM peer who is already a member of this group (a bundle
+     holder here) is not offered an invite. The membership set is
+     stubbed through the same E2EE.members() seam the picker reads. */
+  const memApp2 = loadApp();
+  const xctx = memApp2.ctx;
+  const xGid = xctx.createGroup('Member Exclusion Test', '');
+  const X_PUB = 'df'.repeat(32);
+  xctx.ensureDM(X_PUB);
+  const xEnt = xctx.dmEntry(X_PUB);
+  xEnt.name = 'Fay'; xEnt.code = 'FAY6'; xEnt.country = 'fr';
+  const realMembers = xctx.E2EE.members;
+  xctx.E2EE.members = function () { const o = {}; o[X_PUB] = { lastSeen: 1 }; return o; };
+  xctx.renderAddPeople();
+  const xHtml = xctx.$('addPeopleSection').innerHTML;
+  check('am22 a DM peer who is already a member of this group is not offered an invite',
+    !xHtml.includes('Fay') && !xHtml.includes('data-pick-pub="' + X_PUB + '"') && xHtml.includes('No one seen yet'));
+  xctx.E2EE.members = realMembers;
+
   // ------------------------------------------------ diagnostics
   const dgApp = loadApp();
   const dctx = dgApp.ctx;

@@ -1922,6 +1922,7 @@ function saveGroups(){
   try{ syncPushRoomsToSW(); }catch(e){}
 }
 var currentGroupId = DEFAULT_GROUP_ID;
+var boundRoomId=null;   /* the room bindRoom()/resetRoomState()/loadRoomState() actually ran for (round 4, 3 Dec 2026): boot restores currentGroupId from storage WITHOUT binding it, so a same-room switch must not no-op until the room is really bound — see switchRoom */
 try{
   var _cg=localStorage.getItem(LS_CURRENT_GROUP);
   if(validGroupId(_cg) && groups.some(function(g){ return g.id===_cg; })) currentGroupId=_cg;
@@ -2068,15 +2069,36 @@ function switchRoom(id, opts){
   var kind=(opts.kind==='dm') ? 'dm' : 'group';
   if(kind==='group'){ if(!validGroupId(id)) return false; }
   else { if(!isDMFormat(id) || !opts.peerPub) return false; }
-  if(id===currentGroupId) return true;
-  try{ saveRoomState(); }catch(e){}
-  try{ flushOutbox(); }catch(e){}   /* still on the old room's topics: send what can go now */
-  var oldTopics=(typeof MQTT_TOPICS!=='undefined') ? MQTT_TOPICS.slice() : [];
-  try{ leaveRoomTransports(oldTopics); }catch(e){}
+  /* Round 4 (3 Dec 2026): the old `if(id===currentGroupId)
+     return true` assumed the current room was always bound — but
+     boot restores currentGroupId from storage WITHOUT binding it
+     (no bindRoom, no reset/load, so the topics and storage keys
+     still point at X). Every later same-room switch then no-opped
+     too, so the app showed X's name, logo and messages while
+     believing it was in the restored room: live, a reload while
+     in "Add Test" made every click on its home row — and a reload
+     on its own #g= link — open X's chat instead. Only a switch to
+     a DIFFERENT room ever bound anything, which is why the other
+     rows (DM, Logo Test) worked. Fix: a same-room switch is a
+     no-op ONLY when the room is already bound; otherwise fall
+     through and bind it. The save/leave half is skipped on that
+     path on purpose: nothing was ever loaded for this room, so
+     there is no in-memory state to save (saving the empty list
+     would wipe the room's stored history) and no transports to
+     leave (boot runs before connect). */
+  var alreadyCurrent=(id===currentGroupId);
+  if(alreadyCurrent && boundRoomId===id) return true;
+  if(!alreadyCurrent){
+    try{ saveRoomState(); }catch(e){}
+    try{ flushOutbox(); }catch(e){}   /* still on the old room's topics: send what can go now */
+    var oldTopics=(typeof MQTT_TOPICS!=='undefined') ? MQTT_TOPICS.slice() : [];
+    try{ leaveRoomTransports(oldTopics); }catch(e){}
+  }
   currentGroupId=id;
   try{ localStorage.setItem(LS_CURRENT_GROUP, id); }catch(e){}
   if(kind==='group') ensureGroup(id);
   bindRoom(id);
+  boundRoomId=id;
   if(kind==='group') resetRoomState(groupEntry(id));
   else resetRoomState(dmResetEntry(opts.peerPub));
   loadRoomState();
@@ -2097,7 +2119,13 @@ function switchRoom(id, opts){
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
   try{ joinRoomTransports(); }catch(e){}
-  try{ sendPresence(); }catch(e){}
+  /* Round 4: announce presence only when a transport is already
+     live. At boot (before connect) this would only record
+     peers[myId] locally — the connect handler sends the real
+     heartbeat when the transport comes up — and the early local
+     entry leaks into member lists (an extra self row in the
+     mention picker). Mid-session switches keep announcing. */
+  if((typeof client!=='undefined' && client && client.connected) || (typeof nostrLive!=='undefined' && nostrLive)){ try{ sendPresence(); }catch(e){} }
   if(typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
   return true;
 }
@@ -2698,7 +2726,13 @@ function bootSwitch(){
      invite or server round-trip is needed. */
   var dmPub=dmPubFromHash();
   if(dmPub){ switchDM(dmPub); return; }
-  if(target && target!==currentGroupId) switchGroup(target, {boot:true});
+  /* Round 4: always enter the target room, even when it is already
+     the restored current room — a restored room has currentGroupId
+     set but was never bound (no bindRoom, no reset/load), so
+     skipping the switch here leaves the topics and storage keys
+     pointing at X. switchRoom no-ops when the room is already
+     bound, so the default-room boot costs one cheap re-bind. */
+  if(target) switchGroup(target, {boot:true});
 }
 
 /* ---------------- Multi-group UI: diagnostics, member directory, groups screen ----------------
@@ -3787,33 +3821,46 @@ function markJoinNoted(peerId, groupId){
 }
 /* Post "<name> joined the group" once, as a system notice in the
    group (same centred chip as the timer-change notice — no new
-   rendering). Only the inviter's client can post it: only they
-   have the person on their invited list, so two members cannot
-   race and post it twice. It only fires while the group is the
-   open room, and only for someone who had not already chatted in
-   the group before the invite (a message from them older than the
-   invite means they were already a member — invite them again and
-   no note is posted). If the inviter is offline, or has the group
-   closed, when the invitee joins, no note is posted then; the
-   next heartbeat or message seen while the group is open posts it.
+   rendering). For an INVITED join, only the inviter's client can
+   post it: only they have the person on their invited list, so two
+   members cannot race and post it twice. For a LINK join (no
+   invite record — live 3 Dec 2026: BrightHeron joined "Add Test"
+   via the #g= link and no note appeared), only the group's
+   creator — the first admin — posts it, for the same reason:
+   exactly one device can be the first admin, so exactly one
+   client can post it. Groups with an empty admin list post no
+   link-join note (same honest limit as an offline inviter). It
+   only fires while the group is the open room, and only for
+   someone who had not already chatted in the group before (a
+   message from them older than the invite — or any message from
+   them, for a link join — means they were already a member).
+   If the poster is offline, or has the group closed, when the
+   joiner arrives, no note is posted then; the next heartbeat or
+   message seen while the group is open posts it.
    Returns true when a note was posted. */
 function maybeNoteJoin(peerId, groupId){
   groupId=groupId||currentGroupId;
   if(!peerId || peerId===myId || isDM(groupId) || groupId!==currentGroupId) return false;
   var iv=invitedEntry(peerId, '', groupId);
-  if(!iv) return false;
+  var linkJoin=false;
+  if(!iv){
+    /* Link-join: no inviter exists, so the creator (first admin)
+       is the single designated poster. */
+    if(!(typeof admins!=='undefined' && admins && admins.length && admins[0] && admins[0].id===myId)) return false;
+    linkJoin=true;
+  }
   if(readJoinNoted(groupId).indexOf(peerId)>=0) return false;
   var spokeBefore=false;
   for(var i=0;i<(messages||[]).length;i++){
     var m=messages[i];
-    if(m && m.fromId===peerId && (m.ts||0)<iv.at){ spokeBefore=true; break; }
+    if(m && m.fromId===peerId && (linkJoin || (m.ts||0)<iv.at)){ spokeBefore=true; break; }
   }
   /* Already a member: remember that, so the note is never posted
      for them in this group — but do not post anything. */
   if(spokeBefore){ markJoinNoted(peerId, groupId); return false; }
   var name='';
   try{ name=memberInfo(peerId).name||''; }catch(e){}
-  if(!name || name==='Someone') name=iv.name||'Someone';
+  if(!name || name==='Someone') name=(iv && iv.name)||'Someone';
   markJoinNoted(peerId, groupId);
   try{ sendMessage({type:'notice', text:name+' joined the group'}); }catch(e){ return false; }
   return true;
@@ -3846,21 +3893,50 @@ function renderAddPeople(){
   var list=$('apMemberList');
   if(list){
     var seen=seenMembers();
+    /* Round 4 (3 Dec 2026) — the picker offers invites ONLY to
+       non-members, and membership means membership of THIS room.
+       seenMembers() is exactly this room's presence + message
+       senders, so its device ids are the membership set this
+       device knows; a DM contact's device id comes from
+       E2EE.idForPub. Two live failures drove this:
+       (a) the DM merge used to skip anyone in E2EE.members() —
+       but that map holds bundle holders from EVERY room (DM
+       bundles included), so the three live DM contacts were
+       hidden while stale offline contacts were listed;
+       (b) the seenMembers() path had no exclusion at all, so a
+       person who had already joined was offered an invite.
+       seenMembers() can therefore contribute no rows — everyone
+       in it is already a member — and the inviteable people come
+       only from the DM registry and the stored invites. */
+    var memberIds={};
+    seen.forEach(function(m){ if(m && m.id) memberIds[m.id]=true; });
+    function isMemberPub(pub){
+      if(!pub) return false;
+      try{
+        var pid=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(pub) : '';
+        if(pid && memberIds[pid]) return true;
+      }catch(e){}
+      return false;
+    }
     /* The room switch behind an invite resets the peer map, so a
        person just invited may not be "seen" again until their next
        heartbeat — but their invited state is the point of this
        list, so invited people stay listed from the stored invite
        (name/code captured at invite time) until they are seen
        again. Nobody new is ever added this way: only people this
-       device has already invited. */
+       device has already invited. An invited person who has since
+       joined is a member now (in seenMembers, or resolvable from
+       their pubkey) and is not offered a Re-invite. */
     var seenIds={};
     seen.forEach(function(m){ seenIds[m.id]=true; });
+    var offer=[];
     invited.forEach(function(iv){
       if(!iv.peerId || seenIds[iv.peerId]) return;
+      if(isMemberPub(iv.peerPub)) return;
       seenIds[iv.peerId]=true;
       var mi=null;
       try{ mi=memberInfo(iv.peerId); }catch(e){}
-      seen.push({id:iv.peerId, name:(iv.name||((mi&&mi.name&&mi.name!=='Someone')?mi.name:'Someone')), code:iv.code||(mi&&mi.code)||'', country:(mi&&mi.country)||'', photo:(mi&&mi.photo)||''});
+      offer.push({id:iv.peerId, name:(iv.name||((mi&&mi.name&&mi.name!=='Someone')?mi.name:'Someone')), code:iv.code||(mi&&mi.code)||'', country:(mi&&mi.country)||'', photo:(mi&&mi.photo)||''});
     });
     /* 1-to-1 contacts are people this device has already seen too:
        a peer known only from a DM never appears in this room's
@@ -3869,28 +3945,29 @@ function renderAddPeople(){
        threads (live 3 Dec 2026: three DM contacts, empty picker).
        Merge the DM registry — the entry carries the name/code/
        country from their hello — skipping anyone already listed
-       and anyone already a member of this group (bundle holders
-       in this room). The entry's pubkey is the key: the device
-       id may not be known yet, so an id-less peer is deduped by
-       pubkey and the row below uses the entry's pubkey directly. */
+       and anyone already a member of this group. Membership is
+       tested against this room's member ids (above), NOT against
+       E2EE.members(): a held bundle only proves a key exchange
+       happened (in any room, DM included), not membership here.
+       The entry's pubkey is the key: the device id may not be
+       known yet, so an id-less peer is deduped by pubkey and the
+       row below uses the entry's pubkey directly. */
     try{
-      var inGroupPubs={};
-      try{ if(typeof E2EE!=='undefined' && E2EE.members) Object.keys(E2EE.members()).forEach(function(p){ inGroupPubs[p]=true; }); }catch(e){}
       var dmList=(typeof dms!=='undefined' && Array.isArray(dms)) ? dms : [];
       dmList.forEach(function(e){
         if(!e || !/^[0-9a-f]{64}$/.test(e.peerPub||'')) return;
         if(e.peerPub===myNostrPub()) return;
-        if(inGroupPubs[e.peerPub]) return;
+        if(isMemberPub(e.peerPub)) return;
         var pid='';
         try{ pid=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : ''; }catch(err){}
         if(pid && seenIds[pid]) return;
         if(!pid && seenIds['pub:'+e.peerPub]) return;
         if(pid) seenIds[pid]=true; else seenIds['pub:'+e.peerPub]=true;
-        seen.push({id:pid, name:(e.name && e.name!=='Someone') ? e.name : 'Someone', code:e.code||'', country:e.country||'', photo:e.logo||'', _dmPub:e.peerPub});
+        offer.push({id:pid, name:(e.name && e.name!=='Someone') ? e.name : 'Someone', code:e.code||'', country:e.country||'', photo:e.logo||'', _dmPub:e.peerPub});
       });
     }catch(e){}
     var rows='';
-    seen.forEach(function(m){
+    offer.forEach(function(m){
       if(m.id===myId) return;
       var pub=(m._dmPub) ? m._dmPub : ((typeof E2EE!=='undefined' && E2EE.pubForId) ? E2EE.pubForId(m.id) : '');
       var iv=invitedById[m.id] || (pub && invitedByPub[pub]) || null;

@@ -291,6 +291,100 @@ async function main() {
   check('s4 typing in the search box filters the directory',
     mctx.memberSearchQuery === 'bob' && mctx.$('memberList').innerHTML.includes('Bob'));
 
+  // ------------------------------------------------ add members: invite via DM (Track C, Dec 2026)
+  /* Stored history of one DM room (room-scoped key), for asserting
+     the invite actually landed in the DM and nowhere else. */
+  function dmHist(app, c, peerPub) {
+    try { return JSON.parse(app.ls('gc_msgs_v1:' + c.dmRoomId(c.myNostrPub(), peerPub)) || '[]'); } catch (e) { return []; }
+  }
+  function countInvites(hist, gid) {
+    return hist.filter((m) => m.type === 'text' && String(m.text || '').includes('#g=' + gid)).length;
+  }
+  const amApp = loadApp();
+  const actx = amApp.ctx;
+  const amGid = actx.createGroup('Add Members Test', '');
+  actx.peers['peer-am-1'] = { name: 'Amy', lastSeen: actx.Date.now(), code: 'AMY1', country: 'in', photo: '' };
+  actx.peers['peer-am-2'] = { name: 'Ben', lastSeen: actx.Date.now(), code: 'BEN2', country: 'de', photo: '' };
+  const AM_PUB1 = 'aa'.repeat(32);
+  const AM_PUB2 = 'bb'.repeat(32);
+  actx.E2EE.noteMemberPub('peer-am-1', AM_PUB1);
+  actx.E2EE.noteMemberPub('peer-am-2', AM_PUB2);
+  actx.renderAddPeople();
+  const apHtml = actx.$('addPeopleSection').innerHTML;
+  check('am1 the Add members picker lists only people this device has seen, with a tick box each',
+    apHtml.includes('Amy') && apHtml.includes('Ben') && !apHtml.includes('Zed') &&
+    apHtml.includes('data-pick-pub="' + AM_PUB1 + '"') && apHtml.includes('data-pick-pub="' + AM_PUB2 + '"'));
+  check('am2 the picker never lists me, and says plainly that joining is the invitee\'s choice',
+    !apHtml.includes('data-pick-id="' + actx.myId + '"') && apHtml.includes('They have to tap the link to join'));
+  const sent2 = actx.inviteMembersToGroup([{ peerId: 'peer-am-1', peerPub: AM_PUB1 }, { peerId: 'peer-am-2', peerPub: AM_PUB2 }], amGid);
+  check('am3 inviting two people sends two invites and returns to the group',
+    sent2 === 2 && actx.currentGroupId === amGid);
+  check('am4 each invite is a DM message carrying the group name and the join link',
+    (() => {
+      const h1 = dmHist(amApp, actx, AM_PUB1), h2 = dmHist(amApp, actx, AM_PUB2);
+      return h1.some((m) => String(m.text || '').includes('Add Members Test') && String(m.text || '').includes('#g=' + amGid)) &&
+        h2.some((m) => String(m.text || '').includes('Add Members Test') && String(m.text || '').includes('#g=' + amGid));
+    })());
+  check('am5 the invite text never appears in the group itself',
+    !actx.messages.some((m) => m.type === 'text' && String(m.text || '').includes('#g=' + amGid) && m.fromId === actx.myId));
+  check('am6 the invited list records both people (this device only), with the name captured at invite time',
+    actx.isInvited('peer-am-1', AM_PUB1, amGid) && actx.isInvited('peer-am-2', AM_PUB2, amGid) && actx.invitedList(amGid).length === 2 &&
+    actx.invitedList(amGid).some((iv) => iv.peerPub === AM_PUB1 && iv.name === 'Amy'));
+  actx.renderAddPeople();
+  const apHtml2 = actx.$('addPeopleSection').innerHTML;
+  check('am7 an invited person shows as Invited with a Re-invite button, not a tick box',
+    apHtml2.includes('Invited ✓') && apHtml2.includes('data-reinvite-pub="' + AM_PUB1 + '"') && !apHtml2.includes('data-pick-pub="' + AM_PUB1 + '"'));
+  check('am8 the invited list survives a reload of the same device',
+    (() => {
+      const again = loadApp({ seedLocalStorage: { ['gc_invited_v1:' + amGid]: amApp.ls('gc_invited_v1:' + amGid) } });
+      return again.ctx.isInvited('peer-am-1', AM_PUB1, amGid) && again.ctx.invitedList(amGid).length === 2;
+    })());
+  const beforeDup = countInvites(dmHist(amApp, actx, AM_PUB1), amGid);
+  const sentDup = actx.inviteMembersToGroup([{ peerId: 'peer-am-1', peerPub: AM_PUB1 }, { peerId: 'peer-am-2', peerPub: AM_PUB2 }], amGid);
+  check('am9 inviting the same people again sends nothing (de-dupe, no duplicate invites)',
+    sentDup === 0 && countInvites(dmHist(amApp, actx, AM_PUB1), amGid) === beforeDup);
+  const reSent = actx.inviteMemberToGroup('peer-am-1', AM_PUB1, amGid);
+  check('am10 Re-invite sends the invite again and opens the DM (the single-invite path is kept)',
+    reSent === true && actx.currentGroupId === actx.dmRoomId(actx.myNostrPub(), AM_PUB1) &&
+    countInvites(dmHist(amApp, actx, AM_PUB1), amGid) === beforeDup + 1);
+  actx.switchGroup(amGid);
+  actx.addMessage(textMsg(actx, 'am-j1', 'hi everyone', 'peer-am-1', { name: 'Amy', code: 'AMY1', country: 'in' }));
+  check('am11 an invited member\'s first message in the group posts one "joined" note',
+    actx.messages.some((m) => m.type === 'notice' && m.text === 'Amy joined the group'));
+  actx.addMessage(textMsg(actx, 'am-j2', 'still here', 'peer-am-1', { name: 'Amy', code: 'AMY1', country: 'in' }));
+  check('am12 a second message from the same member posts no second join note',
+    actx.messages.filter((m) => m.type === 'notice' && m.text === 'Amy joined the group').length === 1);
+  /* Already a member: chatted before the invite, so no note. */
+  actx.addMessage(textMsg(actx, 'am-c0', 'i was already here', 'peer-am-3', { name: 'Carol', code: 'CAR3', country: 'fr', ts: actx.Date.now() - 60000 }));
+  actx.peers['peer-am-3'] = { name: 'Carol', lastSeen: actx.Date.now(), code: 'CAR3', country: 'fr', photo: '' };
+  const AM_PUB3 = 'cc'.repeat(32);
+  actx.E2EE.noteMemberPub('peer-am-3', AM_PUB3);
+  const sentCarol = actx.inviteMembersToGroup([{ peerId: 'peer-am-3', peerPub: AM_PUB3 }], amGid);
+  actx.addMessage(textMsg(actx, 'am-c1', 'hello again', 'peer-am-3', { name: 'Carol', code: 'CAR3', country: 'fr' }));
+  check('am13 inviting someone who already chatted in the group posts no join note when they speak',
+    sentCarol === 1 && !actx.messages.some((m) => m.type === 'notice' && String(m.text || '').includes('Carol joined')));
+  check('am14 an invite to an unknown key, or to myself, sends nothing',
+    actx.sendGroupInvite('peer-nope', '', amGid) === false &&
+    actx.inviteMembersToGroup([{ peerId: 'peer-nope', peerPub: '' }], amGid) === 0 &&
+    actx.sendGroupInvite(actx.myId, actx.myNostrPub(), amGid) === false);
+  check('am15 leaving the group forgets its invited list',
+    actx.leaveGroup(amGid) === true && amApp.ls('gc_invited_v1:' + amGid) === undefined);
+  /* The Send button reads the ticked boxes from the DOM. */
+  const uiApp = loadApp();
+  const uctx = uiApp.ctx;
+  const uiGid = uctx.createGroup('Picker UI Test', '');
+  uctx.peers['peer-ui-1'] = { name: 'Uma', lastSeen: uctx.Date.now(), code: 'UMA1', country: 'in', photo: '' };
+  const UI_PUB = 'ee'.repeat(32);
+  uctx.E2EE.noteMemberPub('peer-ui-1', UI_PUB);
+  uctx.renderAddPeople();
+  const uiBoxes = uctx.$('apMemberList').querySelectorAll('input[data-pick-pub]');
+  check('am16 the picker renders a tick box per person with a known chat link',
+    uiBoxes.length === 1 && uiBoxes[0].getAttribute('data-pick-pub') === UI_PUB);
+  uiBoxes[0].checked = true;
+  uctx.$('addPeopleSection').dispatch('click', { target: uctx.$('apSendBtn') });
+  check('am17 ticking a person and tapping Send invites them (button wiring)',
+    uctx.isInvited('peer-ui-1', UI_PUB, uiGid) && countInvites(dmHist(uiApp, uctx, UI_PUB), uiGid) === 1);
+
   // ------------------------------------------------ diagnostics
   const dgApp = loadApp();
   const dctx = dgApp.ctx;

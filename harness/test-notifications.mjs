@@ -713,5 +713,165 @@ async function fireSW(sw, type, ev) {
   check('n3h Unavailable geolocation sends nothing, just a toast', !t.ctx.messages.some((x) => x.type === 'location') && t.ctx.$('toast').textContent.includes('not available'));
 }
 
+// --- §6: first-contact DM push (3 Dec 2026) ----------------------------
+// A first DM to a closed phone used to fail three independent ways:
+// (1) the sender knew no subscription for the DM room (the peer's
+// subscription only lives in the namespace of the room they have
+// open — the default group for a closed phone); (2) the worker's
+// room list had no DM entry, so it dropped the push; (3) each side
+// of a DM minted its own VAPID keypair and never shared it.
+{
+  const t = makeApp({ newSub: fakeSub('https://push.example.com/ep1') });
+  const v = await makeVapid();
+  t.ctx.vapid.pub = v.pub; t.ctx.vapid.priv = v.priv; t.ctx.vapid.ts = t.ctx.Date.now();
+  await t.ctx.Push.ensureSubscription(true);
+  await t.app.flush();
+  const dev = t.published.filter((p) => p.topic === 'max-global-chat-v1/pushsub/' + t.ctx.myId);
+  check('n6a Subscription payload carries my Nostr pubkey', dev.length === 1 && dev[0].obj.pub === t.ctx.myNostrPub(), JSON.stringify(dev.map((p) => p.obj)));
+}
+{
+  const t = makeApp();
+  const v = await makeVapid();   /* the DEFAULT room's VAPID keypair */
+  const rPeer = await makeRecipient();
+  const peerPub = 'b'.repeat(64);
+  t.ctx.ensureDM(peerPub);
+  t.ctx.switchDM(peerPub);
+  await t.app.flush();
+  /* The sender learned the default room's key from group X's meta. */
+  t.ctx.localStorage.setItem('gc_vapid_v1', JSON.stringify({ pub: v.pub, priv: v.priv, ts: 1000 }));
+  /* The peer's subscription, learned from the default room's namespace. */
+  t.ctx.Push.ingressGlobalSub({ v: 1, id: 'devPeer', pub: peerPub, sub: { endpoint: 'https://push.example.com/epPeer', keys: { p256dh: rPeer.pub, auth: 'authPeer' } }, vk: v.pub, ts: t.ctx.Date.now() });
+  await t.ctx.Push.fanout({ type: 'text', text: 'hello first time', name: 'Alice' });
+  await t.app.flush();
+  check('n6b DM fan-out reaches the peer via their default-room subscription', t.fetchCalls.some((c) => c.url === 'https://push.example.com/epPeer'), JSON.stringify(t.fetchCalls.map((c) => c.url)));
+  const c0 = t.fetchCalls.find((c) => c.url === 'https://push.example.com/epPeer');
+  check('n6b2 ...signed with the default room key, not the DM key', !!c0 && c0.opts.headers.Authorization.includes(', k=' + v.pub));
+  const dec = await decryptPush(c0.opts.body, rPeer.kp.privateKey, rPeer.pubRaw);
+  check('n6b3 ...and the payload is the DM room with the preview', JSON.parse(dec.pt).g === t.ctx.dmRoomId(t.ctx.myNostrPub(), peerPub) && JSON.parse(dec.pt).preview === 'hello first time');
+}
+{
+  const t = makeApp();
+  const v = await makeVapid();
+  const rOther = await makeRecipient();
+  const peerPub = 'b'.repeat(64);
+  t.ctx.ensureDM(peerPub);
+  t.ctx.switchDM(peerPub);
+  await t.app.flush();
+  t.ctx.localStorage.setItem('gc_vapid_v1', JSON.stringify({ pub: v.pub, priv: v.priv, ts: 1000 }));
+  /* A stranger's subscription in the global store: the DM preview must never go near it. */
+  t.ctx.Push.ingressGlobalSub({ v: 1, id: 'devStranger', pub: 'c'.repeat(64), sub: { endpoint: 'https://push.example.com/epStranger', keys: { p256dh: rOther.pub, auth: 'authS' } }, vk: v.pub, ts: t.ctx.Date.now() });
+  await t.ctx.Push.fanout({ type: 'text', text: 'private dm', name: 'Alice' });
+  await t.app.flush();
+  check('n6c A DM preview is never POSTed to a stranger\'s endpoint', t.fetchCalls.length === 0, JSON.stringify(t.fetchCalls.map((c) => c.url)));
+}
+{
+  const t = makeApp();
+  const v = await makeVapid();
+  const gid = t.ctx.createGroup('Second Group');
+  await t.app.flush();
+  t.ctx.vapid.pub = v.pub; t.ctx.vapid.priv = v.priv; t.ctx.vapid.ts = t.ctx.Date.now();
+  const rB = await makeRecipient();
+  t.ctx.Push.ingressGlobalSub({ v: 1, id: 'devG', pub: 'd'.repeat(64), sub: { endpoint: 'https://push.example.com/epG', keys: { p256dh: rB.pub, auth: 'authG' } }, vk: v.pub, ts: t.ctx.Date.now() });
+  check('n6d0 A global subscription learned in another group lands in the global store, not this room\'s', !!t.ctx.pushSubsGlobal.devG && !t.ctx.pushSubs.devG);
+  await t.ctx.Push.fanout({ type: 'text', text: 'group hello', name: 'Alice' });
+  await t.app.flush();
+  check('n6d Group fan-out never uses the global store', t.fetchCalls.length === 0, JSON.stringify(t.fetchCalls.map((c) => c.url)));
+}
+{
+  const t = makeApp();
+  const peerPub = 'b'.repeat(64);
+  t.ctx.ensureDM(peerPub);
+  t.ctx.switchDM(peerPub);
+  await t.app.flush();
+  const v = await makeVapid();
+  t.ctx.vapid.pub = v.pub; t.ctx.vapid.priv = v.priv; t.ctx.vapid.ts = t.ctx.Date.now();
+  t.ctx.vapidPublishedTs = 0;
+  t.published.length = 0;
+  const ok = t.ctx.Push.ensureVapidPublished();
+  const dmId = t.ctx.dmRoomId(t.ctx.myNostrPub(), peerPub);
+  check('n6e A DM publishes its minimal meta carrying the VAPID key', ok === true && t.published.some((p) => p.topic === dmId + '/meta' && p.obj.vapidPub === v.pub), JSON.stringify(t.published.map((p) => p.topic || p.chan)));
+  t.published.length = 0;
+  const ok2 = t.ctx.Push.ensureVapidPublished();
+  check('n6e2 Once published, it is not re-published again', ok2 === true && t.published.length === 0);
+  const v2 = await makeVapid();
+  const ts2 = t.ctx.Date.now() + 1000;
+  t.ctx.applyMeta({ v: 1, ts: ts2, disappear: 0, disappearTs: 0, e2ee: true, e2eeTs: ts2, vapidPub: v2.pub, vapidPriv: v2.priv, vapidTs: ts2 }, ts2);
+  check('n6e3 A newer peer key is adopted in the DM', t.ctx.vapid.pub === v2.pub);
+  t.published.length = 0;
+  t.ctx.Push.ensureVapidPublished();
+  check('n6e4 ...and the adopted key is published in the DM meta', t.published.some((p) => p.topic === dmId + '/meta' && p.obj.vapidPub === v2.pub), JSON.stringify(t.published.map((p) => p.topic || p.chan)));
+}
+{
+  const t = makeApp();
+  const peerPub = 'b'.repeat(64);
+  t.ctx.ensureDM(peerPub);
+  t.ctx.switchDM(peerPub);
+  await t.app.flush();
+  check('n6f MQTT subscribes to the default room pushsub wildcard while in a DM', t.ctx.desiredMqttTopics().includes('max-global-chat-v1/pushsub/#') && t.ctx.desiredMqttTopics().includes('max-global-chat-v1/pushsub'));
+  check('n6f2 Nostr filters include the default room pushsub while in a DM', t.ctx.nostrFilters().some((f) => f['#g'] && f['#g'][0] === 'max-global-chat-v1' && f['#c'] && f['#c'][0] === 'pushsub'));
+  t.ctx.handleBackgroundEvent('max-global-chat-v1', 'pushsub', { v: 1, id: 'devR', pub: 'e'.repeat(64), sub: { endpoint: 'https://push.example.com/epR', keys: { p256dh: 'x', auth: 'y' } }, vk: 'vk', ts: t.ctx.Date.now() });
+  check('n6f3 A background default-room pushsub lands in the global store', !!t.ctx.pushSubsGlobal.devR && !t.ctx.pushSubs.devR);
+}
+{
+  const t = makeApp();
+  check('n6f4 In the default room there is exactly one pushsub filter (no duplicate)', t.ctx.nostrFilters().filter((f) => f['#c'] && f['#c'][0] === 'pushsub').length === 1);
+}
+{
+  const t = makeApp();
+  const peerPub = 'b'.repeat(64);
+  t.ctx.ensureDM(peerPub);
+  t.ctx.switchDM(peerPub);
+  await t.app.flush();
+  const before = Object.keys(t.ctx.pushSubsGlobal).length;
+  t.ctx.Push.ingressGlobalSub({ v: 1, id: 'bad1', pub: 'x', sub: { endpoint: 'http://not-https/x', keys: { p256dh: 'x', auth: 'y' } }, ts: t.ctx.Date.now() });
+  t.ctx.Push.ingressGlobalSub({ v: 1, id: t.ctx.myId, pub: t.ctx.myNostrPub(), sub: { endpoint: 'https://push.example.com/e', keys: { p256dh: 'x', auth: 'y' } }, ts: t.ctx.Date.now() });
+  t.ctx.Push.ingressGlobalSub({ v: 1, id: 'old1', pub: 'e'.repeat(64), sub: { endpoint: 'https://push.example.com/e2', keys: { p256dh: 'x', auth: 'y' } }, ts: t.ctx.Date.now() - 8 * 24 * 3600 * 1000 });
+  check('n6k Bad / own / stale global subscriptions are ignored', Object.keys(t.ctx.pushSubsGlobal).length === before);
+}
+{
+  const t = makeApp();
+  const peer = 'a'.repeat(64);
+  t.ctx.ensureDM(peer);
+  await t.app.flush();
+  const posted = t.swMessages.filter((m) => m && m.type === 'gc-rooms');
+  check('n6j Page posts its Nostr pubkey with the room list', posted.length >= 1 && posted[posted.length - 1].pub === t.ctx.myNostrPub(), JSON.stringify(t.swMessages));
+}
+
+// --- §6 (SW): the worker accepts a push for a DM addressed to me ------
+{
+  sharedCacheStore.clear();
+  const MY_PUB = 'c'.repeat(64);
+  const MY_DM = 'dm-' + 'c'.repeat(24) + '-' + 'd'.repeat(24);
+  const OTHER_DM = 'dm-' + 'd'.repeat(24) + '-' + 'e'.repeat(24);
+  const pushFor = (g) => ({ data: { json: () => ({ g, t: 'Chat', from: 'Alice', preview: 'hello' }) }, waitUntil: () => {} });
+  const sw = makeSW({ sharedCache: true });
+  await fireSW(sw, 'message', { data: { type: 'gc-rooms', rooms: ['max-global-chat-v1'], pub: MY_PUB } });
+  await fireSW(sw, 'push', pushFor(MY_DM));
+  check('n6g SW shows a push for a first-contact DM addressed to me', sw.shown.length === 1 && sw.shown[0].opts.body === 'Alice: hello');
+  await fireSW(sw, 'push', pushFor(OTHER_DM));
+  check('n6g2 SW still drops a DM between two other people', sw.shown.length === 1);
+  await fireSW(sw, 'push', pushFor('gc-notmyroom'));
+  check('n6g3 SW still drops a group I am not in', sw.shown.length === 1);
+}
+{
+  sharedCacheStore.clear();
+  const MY_PUB = 'c'.repeat(64);
+  const MY_DM = 'dm-' + 'c'.repeat(24) + '-' + 'd'.repeat(24);
+  const sw1 = makeSW({ sharedCache: true });
+  await fireSW(sw1, 'message', { data: { type: 'gc-rooms', rooms: ['max-global-chat-v1'], pub: MY_PUB } });
+  await new Promise((r) => setImmediate(r));   /* let the async Cache API put land */
+  const sw2 = makeSW({ sharedCache: true });
+  await fireSW(sw2, 'push', { data: { json: () => ({ g: MY_DM, t: 'Chat', from: 'Alice', preview: 'hello after restart' }) }, waitUntil: () => {} });
+  check('n6h A restarted worker still accepts a first-contact DM push from the persisted pubkey', sw2.shown.length === 1 && sw2.shown[0].opts.body === 'Alice: hello after restart');
+}
+{
+  sharedCacheStore.clear();
+  const MY_DM = 'dm-' + 'c'.repeat(24) + '-' + 'd'.repeat(24);
+  const sw = makeSW({ sharedCache: true });
+  await fireSW(sw, 'message', { data: { type: 'gc-rooms', rooms: ['max-global-chat-v1'], pub: 'not-a-key' } });
+  await fireSW(sw, 'push', { data: { json: () => ({ g: MY_DM, t: 'Chat', from: 'Alice', preview: 'hello' }) }, waitUntil: () => {} });
+  check('n6i A malformed pubkey is ignored (DM push still dropped, no crash)', sw.shown.length === 0);
+}
+
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

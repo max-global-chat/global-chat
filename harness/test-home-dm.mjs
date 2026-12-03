@@ -601,6 +601,147 @@ async function main() {
   check('hr7c opening a DM flushes pending hellos',
     switchDmAt >= 0 && leaveDmAt > switchDmAt && helloSrc.slice(switchDmAt, leaveDmAt).includes('flushPendingHellos()'));
 
+  // ------------------------------------------------ DM first message: cold #d= open (3 Dec 2026)
+  // Live 3 Dec 2026: DMs between the user's own browsers never
+  // arrived. The hello + background-receive machinery was fine —
+  // the entry appeared and the envelope landed — but the FIRST
+  // message, sent from a cold #d= open before the peer's bundle
+  // was known, was encrypted under a sender-key distribution that
+  // was never sent to the peer: encryptObject fans out only to
+  // members already known, and learning the peer's bundle then
+  // ROTATED (destroying that distribution) instead of distributing
+  // it. The message stayed an undecryptable placeholder forever —
+  // and a placeholder has no fromId, so it counted as no unread
+  // either: from the user's side, the DM simply never arrived.
+  // In a 1-to-1 chat the newcomer IS the peer, so learning their
+  // bundle now distributes the current sender key to them instead
+  // of rotating (groups keep the rotation: a new group member must
+  // never read pre-join messages — see e11a–e11c in test-e2ee.mjs).
+  const fAlice = makeMember();
+  const fBob = makeMember();
+  check('fm0 the cold-open pair boots E2EE', (await bootMember(fAlice)) === true && (await bootMember(fBob)) === true);
+  const fmDmId = fAlice.ctx.dmRoomId(fAlice.pub, fBob.pub);
+  const fmOpened = fBob.ctx.switchDM(fAlice.pub);
+  check('fm1 B opens A’s link cold and lands in the DM', fmOpened && fBob.ctx.currentGroupId === fmDmId);
+  check('fm2 at send time B knows no member in the DM (A’s bundle never arrived)',
+    Object.keys(fBob.ctx.E2EE.members()).length === 0);
+  fBob.ctx.sendMessage({ type: 'text', text: 'first dm — cold open' });
+  fBob.app.tick(10); await fBob.app.flush();
+  const fmFirstOut = takeOut(fBob, fmDmId + '/messages');
+  const fmFirstEnv = fmFirstOut.length ? fmFirstOut[fmFirstOut.length - 1].obj : null;
+  check('fm3 B’s first message goes out as a v2 envelope', !!fmFirstEnv && fmFirstEnv.v === 2 && fmFirstEnv.enc === 1);
+  const fmFirstDist = fmFirstEnv && fmFirstEnv.dist;
+  check('fm4 B distributes its sender key to NOBODY before sending (no keydist to A)',
+    !fBob.out.some((it) => it.topic === fmDmId + '/keydist' && it.obj && it.obj.to === fAlice.pub));
+  const fmHello = { v: 1, from: fBob.pub, fromId: fBob.ctx.myId, name: fBob.ctx.myName, code: 'BOB1', country: 'in', room: fmDmId, ts: fAlice.ctx.Date.now() };
+  await fAlice.ctx.handleNostrEvent(nostrEvFor(fAlice.ctx, 'dm-inbox-' + fAlice.pub.slice(0, 24), 'dmhello', fmHello, fBob.sk));
+  await fAlice.app.flush();
+  check('fm5 the hello creates A’s DM entry with B’s name',
+    !!fAlice.ctx.dmEntryByRoom(fmDmId) && fAlice.ctx.dmEntryByRoom(fmDmId).name === fBob.ctx.myName);
+  await fAlice.ctx.handleNostrEvent(nostrEvFor(fAlice.ctx, fmDmId, 'messages', fmFirstEnv, fBob.sk));
+  await fAlice.app.flush();
+  const fmStored1 = JSON.parse(fAlice.app.ls('gc_msgs_v1:' + fmDmId) || '[]');
+  check('fm6 the first message arrives at A — at first only as an undecryptable placeholder',
+    fmStored1.length === 1 && fmStored1[0]._undecryptable === true && fmStored1[0].text === '',
+    JSON.stringify(fmStored1));
+  check('fm6b the placeholder counts as NO unread (its fromId is empty — the peer is unmapped)',
+    fAlice.ctx.roomUnread(fmDmId) === 0, 'unread=' + fAlice.ctx.roomUnread(fmDmId));
+  fAlice.ctx.switchDM(fBob.pub);
+  await fAlice.app.flush();
+  const fmABundle = takeOut(fAlice, fmDmId + '/keybundle')[0];
+  check('fm7 A publishes its bundle in the DM room on open', !!fmABundle);
+  await fBob.ctx.E2EE.ingressKeyBundle(fmABundle.obj, 'mqtt');
+  await fBob.app.flush();
+  const fmKeydists = takeOut(fBob, fmDmId + '/keydist').filter((k) => k.obj && k.obj.to === fAlice.pub);
+  check('fm8 learning the peer’s bundle distributes the CURRENT sender key to them — the one the first message used',
+    fmKeydists.length >= 1 && fmKeydists.some((k) => k.obj.dist === fmFirstDist),
+    'firstDist=' + fmFirstDist + ' sent=' + fmKeydists.map((k) => k.obj.dist).join(','));
+  check('fm8b learning the peer does NOT rotate the sender key in a DM (the first message’s distribution survives)',
+    fBob.ctx.E2EE._debug.distId() === fmFirstDist, 'distId=' + fBob.ctx.E2EE._debug.distId());
+  const fmBBundle = takeOut(fBob, fmDmId + '/keybundle')[0];
+  await fAlice.ctx.E2EE.ingressKeyBundle(fmBBundle.obj, 'mqtt');
+  await fAlice.app.flush();
+  for (const k of fmKeydists) await fAlice.ctx.E2EE.ingressKeyDistBackground(k.obj, fmDmId);
+  await fAlice.app.flush();
+  await fAlice.ctx.E2EE.retryStoredUndecryptable();
+  await fAlice.app.flush();
+  const fmStored2 = JSON.parse(fAlice.app.ls('gc_msgs_v1:' + fmDmId) || '[]');
+  check('fm9 after the key exchange, A’s first DM message decrypts and reads fine',
+    fmStored2.some((m) => m.text === 'first dm — cold open' && m._e2ee === true),
+    JSON.stringify(fmStored2));
+  // Reverse direction: Carol opens the DM and sends first, before
+  // Dave's bundle is known — the same orphaning, mirrored.
+  const fCarol = makeMember();
+  const fDave = makeMember();
+  check('fm10 the reverse pair boots E2EE', (await bootMember(fCarol)) === true && (await bootMember(fDave)) === true);
+  const fmDmId2 = fCarol.ctx.dmRoomId(fCarol.pub, fDave.pub);
+  fCarol.ctx.switchDM(fDave.pub);
+  fCarol.ctx.sendMessage({ type: 'text', text: 'first dm from carol' });
+  fCarol.app.tick(10); await fCarol.app.flush();
+  const fmEnv2 = takeOut(fCarol, fmDmId2 + '/messages').pop().obj;
+  const fmDist2 = fmEnv2.dist;
+  const fmHello2 = { v: 1, from: fCarol.pub, fromId: fCarol.ctx.myId, name: fCarol.ctx.myName, code: 'CAR1', country: 'fr', room: fmDmId2, ts: fDave.ctx.Date.now() };
+  await fDave.ctx.handleNostrEvent(nostrEvFor(fDave.ctx, 'dm-inbox-' + fDave.pub.slice(0, 24), 'dmhello', fmHello2, fCarol.sk));
+  await fDave.app.flush();
+  await fDave.ctx.handleNostrEvent(nostrEvFor(fDave.ctx, fmDmId2, 'messages', fmEnv2, fCarol.sk));
+  await fDave.app.flush();
+  const fmCarolBundle = takeOut(fCarol, fmDmId2 + '/keybundle')[0];
+  await fDave.ctx.E2EE.ingressKeyBundleBackground(fmCarolBundle.obj, 'mqtt');
+  fDave.ctx.switchDM(fCarol.pub);
+  await fDave.app.flush();
+  // The open-time backfill re-delivers Carol's bundle into the DM
+  // room (onRoomSwitch wipes the bundle map, so the background copy
+  // from before the open is gone — the room re-learns it on open).
+  await fDave.ctx.E2EE.ingressKeyBundle(fmCarolBundle.obj, 'mqtt');
+  await fDave.app.flush();
+  const fmDaveBundle = takeOut(fDave, fmDmId2 + '/keybundle')[0];
+  await fCarol.ctx.E2EE.ingressKeyBundle(fmDaveBundle.obj, 'mqtt');
+  await fCarol.app.flush();
+  const fmKd2 = takeOut(fCarol, fmDmId2 + '/keydist').filter((k) => k.obj && k.obj.to === fDave.pub);
+  check('fm11 the reverse direction also distributes the current key (not a rotation)',
+    fmKd2.length >= 1 && fmKd2.some((k) => k.obj.dist === fmDist2) && fCarol.ctx.E2EE._debug.distId() === fmDist2,
+    'firstDist=' + fmDist2 + ' sent=' + fmKd2.map((k) => k.obj.dist).join(','));
+  for (const k of fmKd2) await fDave.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await fDave.app.flush();
+  const fmStored3 = JSON.parse(fDave.app.ls('gc_msgs_v1:' + fmDmId2) || '[]');
+  check('fm12 Dave reads Carol’s first message after the exchange',
+    fmStored3.some((m) => m.text === 'first dm from carol' && m._e2ee === true),
+    JSON.stringify(fmStored3));
+
+  // ------------------------------------------------ #d= boot: what actually fails, and what does not
+  // The earlier analysis (3 Dec 15:28) said the deep-link open is a
+  // single synchronous attempt and myNostrPub() must be non-null.
+  // Re-derived, with evidence: with the CDN library loaded the key
+  // is minted synchronously at boot, so myNostrPub() is never null
+  // at bootSwitch; it is null ONLY when the library failed to load
+  // — and then the whole app (not just DMs) has no Nostr, no E2EE
+  // and no MQTT either. And even then the boot block keys the view
+  // off the HASH, not off switchDM's result — so a failed switchDM
+  // lands in the X chat, never on home. A "landed on home" report
+  // therefore means the hash itself was gone at boot (the link's
+  // fragment did not survive the navigation in that window), not a
+  // code failure in the DM open.
+  const blNoLib = loadApp({ locationHash: '#d=' + 'ee'.repeat(32) });
+  delete blNoLib.ctx.NostrTools;
+  check('bl1 with the CDN library missing, myNostrPub() is null at boot',
+    blNoLib.ctx.myNostrPub() === null);
+  check('bl2 with the library missing, switchDM fails (the single boot attempt has no retry)',
+    blNoLib.ctx.switchDM('ee'.repeat(32)) === false);
+  const blBoot = loadApp({ locationHash: '#d=' + 'ee'.repeat(32) });
+  delete blBoot.ctx.NostrTools;
+  blBoot.ctx.currentGroupId = 'max-global-chat-v1'; // as if switchDM had failed
+  blBoot.ctx.navReplace({ v: 'home' });
+  if (blBoot.ctx.groupIdFromHash() || blBoot.ctx.dmPubFromHash()) blBoot.ctx.showChatView();
+  else blBoot.ctx.showHome();
+  check('bl3 even with switchDM failed, boot lands in the X chat — NOT home (hash still present)',
+    blBoot.ctx.currentGroupId === 'max-global-chat-v1' && blBoot.ctx.currentView === 'chat',
+    'view=' + blBoot.ctx.currentView + ' room=' + blBoot.ctx.currentGroupId);
+  const blFresh = loadApp({ locationHash: '#d=' + 'ee'.repeat(32) });
+  check('bl4 with the library loaded, a fresh identity mints its key at boot — myNostrPub() is non-null',
+    typeof blFresh.ctx.myNostrPub() === 'string' && /^[0-9a-f]{64}$/.test(blFresh.ctx.myNostrPub()));
+  check('bl5 DMing your own pubkey is refused (both windows share one identity)',
+    blFresh.ctx.switchDM(blFresh.ctx.myNostrPub()) === false);
+
   // ------------------------------------------------ home list: H1/H2/H3 + cross-window sync (2 Dec 2026)
   // H1: a stored DM listed twice (same peer, duplicated store entry)
   // shows once in the home list; same for a duplicated group entry.

@@ -331,5 +331,137 @@ function openChat(ctx) {
     metaOpen(ctx) && pageActive(ctx, 'metaPageInfo'));
 }
 
+// ------------------------------------------------ TRACK D: home header is the user's profile + Settings screen
+// (3 Dec 2026) The home header shows the user's own display name +
+// 4-char code (never the app name); tapping the profile or the gear
+// opens Settings as its own history entry; every Settings control
+// flips the real persisted value; nothing in Settings touches group
+// meta (name/logo/clocks/shared wallpaper).
+const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
+{
+  const app = navApp();
+  const ctx = app.ctx;
+  check('d1 the home header shows my name + code, not "Global Chat"',
+    ctx.$('homeTitle').textContent.indexOf(ctx.myName) >= 0 &&
+    ctx.$('homeTitle').textContent.indexOf(ctx.UserCode.code()) >= 0 &&
+    ctx.$('homeTitle').textContent !== 'Global Chat');
+  check('d2 the header avatar shows my initials (no photo set)',
+    ctx.$('homeMyAvatar').textContent === ctx.initialsFor(ctx.myName));
+  ctx.$('homeMyProfileBtn').click();
+  check('d3 tapping my profile opens Settings as its own history entry',
+    settingsOpen(ctx) && overlay(ctx) === 'settings' && ctx.history.length === 2);
+  check('d4 Settings shows my name and code in the profile row',
+    ctx.$('settingsProfileName').textContent === ctx.myName &&
+    ctx.$('settingsProfileCode').textContent.indexOf(ctx.UserCode.code()) >= 0);
+  ctx.history.back();
+  check('d5 Back from Settings returns to the home list (one step)',
+    !settingsOpen(ctx) && ctx.currentView === 'home' && overlay(ctx) === null && ctx.history.length === 1);
+  ctx.$('homeSettingsBtn').click();
+  check('d6 the gear button also opens Settings as its own entry',
+    settingsOpen(ctx) && overlay(ctx) === 'settings' && ctx.history.length === 2);
+  ctx.$('settingsBackBtn').click();
+  check('d7 the Settings back button returns to the home list',
+    !settingsOpen(ctx) && ctx.currentView === 'home' && ctx.history.length === 1);
+  ctx.$('homeSettingsBtn').click();
+  ctx.dispatchEvent({ type: 'keydown', key: 'Escape' });
+  check('d8 Escape from Settings returns to the home list',
+    !settingsOpen(ctx) && ctx.currentView === 'home');
+  ctx.$('homeSettingsBtn').click();
+  ctx.history.back();
+  ctx.history.forward();
+  check('d9 Forward restores Settings',
+    settingsOpen(ctx) && overlay(ctx) === 'settings');
+  ctx.history.back();
+  check('d10 a Back on home after Settings stays on home (no dead screen)',
+    ctx.currentView === 'home' && ctx.history.length === 1);
+}
+
+// ------------------------------------------------ TRACK D: every Settings control changes the real value
+{
+  const app = navApp();
+  const ctx = app.ctx;
+  const gName0 = ctx.groupName, gLogo0 = ctx.groupLogo;
+  const nameTs0 = ctx.lastNameTs, logoTs0 = ctx.lastLogoTs, wall0 = ctx.sharedWallpaper;
+  ctx.$('homeSettingsBtn').click();
+  const notif0 = ctx.notifPrefs.enabled;
+  ctx.$('settingsNotifBtn').click();
+  check('d11 the Notifications toggle flips the persisted value',
+    ctx.notifPrefs.enabled === !notif0 &&
+    JSON.parse(ctx.localStorage.getItem('gc_notif_v1')).enabled === !notif0 &&
+    ctx.$('settingsNotifBtn').textContent === (!notif0 ? 'On' : 'Off'));
+  const theme0 = ctx.document.documentElement.getAttribute('data-theme');
+  ctx.$('settingsDarkBtn').click();
+  check('d12 the Night vision toggle flips the persisted theme',
+    ctx.document.documentElement.getAttribute('data-theme') !== theme0 &&
+    ctx.localStorage.getItem('gc_theme') === ctx.document.documentElement.getAttribute('data-theme'));
+  ctx.$('setWall-sage').click();
+  check('d13 picking a wallpaper applies it (personal, same 6 wallpapers)',
+    ctx.chatTheme.wallpaper === 'sage' &&
+    ctx.document.documentElement.getAttribute('data-wallpaper') === 'sage' &&
+    JSON.parse(ctx.localStorage.getItem('gc_chat_theme')).wallpaper === 'sage');
+  ctx.$('setAccent-blue').click();
+  check('d14 picking a bubble colour applies it (personal, same 6 colours)',
+    ctx.chatTheme.accent === 'blue' &&
+    ctx.document.documentElement.getAttribute('data-accent') === 'blue' &&
+    JSON.parse(ctx.localStorage.getItem('gc_chat_theme')).accent === 'blue');
+  ctx.$('setWall-group').click();
+  check('d15 no Settings control touches group meta (name/logo/clocks/shared wallpaper)',
+    ctx.groupName === gName0 && ctx.groupLogo === gLogo0 &&
+    ctx.lastNameTs === nameTs0 && ctx.lastLogoTs === logoTs0 && ctx.sharedWallpaper === wall0 &&
+    ctx.chatTheme.wallpaper === 'group');
+  const settingsBtnTexts = ctx.$('settingsView').querySelectorAll('button').map((b) => b.textContent);
+  check('d16 Settings has no group name/logo control anywhere',
+    settingsBtnTexts.every((t) => t.indexOf('Edit name') === -1 && t.toLowerCase().indexOf('logo') === -1));
+}
+
+// ------------------------------------------------ TRACK D: profile edit + safety numbers stack on Settings
+{
+  const app = navApp();
+  const ctx = app.ctx;
+  const gName0 = ctx.groupName;
+  ctx.$('homeSettingsBtn').click();
+  ctx.$('settingsProfileRow').click();
+  check('d17 the profile row opens the name editor on top of Settings',
+    ctx.$('myNameModalBg').classList.contains('open') && overlay(ctx) === 'myname' && ctx.history.length === 3);
+  ctx.$('myNameInput').value = 'Settings Test Name';
+  ctx.$('myNameSaveBtn').click();
+  check('d18 saving a new name updates the home header, not the group name',
+    ctx.myName === 'Settings Test Name' &&
+    ctx.$('homeTitle').textContent.indexOf('Settings Test Name') >= 0 &&
+    ctx.groupName === gName0);
+  check('d19 after saving, Back returns to Settings (not home)',
+    settingsOpen(ctx) && overlay(ctx) === 'settings' && !ctx.$('myNameModalBg').classList.contains('open'));
+  ctx.$('settingsSafetyBtn').click();
+  check('d20 Safety numbers opens Group info on top of Settings',
+    metaOpen(ctx) && overlay(ctx) === 'groupinfo');
+  ctx.history.back();
+  check('d21 Back from Group info returns to Settings',
+    settingsOpen(ctx) && overlay(ctx) === 'settings' && !metaOpen(ctx));
+}
+
+// ------------------------------------------------ TRACK D: storage counts + About are real, not invented
+{
+  const NOW = 1793000000000;
+  const msgs = [
+    { v: 1, id: 'm_s1', type: 'text', text: 'one', fromId: 'u1', name: 'A', ts: NOW - 1000 },
+    { v: 1, id: 'm_s2', type: 'text', text: 'two', fromId: 'u1', name: 'A', ts: NOW - 2000 },
+    { v: 1, id: 'm_s3', type: 'text', text: 'three', fromId: 'u1', name: 'A', ts: NOW - 3000 },
+  ];
+  const app = loadApp({
+    withHistory: true, withWindowEvents: true, withDocumentEvents: true,
+    seedLocalStorage: { gc_msgs_v1: JSON.stringify(msgs) },
+  });
+  const ctx = app.ctx;
+  ctx.$('homeSettingsBtn').click();
+  check('d22 Storage shows the real stored message count (seeded 3)',
+    ctx.$('settingsStorageInfo').textContent.indexOf('3 messages') >= 0);
+  check('d23 Storage shows a real byte size on this device',
+    /stored on this device/.test(ctx.$('settingsStorageInfo').textContent));
+  check('d24 About shows the build marker',
+    ctx.$('settingsAboutInfo').textContent.indexOf('v7') >= 0);
+  check('d25 the Privacy section states the encryption state honestly',
+    ctx.$('settingsE2eeNote').textContent.length > 10);
+}
+
 console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
 if (fail) { console.log('Failures:'); for (const f of failures) console.log(' - ' + f); process.exit(1); }

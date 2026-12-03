@@ -3145,7 +3145,19 @@ function roomUnread(id){
     var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
     if(!Array.isArray(arr)) return 0;
     var n=0;
-    for(var i=0;i<arr.length;i++){ var m=arr[i]; if(m && m.fromId && m.fromId!==myId && (m.ts||0)>since) n++; }
+    var myPubHex=''; try{ myPubHex=(typeof myNostrPub==='function' && myNostrPub()) || ''; }catch(e){}
+    for(var i=0;i<arr.length;i++){
+      var m=arr[i]; if(!m || (m.ts||0)<=since) continue;
+      /* A readable message counts when its sender is known and is
+         not me. An undecryptable stub has no fromId yet (it is only
+         set on decrypt), but it does carry the sender's pubkey in
+         _e2eeFrom — and it IS a real incoming message, so it counts
+         too (live 3 Dec 2026: the first DM message showed no unread
+         badge at all, although it had arrived). Own envelopes never
+         become stubs, so a stub is always from someone else. */
+      if(m.fromId && m.fromId!==myId) n++;
+      else if(m._undecryptable && m._e2eeFrom && m._e2eeFrom!==myPubHex) n++;
+    }
     return n;
   }catch(e){ return 0; }
 }
@@ -3419,6 +3431,30 @@ if(window.addEventListener){
     if(fsPoppedByClose){ fsPoppedByClose=false; fsClosing=false; navLastRoute=navFromState(e && e.state); return; }
     if(fsOpen){ closeFsPlayer(); }
     navRender(navFromState(e && e.state));
+  });
+  /* A deep link opened in a tab that already has the app loaded:
+     navigating from the app's own URL to a #g= / #d= link changes
+     only the fragment — no page load, so bootSwitch never re-runs
+     and the app stays on home (live 3 Dec 2026: B's first attempt
+     at A's link landed on home; only a reload opened the DM).
+     pushState never fires hashchange, so this cannot fight navGo;
+     a back/forward traversal fires popstate too, but the guard
+     below makes a second open a no-op (the target is already the
+     room open now). A hash with no deep link, or one naming the
+     room already open, does nothing. */
+  window.addEventListener('hashchange', function(){
+    try{
+      var dmPub=dmPubFromHash();
+      if(dmPub){
+        var pub=myNostrPub();
+        if(!pub || dmPub===pub) return;   /* key not ready yet, or a link to myself */
+        var id=dmRoomId(pub, dmPub);
+        if(id && id!==currentGroupId && switchDM(dmPub)) showChatView();
+        return;
+      }
+      var gid=groupIdFromHash();
+      if(gid && gid!==currentGroupId && switchGroup(gid)) showChatView();
+    }catch(e){}
   });
 }
 /* THE one Escape handler (replacing the scattered ones for the
@@ -8740,7 +8776,18 @@ var E2EE = (function(){
          sender included, so a reload still decrypts their messages. */
       if(data.dist) await persistSenderKey(data.from, data.dist);
       if(background){ if(roomId) await retryRoomStubs(roomId); }
-      else drainRetry();
+      else{
+        drainRetry();
+        /* A sender key that just arrived may unlock a message whose
+           retry window already expired (live 3 Dec 2026: the first
+           DM message stayed a permanent placeholder although the
+           key had arrived — drainRetry only covers the in-flight
+           queue, and a filed stub is never retried on key arrival).
+           Retry this sender's stored stubs now, so a late key
+           still heals them instead of stranding them until the
+           next manual "Try again" or reload. */
+        try{ retryStoredUndecryptable(data.from); }catch(e){}
+      }
       return 'ok';
     }catch(e){ return 'decrypt-failed'; }
   }
@@ -8841,6 +8888,19 @@ var E2EE = (function(){
   function nameForPub(pubHex){
     var devId=idByPub[pubHex];
     if(devId && typeof peers!=='undefined' && peers[devId]) return peers[devId].name||'Someone';
+    /* No presence heartbeat has necessarily arrived (background
+       rooms are not subscribed to presence), but the peer may
+       already be known from their DM hello / registry entry — a
+       placeholder filed before any heartbeat must still carry
+       their name, not "Someone" (live 3 Dec 2026: the first DM
+       message showed "Someone" although the hello had already
+       named its sender). */
+    try{
+      if(typeof dmEntry==='function'){
+        var e=dmEntry(pubHex);
+        if(e && e.name && e.name!=='Someone') return e.name;
+      }
+    }catch(err){}
     return 'Someone';
   }
 
@@ -8963,13 +9023,18 @@ var E2EE = (function(){
   /* Re-queue every undecryptable stub that survived a reload: the
      retry asks the sender for keys again (see queueRetry), so a
      reload heals instead of stranding dead placeholders. Runs once
-     at the end of boot, after the drains. */
-  function retryStoredUndecryptable(){
+     at the end of boot, after the drains. With fromPub given, only
+     that sender's stubs are retried — a key that just arrived
+     (see ingressKeyDist) heals exactly the messages it unlocks,
+     without re-asking for the permanently-dead stubs of other
+     senders whose keys are gone for good. */
+  function retryStoredUndecryptable(fromPub){
     try{
       if(!booted || typeof messages==='undefined' || !Array.isArray(messages)) return;
       for(var i=0;i<messages.length;i++){
         var m=messages[i];
         if(m && m._undecryptable && m.skm && m._e2eeFrom){
+          if(fromPub && m._e2eeFrom!==fromPub) continue;
           ingressEnvelope({v:2, enc:1, id:m.id, from:m._e2eeFrom, skm:m.skm, dist:m.dist||'', ts:m.ts}, 'boot');
         }
       }

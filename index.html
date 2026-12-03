@@ -2395,28 +2395,55 @@ function maybeNotifyBackground(roomId, m){
    name). This is the other half of the H2 fix: a room's name
    stays correct in the list even when it is never opened. */
 function mergeSavedMeta(roomId, data){
-  if(!roomId || !data || typeof data!=='object' || isDM(roomId)) return;
+  if(!roomId || !data || typeof data!=='object') return;
   try{
     var key=roomKeyFor('gc_meta_v1', roomId);
     var sm=null;
     try{ sm=JSON.parse(localStorage.getItem(key)||'null'); }catch(e){ sm=null; }
     if(!sm || typeof sm!=='object') sm={};
+    /* A DM room has no group meta — no name/logo, no admins, no
+       status, no wallpaper. Only the disappearing timer merges
+       there (a DM meta carries nothing else); the DM's name/photo
+       come from the peer's profile, never the meta. */
+    var dmRoom=isDM(roomId);
     var gts=(typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : 0;
     var nts=(typeof data.nameTs==='number' && isFinite(data.nameTs)) ? data.nameTs : gts;
     var lts=(typeof data.logoTs==='number' && isFinite(data.logoTs)) ? data.logoTs : gts;
     var oldTs=sm.ts||0, changed=false;
-    if(typeof data.name==='string' && data.name.trim() && nts>=(sm.nameTs||0)){
+    if(!dmRoom && typeof data.name==='string' && data.name.trim() && nts>=(sm.nameTs||0)){
       var nn=data.name.trim().slice(0,40);
       if(nn && nn!==sm.name){ sm.name=nn; changed=true; }
       if(nts>(sm.nameTs||0)){ sm.nameTs=nts; changed=true; }
     }
-    if(typeof data.logo==='string' && lts>=(sm.logoTs||0)){
+    if(!dmRoom && typeof data.logo==='string' && lts>=(sm.logoTs||0)){
       if(data.logo!==sm.logo){ sm.logo=data.logo; changed=true; }
       if(lts>(sm.logoTs||0)){ sm.logoTs=lts; changed=true; }
     }
+    /* The timer merges for EVERY room (group or DM), on its own
+       clock (disappearTs) — the same discipline applyMeta uses.
+       A timer change made by the peer while I am in another room
+       must reach the room's saved meta, or the 1-to-1 info dialog
+       keeps showing the stale value (live 4 Dec 2026: the dialog
+       said Off while the DM was on 7 days). A stray value outside
+       DISAPPEAR_MS is rejected outright, never coerced. The admin
+       gate mirrors applyMeta's: once the room has admins (from the
+       saved list — the merge has no live list for a room that is
+       not open), a change stamped by a non-admin is ignored, so a
+       background merge can never smuggle a bogus timer past it. */
+    if(typeof data.disappear==='number' && DISAPPEAR_MS.indexOf(data.disappear)>=0){
+      var dts=(typeof data.disappearTs==='number' && isFinite(data.disappearTs)) ? data.disappearTs : gts;
+      var dby=(typeof data.disappearBy==='string')?data.disappearBy:'';
+      var savedAdmins=Array.isArray(sm.admins)?sm.admins:[];
+      var timerAllowed = !savedAdmins.length || !dby || savedAdmins.some(function(a){ return a && a.id===dby; });
+      if(timerAllowed && dts>=(sm.disappearTs||0)){
+        if(data.disappear!==sm.disappear){ sm.disappear=data.disappear; changed=true; }
+        if(dts>(sm.disappearTs||0)){ sm.disappearTs=dts; changed=true; }
+        if(dby){ sm.disappearBy=dby; }
+      }
+    }
     if(gts>oldTs) sm.ts=gts;
     if(changed || gts>oldTs){ try{ localStorage.setItem(key, JSON.stringify(sm)); }catch(e){} }
-    if(changed) touchGroupEntry(roomId, {name:sm.name, logo:sm.logo});
+    if(changed && !dmRoom) touchGroupEntry(roomId, {name:sm.name, logo:sm.logo});
     if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
   }catch(e){}
 }
@@ -2483,7 +2510,7 @@ function handleBackgroundEvent(roomId, chan, data, ev){
   }else if(chan==='profile'){
     if(typeof Profiles!=='undefined' && Profiles.ingress){ try{ Profiles.ingress(data, ev?'nostr':'mqtt'); }catch(e){} }
   }else if(chan==='meta'){
-    if(!isDM(roomId)) mergeSavedMeta(roomId, data);
+    mergeSavedMeta(roomId, data);
   }else if(chan==='pushsub'){
     /* First-contact DM push (3 Dec 2026): a subscription for the
        default room, arriving while another room is open (MQTT
@@ -3813,7 +3840,12 @@ function renderHomeList(){
   var chats=homeChats();
   if(q) chats=chats.filter(function(c){ return (c.name||'').toLowerCase().indexOf(q)>=0 || (c.code||'').toLowerCase().indexOf(q)>=0; });
   var people = q ? searchKnownPeople(q) : [];
-  var empty=$('homeEmptyNote'); if(empty) empty.style.display = (chats.length || people.length) ? 'none' : 'block';
+  var empty=$('homeEmptyNote');
+  if(empty){
+    empty.style.display = (chats.length || people.length) ? 'none' : 'block';
+    /* A search with no match is not "no chats yet" — say so plainly. */
+    empty.textContent = q ? ('No chats or people match \u201c'+q+'\u201d.') : 'No chats yet \u2014 create a group of your own, or start a 1-to-1 chat with someone you know.';
+  }
   var html='';
   chats.forEach(function(c){
     var av = (typeof c.logo==='string' && c.logo.indexOf('data:image/')===0)
@@ -4308,7 +4340,22 @@ function renderDmInfo(){
       ? ('Safety number: <b>'+esc(sn)+'</b> — compare it with the other person to be sure you are talking to the right device.')
       : 'Encrypted — the safety number appears once keys have been exchanged.';
   }
-  var sel=$('dmDisappearSelect'); if(sel) sel.value=String(disappearMs);
+  /* The timer comes from this DM room's OWN saved meta, not just
+     the in-memory value: the in-memory value is loaded from this
+     same save on entry, but a background merge can land a fresher
+     timer after entry (or the dialog can open before the live meta
+     arrives), so prefer the saved value when it is valid. A value
+     outside DISAPPEAR_MS is never shown — fall back to the
+     in-memory timer instead. */
+  var sel=$('dmDisappearSelect');
+  if(sel){
+    var dmMs=disappearMs;
+    try{
+      var savedDm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1', currentGroupId))||'null');
+      if(savedDm && typeof savedDm.disappear==='number' && DISAPPEAR_MS.indexOf(savedDm.disappear)>=0) dmMs=savedDm.disappear;
+    }catch(e){}
+    sel.value=String(dmMs);
+  }
 }
 
 /* ---- H3: a tap opens the row that was under the finger ----
@@ -5650,6 +5697,15 @@ function applyMeta(data, ts){
   if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper && !appliedReset && !appliedE2ee && !appliedVapid) return;
   saveMetaLocal();
   renderHeader();
+  if(appliedTimer && dmRoom){
+    /* The 1-to-1 info dialog renders its timer once at open — a
+       timer change landing while it is open must refresh the
+       combobox, or it keeps showing the stale value (live 4 Dec
+       2026: the dialog said Off while the DM was on 7 days). */
+    var dsel=$('dmDisappearSelect');
+    var dbg=$('dmInfoModalBg');
+    if(dsel && dbg && dbg.classList && dbg.classList.contains('open')) dsel.value=String(disappearMs);
+  }
   if(appliedAdmins && adminsChanged){
     /* The admin badges on bubbles and the admin list in Group info
        follow the list — re-render (admin changes are rare, so a

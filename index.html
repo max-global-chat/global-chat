@@ -1133,7 +1133,7 @@
       <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
       <label>Add people</label>
       <div id="addPeopleSection"></div>
-      <p class="small">You can only invite people this device has already seen in a group — there is no global directory and no contact access. Anyone with the invite link can also join directly.</p>
+      <p class="small">You can only invite people this device has already seen — in a group or in a 1-to-1 chat — there is no global directory and no contact access. Anyone with the invite link can also join directly.</p>
       <label>End-to-end encryption</label>
       <div id="e2eeSection"></div>
       <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: check the safety number below. (No QR code: the number itself is the check — read it out, or copy it, and compare it with the other person's.)</p>
@@ -3862,10 +3862,37 @@ function renderAddPeople(){
       try{ mi=memberInfo(iv.peerId); }catch(e){}
       seen.push({id:iv.peerId, name:(iv.name||((mi&&mi.name&&mi.name!=='Someone')?mi.name:'Someone')), code:iv.code||(mi&&mi.code)||'', country:(mi&&mi.country)||'', photo:(mi&&mi.photo)||''});
     });
+    /* 1-to-1 contacts are people this device has already seen too:
+       a peer known only from a DM never appears in this room's
+       presence or message store, so seenMembers() misses them and
+       the picker comes up empty even when the device has live DM
+       threads (live 3 Dec 2026: three DM contacts, empty picker).
+       Merge the DM registry — the entry carries the name/code/
+       country from their hello — skipping anyone already listed
+       and anyone already a member of this group (bundle holders
+       in this room). The entry's pubkey is the key: the device
+       id may not be known yet, so an id-less peer is deduped by
+       pubkey and the row below uses the entry's pubkey directly. */
+    try{
+      var inGroupPubs={};
+      try{ if(typeof E2EE!=='undefined' && E2EE.members) Object.keys(E2EE.members()).forEach(function(p){ inGroupPubs[p]=true; }); }catch(e){}
+      var dmList=(typeof dms!=='undefined' && Array.isArray(dms)) ? dms : [];
+      dmList.forEach(function(e){
+        if(!e || !/^[0-9a-f]{64}$/.test(e.peerPub||'')) return;
+        if(e.peerPub===myNostrPub()) return;
+        if(inGroupPubs[e.peerPub]) return;
+        var pid='';
+        try{ pid=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : ''; }catch(err){}
+        if(pid && seenIds[pid]) return;
+        if(!pid && seenIds['pub:'+e.peerPub]) return;
+        if(pid) seenIds[pid]=true; else seenIds['pub:'+e.peerPub]=true;
+        seen.push({id:pid, name:(e.name && e.name!=='Someone') ? e.name : 'Someone', code:e.code||'', country:e.country||'', photo:e.logo||'', _dmPub:e.peerPub});
+      });
+    }catch(e){}
     var rows='';
     seen.forEach(function(m){
       if(m.id===myId) return;
-      var pub=(typeof E2EE!=='undefined' && E2EE.pubForId) ? E2EE.pubForId(m.id) : '';
+      var pub=(m._dmPub) ? m._dmPub : ((typeof E2EE!=='undefined' && E2EE.pubForId) ? E2EE.pubForId(m.id) : '');
       var iv=invitedById[m.id] || (pub && invitedByPub[pub]) || null;
       var row='<div class="member-row">'+avatarHtml(m.id, m.name, m.photo)
         +'<span class="member-name">'+esc(m.name)+'</span>'
@@ -3904,6 +3931,12 @@ function sendGroupInvite(peerId, peerPub, groupId, force){
      the peer map, so memberInfo could not resolve them afterwards. */
   var invName='', invCode='';
   try{ var mi0=memberInfo(peerId); if(mi0){ if(mi0.name && mi0.name!=='Someone') invName=mi0.name; invCode=mi0.code||''; } }catch(e){}
+  if(!invName || !invCode){
+    /* A DM-only peer may have no device id on file, so memberInfo
+       cannot resolve them — but the DM entry itself carries the
+       name/code from their hello, so the stored invite keeps them. */
+    try{ var de0=(typeof dmEntry==='function') ? dmEntry(peerPub) : null; if(de0){ if(!invName && de0.name && de0.name!=='Someone') invName=de0.name; if(!invCode && de0.code) invCode=de0.code; } }catch(e){}
+  }
   if(!switchDM(peerPub)) return false;
   try{ sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}); }catch(e){ return false; }
   if(!force) markInvited(peerId, peerPub, groupId, invName, invCode);

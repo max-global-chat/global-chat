@@ -300,6 +300,16 @@ async function main() {
   function countInvites(hist, gid) {
     return hist.filter((m) => m.type === 'text' && String(m.text || '').includes('#g=' + gid)).length;
   }
+  /* Round 6: the invite flow is async — each pick's publish is
+     awaited while its DM is current, and the publish itself runs
+     on the rate-limited pump (a fake timer). One tick+flush round
+     settles one pick (the timer fires, then the microtasks resume
+     the flow to the next pick), so drive one round per pick plus
+     one, then await the result. */
+  async function settleInvites(app, p, picks) {
+    for (let i = 0; i < picks + 1; i++) { app.tick(2000); await app.flush(); }
+    return await p;
+  }
   const amApp = loadApp();
   const actx = amApp.ctx;
   const amGid = actx.createGroup('Add Members Test', '');
@@ -321,7 +331,7 @@ async function main() {
     apHtml.includes('data-pick-pub="' + AM_PUB1 + '"') && apHtml.includes('data-pick-pub="' + AM_PUB2 + '"'));
   check('am2 the picker never lists me, and says plainly that joining is the invitee\'s choice',
     !apHtml.includes('data-pick-id="' + actx.myId + '"') && apHtml.includes('They have to tap the link to join'));
-  const sent2 = actx.inviteMembersToGroup([{ peerId: 'peer-am-1', peerPub: AM_PUB1 }, { peerId: 'peer-am-2', peerPub: AM_PUB2 }], amGid);
+  const sent2 = await settleInvites(amApp, actx.inviteMembersToGroup([{ peerId: 'peer-am-1', peerPub: AM_PUB1 }, { peerId: 'peer-am-2', peerPub: AM_PUB2 }], amGid), 2);
   check('am3 inviting two people sends two invites and returns to the group',
     sent2 === 2 && actx.currentGroupId === amGid);
   check('am4 each invite is a DM message carrying the group name and the join link',
@@ -345,10 +355,10 @@ async function main() {
       return again.ctx.isInvited('peer-am-1', AM_PUB1, amGid) && again.ctx.invitedList(amGid).length === 2;
     })());
   const beforeDup = countInvites(dmHist(amApp, actx, AM_PUB1), amGid);
-  const sentDup = actx.inviteMembersToGroup([{ peerId: 'peer-am-1', peerPub: AM_PUB1 }, { peerId: 'peer-am-2', peerPub: AM_PUB2 }], amGid);
+  const sentDup = await settleInvites(amApp, actx.inviteMembersToGroup([{ peerId: 'peer-am-1', peerPub: AM_PUB1 }, { peerId: 'peer-am-2', peerPub: AM_PUB2 }], amGid), 2);
   check('am9 inviting the same people again sends nothing (de-dupe, no duplicate invites)',
     sentDup === 0 && countInvites(dmHist(amApp, actx, AM_PUB1), amGid) === beforeDup);
-  const reSent = actx.inviteMemberToGroup('peer-am-1', AM_PUB1, amGid);
+  const reSent = await settleInvites(amApp, actx.inviteMemberToGroup('peer-am-1', AM_PUB1, amGid), 1);
   check('am10 Re-invite sends the invite again and opens the DM (the single-invite path is kept)',
     reSent === true && actx.currentGroupId === actx.dmRoomId(actx.myNostrPub(), AM_PUB1) &&
     countInvites(dmHist(amApp, actx, AM_PUB1), amGid) === beforeDup + 1);
@@ -364,14 +374,14 @@ async function main() {
   actx.peers['peer-am-3'] = { name: 'Carol', lastSeen: actx.Date.now(), code: 'CAR3', country: 'fr', photo: '' };
   const AM_PUB3 = 'cc'.repeat(32);
   actx.E2EE.noteMemberPub('peer-am-3', AM_PUB3);
-  const sentCarol = actx.inviteMembersToGroup([{ peerId: 'peer-am-3', peerPub: AM_PUB3 }], amGid);
+  const sentCarol = await settleInvites(amApp, actx.inviteMembersToGroup([{ peerId: 'peer-am-3', peerPub: AM_PUB3 }], amGid), 1);
   actx.addMessage(textMsg(actx, 'am-c1', 'hello again', 'peer-am-3', { name: 'Carol', code: 'CAR3', country: 'fr' }));
   check('am13 inviting someone who already chatted in the group posts no join note when they speak',
     sentCarol === 1 && !actx.messages.some((m) => m.type === 'notice' && String(m.text || '').includes('Carol joined')));
   check('am14 an invite to an unknown key, or to myself, sends nothing',
-    actx.sendGroupInvite('peer-nope', '', amGid) === false &&
-    actx.inviteMembersToGroup([{ peerId: 'peer-nope', peerPub: '' }], amGid) === 0 &&
-    actx.sendGroupInvite(actx.myId, actx.myNostrPub(), amGid) === false);
+    (await actx.sendGroupInvite('peer-nope', '', amGid)) === false &&
+    (await actx.inviteMembersToGroup([{ peerId: 'peer-nope', peerPub: '' }], amGid)) === 0 &&
+    (await actx.sendGroupInvite(actx.myId, actx.myNostrPub(), amGid)) === false);
   check('am15 leaving the group forgets its invited list',
     actx.leaveGroup(amGid) === true && amApp.ls('gc_invited_v1:' + amGid) === undefined);
   /* The Send button reads the ticked boxes from the DOM. (Round 4:
@@ -390,6 +400,10 @@ async function main() {
     uiBoxes.length === 1 && uiBoxes[0].getAttribute('data-pick-pub') === UI_PUB);
   uiBoxes[0].checked = true;
   uctx.$('addPeopleSection').dispatch('click', { target: uctx.$('apSendBtn') });
+  /* Round 6: the button handler fires the async invite flow and
+     returns at once — drive the pump, then the invite is recorded. */
+  uiApp.tick(2000); await uiApp.flush();
+  uiApp.tick(2000); await uiApp.flush();
   check('am17 ticking a person and tapping Send invites them (button wiring)',
     uctx.isInvited('', UI_PUB, uiGid) && countInvites(dmHist(uiApp, uctx, UI_PUB), uiGid) === 1);
 
@@ -421,6 +435,10 @@ async function main() {
   for (let i = 0; i < dmBoxes.length; i++) { if (dmBoxes[i].getAttribute('data-pick-pub') === DM_PUB) danaBox = dmBoxes[i]; }
   if (danaBox) danaBox.checked = true;
   dpctx.$('addPeopleSection').dispatch('click', { target: dpctx.$('apSendBtn') });
+  /* Round 6: the Send handler fires the async invite flow — drive
+     the pump, then the invite is recorded (same as am17). */
+  dmApp.tick(2000); await dmApp.flush();
+  dmApp.tick(2000); await dmApp.flush();
   check('am20 ticking a DM-only peer and tapping Send invites them, and the stored invite keeps their name',
     danaBox !== null && dpctx.isInvited('', DM_PUB, dmGid) && countInvites(dmHist(dmApp, dpctx, DM_PUB), dmGid) === 1 &&
     dpctx.invitedList(dmGid).some((iv) => iv.peerPub === DM_PUB && iv.name === 'Dana'));
@@ -481,6 +499,10 @@ async function main() {
   const zBoxes = zctx.$('apMemberList').querySelectorAll('input[data-pick-pub]');
   if (zBoxes.length) zBoxes[0].checked = true;
   zctx.$('addPeopleSection').dispatch('click', { target: zctx.$('apSendBtn') });
+  /* Round 6: the Send handler fires the async invite flow — drive
+     the pump, then the invite is recorded (same as am17/am20). */
+  memApp4.tick(2000); await memApp4.flush();
+  memApp4.tick(2000); await memApp4.flush();
   /* Zed joins via the link: presence now shows him, and his pub
      maps to his device id. */
   zctx.peers['peer-zed'] = { name: 'Zed', lastSeen: zctx.Date.now(), code: 'ZED8', country: 'us', photo: '' };

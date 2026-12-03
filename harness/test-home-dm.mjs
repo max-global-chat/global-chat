@@ -1581,6 +1581,263 @@ async function main() {
     r6cEnt && r6cEnt.code === 'REAL' && r6cEnt.codeProv === false,
     'code=' + (r6cEnt && r6cEnt.code) + ' prov=' + (r6cEnt && r6cEnt.codeProv));
 
+  // ------------------------------------------------ Round 7 (r7a/r7b): the first invite must DECRYPT at the peer.
+  // Live 3 Dec 2026, 19:20-19:30: the first invite ARRIVED in F's DM
+  // (routing fixed in round 6) but stayed a permanent locked
+  // placeholder — never healed in 90s+ and "Try again" did not help —
+  // while A's plain DMs to F arrived readable. Root causes, verified
+  // in code: (1) the invite is never marked for the round-3 re-send
+  // (markDmPending only fires when the peer's bundle is unknown —
+  // the invite flow's peer IS known); (2) switching back to the
+  // group re-fires isNew bundles (onRoomSwitch wipes the map) and
+  // the join rotation 5s later DESTROYS the invite's key, so no
+  // later keydist can ever open it; (3) "Try again" could not work
+  // either — a keyreq from a room the sender is not sitting in was
+  // never subscribed (no 'keyreq' in the background topics) and
+  // never routed (no branch in handleBackgroundEvent), and the
+  // answer would have gone out on the sender's current room's
+  // topics anyway. H1 (encrypted under the group key) is wrong:
+  // there is one global sender key; the invite was encrypted under
+  // the DM's current key — the key was destroyed and never re-sent.
+  // Scenario A: Alice invites Bob (first invite, picker flow) with
+  // a third member Carol already known, so the switch-back
+  // re-delivers a KNOWN bundle.
+  const r7aAlice = makeMember(), r7aBob = makeMember(), r7aCarol = makeMember();
+  check('r7a0 the invite pair boots E2EE', (await bootMember(r7aAlice)) === true && (await bootMember(r7aBob)) === true && (await bootMember(r7aCarol)) === true);
+  const r7aGid = r7aAlice.ctx.createGroup('Add Test', '');
+  const r7aDmId = r7aAlice.ctx.dmRoomId(r7aAlice.pub, r7aBob.pub);
+  // Carol's bundle arrives in the group (genuinely new — the first
+  // rotation is legitimate); settle it before the invite.
+  await r7aCarol.ctx.E2EE.publishMyBundle();
+  await r7aCarol.app.flush();
+  const r7aCarolBundleEv = takeOut(r7aCarol, TOPIC + '/keybundle')[0].obj;
+  await r7aAlice.ctx.E2EE.ingressKeyBundle(r7aCarolBundleEv, 'mqtt');
+  await r7aAlice.app.flush();
+  r7aAlice.app.tick(5000); await r7aAlice.app.flush();
+  const r7aDistBase = r7aAlice.ctx.E2EE._debug.distId();
+  // Bob's hello creates Alice's DM entry; Bob's bundle arrives on
+  // the DM topic while Alice sits in the group (background path —
+  // recorded, no rotation, no distribution, exactly as live).
+  await r7aAlice.ctx.handleNostrEvent(nostrEvFor(r7aAlice.ctx, 'dm-inbox-' + r7aAlice.pub.slice(0, 24), 'dmhello',
+    { v: 1, from: r7aBob.pub, fromId: r7aBob.ctx.myId, name: r7aBob.ctx.myName, code: 'BOB1', country: 'in', room: r7aDmId, ts: r7aAlice.ctx.Date.now() }, r7aBob.sk));
+  await r7aAlice.app.flush();
+  await r7aBob.ctx.E2EE.publishMyBundle();
+  await r7aBob.app.flush();
+  const r7aBobBundle = JSON.parse(takeOut(r7aBob, TOPIC + '/keybundle')[0].obj.content);
+  await r7aAlice.ctx.handleNostrEvent(nostrEvFor(r7aAlice.ctx, r7aDmId, 'keybundle', r7aBobBundle, r7aBob.sk));
+  await r7aAlice.app.flush();
+  // The first invite, picker flow, from the group.
+  r7aAlice.out.length = 0;
+  const r7aSent = await settleInvites(r7aAlice.app, r7aAlice.ctx.inviteMembersToGroup([{ peerId: r7aBob.ctx.myId, peerPub: r7aBob.pub }], r7aGid), 1);
+  const r7aDmStored = JSON.parse(r7aAlice.app.ls('gc_msgs_v1:' + r7aDmId) || '[]');
+  const r7aInvite = r7aDmStored.find((m) => m.type === 'text' && String(m.text || '').includes('#g=' + r7aGid));
+  const r7aInviteId = r7aInvite && r7aInvite.id;
+  const r7aInviteEnv = r7aAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7aDmId + '/messages' && it.obj && it.obj.id === r7aInviteId);
+  check('r7a1 the first invite sends and returns to the group',
+    r7aSent === 1 && r7aAlice.ctx.currentGroupId === r7aGid && !!r7aInviteEnv,
+    'sent=' + r7aSent + ' room=' + r7aAlice.ctx.currentGroupId + ' env=' + !!r7aInviteEnv);
+  const r7aPending = JSON.parse(r7aAlice.app.ls('gc_dm_pending_v1') || '{}');
+  check('r7a2 the invite is marked for the re-send backstop (it is a DM message whose key may not have reached the peer)',
+    !!r7aInviteId && Array.isArray(r7aPending[r7aDmId]) && r7aPending[r7aDmId].indexOf(r7aInviteId) >= 0,
+    'pending=' + JSON.stringify(r7aPending));
+  // Carol's bundle re-arrives after the switch-back (a KNOWN member,
+  // re-delivered after the wipe) — this must NOT rotate the key.
+  await r7aAlice.ctx.E2EE.ingressKeyBundle(r7aCarolBundleEv, 'mqtt');
+  await r7aAlice.app.flush();
+  r7aAlice.app.tick(5000); await r7aAlice.app.flush();
+  check('r7a3 a re-arriving KNOWN bundle does not rotate the sender key (the invite’s key survives the switch-back)',
+    !!r7aInviteEnv && r7aAlice.ctx.E2EE._debug.distId() === r7aInviteEnv.obj.dist && r7aInviteEnv.obj.dist === r7aDistBase,
+    'inviteDist=' + (r7aInviteEnv && r7aInviteEnv.obj.dist) + ' now=' + r7aAlice.ctx.E2EE._debug.distId() + ' base=' + r7aDistBase);
+  // The invite envelope reaches Bob WITHOUT any keydist (the live
+  // loss: envelope arrived, distribution did not) — a placeholder.
+  // (Guarded: on a build where the invite never reaches the DM room
+  // at all, there is no envelope to deliver — the check below then
+  // fails on the empty history instead of throwing.)
+  if (r7aInviteEnv) {
+    await r7aBob.ctx.handleNostrEvent(nostrEvFor(r7aBob.ctx, r7aDmId, 'messages', r7aInviteEnv.obj, r7aAlice.sk));
+    await r7aBob.app.flush();
+  }
+  for (let i = 0; i < 4; i++) { r7aBob.app.tick(15000); await r7aBob.app.flush(); }
+  const r7aBobStored0 = JSON.parse(r7aBob.app.ls('gc_msgs_v1:' + r7aDmId) || '[]');
+  check('r7a4 (control) the invite with no keydist files as a placeholder at the peer',
+    r7aBobStored0.some((m) => m.id === r7aInviteId && m._undecryptable === true && m.text === ''),
+    JSON.stringify(r7aBobStored0));
+
+  // (r7b) "Try again": Bob asks for Alice's key by name from the DM
+  // while Alice sits in the group. The request must be routed (it
+  // was never subscribed/routed for background rooms) and answered
+  // on the DM room's topics (not the group Alice is looking at).
+  // Bob's bundle re-arrives at Alice first (his 60s republish), so
+  // she holds it and can encrypt the answer to him.
+  await r7aAlice.ctx.handleNostrEvent(nostrEvFor(r7aAlice.ctx, r7aDmId, 'keybundle', r7aBobBundle, r7aBob.sk));
+  await r7aAlice.app.flush();
+  r7aAlice.out.length = 0;
+  await r7aAlice.ctx.handleNostrEvent(nostrEvFor(r7aAlice.ctx, r7aDmId, 'keyreq',
+    { type: 'keyreq', from: r7aBob.pub, need: r7aAlice.pub, ts: r7aAlice.ctx.Date.now() }, r7aBob.sk));
+  await r7aAlice.app.flush();
+  const r7bAnswerKd = r7aAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7aDmId + '/keydist' && it.obj && it.obj.to === r7aBob.pub);
+  const r7bAnswerBundle = r7aAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7aDmId + '/keybundle');
+  check('r7b0 the keyreq from a background room is answered on the DM room’s topics (keydist + bundle), never the group’s',
+    !!r7bAnswerKd && !!r7bAnswerBundle && !r7aAlice.out.some((it) => it.via === 'mqtt' && it.topic && it.topic.indexOf(r7aGid + '/keydist') === 0),
+    'out=' + JSON.stringify(r7aAlice.out.map((it) => it.topic)));
+  // Deliver the answer to Bob (bundle first, then keydist — the
+  // order the answer publishes in) and the placeholder must heal.
+  if (r7bAnswerBundle) {
+    await r7aBob.ctx.handleNostrEvent(nostrEvFor(r7aBob.ctx, r7aDmId, 'keybundle', JSON.parse(r7bAnswerBundle.obj.content), r7aAlice.sk));
+    await r7aBob.app.flush();
+  }
+  if (r7bAnswerKd) {
+    await r7aBob.ctx.handleNostrEvent(nostrEvFor(r7aBob.ctx, r7aDmId, 'keydist', r7bAnswerKd.obj, r7aAlice.sk));
+    await r7aBob.app.flush();
+  }
+  const r7aBobStored1 = JSON.parse(r7aBob.app.ls('gc_msgs_v1:' + r7aDmId) || '[]');
+  check('r7b1 "Try again" heals the invite placeholder (the key survived, so the current distribution opens it)',
+    r7aBobStored1.some((m) => m.id === r7aInviteId && m.text && m.text.includes('#g=' + r7aGid) && m._e2ee === true) &&
+    !r7aBobStored1.some((m) => m.id === r7aInviteId && m._undecryptable === true),
+    JSON.stringify(r7aBobStored1));
+
+  // (r7b, second path) The re-send: a fresh pair, the invite
+  // envelope delivered without a keydist, then Alice re-enters the
+  // DM and Bob's bundle arrives — the marked invite must go out
+  // again under the current key, same id, and read at Bob.
+  const r7bAlice = makeMember(), r7bBob = makeMember();
+  check('r7b2 the re-send pair boots E2EE', (await bootMember(r7bAlice)) === true && (await bootMember(r7bBob)) === true);
+  const r7bGid = r7bAlice.ctx.createGroup('Add Test', '');
+  const r7bDmId = r7bAlice.ctx.dmRoomId(r7bAlice.pub, r7bBob.pub);
+  await r7bAlice.ctx.handleNostrEvent(nostrEvFor(r7bAlice.ctx, 'dm-inbox-' + r7bAlice.pub.slice(0, 24), 'dmhello',
+    { v: 1, from: r7bBob.pub, fromId: r7bBob.ctx.myId, name: r7bBob.ctx.myName, code: 'BOB1', country: 'in', room: r7bDmId, ts: r7bAlice.ctx.Date.now() }, r7bBob.sk));
+  await r7bAlice.app.flush();
+  await r7bBob.ctx.E2EE.publishMyBundle();
+  await r7bBob.app.flush();
+  const r7bBobBundle = JSON.parse(takeOut(r7bBob, TOPIC + '/keybundle')[0].obj.content);
+  await r7bAlice.ctx.handleNostrEvent(nostrEvFor(r7bAlice.ctx, r7bDmId, 'keybundle', r7bBobBundle, r7bBob.sk));
+  await r7bAlice.app.flush();
+  r7bAlice.out.length = 0;
+  await settleInvites(r7bAlice.app, r7bAlice.ctx.inviteMembersToGroup([{ peerId: r7bBob.ctx.myId, peerPub: r7bBob.pub }], r7bGid), 1);
+  const r7bDmStored = JSON.parse(r7bAlice.app.ls('gc_msgs_v1:' + r7bDmId) || '[]');
+  const r7bInvite = r7bDmStored.find((m) => m.type === 'text' && String(m.text || '').includes('#g=' + r7bGid));
+  const r7bInviteId = r7bInvite && r7bInvite.id;
+  const r7bInviteEnv = r7bAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7bDmId + '/messages' && it.obj && it.obj.id === r7bInviteId);
+  if (r7bInviteEnv) {
+    await r7bBob.ctx.handleNostrEvent(nostrEvFor(r7bBob.ctx, r7bDmId, 'messages', r7bInviteEnv.obj, r7bAlice.sk));
+    await r7bBob.app.flush();
+  }
+  for (let i = 0; i < 4; i++) { r7bBob.app.tick(15000); await r7bBob.app.flush(); }
+  // Alice re-enters the DM; Bob's bundle arrives (foreground now).
+  r7bAlice.ctx.switchDM(r7bBob.pub);
+  await r7bAlice.app.flush();
+  r7bAlice.out.length = 0;
+  await r7bAlice.ctx.handleNostrEvent(nostrEvFor(r7bAlice.ctx, r7bDmId, 'keybundle', r7bBobBundle, r7bBob.sk));
+  await r7bAlice.app.flush();
+  const r7bResent = r7bAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7bDmId + '/messages' && it.obj && it.obj.id === r7bInviteId);
+  check('r7b3 the marked invite is re-sent under the current key (same id) when the peer’s bundle arrives in the DM',
+    !!r7bResent,
+    'out=' + JSON.stringify(r7bAlice.out.map((it) => (it.topic || it.chan) + ':' + (it.obj && it.obj.id))));
+  // Deliver the re-send to Bob (Alice's bundle + keydist first, so
+  // he can open it) and it must read.
+  const r7bAliceBundleEv = r7bAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7bDmId + '/keybundle');
+  const r7bKd = r7bAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7bDmId + '/keydist' && it.obj && it.obj.to === r7bBob.pub);
+  if (r7bAliceBundleEv) {
+    await r7bBob.ctx.handleNostrEvent(nostrEvFor(r7bBob.ctx, r7bDmId, 'keybundle', JSON.parse(r7bAliceBundleEv.obj.content), r7bAlice.sk));
+    await r7bBob.app.flush();
+  }
+  if (r7bKd) {
+    await r7bBob.ctx.handleNostrEvent(nostrEvFor(r7bBob.ctx, r7bDmId, 'keydist', r7bKd.obj, r7bAlice.sk));
+    await r7bBob.app.flush();
+  }
+  if (r7bResent) {
+    await r7bBob.ctx.handleNostrEvent(nostrEvFor(r7bBob.ctx, r7bDmId, 'messages', r7bResent.obj, r7bAlice.sk));
+    await r7bBob.app.flush();
+  }
+  const r7bBobStored = JSON.parse(r7bBob.app.ls('gc_msgs_v1:' + r7bDmId) || '[]');
+  check('r7b4 the re-sent invite reads at the peer (no duplicate, same id)',
+    r7bBobStored.filter((m) => m.id === r7bInviteId).length === 1 &&
+    r7bBobStored.some((m) => m.id === r7bInviteId && m.text && m.text.includes('#g=' + r7bGid) && m._e2ee === true),
+    JSON.stringify(r7bBobStored));
+
+  // ------------------------------------------------ Round 7 (r7c): a peer’s code upgrade must reach the other side.
+  // Live 3 Dec 2026: F's own header showed PUJZ, but A's home list
+  // and picker kept BCID (F's provisional code) even after a full
+  // reload. Root causes, verified in code: (1) UserCode._announce
+  // on upgrade re-sends presence + profile but NOT the DM hello —
+  // the only channel that writes the DM entry directly — and no
+  // hello is ever re-sent once the peer has spoken (dmHelloNeeded);
+  // (2) background presence is never subscribed/handled, so the
+  // upgraded heartbeat never reaches a client in another room;
+  // (3) refreshDmProfile updates the entry in memory but ensureDM
+  // never persists it for an existing entry, so a reload restores
+  // the hello-time provisional code.
+  const r7cFrank = makeMember(), r7cAlice = makeMember();
+  check('r7c0 the code pair boots E2EE', (await bootMember(r7cFrank)) === true && (await bootMember(r7cAlice)) === true);
+  const r7cDmId = r7cFrank.ctx.dmRoomId(r7cFrank.pub, r7cAlice.pub);
+  function r7cProvCode(id) {
+    let seq = r7cFrank.ctx.provisionalSeqFor(id), guard = 0;
+    while (r7cFrank.ctx.isRudeCode(r7cFrank.ctx.seqToCode(seq)) && guard < 100) { seq = (seq % (r7cFrank.ctx.CODE_MOD - 1)) + 1; guard++; }
+    return r7cFrank.ctx.seqToCode(seq);
+  }
+  const R7C_PROV = r7cProvCode(r7cFrank.ctx.myId);
+  // Frank's entry at Alice starts on the provisional code (his early
+  // hello, built before the counter answered).
+  await r7cAlice.ctx.handleNostrEvent(nostrEvFor(r7cAlice.ctx, 'dm-inbox-' + r7cAlice.pub.slice(0, 24), 'dmhello',
+    { v: 1, from: r7cFrank.pub, fromId: r7cFrank.ctx.myId, name: r7cFrank.ctx.myName, code: R7C_PROV, prov: true, country: 'in', room: r7cDmId, ts: r7cAlice.ctx.Date.now() }, r7cFrank.sk));
+  await r7cAlice.app.flush();
+  check('r7c1 (setup) Alice’s entry starts on Frank’s provisional code',
+    r7cAlice.ctx.dmEntry(r7cFrank.pub) && r7cAlice.ctx.dmEntry(r7cFrank.pub).code === R7C_PROV,
+    'code=' + (r7cAlice.ctx.dmEntry(r7cFrank.pub) && r7cAlice.ctx.dmEntry(r7cFrank.pub).code));
+  // Frank opens the DM with Alice (so he has an entry to re-hello
+  // to), then his code upgrades and he announces it.
+  r7cFrank.ctx.ensureDM(r7cAlice.pub);
+  await r7cFrank.app.flush();
+  r7cFrank.out.length = 0;
+  r7cFrank.ctx.UserCode._state = { seq: 12345, code: 'REAL', provisional: false };
+  r7cFrank.ctx.UserCode._announce();
+  await r7cFrank.app.flush();
+  const r7cHellos = hellosOut(r7cFrank);
+  check('r7c2 the code upgrade re-sends Frank’s DM hello with the real code (prov:false)',
+    r7cHellos.some((h) => {
+      const o = h.obj || (h.ev && JSON.parse(h.ev.content));
+      return o && o.code === 'REAL' && o.prov === false;
+    }),
+    'hellos=' + JSON.stringify(r7cHellos.map((h) => h.obj || (h.ev && h.ev.content))));
+  // (control) The receiver already accepted a prov:false hello over
+  // a stored provisional code (round 3) — deliver it and the entry
+  // follows, persisted.
+  const r7cReHello = r7cHellos.map((h) => h.obj || (h.ev && JSON.parse(h.ev.content))).find((o) => o && o.code === 'REAL');
+  if (r7cReHello) {
+    await r7cAlice.ctx.handleNostrEvent(nostrEvFor(r7cAlice.ctx, 'dm-inbox-' + r7cAlice.pub.slice(0, 24), 'dmhello', r7cReHello, r7cFrank.sk));
+    await r7cAlice.app.flush();
+  }
+  const r7cSaved1 = JSON.parse(r7cAlice.app.ls('gc_dms_v1') || '[]');
+  check('r7c3 (control) a prov:false re-hello upgrades the receiver’s entry, persisted',
+    !!r7cReHello && r7cAlice.ctx.dmEntry(r7cFrank.pub).code === 'REAL' &&
+    r7cSaved1.some((d) => d.peerPub === r7cFrank.pub && d.code === 'REAL'),
+    'entry=' + (r7cAlice.ctx.dmEntry(r7cFrank.pub) && r7cAlice.ctx.dmEntry(r7cFrank.pub).code) + ' saved=' + JSON.stringify(r7cSaved1));
+  // The refresh path: reset Alice's entry to provisional, then a
+  // REAL profile arrives (background) and Alice opens the DM — the
+  // refreshed code must be PERSISTED, so a reload keeps it.
+  const r7cEnt2 = r7cAlice.ctx.dmEntry(r7cFrank.pub);
+  r7cEnt2.code = R7C_PROV; r7cEnt2.codeProv = true;
+  r7cAlice.ctx.saveDMs();
+  r7cAlice.ctx.Profiles.ingress({ v: 1, id: r7cFrank.ctx.myId, name: r7cFrank.ctx.myName, code: 'REAL', prov: false, country: 'in', photo: '', ts: r7cAlice.ctx.Date.now() + 5000 }, 'nostr');
+  r7cAlice.ctx.switchDM(r7cFrank.pub);
+  await r7cAlice.app.flush();
+  const r7cSaved2 = JSON.parse(r7cAlice.app.ls('gc_dms_v1') || '[]');
+  check('r7c4 opening the DM persists the refreshed real code (a reload keeps it)',
+    r7cSaved2.some((d) => d.peerPub === r7cFrank.pub && d.code === 'REAL'),
+    'saved=' + JSON.stringify(r7cSaved2));
+  // The sync path: reset to provisional again, a REAL profile
+  // arrives — the entry must follow at once, without opening the DM.
+  const r7cEnt3 = r7cAlice.ctx.dmEntry(r7cFrank.pub);
+  r7cEnt3.code = R7C_PROV; r7cEnt3.codeProv = true;
+  r7cAlice.ctx.saveDMs();
+  r7cAlice.ctx.Profiles.ingress({ v: 1, id: r7cFrank.ctx.myId, name: r7cFrank.ctx.myName, code: 'REAL', prov: false, country: 'in', photo: '', ts: r7cAlice.ctx.Date.now() + 9000 }, 'nostr');
+  await r7cAlice.app.flush();
+  const r7cSaved3 = JSON.parse(r7cAlice.app.ls('gc_dms_v1') || '[]');
+  check('r7c5 a newer real profile syncs the DM entry at once (no DM open needed), persisted',
+    r7cAlice.ctx.dmEntry(r7cFrank.pub).code === 'REAL' &&
+    r7cSaved3.some((d) => d.peerPub === r7cFrank.pub && d.code === 'REAL'),
+    'entry=' + r7cAlice.ctx.dmEntry(r7cFrank.pub).code + ' saved=' + JSON.stringify(r7cSaved3));
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) console.log('Failures:\n - ' + failures.join('\n - '));
   process.exit(fail ? 1 : 0);

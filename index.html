@@ -2131,6 +2131,10 @@ function switchRoom(id, opts){
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
   try{ joinRoomTransports(); }catch(e){}
+  /* Round 6: a message queued for this room while another room
+     was open (see pumpSendQueue) flushes now that its room is
+     current again. */
+  try{ pumpSendQueue(); }catch(e){}
   /* Round 4: announce presence only when a transport is already
      live. At boot (before connect) this would only record
      peers[myId] locally — the connect handler sends the real
@@ -3152,7 +3156,7 @@ function refreshDmProfile(e){
     if(mi){
       if(mi.name && mi.name!=='Someone') e.name=mi.name;
       if(mi.photo) e.logo=mi.photo;
-      if(mi.code){ e.code=mi.code; e.codeProv=false; }   /* a profile code is the peer's live code, never provisional */
+      if(mi.code){ e.code=mi.code; e.codeProv=!!mi.codeProv; }   /* the flag comes from memberInfo's prov-aware resolution — a stored profile code is not automatically live (see round 6) */
       if(mi.country) e.country=mi.country;
     }
   }catch(err){}
@@ -4011,9 +4015,17 @@ function renderAddPeople(){
    message can only be published while its DM room is current),
    and the caller switches back to the group afterwards. The
    invite is recorded once sent, so a person already invited is
-   never sent twice; pass force=true (Re-invite) to send again. Returns
-   true when the invite message was sent. */
-function sendGroupInvite(peerId, peerPub, groupId, force){
+   never sent twice; pass force=true (Re-invite) to send again.
+   Returns a Promise<boolean>: true when the invite message was
+   sent. Round 6 (3 Dec 2026): the publish is rate-limited
+   (queuePublish defers it up to a second), so this AWAITS the
+   publish while the DM is still current — the old synchronous
+   version returned before the flush ran, and the caller's switch
+   back to the group then sent the invite on the group topic
+   instead (live: the first invite leaked into the group and never
+   reached the DM). A publish that lands in the outbox for retry
+   still counts as sent — it goes out, just later. */
+async function sendGroupInvite(peerId, peerPub, groupId, force){
   groupId=groupId||currentGroupId;
   if(!validGroupId(groupId) || !/^[0-9a-f]{64}$/.test(peerPub||'')) return false;
   if(peerPub===myNostrPub()) return false;   /* cannot invite yourself */
@@ -4032,7 +4044,11 @@ function sendGroupInvite(peerId, peerPub, groupId, force){
     try{ var de0=(typeof dmEntry==='function') ? dmEntry(peerPub) : null; if(de0){ if(!invName && de0.name && de0.name!=='Someone') invName=de0.name; if(!invCode && de0.code) invCode=de0.code; } }catch(e){}
   }
   if(!switchDM(peerPub)) return false;
-  try{ sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}); }catch(e){ return false; }
+  var pubP=null;
+  try{ pubP=sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}); }catch(e){ return false; }
+  /* Await the publish while this DM is still current (see the
+     header comment) — the room must not change under it. */
+  try{ if(pubP && typeof pubP.then==='function') await pubP; }catch(e){}
   if(!force) markInvited(peerId, peerPub, groupId, invName, invCode);
   else{
     /* A re-invite refreshes the recorded time (the join-note guard
@@ -4048,15 +4064,21 @@ function sendGroupInvite(peerId, peerPub, groupId, force){
 /* Invite several people at once: one DM invite each, then back to
    the group with the picker refreshed so the new invites show as
    Invited. Picks already invited are skipped (no duplicate
-   invites); returns how many invites were sent. */
-function inviteMembersToGroup(picks, groupId){
+   invites); returns a Promise<number> — how many invites were
+   sent. Round 6: the invites go out ONE AT A TIME, each awaited
+   while its DM is current — the rate-limited publish follows the
+   current room, so switching rooms before it runs would misroute
+   it (see sendGroupInvite). The room switches back to the group
+   only after the last publish settles. */
+async function inviteMembersToGroup(picks, groupId){
   groupId=groupId||currentGroupId;
   if(!validGroupId(groupId) || !Array.isArray(picks) || !picks.length) return 0;
   var sent=0, firstName='';
-  picks.forEach(function(p){
-    if(!p || !p.peerPub) return;
+  for(var i=0;i<picks.length;i++){
+    var p=picks[i];
+    if(!p || !p.peerPub) continue;
     var ok=false;
-    try{ ok=sendGroupInvite(p.peerId, p.peerPub, groupId, !!p.force); }catch(e){ ok=false; }
+    try{ ok=await sendGroupInvite(p.peerId, p.peerPub, groupId, !!p.force); }catch(e){ ok=false; }
     if(ok){
       sent++;
       if(!firstName){
@@ -4064,7 +4086,7 @@ function inviteMembersToGroup(picks, groupId){
         if(!firstName || firstName==='Someone') firstName='';
       }
     }
-  });
+  }
   /* Back to the group (the modal never closed — the room switches
      happened behind it) and refresh the picker so the invites just
      sent show as Invited. */
@@ -4077,12 +4099,17 @@ function inviteMembersToGroup(picks, groupId){
   }catch(e){}
   return sent;
 }
-function inviteMemberToGroup(peerId, peerPub, groupId){
+async function inviteMemberToGroup(peerId, peerPub, groupId){
   /* "Adding" someone to a group means sending them the invite link
      as a 1-to-1 message: there is no server-side membership to add
-     them to, and no directory to look them up in. */
+     them to, and no directory to look them up in. Returns a
+     Promise<boolean>. The invite is awaited (see sendGroupInvite)
+     before the history entry is replaced, so the publish runs
+     while the DM is current. */
   groupId=groupId||currentGroupId;
-  if(!sendGroupInvite(peerId, peerPub, groupId, true)) return false;
+  var ok=false;
+  try{ ok=await sendGroupInvite(peerId, peerPub, groupId, true); }catch(e){ ok=false; }
+  if(!ok) return false;
   var who='';
   try{ who=memberInfo(peerId).name||''; }catch(e){}
   /* One replace: the Group info entry becomes the DM chat — a
@@ -4617,6 +4644,29 @@ function provisionalSeqFor(id){
   for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); }
   return (h>>>0)%(CODE_MOD-1)+1;
 }
+function provisionalCodeFor(id){
+  /* The provisional code a device id maps to (same rude-skip as
+     UserCode._ensure): deterministic, so a peer's code can be
+     recognised as provisional even when their client predates the
+     prov flag (profiles and heartbeats published before round 6
+     carry no prov field). */
+  var seq=provisionalSeqFor(id), guard=0;
+  while(isRudeCode(seqToCode(seq)) && guard<100){ seq=(seq%(CODE_MOD-1))+1; guard++; }
+  return seqToCode(seq);
+}
+function codeIsProvisional(id, code, prov){
+  /* An explicit prov flag wins (hellos carry it since round 3,
+     profiles and heartbeats since round 6); without one, a code
+     that equals the device id's deterministic provisional code is
+     provisional. A peer's real counter code can in principle
+     coincide with their provisional string (the counter assigns
+     sequential seqs and the provisional seq is one of them) — but
+     then the string is identical either way, so only precedence
+     could differ, never the display. */
+  if(typeof prov==='boolean') return prov;
+  if(!code || !id) return false;
+  try{ return code===provisionalCodeFor(id); }catch(e){ return false; }
+}
 var UserCode={
   _state:null, _retryTimer:null, _exhausted:false,
   _load:function(){
@@ -4826,19 +4876,32 @@ function clearMyPhoto(){
    this can run before UserCode/myName finish initialising at boot,
    and must never throw then. */
 function memberInfo(id){
-  var info={id:id, name:'Someone', code:'', country:'', photo:''};
+  var info={id:id, name:'Someone', code:'', codeProv:false, country:'', photo:''};
   if(!id) return info;
   if(id===myId){
     info.name=(typeof myName==='string' && myName) ? myName : 'Someone';
     info.code=(typeof UserCode!=='undefined' && UserCode) ? UserCode.code() : '';
+    info.codeProv=(typeof UserCode!=='undefined' && UserCode) ? UserCode.isProvisional() : false;
     info.country=(typeof myCountry==='string') ? myCountry : '';
     info.photo=(typeof myPhoto==='string') ? myPhoto : '';
     return info;
   }
-  if(typeof peers!=='undefined' && peers[id]){ if(peers[id].name) info.name=peers[id].name; if(peers[id].code) info.code=peers[id].code; if(peers[id].country) info.country=peers[id].country; if(peers[id].photo) info.photo=peers[id].photo; }
+  /* The code: a REAL code beats a provisional one, whatever the
+     source (round 6 — live 3 Dec 2026: after a reload the home
+     list showed a peer's stale provisional code from a backfilled
+     profile, then flipped to their real code when the DM opened,
+     because a stored profile overwrote the live heartbeat).
+     Name / country / photo keep the old later-source-wins order;
+     only the code gets the prov-aware rule. */
+  var codeCand=null;
+  function considerCode(c, prov){
+    if(!c) return;
+    if(!codeCand || (codeCand.prov && !prov)) codeCand={code:String(c), prov:!!prov};
+  }
+  if(typeof peers!=='undefined' && peers[id]){ if(peers[id].name) info.name=peers[id].name; considerCode(peers[id].code, codeIsProvisional(id, peers[id].code, peers[id].codeProv)); if(peers[id].country) info.country=peers[id].country; if(peers[id].photo) info.photo=peers[id].photo; }
   if(typeof Profiles!=='undefined' && Profiles._map[id]){
     var p=Profiles._map[id];
-    if(p.name) info.name=p.name; if(p.code) info.code=p.code; if(p.country) info.country=p.country; if(p.photo) info.photo=p.photo;
+    if(p.name) info.name=p.name; considerCode(p.code, codeIsProvisional(id, p.code, p.codeProv)); if(p.country) info.country=p.country; if(p.photo) info.photo=p.photo;
   }
   /* Last resort: the most recent message from this sender in the
      store carries its name/code/country inline (see sendMessage). */
@@ -4847,18 +4910,19 @@ function memberInfo(id){
       var m=messages[i];
       if(m && m.fromId===id){
         if(info.name==='Someone' && m.name) info.name=String(m.name);
-        if(!info.code && m.code) info.code=String(m.code);
+        considerCode(m.code, codeIsProvisional(id, m.code, m.codeProv));
         if(!info.country && m.country) info.country=cleanCountryCode(m.country);
         break;
       }
     }
   }
+  if(codeCand){ info.code=codeCand.code; info.codeProv=codeCand.prov; }
   return info;
 }
 var Profiles={
   _map:{}, _lastPublish:'', _lastPublishAt:0,
   myProfile:function(){
-    return {v:1, id:myId, name:myName, code:UserCode.code(), country:myCountry||'', photo:myPhoto||'', ts:Date.now()};
+    return {v:1, id:myId, name:myName, code:UserCode.code(), prov:UserCode.isProvisional(), country:myCountry||'', photo:myPhoto||'', ts:Date.now()};
   },
   publishMyProfile:function(force){
     var p=this.myProfile();
@@ -4874,12 +4938,17 @@ var Profiles={
     if(!data || typeof data.id!=='string' || !data.id || data.id===myId) return false;
     if(typeof data.name!=='string' || !data.name.trim()) return false;
     var code=(typeof data.code==='string' && /^[0-9A-Z]{4,5}$/.test(data.code)) ? data.code : '';
+    var prov=codeIsProvisional(data.id, code, data.prov);
     var country=cleanCountryCode(data.country||'');
     var photo=(typeof data.photo==='string' && data.photo.indexOf('data:image/')===0 && data.photo.length<=30000) ? data.photo : '';
     var ts=(typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : Date.now();
     var old=this._map[data.id];
     if(old && old.ts>=ts) return false;   /* stale copy — a re-delivered old profile must not overwrite a newer one */
-    this._map[data.id]={id:data.id, name:data.name.trim().slice(0,30), code:code, country:country, photo:photo, ts:ts};
+    /* Round 6: a provisional code never overwrites a known real
+       one — a backfilled early profile (published before the
+       counter answered) must not knock out the real code. */
+    if(old && old.code && !codeIsProvisional(data.id, old.code, old.codeProv) && prov){ code=old.code; prov=false; }
+    this._map[data.id]={id:data.id, name:data.name.trim().slice(0,30), code:code, codeProv:prov, country:country, photo:photo, ts:ts};
     var ids=Object.keys(this._map);
     if(ids.length>500){
       /* Cap: keep the 500 most recently seen profiles, drop the rest. */
@@ -4887,7 +4956,11 @@ var Profiles={
       for(var i=0;i<ids.length-500;i++) delete this._map[ids[i]];
     }
     if(typeof peers!=='undefined' && peers[data.id]){
-      if(code) peers[data.id].code=code;
+      /* Same prov rule as the stored profile: a provisional code
+         never overwrites a real one already known for this peer. */
+      if(code && !(peers[data.id].code && !codeIsProvisional(data.id, peers[data.id].code, peers[data.id].codeProv) && prov)){
+        peers[data.id].code=code; peers[data.id].codeProv=prov;
+      }
       if(country) peers[data.id].country=country;
       if(photo) peers[data.id].photo=photo;
     }
@@ -7745,7 +7818,15 @@ function connectToBroker(index){
              photo via the profile channel) — the member directory
              and the flag next to the name come from here. */
           var hadPeerMqtt=!!peers[data.id];
-          peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers(); try{ noteMemberSeen(currentGroupId, data.id); }catch(e){}
+          /* Round 6: a provisional code never overwrites a real
+             one already known for this peer (a stale heartbeat
+             replayed from a relay, or a peer whose counter has
+             since answered). */
+          var hbCode=(typeof data.code==='string')?data.code:'';
+          var hbProv=codeIsProvisional(data.id, hbCode, data.prov);
+          var oldPeerMqtt=peers[data.id];
+          if(oldPeerMqtt && oldPeerMqtt.code && !codeIsProvisional(data.id, oldPeerMqtt.code, oldPeerMqtt.codeProv) && hbProv){ hbCode=oldPeerMqtt.code; hbProv=false; }
+          peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:hbCode, codeProv:hbProv, country:cleanCountryCode(data.country||''), photo:(oldPeerMqtt&&oldPeerMqtt.photo)||''}; renderMembers(); try{ noteMemberSeen(currentGroupId, data.id); }catch(e){}
           /* A first heartbeat from someone I invited to this group
              means they just joined — post the join note once. */
           if(!hadPeerMqtt){ try{ maybeNoteJoin(data.id); }catch(e){} }
@@ -8031,7 +8112,13 @@ function handleNostrEvent(ev){
     if(data.id && data.id!==myId && Date.now() - (ev.created_at||0)*1000 < 120000){
       if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
         var hadPeerNostr=!!peers[data.id];
-        peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers(); try{ noteMemberSeen(currentGroupId, data.id); }catch(e){}
+        /* Round 6: same prov rule as the MQTT path — a provisional
+           code never overwrites a known real one. */
+        var hbCodeN=(typeof data.code==='string')?data.code:'';
+        var hbProvN=codeIsProvisional(data.id, hbCodeN, data.prov);
+        var oldPeerNostr=peers[data.id];
+        if(oldPeerNostr && oldPeerNostr.code && !codeIsProvisional(data.id, oldPeerNostr.code, oldPeerNostr.codeProv) && hbProvN){ hbCodeN=oldPeerNostr.code; hbProvN=false; }
+        peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:hbCodeN, codeProv:hbProvN, country:cleanCountryCode(data.country||''), photo:(oldPeerNostr&&oldPeerNostr.photo)||''}; renderMembers(); try{ noteMemberSeen(currentGroupId, data.id); }catch(e){}
         /* First heartbeat from an invited member: they just joined
            — post the join note once (same as the MQTT path). */
         if(!hadPeerNostr){ try{ maybeNoteJoin(data.id); }catch(e){} }
@@ -9722,7 +9809,7 @@ function sendPresence(){
   /* E2EE: a heartbeat carries my Nostr pubkey so other members can
      map my device id to my key (for rotation and safety numbers). */
   var myPub=(typeof E2EE!=='undefined' && E2EE.myPubHex) ? E2EE.myPubHex() : null;
-  var hb={id:myId, name:myName, ts:Date.now(), code:UserCode.code(), country:myCountry||''};
+  var hb={id:myId, name:myName, ts:Date.now(), code:UserCode.code(), prov:UserCode.isProvisional(), country:myCountry||''};
   if(myPub) hb.pub=myPub;
   var mqttOk = publish(T_PRESENCE, hb);
   if(!mqttOk && typeof nostrPublish==='function'){
@@ -9759,20 +9846,46 @@ setInterval(renderMembers, 10000);
    echo shown instantly so typing still feels instant. The queue is
    bounded — beyond it, the oldest queued message is dropped. */
 var sendQueue=[], sendTimer=null, lastPublishAt=0;
+/* queuePublish returns a Promise<boolean> that settles when this
+   message's publish settles (true = published, false = held in the
+   outbox for retry — never silently lost). Senders that must stay
+   in their room until the publish runs (the group invite) await
+   it; ordinary sends ignore the promise. */
 function queuePublish(m){
-  sendQueue.push(m);
-  if(sendQueue.length>MAX_OUTBOX) sendQueue.shift();
+  var entry={m:m, resolve:null};
+  var p=new Promise(function(res){ entry.resolve=res; });
+  sendQueue.push(entry);
+  if(sendQueue.length>MAX_OUTBOX){ var dropped=sendQueue.shift(); if(dropped.resolve) dropped.resolve(false); }
   pumpSendQueue();
+  return p;
 }
 function pumpSendQueue(){
   if(sendTimer) return;
+  /* Round 6 (3 Dec 2026): the publish uses the CURRENT room's
+     topics and E2EE state, so a queued message may only go out
+     while its own room is open. The first group invite leaked into
+     the group because the picker switched back to the group before
+     the rate-limited flush ran — the invite then published on the
+     group topic and the DM never saw it. A message for another
+     room stays queued (the first matching entry keeps per-room
+     FIFO) and flushes when its room is entered again (see
+     switchRoom). */
+  var idx=-1;
+  for(var i=0;i<sendQueue.length;i++){ var qm=sendQueue[i].m; if(!qm._room || qm._room===currentGroupId){ idx=i; break; } }
+  if(idx<0) return;
   var wait=Math.max(0, SEND_MIN_GAP_MS-(Date.now()-lastPublishAt));
   sendTimer=setTimeout(function(){
     sendTimer=null;
-    var m=sendQueue.shift();
-    if(!m) return;
+    /* Re-scan at fire time: the room may have changed while the
+       timer waited, and the queue may have grown. */
+    var j=-1;
+    for(var k=0;k<sendQueue.length;k++){ var qk=sendQueue[k].m; if(!qk._room || qk._room===currentGroupId){ j=k; break; } }
+    if(j<0) return;
+    var entry=sendQueue.splice(j,1)[0];
     lastPublishAt=Date.now();
-    publishMessageAsync(m);
+    var res;
+    try{ res=publishMessageAsync(entry.m); }catch(e){ res=Promise.resolve(false); }
+    Promise.resolve(res).then(function(ok){ try{ entry.resolve(!!ok); }catch(e){} }, function(){ try{ entry.resolve(false); }catch(e){} });
     if(sendQueue.length) pumpSendQueue();
   }, wait);
 }
@@ -10647,7 +10760,7 @@ function sendMessage(m, opts){
   if(e2eeOn) m._e2ee=true;   /* the published copy will be a v2 envelope — show the lock on my own bubble */
   try{ if(typeof Diag!=='undefined') Diag.noteTx(m); }catch(e){}
   addMessage(m);
-  queuePublish(m);   /* rate-limited: at most ~1 publish per second */
+  return queuePublish(m);   /* rate-limited: at most ~1 publish per second — the returned promise settles when the publish settles (see queuePublish) */
 }
 function sendText(){
   if(editTarget){ confirmEdit(); return; }
@@ -14203,6 +14316,37 @@ function formatHtml(text){
   html=fmtWrap(html,'*','b');
   html=fmtWrap(html,'_','i');
   html=fmtWrap(html,'~','s');
+  /* Round 6 (3 Dec 2026): URLs render as real links — an invite
+     link in a message was plain text and untappable (live: the
+     recipient tapped it twice, nothing happened). Linkify AFTER
+     the code spans are stashed (never inside `code`) and AFTER
+     fmtWrap: a closing * / _ / ~ of a bold/italic span around a
+     link must not be swallowed into the URL (linkifying first
+     turned "*see https://…/x*" into a link to "…/x*"), and
+     fmtWrap's word-boundary rules already leave markers inside a
+     URL alone. The matched URL comes from the already-escaped
+     HTML, so it is safe to use raw (a & in a query reads as &amp;
+     here, which is correct inside an attribute and renders as &
+     in the link text). Own invite links (#g= / #d= on this origin)
+     stay in the same tab so the group/DM opens in-app; anything
+     else opens in a new tab. */
+  html=html.replace(/https?:\/\/[^\s<>"']+/g, function(url){
+    var u=url, trail='';
+    while(u.length && /[.,!?;:]$/.test(u)){ trail=u.slice(-1)+trail; u=u.slice(0,-1); }
+    if(u.slice(-1)===')' && (u.split('(').length-1)<(u.split(')').length-1)){ trail=')'+trail; u=u.slice(0,-1); }
+    if(u.slice(-1)===']' && (u.split('[').length-1)<(u.split(']').length-1)){ trail=']'+trail; u=u.slice(0,-1); }
+    if(!u) return url;
+    var own=false;
+    try{
+      var origin=(typeof location!=='undefined' && location.origin)||'';
+      var path=(typeof location!=='undefined' && location.pathname)||'/';
+      if(origin && u.indexOf(origin)===0){
+        var rest=u.slice(origin.length);
+        if(rest===path || rest.indexOf(path+'#g=')===0 || rest.indexOf(path+'#d=')===0) own=true;
+      }
+    }catch(e){}
+    return '<a href="'+u+'"'+(own?'':' target="_blank" rel="noopener"')+'>'+u+'</a>'+trail;
+  });
   html=html.replace(/\u0001(\d+)\u0002/g, function(mm,i){ return saved[+i]; });
   return html;
 }

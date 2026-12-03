@@ -2409,7 +2409,7 @@ function buildDmHello(peerPub){
     if(!peerPub || !/^[0-9a-f]{64}$/.test(peerPub)) return null;
     var mine=myNostrPub(); if(!mine) return null;
     var room=dmRoomId(mine, peerPub); if(!room) return null;
-    return {hello:{v:1, from:mine, fromId:myId, name:myName, code:UserCode.code(), country:myCountry||'', room:room, ts:Date.now()}, trunc:peerPub.slice(0,24)};
+    return {hello:{v:1, from:mine, fromId:myId, name:myName, code:UserCode.code(), prov:UserCode.isProvisional(), country:myCountry||'', room:room, ts:Date.now()}, trunc:peerPub.slice(0,24)};
   }catch(e){ return null; }
 }
 function sendDmHelloMqtt(built){
@@ -2533,6 +2533,12 @@ function handleDmHello(hello, via){
   if(age<-3600000 || age>=86400000) return;
   var mine=myNostrPub(); if(!mine) return;
   if(dmRoomId(mine, hello.from)!==hello.room) return;
+  /* Round 3: the hello is the one place a DM peer's device id and
+     pubkey arrive together — record the mapping, so the peer's
+     profile (name/code/flag) resolves for this DM entry (the
+     presence heartbeats that normally build it may never have been
+     seen for a first-contact peer). */
+  try{ if(typeof E2EE!=='undefined' && E2EE.noteMemberPub) E2EE.noteMemberPub(hello.fromId, hello.from); }catch(e){}
   /* The peer's hello also carries their public profile — and the
      opener of a #d= link already HAS an entry (created at boot with
      no name), so their return hello used to be dropped here and the
@@ -2549,7 +2555,15 @@ function handleDmHello(hello, via){
     try{
       var changed=false;
       if(typeof hello.name==='string' && hello.name.trim() && !existing.name){ existing.name=hello.name.trim().slice(0,30); changed=true; }
-      if(typeof hello.code==='string' && /^[0-9A-Z]{4,5}$/.test(hello.code) && !existing.code){ existing.code=hello.code; changed=true; }
+      /* Round 3: a hello built before the free counter answered
+         carries the sender's PROVISIONAL code — a later hello that
+         EXPLICITLY says it is not provisional (prov:false) replaces
+         it, or the entry freezes on the provisional code forever
+         (live 3 Dec 2026: B's own code PKYL, A's entry for the same
+         peer XBV8). A hello with no prov field at all (an older
+         client, or a replay) never overwrites a known code — the
+         dh5 "a later hello never overwrites" rule still holds. */
+      if(typeof hello.code==='string' && /^[0-9A-Z]{4,5}$/.test(hello.code) && (!existing.code || (existing.codeProv && hello.prov===false))){ existing.code=hello.code; existing.codeProv=!!hello.prov; changed=true; }
       if(typeof hello.country==='string' && hello.country && !existing.country){ existing.country=cleanCountryCode(hello.country); changed=true; }
       if(changed){
         saveDMs();
@@ -2563,7 +2577,7 @@ function handleDmHello(hello, via){
     var e=ensureDM(hello.from);
     if(e){
       if(typeof hello.name==='string' && hello.name.trim()) e.name=hello.name.trim().slice(0,30);
-      if(typeof hello.code==='string' && /^[0-9A-Z]{4,5}$/.test(hello.code)) e.code=hello.code;
+      if(typeof hello.code==='string' && /^[0-9A-Z]{4,5}$/.test(hello.code)){ e.code=hello.code; e.codeProv=!!hello.prov; }
       if(typeof hello.country==='string') e.country=cleanCountryCode(hello.country);
       saveDMs();
       try{ refreshBackgroundSubscriptions(); }catch(err){}
@@ -2666,7 +2680,10 @@ function groupLastMessage(id){
     else if(m.type==='location') text='Location';
     else if(m.type==='sticker') text='Sticker';
     else text=String(m.type||'');
-    return {text:text.slice(0,80), name:String(m.name||'Someone'), ts:(typeof m.ts==='number')?m.ts:0};
+    /* Round 3: carry the undecryptable flag (and type) so the home
+       preview reads "Encrypted message" for a locked first DM
+       instead of the misleading "New message". */
+    return {text:text.slice(0,80), name:String(m.name||'Someone'), ts:(typeof m.ts==='number')?m.ts:0, _undecryptable:!!m._undecryptable, type:m.type||''};
   }catch(e){ return null; }
 }
 /* Boot: an invite link wins over the last-used group, and either
@@ -2957,6 +2974,35 @@ function dmPubFromHash(){
 
 /* ---------- DM registry (localStorage 'gc_dms_v1') ---------- */
 var LS_DMS='gc_dms_v1';   /* [{peerPub, roomId, name, logo, code, country, joinedAt}] — 1-to-1 chats this device has */
+/* Round 3 (3 Dec 2026): ids of MY OWN messages sent in a DM room
+   while the peer's key bundle was unknown — persisted, so a reload
+   does not lose them (the peer is often learned only after one).
+   A first DM message encrypted under the pre-rotation sender key
+   is destroyed by a group join-rotation before the peer ever
+   receives a distribution of it; the re-send in
+   E2EE.resendDmPending heals it once the peer is learned, by
+   re-encrypting it under the current key with the same id. Capped
+   at 20 ids per room; an id is dropped once re-sent, or when the
+   message is gone / is not mine. */
+var LS_DM_PENDING='gc_dm_pending_v1';   /* {roomId: [messageId...]} */
+function dmPendingIds(roomId){
+  try{ var o=JSON.parse(localStorage.getItem(LS_DM_PENDING)||'{}'); var a=o&&o[roomId]; return Array.isArray(a)?a.slice():[]; }catch(e){ return []; }
+}
+function dmPendingSave(roomId, ids){
+  try{
+    var o={}; try{ o=JSON.parse(localStorage.getItem(LS_DM_PENDING)||'{}')||{}; }catch(e2){}
+    if(!ids || !ids.length) delete o[roomId]; else o[roomId]=ids.slice(0,20);
+    localStorage.setItem(LS_DM_PENDING, JSON.stringify(o));
+  }catch(e){}
+}
+function markDmPending(roomId, id){
+  if(!roomId || !id) return;
+  var ids=dmPendingIds(roomId);
+  if(ids.indexOf(id)<0){ ids.push(id); dmPendingSave(roomId, ids); }
+}
+function dropDmPending(roomId, id){
+  dmPendingSave(roomId, dmPendingIds(roomId).filter(function(x){ return x!==id; }));
+}
 function readDMs(){
   try{
     var arr=JSON.parse(localStorage.getItem(LS_DMS)||'null');
@@ -3059,7 +3105,7 @@ function refreshDmProfile(e){
     if(mi){
       if(mi.name && mi.name!=='Someone') e.name=mi.name;
       if(mi.photo) e.logo=mi.photo;
-      if(mi.code) e.code=mi.code;
+      if(mi.code){ e.code=mi.code; e.codeProv=false; }   /* a profile code is the peer's live code, never provisional */
       if(mi.country) e.country=mi.country;
     }
   }catch(err){}
@@ -5859,7 +5905,21 @@ function buildMessageWrap(m, prevDay){
      since shared their country) falls back to the member directory
      — a new message from a profile WITH country data always shows
      its flag; a message whose sender is unknown shows none. */
-  if(!mine) html+='<div class="sender">'+esc(m.name||'Someone')+flagHtml(m.country || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
+  /* Round 3: in a 1-to-1 chat the room IS the sender — a placeholder
+     filed before the peer's hello arrived has no name at all, and a
+     message that raced ahead of the hello is filed as "Someone".
+     Resolve the sender live from the DM peer's entry, so the bubble
+     (and its flag) names the peer even when the stored message
+     cannot. Group messages are untouched. */
+  var _dispName=m.name, _dispCountry=m.country;
+  if(!mine && isDM(currentGroupId) && (!_dispName || _dispName==='Someone')){
+    var _de=dmEntryByRoom(currentGroupId);
+    if(_de){
+      if(_de.name) _dispName=_de.name;
+      if(!_dispCountry && _de.country) _dispCountry=_de.country;
+    }
+  }
+  if(!mine) html+='<div class="sender">'+esc(_dispName||'Someone')+flagHtml(_dispCountry || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
   /* A reply carries its quote with it (replyTo: {id, sender, snippet}),
      so the quoted preview renders even when the original message has
      not loaded yet — e.g. it is outside the windowed list. Tapping
@@ -7464,8 +7524,13 @@ function connectToBroker(index){
       var _slash=topic.indexOf('/');
       if(_slash>0){
         var _room=topic.slice(0, _slash);
-        if(myRoomIds().indexOf(_room)>=0){
-          var _chan=topic.slice(_slash+1).split('/')[0];
+        var _chan=topic.slice(_slash+1).split('/')[0];
+        /* Round 3: same as the Nostr gate — a first DM message can
+           beat the peer's hello here too, so a messages event for a
+           DM-format room is let through to handleBackgroundEvent,
+           whose ensureBackgroundDM validates the room id against
+           the sender before creating any entry. */
+        if(myRoomIds().indexOf(_room)>=0 || (_chan==='messages' && isDMFormat(_room))){
           try{ handleBackgroundEvent(_room, _chan, data, null); }catch(e){}
         }
       }
@@ -7710,7 +7775,15 @@ function handleNostrEvent(ev){
   if(roomTag && roomTag!==TOPIC_BASE){
     var _inboxTag=dmInboxTag();
     if(_inboxTag && roomTag===_inboxTag && chan==='dmhello'){ try{ handleDmHello(data, 'nostr'); }catch(e){} return; }
-    if(myRoomIds().indexOf(roomTag)>=0){ try{ handleBackgroundEvent(roomTag, chan, data, ev); }catch(e){} }
+    /* Round 3: a first DM message can arrive BEFORE the peer's
+       hello (different topics, lossy transports) — the room is not
+       in myRoomIds yet, so the gate below would drop it and the DM
+       would never arrive at all. Let a messages event for a
+       DM-format room through: handleBackgroundEvent's
+       ensureBackgroundDM validates the room id against the sender's
+       pubkey before creating any entry, so a spoofed id creates
+       nothing. */
+    if(myRoomIds().indexOf(roomTag)>=0 || (chan==='messages' && isDMFormat(roomTag))){ try{ handleBackgroundEvent(roomTag, chan, data, ev); }catch(e){} }
     return;
   }
   if(chan==='messages'){
@@ -8677,6 +8750,10 @@ var E2EE = (function(){
            anyone who is NOT the peer keeps the group behaviour
            below (rotate), so this cannot leak the key wider. */
         try{ await sendDistributionTo(b.nostrPub); }catch(e){}
+        /* Round 3: the peer is now known — heal any first messages
+           sent to them before their bundle arrived (their key may
+           have been rotated away since). */
+        try{ resendDmPending(b.nostrPub); }catch(e){}
       }else{
         scheduleJoinRotate();
       }
@@ -8693,6 +8770,11 @@ var E2EE = (function(){
          sender key — e.g. they re-published their bundle after
          missing a distribution. Send it now; no rotation needed. */
       try{ await sendDistributionTo(b.nostrPub); }catch(e){}
+      /* Round 3: same heal as the isNew branch — a re-published
+         bundle from the DM peer means they are (still) here, so any
+         first messages sent while they were unknown go out now
+         under the current key. */
+      try{ resendDmPending(b.nostrPub); }catch(e){}
     }
     drainKeyDist();
     return isNew?'new-member':'refresh';
@@ -8840,6 +8922,12 @@ var E2EE = (function(){
     publishMyBundle();
     if(bundles[data.from]){
       try{ await sendDistributionTo(data.from, true); }catch(e){}
+      /* Round 3: the requester is asking because they hold an
+         undecryptable message from me — if this is the DM with
+         them, re-send any first messages sent while they were
+         unknown, so "Try again" actually heals instead of merely
+         re-delivering a key that cannot open them. */
+      try{ resendDmPending(data.from); }catch(e){}
     }
     return 'answered';
   }
@@ -9041,6 +9129,73 @@ var E2EE = (function(){
     }catch(e){}
   }
 
+  /* Round 3 (3 Dec 2026): re-send my own DM messages that were
+     sent while the peer's key bundle was unknown. The live failure
+     (3 Dec 16:38–16:46): a fresh client receives a GROUP member's
+     bundle while sitting in group X, so ingressKeyBundle's isNew
+     branch schedules a join rotation; the client then opens a DM
+     and sends its first message under the pre-rotation key; the
+     rotation fires ~5s later and DESTROYS that key
+     (remove_sender_key + the persisted copy is deleted), so the
+     peer — who never received a distribution of it — can never
+     decrypt that message, and "Try again" cannot help (the key is
+     gone, not late). The rotation itself is correct for the group;
+     the fix is not to stop it but to heal its victim: once the DM
+     peer's bundle is known, the current key IS distributed to them,
+     so re-encrypt the marked messages under the CURRENT key and
+     re-publish them with the SAME id — the receiver's dedupe
+     replaces the placeholder in place. Only messages in the DM room
+     with this peer, only my own, only the ones marked while the
+     peer was unknown (a bounded persisted list). A group key is
+     never shared with the peer, so the rotation's forward secrecy
+     is intact. Returns how many messages were re-sent. */
+  function resendDmPending(peerPub){
+    try{
+      if(!e2eeOn || !isDM(currentGroupId)) return 0;
+      var e=dmEntryByRoom(currentGroupId);
+      if(!e || e.peerPub!==peerPub) return 0;
+      var ids=dmPendingIds(currentGroupId);
+      if(!ids.length) return 0;
+      var sent=0, roomId=currentGroupId;
+      ids.slice().forEach(function(id){
+        var m=null;
+        for(var i=0;i<messages.length;i++){ if(messages[i].id===id){ m=messages[i]; break; } }
+        if(!m || m.fromId!==myId){ dropDmPending(roomId, id); return; }
+        /* Rebuild the published object from the stored plaintext —
+           same id, same ts, same content — so the receiver replaces
+           the placeholder instead of duplicating it. Media/file
+           fields ride along exactly as the original send published
+           them; the peer is in memberPubs now, so the distribution
+           of the current key rides with it. */
+        var obj={id:m.id, v:1, type:m.type, fromId:myId, name:myName, code:UserCode.code(), country:myCountry||'', ts:m.ts, _room:roomId};
+        if(typeof m.text==='string') obj.text=m.text;
+        if(m.data) obj.data=m.data;
+        if(m.fileName) obj.fileName=m.fileName;
+        if(m.fileSize) obj.fileSize=m.fileSize;
+        if(m.fileType) obj.fileType=m.fileType;
+        if(m.mediaUrl) obj.mediaUrl=m.mediaUrl;
+        if(m.mediaKey) obj.mediaKey=m.mediaKey;
+        if(m.mediaIv) obj.mediaIv=m.mediaIv;
+        if(m.mediaType) obj.mediaType=m.mediaType;
+        if(m.imgW) obj.imgW=m.imgW;
+        if(m.imgH) obj.imgH=m.imgH;
+        if(m.replyTo) obj.replyTo=m.replyTo;
+        if(m.forwardOf) obj.forwardOf=m.forwardOf;
+        if(m.poll) obj.poll=m.poll;
+        if(m.viewOnce) obj.viewOnce=m.viewOnce;
+        if(m.lat) obj.lat=m.lat;
+        if(m.lng) obj.lng=m.lng;
+        if(m.title) obj.title=m.title;
+        if(m.location) obj.location=m.location;
+        if(m.description) obj.description=m.description;
+        if(m.event) obj.event=m.event;
+        sendEncrypted(obj, T_MSG, 'messages').then(function(ok){ if(ok) dropDmPending(roomId, id); });
+        sent++;
+      });
+      return sent;
+    }catch(err){ return 0; }
+  }
+
   /* ---------- retry queue: keys often arrive after the message ----------
      An envelope whose sender key has not arrived yet waits up to 60s
      (4 × 15s). A fresh key distribution drains the queue at once.
@@ -9227,7 +9382,7 @@ var E2EE = (function(){
     decryptHostedBlob: decryptHostedBlob, ensureDecryptedUrl: ensureDecryptedUrl,
     rotateSenderKey: rotateSenderKey, publishMyBundle: publishMyBundle,
     onTransportReady: onTransportReady, requestKeys: requestKeys, ingressKeyReq: ingressKeyReq,
-    retryStoredUndecryptable: retryStoredUndecryptable,
+    retryStoredUndecryptable: retryStoredUndecryptable, resendDmPending: resendDmPending,
     safetyNumber: safetyNumber, fingerprint: fingerprint, confirmIdentity: confirmIdentity,
     retryFailed: retryFailed,
     isBooted: isBooted, isFailed: isFailed, needsReload: needsReload, myPubHex: myPubHex,
@@ -10199,6 +10354,18 @@ function sendMessage(m, opts){
      history even if the profile event is missed. */
   m.code=UserCode.code(); m.country=myCountry||'';
   m._room=currentGroupId;   /* multi-group: the room this message belongs to (outbox + pending queues) */
+  /* Round 3 (3 Dec 2026): a first DM message sent before the peer's
+     key bundle is known is encrypted under a sender key that a group
+     join-rotation can destroy before the peer ever receives a
+     distribution of it — and then it can never decrypt. Remember it
+     (persisted), so E2EE.resendDmPending re-sends it under the
+     current key once the peer is learned. */
+  try{
+    if(e2eeOn && isDM(m._room) && typeof E2EE!=='undefined' && E2EE.members){
+      var _pe=dmEntryByRoom(m._room);
+      if(_pe && _pe.peerPub && !E2EE.members()[_pe.peerPub]) markDmPending(m._room, m.id);
+    }
+  }catch(e){}
   stampExpiry(m);   /* disappearing-messages timer: new messages carry their expiry (notices and View Once exempt) */
   /* A reply in progress attaches to whatever is sent next — text,
      photo, video, file or voice note — and clears the reply bar.

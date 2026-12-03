@@ -149,6 +149,17 @@ async function main() {
   check('h6 searching with no match shows no rows', homeRows(homeApp).length === 0);
   hctx.$('homeSearchInput').value = '';
   hctx.renderHomeList();
+  check('hr4f a search with no match says so — it never claims "no chats yet" while chats exist',
+    (() => {
+      hctx.$('homeSearchInput').value = 'zzzz';
+      hctx.renderHomeList();
+      const note = hctx.$('homeEmptyNote');
+      const saysNoMatch = note && note.style.display !== 'none' && note.textContent.indexOf('No chats or people match') >= 0 && note.textContent.indexOf('zzzz') >= 0;
+      hctx.$('homeSearchInput').value = '';
+      hctx.renderHomeList();
+      const restored = note && note.textContent.indexOf('No chats yet') >= 0;
+      return saysNoMatch && restored;
+    })());
   /* Dec 2026 redesign: the big top buttons are gone — "New group"
      and "New chat" live in a small menu above the bottom + button. */
   check('hr1a the big top "New group" / "New chat" buttons are gone; both actions live in the FAB menu',
@@ -235,6 +246,47 @@ async function main() {
       const d = jpegDims(buf);
       return !!d && d.w === 1200 && d.h === 630 && buf.length < 300 * 1024;
     })());
+
+  /* Dec 2026 DM timer fix: the 1-to-1 info dialog showed the wrong
+     disappearing-messages timer (live 4 Dec 2026: the dialog said
+     Off while the DM was on 7 days), because a peer's timer change
+     made while I was in another room never reached that DM room's
+     saved meta, and the dialog rendered once from the stale
+     in-memory value. */
+  const tim = makeMember();
+  const tom = makeMember();
+  check('dt3a Tim and Tom boot E2EE', (await bootMember(tim)) === true && (await bootMember(tom)) === true);
+  const timDmId = tim.ctx.dmRoomId(tim.pub, tom.pub);
+  tim.ctx.switchDM(tom.pub);
+  /* The peer set a 7-day timer while Tim was elsewhere: the saved
+     meta for the DM carries it, but the in-memory value is Off
+     (the stale-save case the live bug showed). */
+  const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+  tim.ctx.localStorage.setItem('gc_meta_v1:' + timDmId, JSON.stringify({
+    ts: 2000, disappear: WEEK_MS, disappearTs: 2000,
+  }));
+  tim.ctx.disappearMs = 0;
+  tim.ctx.lastDisappearTs = 2000;
+  tim.ctx.renderDmInfo();
+  check('dt3b the DM info dialog shows the DM room\'s own saved timer (7 days), not the stale in-memory Off',
+    tim.ctx.$('dmDisappearSelect').value === String(WEEK_MS));
+  /* With the dialog open, a timer meta landing for this DM refreshes
+     the combobox instead of leaving it frozen at the open-time value.
+     (The select is set to 7 days up front on purpose: the check only
+     proves the refresh if the meta moves it to something else.) */
+  tim.ctx.$('dmInfoModalBg').classList.add('open');
+  tim.ctx.disappearMs = WEEK_MS;
+  tim.ctx.lastDisappearTs = 2000;
+  tim.ctx.$('dmDisappearSelect').value = String(WEEK_MS);
+  tim.ctx.applyMeta({ disappear: 0, disappearTs: 3000, ts: 3000 });
+  check('dt4a a timer meta applied while the DM info dialog is open refreshes the combobox',
+    tim.ctx.$('dmDisappearSelect').value === '0' && tim.ctx.disappearMs === 0);
+  /* ...and with the dialog closed, a timer meta does NOT touch it. */
+  tim.ctx.$('dmInfoModalBg').classList.remove('open');
+  tim.ctx.$('dmDisappearSelect').value = String(WEEK_MS);
+  tim.ctx.applyMeta({ disappear: WEEK_MS, disappearTs: 4000, ts: 4000 });
+  check('dt4b with the dialog closed, a timer meta does NOT touch the combobox',
+    tim.ctx.$('dmDisappearSelect').value === String(WEEK_MS) && tim.ctx.disappearMs === WEEK_MS);
 
   // ------------------------------------------------ home: unread counts
   // The seeded X message is unread (never opened). Opening X marks it read.

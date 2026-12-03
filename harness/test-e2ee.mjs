@@ -217,10 +217,21 @@ alice.ctx.renderE2EESection();
 const e2eeHtml = alice.ctx.$('e2eeSection').innerHTML || '';
 check('e9a Group info shows the encrypted room state',
   e2eeHtml.includes('end-to-end encrypted'));
-check('e9b Group info shows a safety number for a known member',
-  e2eeHtml.includes('Safety numbers') && /\d{5} \d{5}/.test(e2eeHtml));
-check('e9c Group info offers a copy button for the number',
-  e2eeHtml.includes('Copy number'));
+/* Dec 2026 redesign: Group info no longer lists per-member safety
+   numbers (Copy/Confirm live in a 1-to-1 chat's info instead). */
+check('e9b Group info shows NO per-member safety number any more (no digits, no Copy button)',
+  !/\d{5} \d{5}/.test(e2eeHtml) && !e2eeHtml.includes('Copy number') && !e2eeHtml.includes('Confirmed'));
+check('e9c the 1-to-1 chat info still shows the safety number (compare it with the other person)',
+  (() => {
+    const back = alice.ctx.currentGroupId;
+    alice.ctx.switchDM(bob.pub);
+    alice.ctx.openDmInfo();
+    const dmHtml = alice.ctx.$('dmE2eeSection').innerHTML || '';
+    const ok = dmHtml.includes('Safety number') && /\d{60}/.test(dmHtml);
+    alice.ctx.switchGroup(back);   /* restore the group room for the checks below */
+    alice.ctx.showChatView();
+    return ok;
+  })());
 
 // --- 10. Side channels are encrypted too --------------------------------------
 const targetMsg = bob.ctx.messages.find((m) => m.text === 'hello encrypted, this is secret');

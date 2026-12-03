@@ -904,10 +904,15 @@ async function main() {
   const grFirstId = grFirstEnv.id, grFirstDist = grFirstEnv.dist;
   check('gr1a the first message is encrypted under the pre-rotation key',
     grFirstDist === grDist0 && !!grFirstDist, 'dist0=' + grDist0 + ' firstDist=' + grFirstDist);
-  const grPending = JSON.parse(grBob.app.ls('gc_dm_pending_v1') || '{}');
-  check('gr1b a DM message sent while the peer is unknown is marked for re-send',
-    Array.isArray(grPending[grDmId]) && grPending[grDmId].indexOf(grFirstId) >= 0,
-    JSON.stringify(grPending));
+  /* Round 5: the peer's bundle now survives the DM switch (see
+     E2EE.onRoomSwitch), so the first message's distribution goes out
+     WITH it — the peer is not "unknown" at send time any more, and
+     no pending mark is needed. The re-send is still covered by the
+     true-first-contact check gr5b below. */
+  const grKdAtSend = grBob.out.filter((it) => it.topic === grDmId + '/keydist' && it.obj && it.obj.to === grAlice.pub && it.obj.dist === grFirstDist);
+  check('gr1b the first message is distributed to the peer at send time (bundle survived the DM switch)',
+    grKdAtSend.length >= 1,
+    'keydists=' + JSON.stringify(grBob.out.filter((it) => it.topic === grDmId + '/keydist').map((it) => ({ to: (it.obj.to || '').slice(0, 8), dist: it.obj.dist }))));
   // The rotation fires (~5s after the bundle): the key is destroyed.
   grBob.app.tick(5000); await grBob.app.flush();
   check('gr1c the join rotation changed the sender key between message 1 and message 2',
@@ -938,10 +943,10 @@ async function main() {
   check('gr1e learning the peer distributes the current key (not the destroyed one)',
     grKd.length >= 1 && grKd.some((k) => k.obj.dist === grBob.ctx.E2EE._debug.distId()),
     'sent=' + grKd.map((k) => k.obj.dist).join(',') + ' current=' + grBob.ctx.E2EE._debug.distId());
-  check('gr1f the first message is re-sent under the current key with the same id',
-    grResent.length >= 1 && grResent.some((it) => it.obj.dist === grBob.ctx.E2EE._debug.distId()),
+  check('gr1f the first message needed no re-send — its original distribution (gr1b) healed it',
+    grResent.length === 0,
     'resent=' + JSON.stringify(grResent.map((it) => ({ id: it.obj.id, dist: it.obj.dist }))));
-  check('gr1g the pending mark clears once the message is re-sent',
+  check('gr1g no pending mark remains for the first message (none was needed — see gr1b)',
     !grPendingAfter[grDmId] || grPendingAfter[grDmId].length === 0,
     JSON.stringify(grPendingAfter));
   // The keydist arrives at Alice first, then the re-sent message: the placeholder heals.
@@ -961,6 +966,20 @@ async function main() {
     grStored.some((m) => m.id === grFirstId && m.text === 'first dm — destroyed key' && m._e2ee === true) &&
     !grStored.some((m) => m.id === grFirstId && m._undecryptable === true),
     JSON.stringify(grStored));
+  // Round 5 (a): the healed message must RENDER in the chat view, not
+  // just land in storage. The stub was filed with the envelope's ts
+  // and the healed message carries the original send time, so the
+  // replace re-inserts at a new position — the old code dropped
+  // windowEnd by one and never restored it, leaving a one-message
+  // room rendering EMPTY (live 3 Dec 18:02-18:10: the placeholder
+  // vanished and the chat stayed empty ~8 min while the home preview
+  // showed the real text). NOTE: no renderAll() here on purpose — it
+  // re-syncs windowEnd and would mask the bug; the heal path itself
+  // must leave the DOM right.
+  const grBubble = bubble(grAlice.ctx, grFirstId);
+  check('gr5a the healed first message renders in the chat view (not just in storage)',
+    !!grBubble && grBubble.textContent.includes('first dm — destroyed key'),
+    'bubble=' + (grBubble ? grBubble.textContent.slice(0, 80) : 'NONE') + ' windowEnd=' + grAlice.ctx.windowEnd + ' msgs=' + grAlice.ctx.messages.length);
   // And a second message after the exchange reads as before.
   grBob.ctx.sendMessage({ type: 'text', text: 'second dm — after the exchange' });
   grBob.app.tick(10); await grBob.app.flush();
@@ -971,6 +990,62 @@ async function main() {
   check('gr1h the second message still reads (no regression)',
     grStored2.some((m) => m.text === 'second dm — after the exchange' && m._e2ee === true),
     JSON.stringify(grStored2));
+
+  // ------------------------------------------------ Round 5 (gr5b): the re-send still covers TRUE first contact
+  // gr1's destroyed-key flow no longer needs the re-send (F2: the
+  // peer's bundle survives the DM switch, so the distribution goes
+  // out with the first message). But when the peer's bundle genuinely
+  // never arrived before the send, the message is still marked
+  // pending and re-sent once the bundle is learned — that is the
+  // round-3 mechanism, and this is its coverage.
+  const fcAlice = makeMember();
+  const fcBob = makeMember();
+  check('gr5b0 the first-contact pair boots E2EE', (await bootMember(fcAlice)) === true && (await bootMember(fcBob)) === true);
+  const fcDmId = fcAlice.ctx.dmRoomId(fcAlice.pub, fcBob.pub);
+  // Bob has NEVER seen Alice's bundle. He opens the DM and sends.
+  fcBob.ctx.switchDM(fcAlice.pub);
+  fcBob.ctx.sendMessage({ type: 'text', text: 'first contact dm' });
+  fcBob.app.tick(10); await fcBob.app.flush();
+  const fcFirstEnv = takeOut(fcBob, fcDmId + '/messages').pop().obj;
+  const fcFirstId = fcFirstEnv.id;
+  const fcPending = JSON.parse(fcBob.app.ls('gc_dm_pending_v1') || '{}');
+  check('gr5b1 a DM sent with the peer genuinely unknown is marked for re-send',
+    Array.isArray(fcPending[fcDmId]) && fcPending[fcDmId].indexOf(fcFirstId) >= 0,
+    JSON.stringify(fcPending));
+  // Alice receives the hello + the message, opens the DM, files a placeholder.
+  const fcHello = { v: 1, from: fcBob.pub, fromId: fcBob.ctx.myId, name: fcBob.ctx.myName, code: 'BOB1', country: 'in', room: fcDmId, ts: fcAlice.ctx.Date.now() };
+  await fcAlice.ctx.handleNostrEvent(nostrEvFor(fcAlice.ctx, 'dm-inbox-' + fcAlice.pub.slice(0, 24), 'dmhello', fcHello, fcBob.sk));
+  await fcAlice.app.flush();
+  await fcAlice.ctx.handleNostrEvent(nostrEvFor(fcAlice.ctx, fcDmId, 'messages', fcFirstEnv, fcBob.sk));
+  await fcAlice.app.flush();
+  fcAlice.ctx.switchDM(fcBob.pub);
+  await fcAlice.app.flush();
+  for (let i = 0; i < 4; i++) { fcAlice.app.tick(15000); await fcAlice.app.flush(); }
+  const fcStub = JSON.parse(fcAlice.app.ls('gc_msgs_v1:' + fcDmId) || '[]');
+  check('gr5b2 the first-contact message is a filed placeholder at Alice',
+    fcStub.some((m) => m.id === fcFirstId && m._undecryptable === true && m.text === ''),
+    JSON.stringify(fcStub));
+  // Alice's bundle reaches Bob (foreground, DM room): he learns the peer and re-sends.
+  const fcAliceDmBundle = takeOut(fcAlice, fcDmId + '/keybundle')[0];
+  await fcBob.ctx.E2EE.ingressKeyBundle(fcAliceDmBundle.obj, 'mqtt');
+  await fcBob.app.flush();
+  const fcResent = takeOut(fcBob, fcDmId + '/messages').filter((it) => it.obj && it.obj.id === fcFirstId);
+  check('gr5b3 the first-contact message is re-sent under the current key with the same id',
+    fcResent.length >= 1,
+    'resent=' + JSON.stringify(fcResent.map((it) => it.obj.id)));
+  // The keydist + re-sent message arrive at Alice: the placeholder heals in the chat view.
+  const fcBobDmBundle = takeOut(fcBob, fcDmId + '/keybundle')[0];
+  await fcAlice.ctx.E2EE.ingressKeyBundle(fcBobDmBundle.obj, 'mqtt');
+  await fcAlice.app.flush();
+  const fcKd = takeOut(fcBob, fcDmId + '/keydist').filter((k) => k.obj && k.obj.to === fcAlice.pub);
+  for (const k of fcKd) await fcAlice.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+  await fcAlice.app.flush();
+  for (const r of fcResent) await fcAlice.ctx.handleNostrEvent(nostrEvFor(fcAlice.ctx, fcDmId, 'messages', r.obj, fcBob.sk));
+  await fcAlice.app.flush();
+  const fcBubble = bubble(fcAlice.ctx, fcFirstId);
+  check('gr5b4 the first-contact message renders readable in the chat view after the re-send',
+    !!fcBubble && fcBubble.textContent.includes('first contact dm'),
+    'bubble=' + (fcBubble ? fcBubble.textContent.slice(0, 80) : 'NONE'));
 
   // ------------------------------------------------ DM code: provisional vs reserved (live 3 Dec 2026)
   // B's own header showed its code as PKYL; A's DM entry for the
@@ -1270,6 +1345,124 @@ async function main() {
   const b3 = bubble(fctx, 'f3');
   check('f3 a message whose sender has no country shows no flag',
     !!b3 && !b3.innerHTML.includes('flags.svg#flag-'));
+
+  // ------------------------------------------------ Round 5 (3 Dec 2026): DM regression + picker re-render
+  // Live 18:02-18:10 on the round-4 build: a first DM arrived as a
+  // placeholder, VANISHED, and only rendered ~8 min later; an invite
+  // DM sent after a room switch never arrived at all; and the Add
+  // members picker re-offered a current member after every send.
+  // (b) a DM publish that fails on BOTH legs is queued, not ticked.
+  const obAlice = makeMember();
+  check('r5b0 the outbox pair boots E2EE', (await bootMember(obAlice)) === true);
+  const obDmId = obAlice.ctx.dmRoomId(obAlice.pub, 'ee'.repeat(32));
+  obAlice.ctx.switchDM('ee'.repeat(32));
+  await obAlice.app.flush();
+  // Both legs down: MQTT disconnected AND a Nostr pool that exists but never ACKs.
+  takeTransportsDown(obAlice);
+  obAlice.ctx.nostrPool = {};
+  obAlice.ctx.nostrPublish = (chan, obj) => { obAlice.out.push({ via: 'nostr', chan, obj }); return Promise.resolve(false); };
+  obAlice.out.length = 0;
+  obAlice.ctx.sendMessage({ type: 'text', text: 'outbox test dm' });
+  obAlice.app.tick(10); await obAlice.app.flush();
+  const obMsg = obAlice.ctx.messages.find((m) => m.text === 'outbox test dm');
+  check('r5b1 a DM sent with MQTT down and Nostr failing is NOT ticked sent (no false ✓✓)',
+    !!obMsg && obMsg.pending === true,
+    'pending=' + (obMsg && obMsg.pending) + ' outbox=' + obAlice.ctx.outbox.length);
+  check('r5b2 the failed DM is queued in the outbox (not silently lost)',
+    obAlice.ctx.outbox.some((m) => m.text === 'outbox test dm'),
+    'outbox=' + JSON.stringify(obAlice.ctx.outbox.map((m) => m.text)));
+  check('r5b3 nothing left the device on the MQTT leg while it was down',
+    !obAlice.out.some((it) => it.via === 'mqtt'),
+    'out=' + JSON.stringify(obAlice.out.map((it) => it.topic || it.chan)));
+  // The Nostr leg alone still counts: MQTT down, Nostr ACKs.
+  obAlice.ctx.nostrPublish = (chan, obj) => { obAlice.out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+  obAlice.ctx.sendMessage({ type: 'text', text: 'nostr-only test dm' });
+  obAlice.app.tick(1100); await obAlice.app.flush();
+  const obMsg2 = obAlice.ctx.messages.find((m) => m.text === 'nostr-only test dm');
+  check('r5b4 MQTT down but Nostr ACKing still sends (the Nostr leg counts)',
+    !!obMsg2 && obMsg2.pending === false, 'pending=' + (obMsg2 && obMsg2.pending));
+  // The transport comes back: the queued message goes out.
+  bringMqttUp(obAlice);
+  obAlice.ctx.flushOutbox();
+  await obAlice.app.flush();
+  check('r5b5 the queued DM leaves on the MQTT leg once the transport is back',
+    obAlice.out.some((it) => it.via === 'mqtt' && it.topic === obDmId + '/messages'),
+    'out=' + JSON.stringify(obAlice.out.map((it) => it.topic || it.chan)));
+  check('r5b6 the outbox is empty after the flush',
+    !obAlice.ctx.outbox.some((m) => m.text === 'outbox test dm'),
+    'outbox=' + JSON.stringify(obAlice.ctx.outbox.map((m) => m.text)));
+
+  // (c) the picker never re-offers a current member after an invite send.
+  const r5cApp = loadApp();
+  const r5cctx = r5cApp.ctx;
+  const r5cgid = r5cctx.createGroup('Add Test', '');
+  const P_ID = 'peer-dev-9', P_PUB = 'dd'.repeat(32), P_SK = generateSecretKey();
+  const Q_ID = 'peer-dev-8', Q_PUB = 'cc'.repeat(32);
+  // P is a DM contact AND a member of this group (presence heartbeat).
+  // The hello carries P's name/code into the DM entry — without it the
+  // picker row would read "Someone" and the check below could not tell
+  // an offered member from an absent one (live, B had sent a hello).
+  r5cctx.switchDM(P_PUB);
+  await r5cApp.flush();
+  await r5cctx.handleNostrEvent(nostrEvFor(r5cctx, 'dm-inbox-' + r5cctx.myNostrPub().slice(0, 24), 'dmhello',
+    { v: 1, from: P_PUB, fromId: P_ID, name: 'BrightHeron', code: 'LQE9', country: 'in', room: r5cctx.dmRoomId(r5cctx.myNostrPub(), P_PUB), ts: r5cctx.Date.now() }, P_SK));
+  await r5cApp.flush();
+  r5cctx.switchGroup(r5cgid);
+  await r5cApp.flush();
+  await r5cctx.handleNostrEvent(nostrEvFor(r5cctx, r5cgid, 'presence',
+    { id: P_ID, name: 'BrightHeron', code: 'LQE9', country: 'in', pub: P_PUB, ts: r5cctx.Date.now() }, P_SK));
+  await r5cApp.flush();
+  check('r5c0 the presence heartbeat records the member in the persisted seen set',
+    (function () { try { const o = JSON.parse(r5cApp.ls('gc_members_seen_v1') || '{}'); return Array.isArray(o[r5cgid]) && o[r5cgid].indexOf(P_ID) >= 0; } catch (e) { return false; } })(),
+    'seen=' + (r5cApp.ls('gc_members_seen_v1') || 'NONE'));
+  r5cctx.renderAddPeople();
+  check('r5c1 the picker does not offer a current member (before any send)',
+    !r5cctx.$('addPeopleSection').innerHTML.includes('BrightHeron'));
+  // Invite a different, DM-only contact — the flow switches rooms and back.
+  r5cctx.peers[Q_ID] = { name: 'QuietFox', lastSeen: r5cctx.Date.now(), code: 'QFOX', country: 'us', photo: '' };
+  r5cctx.E2EE.noteMemberPub(Q_ID, Q_PUB);
+  r5cctx.inviteMemberToGroup(Q_ID, Q_PUB);
+  await r5cApp.flush();
+  r5cctx.switchGroup(r5cgid);
+  await r5cApp.flush();
+  r5cctx.renderAddPeople();
+  check('r5c2 the picker still does not offer the member after an invite send (post-send re-render)',
+    !r5cctx.$('addPeopleSection').innerHTML.includes('BrightHeron'),
+    r5cctx.$('addPeopleSection').innerHTML.slice(0, 300));
+  check('r5c3 the invited contact is still listed as invited after the switch back',
+    r5cctx.$('addPeopleSection').innerHTML.includes('QuietFox'),
+    r5cctx.$('addPeopleSection').innerHTML.slice(0, 300));
+
+  // (d) sendGroupInvite publishes to the DM room only (live 3 Dec:
+  // the recipient reported seeing the invite text inside the group;
+  // the sender saw no such message — verify the publish targets).
+  const dAlice = makeMember();
+  check('r5d0 the invite-target pair boots E2EE', (await bootMember(dAlice)) === true);
+  const dgid = dAlice.ctx.createGroup('Add Test', '');
+  const D_PUB = 'dd'.repeat(32);
+  dAlice.ctx.peers['peer-dev-9'] = { name: 'Invitee', lastSeen: dAlice.ctx.Date.now(), code: 'INV1', country: 'in', photo: '' };
+  dAlice.ctx.E2EE.noteMemberPub('peer-dev-9', D_PUB);
+  dAlice.out.length = 0;
+  const dInvited = dAlice.ctx.sendGroupInvite('peer-dev-9', D_PUB, dgid, true);
+  dAlice.app.tick(10); await dAlice.app.flush();
+  const dDmId = dAlice.ctx.dmRoomId(dAlice.pub, D_PUB);
+  check('r5d1 sendGroupInvite opens the DM and sends the invite there',
+    dInvited === true && dAlice.ctx.currentGroupId === dDmId,
+    'invited=' + dInvited + ' room=' + dAlice.ctx.currentGroupId);
+  check('r5d2 the invite is published to the DM room (MQTT topic carries the DM id)',
+    dAlice.out.some((it) => it.via === 'mqtt' && it.topic === dDmId + '/messages'),
+    'out=' + JSON.stringify(dAlice.out.map((it) => it.topic || it.chan)));
+  check('r5d3 the invite is NEVER published to the group room',
+    !dAlice.out.some((it) => it.via === 'mqtt' && it.topic && it.topic.indexOf(dgid + '/') === 0),
+    'out=' + JSON.stringify(dAlice.out.map((it) => it.topic || it.chan)));
+  dAlice.ctx.switchGroup(dgid);
+  check('r5d4 the invite text is in the DM thread, not the group thread',
+    (function () {
+      const dmMsgs = JSON.parse(dAlice.app.ls('gc_msgs_v1:' + dDmId) || '[]');
+      const gMsgs = dAlice.ctx.messages;
+      return dmMsgs.some((m) => m.type === 'text' && String(m.text || '').includes('#g=' + dgid)) &&
+        !gMsgs.some((m) => m.type === 'text' && String(m.text || '').includes('#g=' + dgid) && m.fromId === dAlice.ctx.myId);
+    })());
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) console.log('Failures:\n - ' + failures.join('\n - '));

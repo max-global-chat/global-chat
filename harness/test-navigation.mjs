@@ -8,6 +8,7 @@
 // Back from any overlay never leaves the app on a dead screen.
 // Run with: node test-navigation.mjs   (exit 0 = all checks pass)
 import { loadApp } from './harness.mjs';
+import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -457,6 +458,42 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   const settingsBtnTexts = ctx.$('settingsView').querySelectorAll('button').map((b) => b.textContent);
   check('d16 Settings has no group name/logo control anywhere',
     settingsBtnTexts.every((t) => t.indexOf('Edit name') === -1 && t.toLowerCase().indexOf('logo') === -1));
+  /* Dec 2026 redesign: Settings gains a Help section (in-app, true
+     to this app) and Invite friends (share the group link). Every
+     option is real — the invite buttons are wired, not decoration.
+     NOTE: the harness stub never parses the static settings HTML
+     into its DOM (only ids resolve), so the section CONTENT is
+     checked against the source; the buttons are checked live. */
+  check('hr5a Settings has a Help section with in-app answers (no account, 30-day expiry, locked messages)',
+    (() => {
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      return src.includes('<div class="settings-label">Help</div>') &&
+        src.includes('There is no account') && src.includes('Messages disappear 30 days') &&
+        src.includes('A message is locked?') && src.includes('How do I add someone to a group?') &&
+        src.includes('Why no phone number?');
+    })());
+  check('hr5b Settings has an Invite friends section with the group link filled in',
+    !!ctx.$('settingsInviteSection') && !!ctx.$('settingsInviteLink') &&
+    ctx.$('settingsInviteLink').textContent === ctx.inviteLinkFor('max-global-chat-v1'));
+  check('hr5c the "Copy link" button copies the invite link (toast confirms)',
+    (() => {
+      ctx.$('settingsInviteCopyBtn').click();
+      return ctx.$('toast').textContent === 'Invite link copied';
+    })());
+  check('hr5d the "Share invite link" button is wired (falls back to copy when native share is absent)',
+    (() => {
+      ctx.$('toast').textContent = '';
+      ctx.$('settingsInviteBtn').click();
+      return ctx.$('toast').textContent === 'Invite link copied';
+    })());
+  check('hr5e the six original sections are all still present alongside Help + Invite',
+    (() => {
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      /* Profile has no label div — it is the profile row button. */
+      return src.includes('id="settingsProfileRow"') &&
+        ['Notifications', 'Chats', 'Privacy &amp; security', 'Storage', 'About', 'Help', 'Invite friends']
+          .every((l) => src.includes('<div class="settings-label">' + l + '</div>'));
+    })());
 }
 
 // ------------------------------------------------ TRACK D: profile edit + safety numbers stack on Settings
@@ -477,11 +514,38 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   check('d19 after saving, Back returns to Settings (not home)',
     settingsOpen(ctx) && overlay(ctx) === 'settings' && !ctx.$('myNameModalBg').classList.contains('open'));
   ctx.$('settingsSafetyBtn').click();
-  check('d20 Safety numbers opens Group info on top of Settings',
-    metaOpen(ctx) && overlay(ctx) === 'groupinfo');
+  /* Dec 2026 redesign: Group info no longer lists safety numbers,
+     so with no 1-to-1 chat yet this explains where they live instead
+     of opening Group info (which would be a dead end). */
+  check('d20 Safety numbers with no 1-to-1 chat yet explains where they live (no dead-end Group info)',
+    !metaOpen(ctx) && settingsOpen(ctx) && overlay(ctx) === 'settings' &&
+    ctx.$('toast').textContent.indexOf('No 1-to-1 chats yet') === 0);
   ctx.history.back();
-  check('d21 Back from Group info returns to Settings',
-    settingsOpen(ctx) && overlay(ctx) === 'settings' && !metaOpen(ctx));
+  check('d21 Back from Settings returns to the home list',
+    !settingsOpen(ctx) && ctx.currentView === 'home');
+}
+
+// ------------------------------------------------ TRACK D: Safety numbers with a DM opens that chat's info
+{
+  const app = navApp();
+  const ctx = app.ctx;
+  const PEER = 'ab'.repeat(32);
+  ctx.switchDM(PEER);
+  check('d20b setup: a 1-to-1 chat exists and is the most recent DM',
+    ctx.isDM(ctx.currentGroupId) && ctx.homeChats().some((c) => c.kind === 'dm' && c.peerPub === PEER));
+  ctx.switchGroup('max-global-chat-v1');
+  ctx.showHome();
+  ctx.$('homeSettingsBtn').click();
+  ctx.$('settingsSafetyBtn').click();
+  check('d20c Safety numbers with a 1-to-1 chat opens that chat\'s info (DM info, not Group info)',
+    ctx.$('dmInfoModalBg').classList.contains('open') && overlay(ctx) === 'dminfo' &&
+    ctx.isDM(ctx.currentGroupId) && !metaOpen(ctx));
+  ctx.history.back();
+  check('d20d Back from the DM info returns to Settings (one step — the room switch from Settings adds no chat entry)',
+    !ctx.$('dmInfoModalBg').classList.contains('open') && settingsOpen(ctx) && overlay(ctx) === 'settings');
+  ctx.history.back();
+  check('d20e one more Back returns to the home list',
+    !settingsOpen(ctx) && ctx.currentView === 'home');
 }
 
 // ------------------------------------------------ TRACK D: storage counts + About are real, not invented

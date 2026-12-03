@@ -66,6 +66,16 @@ function takeOut(m, topic) {
 function homeRows(app) {
   return Array.from(app.doc.getElementById('homeList').querySelectorAll('.chat-row'));
 }
+/* JPEG dimensions without a decoder: scan for the SOF0/SOF2 marker
+   (0xFFC0/0xFFC2) and read the big-endian height/width after it. */
+function jpegDims(buf) {
+  for (let i = 2; i < buf.length - 9; i++) {
+    if (buf[i] === 0xFF && (buf[i + 1] === 0xC0 || buf[i + 1] === 0xC2)) {
+      return { h: (buf[i + 5] << 8) | buf[i + 6], w: (buf[i + 7] << 8) | buf[i + 8] };
+    }
+  }
+  return null;
+}
 // A member's transports taken DOWN (the fresh #d= deep-link boot):
 // the MQTT publish stub mirrors the real guard (false while
 // disconnected) and the Nostr publish resolves false while the pool
@@ -112,6 +122,7 @@ async function main() {
   const msgX = textMsg(null, 'mx1', 'hello in X', 'peer1', { ts: 1793000000000, name: 'PeerOne' });
   const msgG = textMsg(null, 'mg1', 'hello in Test Group', 'peer2', { ts: 1793000001000, name: 'PeerTwo' });
   const homeApp = loadApp({
+    withDocumentEvents: true,
     seedLocalStorage: {
       gc_msgs_v1: [msgX],
       'gc_msgs_v1:gc-testgroup1': [msgG],
@@ -138,11 +149,91 @@ async function main() {
   check('h6 searching with no match shows no rows', homeRows(homeApp).length === 0);
   hctx.$('homeSearchInput').value = '';
   hctx.renderHomeList();
-  check('h7 a prominent "New group" button is on the home page (not buried in a menu)',
+  /* Dec 2026 redesign: the big top buttons are gone — "New group"
+     and "New chat" live in a small menu above the bottom + button. */
+  check('hr1a the big top "New group" / "New chat" buttons are gone; both actions live in the FAB menu',
     (() => {
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-      return src.includes('id="homeNewGroupBtn"') && src.includes('New group</button>') &&
-        src.includes('id="homeFab"') && src.includes('aria-label="New chat"');
+      return !src.includes('id="homeNewGroupBtn"') && !src.includes('id="homeNewChatBtn"') &&
+        !src.includes('id="homeActions"') &&
+        src.includes('id="homeFabMenu"') && src.includes('id="homeFabNewGroupBtn"') &&
+        src.includes('id="homeFabNewChatBtn"') && src.includes('aria-label="New chat or group"');
+    })());
+  check('hr1b tapping the + button opens the menu (the two options are wired — see hr1c/hr1d)',
+    (() => {
+      hctx.$('homeFab').click();
+      return hctx.$('homeFabMenu').classList.contains('open');
+    })());
+  check('hr1c tapping "New chat" in the menu closes it and opens the new-chat picker',
+    (() => {
+      hctx.$('homeFabNewChatBtn').click();
+      return !hctx.$('homeFabMenu').classList.contains('open') &&
+        hctx.$('newChatModalBg').classList.contains('open');
+    })());
+  hctx.$('newChatCloseBtn').click();
+  check('hr1d tapping "New group" in the menu opens the picker with the group-name field focused',
+    (() => {
+      hctx.$('homeFab').click();
+      hctx.$('homeFabNewGroupBtn').click();
+      return !hctx.$('homeFabMenu').classList.contains('open') &&
+        hctx.$('newChatModalBg').classList.contains('open') &&
+        homeApp.doc.activeElement === hctx.$('ncGroupName');
+    })());
+  hctx.$('newChatCloseBtn').click();
+  check('hr1e tapping anywhere else closes the FAB menu',
+    (() => {
+      hctx.$('homeFab').click();
+      if (!hctx.$('homeFabMenu').classList.contains('open')) return false;
+      homeApp.doc.dispatchEvent({ type: 'click', target: homeApp.doc.getElementById('app') });
+      return !hctx.$('homeFabMenu').classList.contains('open');
+    })());
+
+  /* Dec 2026 redesign: home search finds a 4-char code instantly,
+     including known people who have no chat entry yet. */
+  hctx.Profiles._map['peer-dev-9'] = { id: 'peer-dev-9', name: 'SearchPerson', code: 'SRCH', codeProv: false, country: 'in', photo: '', ts: 1793000000000 };
+  hctx.$('homeSearchInput').value = 'srch';
+  hctx.renderHomeList();
+  check('hr4a typing a member\'s 4-char code shows them at once (no chat entry needed)',
+    homeRows(homeApp).some((r) => r.textContent.includes('SearchPerson') && r.textContent.includes('SRCH')));
+  check('hr4b the code search is case-insensitive (lowercase query matches the stored code)',
+    homeRows(homeApp).some((r) => r.getAttribute('data-kind') === 'person' && r.textContent.includes('SRCH')));
+  hctx.$('homeSearchInput').value = 'searchperson';
+  hctx.renderHomeList();
+  check('hr4c searching by display name finds the same person',
+    homeRows(homeApp).some((r) => r.getAttribute('data-kind') === 'person' && r.textContent.includes('SearchPerson')));
+  check('hr4d the home search has no debounce — the input handler renders immediately',
+    (() => {
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      return src.includes("$('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });");
+    })());
+  check('hr4e tapping a found person opens a 1-to-1 chat with them',
+    (() => {
+      const PUB9 = getPublicKey(generateSecretKey());
+      hctx.E2EE.noteMemberPub('peer-dev-9', PUB9);
+      hctx.$('homeSearchInput').value = 'srch';
+      hctx.renderHomeList();
+      const row = homeRows(homeApp).find((r) => r.getAttribute('data-kind') === 'person');
+      if (!row) return false;
+      hctx.$('homeList').dispatch('click', { target: row });
+      return hctx.currentView === 'chat' && hctx.isDM(hctx.currentGroupId);
+    })());
+  hctx.$('homeSearchInput').value = '';
+  hctx.renderHomeList();
+
+  /* Dec 2026 redesign: the share preview is the group picture,
+     full-bleed — the generator cover-fits it, draws no text and
+     never draws the app logo. */
+  check('hr6a the og-image generator draws the group picture full-bleed (cover-fit, no text, no app logo)',
+    (() => {
+      const gen = readFileSync(new URL('../tools/regenerate-og-image.py', import.meta.url), 'utf8');
+      return gen.includes('def cover_fit') && !gen.includes('ImageFont') && !gen.includes('.text(') &&
+        !gen.includes('075E55') && !gen.includes('Join the');
+    })());
+  check('hr6b the regenerated og-image.jpg is 1200x630 and under the 300 KB cron limit',
+    (() => {
+      const buf = readFileSync(new URL('../og-image.jpg', import.meta.url));
+      const d = jpegDims(buf);
+      return !!d && d.w === 1200 && d.h === 630 && buf.length < 300 * 1024;
     })());
 
   // ------------------------------------------------ home: unread counts
@@ -1269,6 +1360,36 @@ async function main() {
   actx.renderMemberList();
   check('a5 the member list shows "Make admin" for a member who is not an admin yet',
     actx.$('memberList').innerHTML.includes('data-make-admin="peer-dev-2"'));
+  /* Dec 2026 redesign: Group info no longer lists per-member safety
+     numbers (Copy/Confirm live in a 1-to-1 chat's info instead), and
+     the member list is WhatsApp-density with photo + name per row. */
+  actx.openMeta();
+  check('hr2a Group info shows the encryption state but no per-member safety numbers',
+    (() => {
+      const html = actx.$('e2eeSection').innerHTML;
+      return html.indexOf('Copy number') === -1 && html.indexOf('I confirm this number') === -1 &&
+        html.indexOf('Confirmed') === -1 && /ncrypt/.test(html);
+    })());
+  check('hr2b no "Copy number" / "I confirm this number" control exists anywhere in the app',
+    (() => {
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      return !src.includes('Copy number') && !src.includes('I confirm this number') &&
+        !src.includes('data-copy-sn') && !src.includes('data-confirm-id');
+    })());
+  check('hr3a member rows are WhatsApp-density (56px rows, 40px avatars) and home rows are compact too',
+    (() => {
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      return /\.member-row\{[^}]*min-height:\s*56px/.test(src) &&
+        /\.member-row\s\.avatar[^{]*\{[^}]*width:\s*40px/.test(src) &&
+        /\.chat-row\{[^}]*min-height:\s*64px/.test(src) &&
+        /\.chat-row\s\.chat-avatar\{[^}]*width:\s*48px/.test(src);
+    })());
+  check('hr3b every member row shows the member\'s photo and name',
+    (() => {
+      const rows = Array.from(actx.$('memberList').querySelectorAll('.member-row'));
+      return rows.some((r) => r.textContent.includes('PeerOne') && r.querySelector('.avatar')) &&
+        rows.some((r) => r.textContent.includes('PeerTwo') && r.querySelector('.avatar'));
+    })());
   check('a6 an admin can remove another admin',
     actx.removeAdmin('peer-dev-1') === true && !actx.isAdminById('peer-dev-1'));
   // Non-admin gate: demote myself, then I cannot assign anyone.

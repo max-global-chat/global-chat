@@ -2116,6 +2116,18 @@ function switchRoom(id, opts){
     try{ E2EE.retryStoredUndecryptable(); }catch(e){}
     try{ delete roomsWithBackgroundPlaceholders[currentGroupId]; }catch(e){}
   }
+  /* Round 5: a 1-to-1 chat's stored stubs are retried on every entry,
+     not only when the background flag was set — a placeholder filed
+     while the room was open (foreground showUndecryptable) never sets
+     that flag, and onRoomSwitch wipes the in-flight retry queue, so
+     switching away and back left it stranded until a manual "Try
+     again" or a reload. DMs have at most a handful of messages and
+     one peer, so the retry is cheap; group rooms keep the flag gate
+     (their permanently-dead 1 Dec stubs must not be re-asked on
+     every open). */
+  if(isDM(currentGroupId) && typeof E2EE!=='undefined' && E2EE.retryStoredUndecryptable){
+    try{ E2EE.retryStoredUndecryptable(); }catch(e){}
+  }
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
   try{ joinRoomTransports(); }catch(e){}
@@ -2280,6 +2292,7 @@ function storeMessageInRoom(roomId, m){
     if(arr.length>MAX_HISTORY) arr.splice(0, arr.length-MAX_HISTORY);
     try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){}
     if(m._undecryptable && m.skm) noteBackgroundPlaceholder(roomId);
+    if(m.fromId && m.fromId!==myId) noteMemberSeen(roomId, m.fromId);
     if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
     try{ maybeNotifyBackground(roomId, m); }catch(e){}
     return true;
@@ -3908,8 +3921,12 @@ function renderAddPeople(){
        seenMembers() can therefore contribute no rows — everyone
        in it is already a member — and the inviteable people come
        only from the DM registry and the stored invites. */
-    var memberIds={};
-    seen.forEach(function(m){ if(m && m.id) memberIds[m.id]=true; });
+    /* Round 5: the membership set is the live set UNION the persisted
+       seen set — the invite flow's switch back to the group resets
+       peers, and a member known only via presence dropped out of
+       memberIds on the post-send re-render (live: BrightHeron
+       reappeared with an Invite tick box after every send). */
+    var memberIds=membersSeenIds(currentGroupId);
     function isMemberPub(pub){
       if(!pub) return false;
       try{
@@ -5091,7 +5108,51 @@ function seenMembers(){
   add(myId);
   return out;
 }
-function seenMemberCount(){ return seenMembers().length; }
+function seenMemberCount(){ return Object.keys(membersSeenIds(currentGroupId)).length; }
+/* Round 5 (3 Dec 2026): membership this device knows, persisted per
+   group. seenMembers() is live presence + message senders — both
+   evaporate on a room switch (peers resets, and a member who never
+   sent a message leaves no trace), so right after the invite flow's
+   switch back to the group the picker forgot a current member was a
+   member and offered them an invite again (live: BrightHeron
+   reappeared after every send). Record every member seen in a room
+   (heartbeat, message) in a small persisted set, and let the picker
+   (and the member count) consult it alongside the live set. Presence
+   alone never removes anyone: a leaver stays "seen" until the set
+   evicts them (cap 500/room) — they can still rejoin via the invite
+   link, which the picker always shows. This set is NOT seenMembers():
+   it feeds only the picker and the count, never the directory,
+   mentions, diagnostics or the admin-candidate select. */
+var LS_MEMBERS_SEEN='gc_members_seen_v1';
+var _membersSeenCache=null;
+function membersSeenCache(){
+  if(_membersSeenCache) return _membersSeenCache;
+  try{ _membersSeenCache=JSON.parse(localStorage.getItem(LS_MEMBERS_SEEN)||'{}')||{}; }catch(e){ _membersSeenCache={}; }
+  return _membersSeenCache;
+}
+function noteMemberSeen(roomId, id){
+  if(!roomId || !id || id===myId || isDM(roomId)) return;
+  try{
+    var c=membersSeenCache();
+    var a=c[roomId];
+    if(!Array.isArray(a)){ a=[]; c[roomId]=a; }
+    if(a.indexOf(id)>=0) return;
+    a.push(id);
+    if(a.length>500) a.splice(0, a.length-500);
+    try{ localStorage.setItem(LS_MEMBERS_SEEN, JSON.stringify(c)); }catch(e){}
+  }catch(e){}
+}
+function membersSeenIds(roomId){
+  var s={};
+  var id=roomId||currentGroupId;
+  if(id===currentGroupId){ try{ seenMembers().forEach(function(m){ if(m && m.id) s[m.id]=true; }); }catch(e){} }
+  try{
+    var c=membersSeenCache();
+    var a=c[id];
+    if(Array.isArray(a)) a.forEach(function(x){ if(x) s[x]=true; });
+  }catch(e){}
+  return s;
+}
 function canUseAll(){
   /* WhatsApp: @all is for everyone in groups of 32 or fewer;
      above that, admins only. */
@@ -5852,6 +5913,22 @@ function insertMessageSorted(m){
   if(i<windowEnd) windowEnd++;
   return i;
 }
+/* Re-place a message already in the store at a new sorted position
+   (its timestamp changed — e.g. a stub filed with the envelope's
+   time is replaced by the decrypted message carrying the original
+   send time). Round 5 (3 Dec 2026): the old splice+insert dropped
+   windowEnd by one and never restored it when the message landed
+   at-or-after the (already decremented) window end — in a
+   one-message room that left windowEnd at 0, so the healed message
+   sat in the store (and the home preview showed it) while the chat
+   rendered EMPTY. A replace must not move the window end when the
+   message was inside the window. */
+function reinsertMessage(i, m){
+  var w=windowEnd, inWin=i<w;
+  messages.splice(i,1); if(i<w) windowEnd--;
+  insertMessageSorted(m);
+  if(inWin) windowEnd=Math.min(w, messages.length);
+}
 function addMessage(m, opts){
   opts = opts || {};
   if(!m || !m.id) return;
@@ -5893,11 +5970,11 @@ function addMessage(m, opts){
       /* E2EE: an "undecryptable" placeholder is only ever a stub — when
          the real message finally decrypts it replaces the placeholder. */
       if((stub.mediaDropped && m.data) || (stub._undecryptable && !m._undecryptable)){
-        if(tsChanged){ messages.splice(i,1); if(i<windowEnd) windowEnd--; insertMessageSorted(m); }
+        if(tsChanged){ reinsertMessage(i, m); }
         else messages[i]=m;
         saveHistory(); renderWindow();
       } else if(tsChanged){
-        messages.splice(i,1); if(i<windowEnd) windowEnd--; insertMessageSorted(m);
+        reinsertMessage(i, m);
         saveHistory(); renderWindow();
       }
       applyPendingEdits(messages[i]);
@@ -5927,6 +6004,8 @@ function addMessage(m, opts){
      is read on arrival (see noteMessageSeen) — the home row never
      shows a badge for a chat the user is looking at. */
   try{ if(typeof noteMessageSeen==='function') noteMessageSeen(m); }catch(e){}
+  /* Round 5: a message sender is a member of this room — remember it (see noteMemberSeen). */
+  try{ if(m.fromId && m.fromId!==myId) noteMemberSeen(currentGroupId, m.fromId); }catch(e){}
   /* Notifications: a fresh message from someone else, while this
      tab is hidden, shows one collapsed notification (see Notif). */
   if(typeof Notif!=='undefined') Notif.maybeNotify(m);
@@ -7666,7 +7745,7 @@ function connectToBroker(index){
              photo via the profile channel) — the member directory
              and the flag next to the name come from here. */
           var hadPeerMqtt=!!peers[data.id];
-          peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers();
+          peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers(); try{ noteMemberSeen(currentGroupId, data.id); }catch(e){}
           /* A first heartbeat from someone I invited to this group
              means they just joined — post the join note once. */
           if(!hadPeerMqtt){ try{ maybeNoteJoin(data.id); }catch(e){} }
@@ -7952,7 +8031,7 @@ function handleNostrEvent(ev){
     if(data.id && data.id!==myId && Date.now() - (ev.created_at||0)*1000 < 120000){
       if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
         var hadPeerNostr=!!peers[data.id];
-        peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers();
+        peers[data.id]={name:data.name||'Someone', lastSeen:Date.now(), code:(typeof data.code==='string')?data.code:'', country:cleanCountryCode(data.country||''), photo:(peers[data.id]&&peers[data.id].photo)||''}; renderMembers(); try{ noteMemberSeen(currentGroupId, data.id); }catch(e){}
         /* First heartbeat from an invited member: they just joined
            — post the join note once (same as the MQTT path). */
         if(!hadPeerNostr){ try{ maybeNoteJoin(data.id); }catch(e){} }
@@ -8768,21 +8847,66 @@ var E2EE = (function(){
      bundle again now. Safe to call any time; a no-op until booted. */
   function onTransportReady(){ publishMyBundle(); }
   /* Multi-group: the room changed. Member key material is
-     per-room — bundles, the device-id↔pubkey map, who already got
-     my sender-key distribution, and the undecryptable retry state
-     all belong to the old room. The identity, the trust store and
-     the distribution itself are per-device and stay. Re-announce
-     my bundle in the new room; if the new room is already
-     encrypted, distribute my sender key to its members, otherwise
-     flip its flag on like a first boot (see flipE2ee). A new
-     member's bundle arriving later triggers its own distribution
-     (see ingressKeyBundle), so the cleared map fills back up. */
+     per-room — bundles, who already got my sender-key distribution,
+     and the undecryptable retry state all belong to the old room.
+     The identity, the trust store, the distribution itself, and the
+     device-id↔pubkey map are per-device and stay: a device's pubkey
+     does not change per room, and wiping the map broke cross-room
+     resolution (see onRoomSwitch). Re-announce my bundle in the new
+     room; if the new room is already encrypted, distribute my sender
+     key to its members, otherwise flip its flag on like a first boot
+     (see flipE2ee). A new member's bundle arriving later triggers
+     its own distribution (see ingressKeyBundle), so the cleared map
+     fills back up. */
   function onRoomSwitch(){
-    bundles={}; members={}; pubById={}; idByPub={};
+    /* Round 5 (3 Dec 2026): the wipe below is per-room membership —
+       a group must re-derive who its members are, so a newcomer is
+       never treated as known. But a 1-to-1 chat has exactly one
+       peer and no join rotation (see ingressKeyBundle's DM branch),
+       so wiping the peer's bundle on every DM entry destroys the
+       key material the room needs: a keydist that arrives afterwards
+       is queued instead of imported (no bundle to open it with),
+       and a message sent right after the switch is encrypted with
+       no distribution fanned out — live, a first DM took ~8 min to
+       heal and an invite sent after the switch never decrypted.
+       Preserve the DM peer's entries across the wipe (bundle,
+       member, device-id mapping, distribution record, and any
+       keydist queued for them), and drain the queued keydists now
+       that the bundle is back — the import retries the room's
+       stored stubs, so the heal lands on entry instead of on the
+       next 60s bundle cycle. Group switches still wipe fully. */
+    var _dmPeer=null, _kb=null, _km=null, _ds=null, _hasDs=false, _pkd=[];
+    try{
+      if(typeof isDM==='function' && typeof dmEntryByRoom==='function' && typeof currentGroupId!=='undefined' && isDM(currentGroupId)){
+        var _de=dmEntryByRoom(currentGroupId);
+        if(_de && _de.peerPub){
+          _dmPeer=_de.peerPub;
+          _kb=bundles[_dmPeer]||null; _km=members[_dmPeer]||null;
+          if(distSent[_dmPeer]!==undefined){ _ds=distSent[_dmPeer]; _hasDs=true; }
+          _pkd=pendingKeyDist.filter(function(d){ return d && d.from===_dmPeer; });
+        }
+      }
+    }catch(e){}
+    /* The device-id↔pubkey map is NOT wiped: it is identity, not
+       membership — a device's pubkey does not change per room — and
+       wiping it broke cross-room resolution (the Add members picker
+       could no longer tell a DM contact was already a member of the
+       group, because idForPub came back empty after the invite
+       flow's switches; live: BrightHeron reappeared after every
+       send). Re-learning overwrites (see noteMemberPub), so a
+       preserved mapping cannot go stale. */
+    bundles={}; members={};
     distSent={}; pendingRetry={}; failed={};
     pendingBundles=[]; pendingKeyDist=[]; lastKeyReqAt={};
+    if(_dmPeer){
+      if(_kb) bundles[_dmPeer]=_kb;
+      if(_km) members[_dmPeer]=_km;
+      if(_hasDs) distSent[_dmPeer]=_ds;
+      if(_pkd.length) pendingKeyDist=_pkd.slice();
+    }
     if(!booted || !W) return;
     publishMyBundle();
+    if(_pkd.length){ try{ drainKeyDist(); }catch(e){} }
     if(e2eeOn) onRoomEncrypted();
     else setTimeout(flipE2ee, 10000);
   }
@@ -9383,10 +9507,33 @@ var E2EE = (function(){
       return null;
     }
   }
-  function publishEnvelope(env, topic, chan){
+  async function publishEnvelope(env, topic, chan){
+    /* Round 5 (3 Dec 2026): ok used to be set the moment nostrPool
+       merely EXISTED — nostrPublish is async, so a message was
+       reported sent (✓✓) and never queued for retry even when the
+       MQTT leg was down and no relay ever ACKed it. Now: when MQTT
+       already accepted the envelope the tick is earned and the Nostr
+       leg publishes in the background (its own retry queue covers a
+       failed relay, and awaiting it would only delay the tick by the
+       relay round-trip); when MQTT did NOT accept it, await the
+       Nostr result — bounded at 4s, since a relay that holds its
+       socket open without answering never settles — so a double
+       failure lands in the outbox (⏳) and retries on reconnect
+       instead of vanishing with a tick. */
     var ok=false;
     try{ if(publish(topic, env)) ok=true; }catch(e){}
-    try{ if(nostrPool){ nostrPublish(chan, env); ok=true; } }catch(e){}
+    try{
+      if(nostrPool){
+        if(ok){ nostrPublish(chan, env).catch(function(){}); }
+        else{
+          var nOk=await Promise.race([
+            nostrPublish(chan, env),
+            new Promise(function(res){ setTimeout(function(){ res(false); }, 4000); })
+          ]);
+          if(nOk) ok=true;
+        }
+      }
+    }catch(e){}
     return ok;
   }
   async function sendEncrypted(obj, topic, chan){
@@ -11657,7 +11804,7 @@ function syncMetaInfoPage(){
   if(nm) nm.textContent=groupName;
   var mb=$('metaMembersBtn');
   if(mb){
-    var n=0; try{ n=seenMembers().length; }catch(e){}
+    var n=0; try{ n=Object.keys(membersSeenIds(currentGroupId)).length; }catch(e){}
     mb.textContent='Members'+(n?' ('+n+')':'');
   }
 }

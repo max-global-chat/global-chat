@@ -10,7 +10,8 @@
    Bump CACHE when the shell changes; activate() deletes every older
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
-var CACHE = 'global-chat-v7';
+var OFFLINE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Global Chat — offline</title></head><body style="font-family:sans-serif;text-align:center;padding:40px 20px;color:#111b21"><h1>Global Chat</h1><p>You are offline, and this device has not opened Global Chat before.</p><p>Reconnect and reload — your chats will be there.</p></body></html>';
+var CACHE = 'global-chat-v9';
 var SHELL = [
   '/',
   '/index.html',
@@ -26,7 +27,11 @@ var SHELL = [
   /* E2EE: the Signal WASM module + its JS glue, so encryption works
      offline too (the module script fetches them same-origin). */
   '/signal_wasm.js',
-  '/signal_wasm_bg.wasm'
+  '/signal_wasm_bg.wasm',
+  /* B-2: the vendored chat libraries, so the app still loads offline
+     after install even if the CDN is unreachable. */
+  '/mqtt.min.js',
+  '/nostr.bundle.js'
   /* NOTE: /og-image.jpg is deliberately NOT precached (removed 2 Dec
      2026): nothing in the app ever requests it — only the og meta
      tags reference it, and crawlers do not run the service worker —
@@ -63,7 +68,15 @@ self.addEventListener('fetch', function (e) {
         }
         return r;
       }).catch(function () {
-        return caches.match('/index.html');
+        /* P-3: offline fallback — the cached shell when this is a
+           repeat visit; a small built-in offline page when even the
+           shell was never cached (e.g. a first visit that never
+           completed), so an offline open never shows a bare browser
+           error. */
+        return caches.match('/index.html').then(function (hit) {
+          if (hit) return hit;
+          return new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html' } });
+        });
       })
     );
     return;
@@ -113,6 +126,7 @@ var pushRooms = null;        /* null = no list known yet in this worker lifetime
 var pushRoomsReady = false;  /* the persisted list has been read at least once */
 var pushRoomsLoadPromise = null;
 var pushMyPub = '';          /* my Nostr pubkey (64 hex), posted by the page with the room list — see isMyDmRoom */
+var pushMutedRooms = [];     /* Stream 3: room ids muted on this device — pushes for them are dropped, never shown */
 function pushMyPubTrunc(){
   return (typeof pushMyPub === 'string' && /^[0-9a-f]{64}$/.test(pushMyPub)) ? pushMyPub.slice(0, 24) : '';
 }
@@ -132,7 +146,7 @@ function pushRoomsSave(list){
   try{
     if(typeof caches==='undefined' || typeof Response==='undefined') return;
     var body=null;
-    try{ body=JSON.stringify({rooms:list, pub:pushMyPub, ts:Date.now()}); }catch(e){ return; }
+    try{ body=JSON.stringify({rooms:list, pub:pushMyPub, muted:pushMutedRooms, ts:Date.now()}); }catch(e){ return; }
     caches.open(PUSH_ROOMS_CACHE).then(function(c){
       try{ return c.put('/__gc_rooms__', new Response(body)); }catch(e){}
     }).catch(function(){});
@@ -161,6 +175,11 @@ function pushRoomsLoad(){
            until the page posts again — the room-list gate is
            unchanged. A malformed pub is never trusted. */
         if(typeof o.pub==='string' && /^[0-9a-f]{64}$/.test(o.pub)) pushMyPub=o.pub;
+        /* The muted list rides in the same persisted object (see
+           pushRoomsSave); a cache written by an older worker has
+           no muted field, and that simply means nothing muted
+           until the page posts again. */
+        if(Array.isArray(o.muted)) pushMutedRooms=o.muted.filter(function(r){ return typeof r==='string' && r; });
         return pushRooms;
       }
       return null;
@@ -199,6 +218,10 @@ self.addEventListener('push', function (e) {
      cache first), so the whole decision — gate, then visible-client
      check, then notification — is one promise chain. */
   var show = pushRoomsEnsure().then(function (rooms) {
+    /* Stream 3: a muted room never notifies — the push is dropped
+       before the badge counts it, so a muted chat stays silent
+       even when the app is closed. */
+    if (pushMutedRooms.indexOf(data.g) >= 0) return;
     /* Room-list gate, with the first-contact DM exception (see
        isMyDmRoom): a DM addressed to me is accepted even before
        the DM is in the list. The legacy fallback is untouched — a
@@ -253,6 +276,10 @@ self.addEventListener('message', function (e) {
        stored one — an early boot-time post may not know the key
        yet, and the good key must survive it. */
     if (typeof e.data.pub === 'string' && /^[0-9a-f]{64}$/.test(e.data.pub)) pushMyPub = e.data.pub;
+    /* Stream 3: the muted-room list rides the same message. A
+       message without it (an older page) keeps the stored list —
+       a mute is never cleared by a post that does not mention it. */
+    if (Array.isArray(e.data.muted)) pushMutedRooms = e.data.muted.filter(function (r) { return typeof r === 'string' && r; });
     pushRooms = list; pushRoomsReady = true;
     pushRoomsSave(list);
   }

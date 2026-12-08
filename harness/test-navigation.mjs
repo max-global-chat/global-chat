@@ -458,19 +458,15 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   const settingsBtnTexts = ctx.$('settingsView').querySelectorAll('button').map((b) => b.textContent);
   check('d16 Settings has no group name/logo control anywhere',
     settingsBtnTexts.every((t) => t.indexOf('Edit name') === -1 && t.toLowerCase().indexOf('logo') === -1));
-  /* Dec 2026 redesign: Settings gains a Help section (in-app, true
-     to this app) and Invite friends (share the group link). Every
-     option is real — the invite buttons are wired, not decoration.
-     NOTE: the harness stub never parses the static settings HTML
-     into its DOM (only ids resolve), so the section CONTENT is
-     checked against the source; the buttons are checked live. */
-  check('hr5a Settings has a Help section with in-app answers (no account, 30-day expiry, locked messages)',
+  /* Declutter (Dec 2026): the Help section is gone — Settings carries
+     no essays. The absence is checked against the source; the invite
+     buttons below are checked live. */
+  check('hr5a Settings has no Help section anymore (declutter)',
     (() => {
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-      return src.includes('<div class="settings-label">Help</div>') &&
-        src.includes('There is no account') && src.includes('Messages disappear 30 days') &&
-        src.includes('A message is locked?') && src.includes('How do I add someone to a group?') &&
-        src.includes('Why no phone number?');
+      return !src.includes('<div class="settings-label">Help</div>') &&
+        !src.includes('What are the limits?') &&
+        !src.includes('A message is locked?');
     })());
   check('hr5b Settings has an Invite friends section with the group link filled in',
     !!ctx.$('settingsInviteSection') && !!ctx.$('settingsInviteLink') &&
@@ -486,12 +482,12 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
       ctx.$('settingsInviteBtn').click();
       return ctx.$('toast').textContent === 'Invite link copied';
     })());
-  check('hr5e the six original sections are all still present alongside Help + Invite',
+  check('hr5e the sections are all still present (Help removed by the declutter)',
     (() => {
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
       /* Profile has no label div — it is the profile row button. */
       return src.includes('id="settingsProfileRow"') &&
-        ['Notifications', 'Chats', 'Privacy &amp; security', 'Storage', 'About', 'Help', 'Invite friends']
+        ['Notifications', 'Chats', 'Privacy &amp; security', 'Storage', 'About', 'Invite friends']
           .every((l) => src.includes('<div class="settings-label">' + l + '</div>'));
     })());
   /* L-5 (partial): Settings gains an opt-in identity export/import
@@ -598,8 +594,8 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
     ctx.$('settingsStorageInfo').textContent.indexOf('3 messages') >= 0);
   check('d23 Storage shows a real byte size on this device',
     /stored on this device/.test(ctx.$('settingsStorageInfo').textContent));
-  check('d24 About shows the build marker',
-    ctx.$('settingsAboutInfo').textContent.indexOf('v7') >= 0);
+  check('d24 About shows the build marker (v9)',
+    ctx.$('settingsAboutInfo').textContent.indexOf('Global Chat — build v9.') >= 0);
   check('d25 the Privacy section states the encryption state honestly',
     ctx.$('settingsE2eeNote').textContent.length > 10);
 }

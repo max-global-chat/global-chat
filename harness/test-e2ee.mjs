@@ -564,7 +564,7 @@ check('e19e boot re-queues stored undecryptable stubs and asks for keys',
 // keys, and every message stayed undecryptable — even though the
 // MQTT topics, the Nostr filters, onTransportReady and the 60s
 // republish timer were all correct, and MQTT was down live ("Live
-// via Nostr · 0 of 4 relays"), so Nostr was the only path. The
+// via Nostr · 0 of 7 relays"), so Nostr was the only path. The
 // harness missed it because every bundle exchange called
 // ingressKeyBundle(..., 'mqtt') directly, never through
 // handleNostrEvent with channel 'keybundle'. This section delivers

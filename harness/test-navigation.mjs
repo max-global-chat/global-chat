@@ -494,6 +494,38 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
         ['Notifications', 'Chats', 'Privacy &amp; security', 'Storage', 'About', 'Help', 'Invite friends']
           .every((l) => src.includes('<div class="settings-label">' + l + '</div>'));
     })());
+  /* L-5 (partial): Settings gains an opt-in identity export/import
+     section. The warning is in the source next to the buttons; the
+     Import button is gated on the confirm box, and Export before
+     encryption has booted toasts instead of failing silently. */
+  check('hr6a Settings has an identity section with the ownership warning, export/copy/import controls and a confirm gate',
+    (() => {
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      return src.includes('<div class="settings-label">Your identity — move to another device</div>') &&
+        src.includes('Anyone with this file can send messages as you') &&
+        src.includes('id="settingsIdentityExportBtn"') &&
+        src.includes('id="settingsIdentityCopyBtn"') &&
+        src.includes('id="settingsIdentityImportBtn"') &&
+        src.includes('id="settingsIdentityConfirm"') &&
+        src.includes('There is no cloud backup');
+    })());
+  check('hr6b Import is gated on the confirm box (unticked import is refused, ticking enables it)',
+    (() => {
+      /* NOTE: the stub DOM never parses the static HTML, so the
+         static `disabled` attribute is not visible here — the gate
+         is checked live: an unticked click is refused with a note,
+         and ticking the box enables the button. */
+      ctx.$('settingsIdentityImportBtn').click();
+      if (ctx.$('settingsIdentityNote').textContent.indexOf('Tick the box above first') !== 0) return false;
+      ctx.$('settingsIdentityConfirm').checked = true;
+      ctx.$('settingsIdentityConfirm').dispatchEvent({ type: 'change' });
+      return ctx.$('settingsIdentityImportBtn').disabled === false;
+    })());
+  check('hr6c Export before encryption has booted toasts instead of failing silently',
+    (() => {
+      ctx.$('settingsIdentityExportBtn').click();
+      return ctx.$('toast').textContent.indexOf('Encryption is still starting') === 0;
+    })());
 }
 
 // ------------------------------------------------ TRACK D: profile edit + safety numbers stack on Settings

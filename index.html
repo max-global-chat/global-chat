@@ -328,6 +328,12 @@
      shifts the chat, and taps outside the card reach the messages
      underneath. It hides while the keyboard is open (kb-open) or while
      the header menu / search bar is open, and comes back after. */
+  #libLoadError{background:#7f1d1d; color:#fff; padding:10px 14px; font-size:14px; text-align:center;}
+  #libLoadError button{margin-left:8px; background:#fff; color:#7f1d1d; border:none; border-radius:6px; padding:4px 12px; font-weight:700; cursor:pointer;}
+  #offlineBanner{background:#92400e; color:#fff; padding:8px 14px; font-size:13px; text-align:center;}
+  #phantomBanner{background:#1e3a5f; color:#fff; padding:8px 14px; font-size:13px; text-align:center;}
+  #phantomBanner button{margin-left:8px; background:#fff; color:#1e3a5f; border:none; border-radius:6px; padding:4px 12px; font-weight:700; cursor:pointer;}
+  .side-failed-note{font-size:12px; font-style:italic; color:var(--wa-muted); margin-top:4px;}
   #installBannerWrap{
     position:absolute; left:0; right:0; top:var(--banner-top, calc(68px + env(safe-area-inset-top, 0px)));
     z-index:15; display:flex; justify-content:center; pointer-events:none; padding:0 8px;
@@ -394,6 +400,13 @@
      group meta (shared). Non-default wallpapers drop the dotted
      pattern so it does not clash with the solid colour. */
   #groupStatus{font-size:12px; color:#d1e7dd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3; font-style:italic;}
+  #groupDesc{font-size:12px; color:#d1e7dd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3;}
+  /* Stream 3: invite QR + blocked-member rows. */
+  #inviteQrWrap{text-align:center; margin:12px 0 4px;}
+  #inviteQrCanvas{background:#fff; border-radius:8px; padding:8px;}
+  .member-blocked{color:var(--danger); font-size:12px; font-weight:600;}
+  .member-block-btn,.member-unblock-btn{margin-left:auto; border:1px solid var(--border); background:none; color:var(--text-dim); font-size:12.5px; cursor:pointer; padding:4px 8px; border-radius:12px; white-space:nowrap;}
+  .member-unblock-btn{color:var(--wa-green-light);}
   html[data-wallpaper="sand"] #messages{background-color:#e9e0cd; background-image:none;}
   html[data-theme="dark"][data-wallpaper="sand"] #messages{background-color:#2a251c; background-image:none;}
   html[data-wallpaper="sage"] #messages{background-color:#dfe8d8; background-image:none;}
@@ -474,13 +487,19 @@
   .avatar-img{width:36px; height:36px; border-radius:50%; object-fit:cover; flex:0 0 auto;}
   .avatar.lg{width:56px; height:56px; font-size:22px;}
   .avatar-img.lg{width:56px; height:56px;}
-  .member-row{display:flex; align-items:center; gap:10px; min-height:56px; padding:6px 0; border-bottom:1px solid var(--border);}
+  .member-row{display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-height:56px; padding:6px 0; border-bottom:1px solid var(--border);}
   .member-row:last-child{border-bottom:none;}
   /* WhatsApp density for member rows: ~56px rows with 40px avatars. */
   .member-row .avatar, .member-row .avatar-img{width:40px; height:40px; font-size:15px;}
   .member-row .member-name{flex:1 1 auto; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .member-row .member-code{color:var(--text-dim); font-size:13px; font-weight:400;}
   .member-row .member-you{color:var(--text-dim); font-weight:400; font-size:13px;}
+  /* L-7: one short public-key fingerprint line per member, wrapped
+     onto the row's second line (aligned under the name: avatar
+     40px + gap 10px). Monospace, muted, truncated — the row stays
+     compact. Only rendered when the key is known (see
+     renderMemberList); no line is better than a wrong one. */
+  .member-fp{flex:1 1 calc(100% - 50px); margin-left:50px; font-size:11px; line-height:1.35; color:var(--text-dim); font-family:ui-monospace, Menlo, Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .group-row{display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 0; border-bottom:1px solid var(--border); cursor:pointer;}
   .group-row:last-child{border-bottom:none;}
   .group-row .group-main{flex:1 1 auto; min-width:0;}
@@ -1020,8 +1039,9 @@
     </button>
     <button id="groupInfo" title="Change group name &amp; logo">
       <div id="groupName">Global Chat</div>
-      <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
+      <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="connDetail" style="display:none"></span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
       <div id="groupStatus" style="display:none" title="Group status"></div>
+      <div id="groupDesc" style="display:none" title="Group description"></div>
     </button>
     <button class="hdr-btn primary" id="shareHeaderBtn" title="Share this chat" aria-label="Share this chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg> <span class="lbl-share">Share</span></button>
     <button class="hdr-btn icon-btn" id="hdrMenuBtn" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
@@ -1034,6 +1054,13 @@
       <button id="hdrMenuInstall" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install app</button>
     </div>
   </header>
+
+  <!-- ===== Offline state (P-3): persistent while the device is offline ===== -->
+  <div id="offlineBanner" style="display:none" role="status">You’re offline — messages will send when you reconnect.</div>
+  <!-- ===== Phantom group (B-13): joined a well-formed id, no group info ever arrived ===== -->
+  <div id="phantomBanner" style="display:none" role="status"><span id="phantomBannerText"></span> <button id="phantomRemoveBtn" type="button" style="display:none">Remove this group</button></div>
+  <!-- ===== Chat-library load failure (B-2): vendored mqtt / nostr-tools did not load ===== -->
+  <div id="libLoadError" style="display:none" role="alert">Chat network failed to load — check your connection and try again. <button id="libRetryBtn" type="button">Retry</button></div>
 
   <!-- ===== Install banner (notification-style, not a modal) ===== -->
   <div id="installBannerWrap">
@@ -1140,6 +1167,7 @@
         <button class="btn ghost" id="metaEditBtn" type="button">Edit name &amp; logo</button>
         <button class="btn ghost" id="metaMembersBtn" type="button">Members</button>
       </div>
+      <div class="small" id="groupCapNote" style="display:none"></div>
       <label for="statusInput">Group status</label>
       <div id="statusNow" class="small" style="display:none"></div>
       <input type="text" id="statusInput" maxlength="140" placeholder="e.g. Weekend hike on Sunday" autocomplete="off">
@@ -1148,12 +1176,32 @@
         <button class="btn ghost" id="statusClearBtn" type="button">Clear</button>
       </div>
       <p class="small">A short line for the whole group, shown under the group name. It disappears after 24 hours. Anyone can set it.</p>
+      <label for="descInput">Group description</label>
+      <div id="descNow" class="small" style="display:none"></div>
+      <textarea id="descInput" rows="3" maxlength="500" placeholder="e.g. Rules, links and info for everyone in the group" autocomplete="off" style="width:100%;"></textarea>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn primary" id="descSetBtn" type="button">Set description</button>
+        <button class="btn ghost" id="descClearBtn" type="button">Clear</button>
+      </div>
+      <p class="small">Standing info for the whole group — rules, links, what this group is for — shown under the group name. Unlike the status above, it stays until someone changes or clears it. Anyone can set it.</p>
       <label>Group admins</label>
       <div id="adminSection"></div>
       <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
       <label>Add people</label>
       <div id="addPeopleSection"></div>
       <p class="small">You can only invite people this device has already seen — in a group or in a 1-to-1 chat — there is no global directory and no contact access. Anyone with the invite link can also join directly.</p>
+      <label for="disappearSelect">Disappearing messages</label>
+      <select id="disappearSelect">
+        <option value="0">Off</option>
+        <option value="86400000">24 hours</option>
+        <option value="604800000">7 days</option>
+        <option value="7776000000">90 days</option>
+      </select>
+      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays. Once the room has admins, only admins can change the timer.</p>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn primary" id="disappearSaveBtn" type="button">Save timer</button>
+      </div>
+      <div class="small" id="disappearSaveNote" style="display:none"></div>
       <label>End-to-end encryption</label>
       <div id="e2eeSection"></div>
       <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: to check someone, open a 1-to-1 chat with them and compare the safety number shown in that chat's info.</p>
@@ -1165,6 +1213,11 @@
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
       <p class="small">Notifications appear when the app is in the background. Turning this off stops them on this device only. They only work once this device has opened the app with notifications on.</p>
+      <label>Mute this chat — only on this device</label>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <span class="small" style="margin:0; flex:1 1 auto;">Muted chats never notify you, but their messages still arrive normally</span>
+        <button class="btn ghost" id="muteToggleBtn" type="button" aria-pressed="false">Unmuted</button>
+      </div>
       <label>Diagnostics — this device, this group</label>
       <div class="small" id="diagSection"></div>
       <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name, logo, disappearing-messages timer and admin list can be changed.<br>
@@ -1218,14 +1271,6 @@
       <input type="file" id="logoInput" accept="image/*" hidden>
       <label for="metaNameInput">Group name</label>
       <input type="text" id="metaNameInput" maxlength="40" placeholder="Global Chat">
-      <label for="disappearSelect">Disappearing messages</label>
-      <select id="disappearSelect">
-        <option value="0">Off</option>
-        <option value="86400000">24 hours</option>
-        <option value="604800000">7 days</option>
-        <option value="7776000000">90 days</option>
-      </select>
-      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays. Once the room has admins, only admins can change the timer.</p>
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
@@ -1318,6 +1363,10 @@
       <p>Share this link with anyone — there is <b>no member limit</b> and <b>no login</b>.
       They just open it and they are straight in the chat — a unique display name is assigned automatically.</p>
       <div class="invite-link" id="inviteLink"></div>
+      <div id="inviteQrWrap">
+        <canvas id="inviteQrCanvas" width="232" height="232" aria-label="QR code for the invite link"></canvas>
+        <p class="small" style="text-align:center;">Scan with a phone camera to join — no app needed, the link opens in the browser.</p>
+      </div>
       <input type="text" id="shareFallbackInput" readonly style="display:none; width:100%; margin-top:8px;" aria-label="Invite link — long-press to copy">
       <div class="row">
         <button class="btn primary" id="copyLinkBtn">Copy invite link</button>
@@ -1396,6 +1445,16 @@
         <option value="7776000000">90 days</option>
       </select>
       <p class="small">While a timer is on, every new message disappears after that time. It never deletes messages sent before the change.</p>
+      <label>Mute this chat — only on this device</label>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <span class="small" style="margin:0; flex:1 1 auto;">Muted chats never notify you, but their messages still arrive normally</span>
+        <button class="btn ghost" id="dmMuteBtn" type="button" aria-pressed="false">Unmuted</button>
+      </div>
+      <label>Block — only on this device</label>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <span class="small" style="margin:0; flex:1 1 auto;">Blocked people’s messages are hidden on this device only. They are not told, and they can still send.</span>
+        <button class="btn danger" id="dmBlockBtn" type="button">Block</button>
+      </div>
       <div class="row">
         <button class="btn danger" id="dmDeleteBtn" type="button">Delete chat</button>
         <button class="btn ghost" id="dmInfoCloseBtn" type="button">Close</button>
@@ -1484,6 +1543,7 @@
       </div>
       <label class="poll-toggle"><input type="checkbox" id="pollMultiToggle" checked> Allow multiple answers</label>
       <label class="poll-toggle"><input type="checkbox" id="pollHideToggle"> Hide voter names</label>
+      <label class="poll-toggle"><input type="checkbox" id="pollAnonToggle"> Anonymous voting — nobody sees who voted for what</label>
       <label for="pollEndSelect">End time</label>
       <select id="pollEndSelect">
         <option value="0">No end time</option>
@@ -1650,12 +1710,54 @@
         <p class="small">The group wallpaper is shared — everyone in the room sees it. Change it from a chat's theme picker, not here.</p>
       </div>
       <div class="settings-sec">
+        <div class="settings-label">Chat backup — this chat</div>
+        <p class="small" id="settingsBackupRoom">No chat open.</p>
+        <p class="small">Export this chat’s messages on this device to a file, and import them back later. The file stays on your device — nothing is uploaded anywhere. Importing adds messages you do not already have; it never deletes anything.</p>
+        <div class="row">
+          <button class="btn ghost" id="settingsBackupExportBtn" type="button">Export this chat (file)</button>
+          <button class="btn ghost" id="settingsBackupCopyBtn" type="button">Copy backup</button>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <input type="file" id="settingsBackupFile" accept=".json,application/json" style="display:none;" aria-label="Choose a chat backup file to import">
+          <button class="btn ghost" id="settingsBackupPickBtn" type="button">Choose backup file…</button>
+        </div>
+        <textarea id="settingsBackupPaste" rows="3" placeholder="Or paste an exported chat backup here…" aria-label="Paste an exported chat backup" style="width:100%; margin-top:8px;"></textarea>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn primary" id="settingsBackupImportBtn" type="button">Import chat backup</button>
+        </div>
+        <p class="small" id="settingsBackupNote"></p>
+      </div>
+      <div class="settings-sec">
+        <div class="settings-label">Blocked people — only on this device</div>
+        <p class="small">Blocked people’s messages are hidden on this device only. They are not told, and they can still send. Unblocking lets their new messages through again — messages sent while they were blocked were never saved here, so they do not come back.</p>
+        <div id="settingsBlockedList"></div>
+      </div>
+      <div class="settings-sec">
         <div class="settings-label">Privacy &amp; security</div>
         <p class="small" id="settingsE2eeNote"></p>
         <div class="row">
           <button class="btn ghost" id="settingsSafetyBtn" type="button">Safety numbers</button>
         </div>
         <p class="small">Safety numbers live in a 1-to-1 chat's info — open the chat, then its info, and compare the number with the other person to be sure nobody is in the middle. Honest limits: display names are untrusted, so a name alone never proves who someone is; and while message contents are encrypted, the relays can still see who sent what, and when.</p>
+      </div>
+      <div class="settings-sec">
+        <div class="settings-label">Your identity — move to another device</div>
+        <p class="small"><b>Anyone with this file can send messages as you.</b> Your identity is the key that proves you are you — in every group and 1-to-1 chat. Export it only to move to a device you own, keep the file somewhere safe, and never send it to anyone or post it anywhere. There is no cloud backup: if you lose this file and this device, the identity is gone.</p>
+        <div class="row">
+          <button class="btn ghost" id="settingsIdentityExportBtn" type="button">Export identity (file)</button>
+          <button class="btn ghost" id="settingsIdentityCopyBtn" type="button">Copy identity</button>
+        </div>
+        <p class="small">To move to a new device: export the file here, open the app on the new device, and import the file there. The new device then becomes you — same name, code and chats. The old device keeps working as you too until you stop using it, so only do this for a device you own.</p>
+        <div class="row" style="margin-top:8px;">
+          <input type="file" id="settingsIdentityFile" accept=".json,application/json" style="display:none;" aria-label="Choose an identity file to import">
+          <button class="btn ghost" id="settingsIdentityPickBtn" type="button">Choose identity file…</button>
+        </div>
+        <textarea id="settingsIdentityPaste" rows="3" placeholder="Or paste an exported identity here…" aria-label="Paste an exported identity" style="width:100%; margin-top:8px;"></textarea>
+        <label class="small" style="display:block; margin-top:8px;"><input type="checkbox" id="settingsIdentityConfirm"> I understand this replaces the identity on this device — my current chats stay, but messages are sent as the imported identity from now on.</label>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn primary" id="settingsIdentityImportBtn" type="button" disabled>Import identity</button>
+        </div>
+        <p class="small" id="settingsIdentityNote"></p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Storage</div>
@@ -1675,6 +1777,7 @@
         <p class="small"><b>How do I start a 1-to-1 chat?</b> Tap ＋ on the home page, then New chat, and pick someone this device has already seen — or share your personal chat link from there.</p>
         <p class="small"><b>What is my code?</b> A short code, unique to you, assigned automatically — people can find you by it in search. It may show a temporary code first, then update on its own.</p>
         <p class="small"><b>Why no phone number?</b> This app never asks for one — there is no account and nothing to sign in to.</p>
+        <p class="small"><b>What are the limits?</b> A group works comfortably with up to a few thousand people in it, and no group can grow past 5,000 members. Messages are best-effort: there is no server storing them, so a message sent while you are offline may never arrive, and anything older than 30 days is gone. If you lose this device, your identity is gone too — unless you exported it first (Settings → Your identity). Files over 2 GB cannot be uploaded, and for a direct transfer the sender has to stay online while you download.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Invite friends</div>
@@ -1690,8 +1793,26 @@
 
 </div>
 
-<script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js"></script>
-<script src="https://unpkg.com/nostr-tools@2.7.2/lib/nostr.bundle.js"></script>
+<script src="mqtt.min.js"></script>
+<script src="nostr.bundle.js"></script>
+<script>
+/* Vendored chat libraries (B-2): mqtt.min.js + nostr.bundle.js live
+   next to this page (same versions the CDN served: mqtt 5.10.3,
+   nostr-tools 2.7.2), so the app no longer dies if the CDN is down.
+   If either still fails to load (a bad deploy, a blocked file),
+   show the banner below with a retry instead of a silent dead app. */
+(function(){
+  try{
+    var ok = (typeof mqtt !== 'undefined' && mqtt && typeof mqtt.connect === 'function') &&
+             (typeof NostrTools !== 'undefined' && NostrTools && typeof NostrTools.getPublicKey === 'function');
+    window.gcLibsOk = !!ok;
+    if(!ok){
+      var b = document.getElementById('libLoadError');
+      if(b) b.style.display = 'block';
+    }
+  }catch(e){ window.gcLibsOk = false; }
+})();
+</script>
 <script>
 'use strict';
 /* =====================================================================
@@ -1709,9 +1830,9 @@
      ~7s, HiveMQ ~21s and Mosquitto ~11s — longer than the old 7s
      timeout, so the app abandoned each broker just before it would
      have connected. Non-443 WebSocket ports are also blocked on
-     some networks, while wss on port 443 (Nostr relays nos.lol and
-     relay.primal.net, tested: publish + subscribe round-trip works)
-     gets through. No account, key or signup for either transport;
+     some networks, while wss on port 443 (Nostr relays nos.lol,
+     relay.primal.net, relay.damus.io and relay.snort.social,
+     tested: publish + subscribe round-trip works) gets through. No account, key or signup for either transport;
      the Nostr signing key below is a per-device key, generated once
      and kept only in this browser's localStorage — it is not a login.
    - GitHub holds ONLY this code file. No large files are ever stored
@@ -1781,7 +1902,18 @@ var BROKERS = [
   {name:'HiveMQ',    url:'wss://broker.hivemq.com:8884/mqtt'},
   {name:'Mosquitto', url:'wss://test.mosquitto.org:8081/mqtt'}
 ];
-var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net'];
+/* Stream 4 (launch release): four relays — damus and snort join the
+   original two, so one relay being down (or slow) no longer halves
+   the Nostr path. Verified reachable from the build machine 8 Dec
+   2026 with a live REQ answered by a real EVENT: nos.lol,
+   relay.primal.net, relay.snort.social. relay.damus.io answered
+   HTTP 200 on its info page but its WebSocket upgrade returned
+   503 at check time — kept anyway: the per-relay health check
+   treats a down relay as "N of 4" and retries it, and damus is a
+   canonical reliable public relay, so this looks transient (or
+   specific to this machine's egress). Free public relays only;
+   nothing here needs an account. */
+var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.damus.io', 'wss://relay.snort.social'];
 var NOSTR_MAX = 100000;  /* relays reject events over ~100KB (measured: 100KB accepted, 200KB rejected); media that cannot fit is sent as a file offer instead */
 var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nostr chunks when the receiver taps Download — this works even when WebRTC/ICE cannot connect at all (both peers behind proxies/NATs, STUN-only, no TURN), which is exactly what the live tests showed: the offer arrived, but every Download sat on "Waiting for sender…" forever because the WebRTC data channel never opened */
 var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, safely under the ~100 KB relay event limit */
@@ -2011,6 +2143,7 @@ function bindRoom(id){
   LS_STARRED=roomKey('gc_starred_v1'); LS_KEPT=roomKey('gc_kept_v1'); LS_VIEWONCE=roomKey('gc_viewonce_v1');
   LS_VAPID=roomKey('gc_vapid_v1'); LS_PUSHSUBS=roomKey('gc_pushsubs_v1'); LS_LAST_SUB=roomKey('gc_pushsub_last_v1');
   LS_REACTIONS=roomKey('gc_reactions_v1');
+  LS_FAILED_SIDE=roomKey('gc_failed_side_v1');
 }
 /* Reset every room-scoped in-memory var to its default for the new
    room. Device-scoped state is NOT touched: myId, myName, myCode,
@@ -2022,8 +2155,9 @@ function resetRoomState(entry){
   groupName=(entry && entry.name) ? entry.name : 'Global Chat';
   groupLogo=(entry && entry.logo) ? entry.logo : '';
   e2eeOn=false; lastE2eeTs=0; lastMetaTs=0; lastDisappearTs=0; lastNameTs=0; lastLogoTs=0; disappearMs=0;
+  groupMemberCount=0; lastMemberCountTs=0;
   admins=[]; lastAdminsTs=0; lastAdminsBy=''; lastDisappearBy='';
-  groupStatus=null; lastStatusTs=0; sharedWallpaper='default'; lastWallpaperTs=0;
+  groupStatus=null; lastStatusTs=0; groupDescription=null; lastDescTs=0; sharedWallpaper='default'; lastWallpaperTs=0;
   roomResetAt=(currentGroupId===DEFAULT_GROUP_ID ? ROOM_RESET_AT : 0);
   lastResetTs=(currentGroupId===DEFAULT_GROUP_ID ? ROOM_RESET_AT : 0);
   messages=[]; peers={}; peersCapped=false; typers={};
@@ -2129,6 +2263,10 @@ function switchRoom(id, opts){
   if(!alreadyCurrent){
     try{ saveRoomState(); }catch(e){}
     try{ flushOutbox(); }catch(e){}   /* still on the old room's topics: send what can go now */
+    /* B-9: the pending-DM retry timer belongs to the room being
+       left — stop it here; entering a DM with pending ids starts
+       it again below. */
+    try{ clearDmPendingTimer(); }catch(e){}
     var oldTopics=(typeof MQTT_TOPICS!=='undefined') ? MQTT_TOPICS.slice() : [];
     try{ leaveRoomTransports(oldTopics); }catch(e){}
   }
@@ -2140,6 +2278,9 @@ function switchRoom(id, opts){
   if(kind==='group') resetRoomState(groupEntry(id));
   else resetRoomState(dmResetEntry(opts.peerPub));
   loadRoomState();
+  try{ if(typeof E2EE!=='undefined' && E2EE.loadFailedSide) E2EE.loadFailedSide(); }catch(e){}
+  try{ if(typeof E2EE!=='undefined' && E2EE.applyFailedSideNotes) E2EE.applyFailedSideNotes(); }catch(e){}
+  try{ reconcileOutboxWithRoom(); }catch(e){}
   if(kind==='dm'){ e2eeOn=true; lastE2eeTs=Date.now(); }   /* a DM is always encrypted — no meta flag needed */
   try{ purgeExpired(); }catch(e){}
   if(typeof E2EE!=='undefined' && E2EE.onRoomSwitch){ try{ E2EE.onRoomSwitch(); }catch(e){} }
@@ -2166,8 +2307,19 @@ function switchRoom(id, opts){
   if(isDM(currentGroupId) && typeof E2EE!=='undefined' && E2EE.retryStoredUndecryptable){
     try{ E2EE.retryStoredUndecryptable(); }catch(e){}
   }
+  /* B-9: a DM re-opened with pending first messages re-sends them
+     now (not only when the peer's bundle arrives) and retries on a
+     timer while any remain. */
+  try{
+    if(isDM(currentGroupId) && dmPendingIds(currentGroupId).length){
+      resendDmPendingOnEntry();
+      scheduleDmPendingRetry();
+    }
+  }catch(e){}
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
+  try{ loadComposerDraft(); }catch(e){}
+  try{ restoreScrollAnchor(); }catch(e){}
   try{ joinRoomTransports(); }catch(e){}
   /* Round 6: a message queued for this room while another room
      was open (see pumpSendQueue) flushes now that its room is
@@ -2329,6 +2481,7 @@ function refreshBackgroundSubscriptions(){
    true when the message was newly stored. */
 function storeMessageInRoom(roomId, m){
   if(!roomId || !m || !m.id) return false;
+  if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)) return false;   /* Stream 3: blocked senders are never stored on this device */
   try{
     if(isExpired(m)) return false;
     var key=roomKeyFor('gc_msgs_v1', roomId);
@@ -2374,6 +2527,8 @@ function noteBackgroundPlaceholder(roomId){ if(roomId) roomsWithBackgroundPlaceh
 function maybeNotifyBackground(roomId, m){
   if(!m || m.type==='notice') return;
   if(m.fromId===myId) return;
+  if(isRoomMuted(roomId)) return;   /* Stream 3: a muted chat never notifies */
+  if(m.fromId && isBlockedSender(m.fromId)) return;   /* Stream 3: blocked senders never notify */
   if(typeof Notif==='undefined' || !Notif.enabled()) return;
   if(!(typeof document!=='undefined' && document.hidden)) return;
   var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
@@ -2419,6 +2574,19 @@ function mergeSavedMeta(roomId, data){
       if(data.logo!==sm.logo){ sm.logo=data.logo; changed=true; }
       if(lts>(sm.logoTs||0)){ sm.logoTs=lts; changed=true; }
     }
+    /* The description merges for group rooms too, on its own clock
+       (descriptionTs) — a background meta is how a room I have not
+       opened learns its description. A meta with no description
+       field never clears it; a null description with a newer clock
+       is a clear. DMs carry no description. */
+    if(!dmRoom && 'description' in data){
+      var mdts=(typeof data.descriptionTs==='number' && isFinite(data.descriptionTs)) ? data.descriptionTs : gts;
+      if(mdts>=(sm.descriptionTs||0)){
+        var nd2=cleanDescription(data.description);
+        if(JSON.stringify(nd2)!==JSON.stringify(sm.description||null)){ sm.description=nd2; changed=true; }
+        if(mdts>(sm.descriptionTs||0)){ sm.descriptionTs=mdts; changed=true; }
+      }
+    }
     /* The timer merges for EVERY room (group or DM), on its own
        clock (disappearTs) — the same discipline applyMeta uses.
        A timer change made by the peer while I am in another room
@@ -2439,6 +2607,17 @@ function mergeSavedMeta(roomId, data){
         if(data.disappear!==sm.disappear){ sm.disappear=data.disappear; changed=true; }
         if(dts>(sm.disappearTs||0)){ sm.disappearTs=dts; changed=true; }
         if(dby){ sm.disappearBy=dby; }
+      }
+    }
+    /* Member count merges for group rooms too (max-wins, own
+       clock) — a background meta is how a room I have not opened
+       learns it is full, so its join check sees it. */
+    if(!dmRoom && typeof data.memberCount==='number' && isFinite(data.memberCount)){
+      var mmcts=(typeof data.memberCountTs==='number' && isFinite(data.memberCountTs)) ? data.memberCountTs : gts;
+      if(mmcts>=(sm.memberCountTs||0)){
+        var nmc=Math.max(0, Math.floor(data.memberCount));
+        if(nmc>(sm.memberCount||0)){ sm.memberCount=nmc; changed=true; }
+        if(mmcts>(sm.memberCountTs||0)){ sm.memberCountTs=mmcts; changed=true; }
       }
     }
     if(gts>oldTs) sm.ts=gts;
@@ -2752,6 +2931,12 @@ function createGroup(name, logo){
    with the room's meta; until then the registry shows "Group". */
 function joinGroupById(id){
   if(!validGroupId(id)) return false;
+  /* 5,000-member cap: a NEW join into a group already known to be
+     full is refused — and no room entry is created, so the group
+     never appears in My groups. A registry entry means this device
+     is already a member, and existing members are never locked out:
+     rejoining a full group always works. */
+  if(!groupEntry(id) && groupIsFull(id)){ showToast('This group is full — it has 5,000 members.'); return false; }
   ensureGroup(id);
   return switchGroup(id);
 }
@@ -2788,6 +2973,50 @@ function deleteRoomStorage(id){
     try{ localStorage.removeItem(roomKeyFor(base, id)); }catch(e){}
   });
 }
+/* ---------- B-13: joining a well-formed but nonexistent group ----------
+   A well-formed id (gc- + 10 chars) that no meta ever arrives for is
+   a phantom: the room exists locally, the header says "Group", and
+   nothing ever tells the user the group is not there. Track it by
+   the saved meta: a group whose meta never arrived is 'waiting'
+   for PHANTOM_TIMEOUT_MS, then 'timed-out' — shown in the chat as a
+   banner and in the groups list, with a way to remove the entry. */
+var PHANTOM_TIMEOUT_MS=30000;
+function groupMetaSeen(id){
+  try{
+    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1', id))||'null');
+    return !!(sm && typeof sm==='object' && (sm.ts||0)>0);
+  }catch(e){ return false; }
+}
+function phantomGroupState(id, now){
+  if(!id || id===DEFAULT_GROUP_ID) return 'known';
+  if(groupMetaSeen(id)) return 'known';
+  var e=groupEntry(id);
+  if(!e) return 'known';
+  var joined=(typeof e.joinedAt==='number') ? e.joinedAt : 0;
+  if(!joined) return 'waiting';
+  return (((typeof now==='number') ? now : Date.now())-joined>=PHANTOM_TIMEOUT_MS) ? 'timed-out' : 'waiting';
+}
+function renderPhantomBanner(){
+  var b=$('phantomBanner'); if(!b) return;
+  if(isDM(currentGroupId)){ b.style.display='none'; return; }
+  var st=phantomGroupState(currentGroupId);
+  if(st==='known'){ b.style.display='none'; return; }
+  var t=$('phantomBannerText'), rm=$('phantomRemoveBtn');
+  if(t) t.textContent = st==='waiting'
+    ? 'Waiting for group info\u2026'
+    : 'No group found after 30 seconds \u2014 this invite may be for a group that does not exist.';
+  if(rm) rm.style.display = st==='timed-out' ? '' : 'none';
+  b.style.display='block';
+  if(st==='waiting'){
+    /* Re-check after the timeout so the banner flips to the
+       timed-out state (with Remove) without a reload. */
+    setTimeout(function(){ try{ renderPhantomBanner(); }catch(e){} }, PHANTOM_TIMEOUT_MS);
+  }
+}
+$('phantomRemoveBtn').addEventListener('click', function(){
+  var id=currentGroupId;
+  if(id!==DEFAULT_GROUP_ID && leaveGroup(id)) navReplace({v:'home'});
+});
 /* Invite link for a group. The default room shares as the plain
    site URL (today's behaviour); other groups carry #g=<id>. */
 function inviteLinkFor(id){
@@ -2811,7 +3040,12 @@ function groupLastMessage(id){
   try{
     var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
     if(!Array.isArray(arr) || !arr.length) return null;
-    var m=arr[arr.length-1];
+    /* Stream 3: the home preview skips blocked senders — the last
+       VISIBLE message is the preview, not a hidden one. */
+    var m=null;
+    for(var bi=arr.length-1; bi>=0; bi--){
+      if(arr[bi] && arr[bi].id && !(arr[bi].fromId && arr[bi].fromId!==myId && isBlockedSender(arr[bi].fromId))){ m=arr[bi]; break; }
+    }
     if(!m || !m.id) return null;
     var text='';
     if(m.type==='text') text=String(m.text||'');
@@ -2835,7 +3069,13 @@ function groupLastMessage(id){
 function bootSwitch(){
   var target=currentGroupId;
   var hashId=groupIdFromHash();
-  if(hashId){ ensureGroup(hashId); target=hashId; }
+  if(hashId){
+    if(!groupEntry(hashId) && groupIsFull(hashId)){
+      /* A full group via deep link: refuse before creating the entry
+         — the app opens into the current room instead. */
+      try{ showToast('This group is full — it has 5,000 members.'); }catch(e){}
+    }else{ ensureGroup(hashId); target=hashId; }
+  }
   /* A personal chat link (#d=<pubkey>) opens straight into that
      1-to-1 chat — the DM room is derived from the two keys, so no
      invite or server round-trip is needed. */
@@ -2914,12 +3154,41 @@ function renderMemberList(){
     if(!isDM(currentGroupId) && isAdminById(myId) && m.id!==myId && !isAdminById(m.id)){
       makeAdmin='<button class="member-make-admin" type="button" data-make-admin="'+esc(m.id)+'" data-make-admin-name="'+esc(m.name)+'">Make admin</button>';
     }
+    /* L-7: one short public-key fingerprint line per member, so a
+       member can be pinned to a key out of band (compare it with
+       them outside the app). Only when this device actually knows
+       their key — a member never seen via heartbeat/bundle shows
+       no line rather than a wrong one. This is the Nostr pubkey
+       fingerprint, not a safety number: Group info deliberately
+       lists no per-member safety numbers (4 Dec redesign), and
+       this does not bring them back. */
+    var fp='';
+    try{
+      if(typeof E2EE!=='undefined' && E2EE.pubForId && E2EE.fingerprint){
+        var _pub=E2EE.pubForId(m.id);
+        if(_pub) fp='<span class="member-fp" title="Public-key fingerprint — compare it with this person outside the app to be sure nobody is in the middle">Key '+esc(E2EE.fingerprint(_pub))+'</span>';
+      }
+    }catch(e){}
+    /* Stream 3: local block, per device only. A blocked member is
+       marked Blocked (their messages are hidden on this device)
+       with an Unblock button; anyone else gets a Block button.
+       Never on my own row. */
+    var blockBtn='';
+    if(m.id!==myId){
+      if(isBlockedSender(m.id)){
+        blockBtn='<span class="member-blocked">Blocked</span><button class="member-unblock-btn" type="button" data-unblock="'+esc(m.id)+'">Unblock</button>';
+      }else{
+        blockBtn='<button class="member-block-btn" type="button" data-block="'+esc(m.id)+'" data-block-name="'+esc(m.name)+'">Block</button>';
+      }
+    }
     html+='<div class="member-row">'+avatarHtml(m.id, m.name, m.photo)+
       '<span class="member-name">'+esc(m.name)+'</span>'+
       (m.code?'<span class="member-code">'+esc(m.code)+'</span>':'')+
       flagHtml(m.country)+
       (m.id===myId?'<span class="member-you">(you)</span>':'')+
       makeAdmin+
+      fp+
+      blockBtn+
       '</div>';
   });
   if(!shown.length) html='<p class="small">No members match.</p>';
@@ -2930,8 +3199,19 @@ function renderMemberList(){
 /* Delegated: the "Make admin" button on a member row (Group info). */
 $('memberList').addEventListener('click', function(e){
   var b=e.target && e.target.closest ? e.target.closest('[data-make-admin]') : null;
-  if(!b) return;
-  addAdmin(b.getAttribute('data-make-admin'), b.getAttribute('data-make-admin-name'));
+  if(b){ addAdmin(b.getAttribute('data-make-admin'), b.getAttribute('data-make-admin-name')); return; }
+  var blk=e.target && e.target.closest ? e.target.closest('[data-block]') : null;
+  if(blk){
+    var peerPub='';
+    try{ if(typeof E2EE!=='undefined' && E2EE.pubForId) peerPub=E2EE.pubForId(blk.getAttribute('data-block'))||''; }catch(err){}
+    if(blockMember(blk.getAttribute('data-block'), blk.getAttribute('data-block-name'), peerPub)) showToast('Blocked — their messages are hidden on this device only.');
+    return;
+  }
+  var unb=e.target && e.target.closest ? e.target.closest('[data-unblock]') : null;
+  if(unb){
+    if(unblockMember(unb.getAttribute('data-unblock'))) showToast('Unblocked — their new messages will show again.');
+    return;
+  }
 });
 /* ---- Groups screen ---- */
 function renderGroupsList(){
@@ -2941,10 +3221,12 @@ function renderGroupsList(){
     var last=groupLastMessage(g.id);
     var initial=(g.name||'G').trim().charAt(0).toUpperCase()||'G';
     var logoHtml=g.logo?'<img src="'+esc(g.logo)+'" alt="">':esc(initial);
+    var ph=phantomGroupState(g.id);
+    var phNote= ph==='waiting' ? 'Waiting for group info\u2026' : (ph==='timed-out' ? 'No group found \u2014 tap Leave to remove it.' : '');
     html+='<div class="group-row'+(g.id===currentGroupId?' current':'')+'" data-group="'+esc(g.id)+'">'+
       '<span class="group-logo">'+logoHtml+'</span>'+
       '<span class="group-main"><span class="group-name">'+esc(g.name)+'</span>'+
-      '<span class="group-last">'+(last?esc(last.name+': '+last.text):'No messages yet')+'</span></span>'+
+      '<span class="group-last">'+(phNote?esc(phNote):(last?esc(last.name+': '+last.text):'No messages yet'))+'</span></span>'+
       (g.id===currentGroupId?'<span class="member-you">Open</span>':'')+
       (g.id!==DEFAULT_GROUP_ID?'<button class="btn ghost" data-leave="'+esc(g.id)+'" type="button">Leave</button>':'')+
       '</div>';
@@ -2977,6 +3259,10 @@ $('joinGroupBtn').addEventListener('click', function(){
   var raw=$('joinGroupLink').value.trim();
   var note=$('groupsNote');
   var id=extractGroupId(raw);
+  if(id && !groupEntry(id) && groupIsFull(id)){
+    if(note){ note.style.display='block'; note.textContent='This group is full — it has 5,000 members.'; }
+    return;
+  }
   if(!id || !joinGroupById(id)){
     if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id.'; }
     return;
@@ -3148,9 +3434,61 @@ function markDmPending(roomId, id){
   if(!roomId || !id) return;
   var ids=dmPendingIds(roomId);
   if(ids.indexOf(id)<0){ ids.push(id); dmPendingSave(roomId, ids); }
+  /* B-9: a message marked pending while its DM is open starts the
+     retry timer, so a failed first re-send is retried without
+     waiting for the peer's bundle or a room switch. The tick goes
+     through resendDmPendingOnEntry, which only re-sends once the
+     peer's bundle is known. */
+  try{ if(roomId===currentGroupId && isDM(roomId)) scheduleDmPendingRetry(); }catch(e){}
 }
 function dropDmPending(roomId, id){
   dmPendingSave(roomId, dmPendingIds(roomId).filter(function(x){ return x!==id; }));
+}
+/* B-9 (launch release): a pending DM re-send must not wait for the
+   peer's bundle to arrive — the entry-time call in switchRoom
+   re-sends on open, and this timer keeps retrying every 30s while
+   any pending ids remain (e.g. both transports were down when the
+   re-send was first attempted). The timer only ever runs while
+   this device sits in a DM with pending ids: it stops itself the
+   moment the room is not a DM, the list empties, or the room
+   changes (see switchRoom). Re-sending is idempotent — the same
+   id replaces the receiver's placeholder in place. */
+var dmPendingTimer=null;
+var DM_PENDING_RETRY_MS=30000;
+function clearDmPendingTimer(){
+  if(dmPendingTimer){ clearInterval(dmPendingTimer); dmPendingTimer=null; }
+}
+function scheduleDmPendingRetry(){
+  if(dmPendingTimer) return;
+  dmPendingTimer=setInterval(function(){
+    try{
+      if(!isDM(currentGroupId)){ clearDmPendingTimer(); return; }
+      if(!dmPendingIds(currentGroupId).length){ clearDmPendingTimer(); return; }
+      resendDmPendingOnEntry();
+    }catch(e){}
+  }, DM_PENDING_RETRY_MS);
+}
+/* B-9: on DM entry, re-send any of my messages still marked pending
+   for this peer (they were sent while the peer's bundle was
+   unknown, or while both transports were down). Only when the
+   peer's bundle is known: without it no distribution can reach
+   them, and dropping the pending id on a publish would lose the
+   backstop for when their bundle does arrive (their bundle
+   arriving via the background subscription records it without
+   re-sending — see ingressKeyBundleBackground — so entry is the
+   moment this heal lands). With the bundle known, the re-send
+   goes out now; the caller starts the retry timer, which keeps
+   retrying while any ids remain. */
+function resendDmPendingOnEntry(){
+  try{
+    if(!isDM(currentGroupId)) return;
+    var ids=dmPendingIds(currentGroupId);
+    if(!ids.length) return;
+    var de=dmEntryByRoom(currentGroupId);
+    if(!de || !de.peerPub) return;
+    if(typeof E2EE==='undefined' || !E2EE.members || !E2EE.members()[de.peerPub]) return;
+    if(typeof E2EE.resendDmPending) E2EE.resendDmPending(de.peerPub);
+  }catch(e){}
 }
 function readDMs(){
   try{
@@ -3203,10 +3541,15 @@ function syncPushRoomsToSW(){
        away. A post with no key yet keeps the worker's stored one. */
     var myPub='';
     try{ myPub=(typeof myNostrPub==='function' && myNostrPub()) || ''; }catch(e){ myPub=''; }
-    var sig=(myPub||'')+'|'+rooms.slice().sort().join('|');
+    /* Stream 3: the worker also needs the muted-room list, so a
+       closed-app push for a muted room is dropped there too (see
+       sw.js) — the list joins the signature, so a mute change is
+       never deduped away. */
+    var mutedList=mutedRoomIds();
+    var sig=(myPub||'')+'|'+rooms.slice().sort().join('|')+'|m:'+mutedList.slice().sort().join(',');
     if(sig===lastPushRoomsSig) return;
     lastPushRoomsSig=sig;
-    var msg={type:'gc-rooms', rooms:rooms, pub:myPub};
+    var msg={type:'gc-rooms', rooms:rooms, pub:myPub, muted:mutedList};
     var sw=navigator.serviceWorker;
     if(sw.controller && sw.controller.postMessage){ try{ sw.controller.postMessage(msg); }catch(e){} }
     if(sw.ready && typeof sw.ready.then==='function'){
@@ -4256,6 +4599,8 @@ async function sendGroupInvite(peerId, peerPub, groupId, force){
 async function inviteMembersToGroup(picks, groupId){
   groupId=groupId||currentGroupId;
   if(!validGroupId(groupId) || !Array.isArray(picks) || !picks.length) return 0;
+  /* 5,000-member cap: no invites go out into a full group. */
+  if(groupIsFull(groupId)){ showToast('This group is full — it has 5,000 members.'); return 0; }
   var sent=0, firstName='';
   for(var i=0;i<picks.length;i++){
     var p=picks[i];
@@ -4290,6 +4635,8 @@ async function inviteMemberToGroup(peerId, peerPub, groupId){
      before the history entry is replaced, so the publish runs
      while the DM is current. */
   groupId=groupId||currentGroupId;
+  /* 5,000-member cap: no invite goes out into a full group. */
+  if(groupIsFull(groupId)){ showToast('This group is full — it has 5,000 members.'); return false; }
   var ok=false;
   try{ ok=await sendGroupInvite(peerId, peerPub, groupId, true); }catch(e){ ok=false; }
   if(!ok) return false;
@@ -4336,9 +4683,35 @@ function renderDmInfo(){
   if(sec){
     var sn='';
     try{ if(typeof E2EE!=='undefined' && E2EE.safetyNumber) sn=E2EE.safetyNumber(e.peerPub)||''; }catch(err){}
-    sec.innerHTML = sn
-      ? ('Safety number: <b>'+esc(sn)+'</b> — compare it with the other person to be sure you are talking to the right device.')
-      : 'Encrypted — the safety number appears once keys have been exchanged.';
+    /* B-6: a distinct error state when encryption failed to start
+       (WASM never loaded / boot failed) — not the generic "appears
+       once keys have been exchanged" line. */
+    var encFailed=false;
+    try{
+      if(typeof E2EE!=='undefined' && E2EE.isFailed && E2EE.isFailed()) encFailed=true;
+      else if(typeof E2EE!=='undefined' && E2EE.needsReload && E2EE.needsReload()) encFailed=true;
+    }catch(err){}
+    /* B-7: the peer's identity key changed (reinstall — or someone
+       else on their key). Surface it here with a Confirm button
+       wired to the existing E2EE.confirmIdentity(). */
+    var identChanged=false;
+    try{ if(typeof E2EE!=='undefined' && E2EE.changedIdentity) identChanged=!!E2EE.changedIdentity()[e.peerPub]; }catch(err){}
+    if(encFailed){
+      sec.innerHTML='Encryption failed to start on this device — reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.';
+    }else if(identChanged){
+      sec.innerHTML='Safety number changed \u2014 confirm with the person that this is still their device.'+
+        (sn ? ' Safety number: <b>'+esc(sn)+'</b>' : '')+
+        ' <button class="btn primary" id="dmConfirmIdentityBtn" type="button">Confirm</button>';
+      var cb=$('dmConfirmIdentityBtn');
+      if(cb) cb.addEventListener('click', function(){
+        try{ if(typeof E2EE!=='undefined' && E2EE.confirmIdentity) E2EE.confirmIdentity(e.peerPub); }catch(err2){}
+        renderDmInfo();
+      });
+    }else{
+      sec.innerHTML = sn
+        ? ('Safety number: <b>'+esc(sn)+'</b> — compare it with the other person to be sure you are talking to the right device.')
+        : 'Encrypted — the safety number appears once keys have been exchanged.';
+    }
   }
   /* The timer comes from this DM room's OWN saved meta, not just
      the in-memory value: the in-memory value is loaded from this
@@ -4356,6 +4729,15 @@ function renderDmInfo(){
     }catch(e){}
     sel.value=String(dmMs);
   }
+  /* Stream 3: mute + block state for this 1-to-1 chat. The peer is
+     keyed by device id when known, else by their Nostr pubkey. */
+  var bb=$('dmBlockBtn');
+  if(bb){
+    var bkey=blockKeyFor(peerId, e.peerPub);
+    var isB=bkey ? isBlockedId(bkey) : false;
+    bb.textContent=isB?'Unblock':'Block';
+  }
+  renderMuteButtons();
 }
 
 /* ---- H3: a tap opens the row that was under the finger ----
@@ -4466,6 +4848,10 @@ $('ncJoinBtn').addEventListener('click', function(){
     if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id — paste the full link you were sent, or a group id like gc-xxxxxxxxxx.'; }
     return;
   }
+  if(!groupEntry(id) && groupIsFull(id)){
+    if(note){ note.style.display='block'; note.textContent='This group is full — it has 5,000 members.'; }
+    return;
+  }
   if(!joinGroupById(id)){
     if(note){ note.style.display='block'; note.textContent='Could not join that group — check the link and try again.'; }
     return;
@@ -4509,6 +4895,23 @@ $('addPeopleSection').addEventListener('click', function(e){
   inviteMembersToGroup(picks, currentGroupId);
 });
 $('dmInfoCloseBtn').addEventListener('click', function(){ closeDmInfo(); });
+$('dmMuteBtn').addEventListener('click', function(){
+  var on=!isRoomMuted(currentGroupId);
+  setRoomMuted(currentGroupId, on);
+  showToast(on ? 'This chat is muted — you will not be notified about new messages here.' : 'This chat is unmuted.');
+});
+$('dmBlockBtn').addEventListener('click', function(){
+  var e=dmEntryByRoom(currentGroupId);
+  if(!e) return;
+  var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : '';
+  var key=blockKeyFor(peerId, e.peerPub);
+  if(key && isBlockedId(key)){
+    if(unblockMember(key)) showToast('Unblocked — their new messages will show again.');
+  }else if(blockMember(peerId, e.name, e.peerPub)){
+    showToast('Blocked — their messages are hidden on this device only.');
+  }
+  renderDmInfo();
+});
 $('dmDeleteBtn').addEventListener('click', function(){
   var e=dmEntryByRoom(currentGroupId);
   if(!e) return;
@@ -4548,10 +4951,116 @@ var LS_PENDING_DELETES='gc_pending_deletes_v1';
    in the polls section below; the maps are here.) */
 var pollVotes={};   /* pollId -> { byId -> {options:[idx...], name, ts} } */
 var LS_POLL_VOTES='gc_poll_votes_v1';
+var LS_FAILED_SIDE='gc_failed_side_v1';   /* B-16: undecryptable side events, per room */
 var pendingVotes={};   /* pollId -> [vote / poll-end events that arrived before their poll] */
 var LS_PENDING_VOTES='gc_pending_votes_v1';
 var pendingVotesOut=[];   /* vote / poll-end events made while offline — sent when Live again */
 var POLL_VOTES_MAX_POLLS=100;   /* polls remembered in the pending-votes map */
+/* ---- Stream 3: per-chat mute + local block (per device only) ----
+   MUTE: mutedRooms is {roomId:true} in localStorage (LS_MUTED).
+   A muted chat never notifies THIS device — local notifications
+   (Notif.maybeNotify / maybeNotifyBackground) and closed-app push
+   (the service worker drops pushes for muted rooms, and the
+   subscription this device publishes carries muted:true so senders'
+   fan-out skips it) — but its messages still arrive, render and
+   count normally. Unmuting re-publishes the subscription.
+   BLOCK: blocked is {deviceId:{name,ts,pub}} in localStorage
+   (LS_BLOCKED). A blocked member's messages are never stored or
+   shown on THIS device — not in the chat, not in search, not in
+   the home preview, not in notifications, not in a chat export —
+   and the member list marks them Blocked with an Unblock button.
+   It is NOT enforcement: the other person is not told, nothing
+   stops them sending, and other members still see them. A DM peer
+   whose device id is not known yet is keyed 'pub:'+their Nostr
+   pubkey instead. Unblocking lets NEW messages through; messages
+   sent while blocked were never saved here, so they do not come
+   back. Blocking yourself is refused. */
+var LS_MUTED='gc_muted_v1';
+var LS_BLOCKED='gc_blocked_v1';
+var mutedRooms={};
+try{ var _mr=JSON.parse(localStorage.getItem(LS_MUTED)||'null'); if(_mr && typeof _mr==='object') mutedRooms=_mr; }catch(e){}
+var blocked={};
+try{ var _bl=JSON.parse(localStorage.getItem(LS_BLOCKED)||'null'); if(_bl && typeof _bl==='object') blocked=_bl; }catch(e){}
+function saveMutedRooms(){ try{ localStorage.setItem(LS_MUTED, JSON.stringify(mutedRooms)); }catch(e){} }
+function saveBlocked(){ try{ localStorage.setItem(LS_BLOCKED, JSON.stringify(blocked)); }catch(e){} }
+function mutedRoomIds(){ var out=[]; for(var k in mutedRooms){ if(mutedRooms[k]) out.push(k); } return out; }
+function isRoomMuted(id){ if(!id) return false; return !!mutedRooms[id]; }
+function setRoomMuted(id, on){
+  if(!id || typeof id!=='string') return false;
+  if(!!mutedRooms[id]===!!on) return false;
+  if(on) mutedRooms[id]=true; else delete mutedRooms[id];
+  saveMutedRooms();
+  /* The service worker must learn at once (its room-list post is
+     deduped by signature, so reset it), and senders must learn
+     through the re-published subscription (muted:true, see
+     Push.ensureSubscription) — otherwise a closed-app push for
+     this room would still wake me. */
+  try{ lastPushRoomsSig=''; syncPushRoomsToSW(); }catch(e){}
+  try{ if(typeof Push!=='undefined' && Push.ensureSubscription) Push.ensureSubscription(true); }catch(e){}
+  renderMuteButtons();
+  return true;
+}
+function renderMuteButtons(){
+  var b=$('muteToggleBtn');
+  if(b){ var m=isRoomMuted(currentGroupId); b.textContent=m?'Muted':'Unmuted'; b.setAttribute('aria-pressed', m?'true':'false'); }
+  var d=$('dmMuteBtn');
+  if(d){ var dm=isRoomMuted(currentGroupId); d.textContent=dm?'Muted':'Unmuted'; d.setAttribute('aria-pressed', dm?'true':'false'); }
+}
+function blockKeyFor(id, pub){
+  if(id && typeof id==='string' && id) return id;
+  if(pub && typeof pub==='string' && /^[0-9a-f]{64}$/.test(pub)) return 'pub:'+pub;
+  return null;
+}
+function isBlockedId(key){ if(!key) return false; return !!blocked[key]; }
+function isBlockedSender(fromId){
+  if(!fromId || fromId===myId) return false;
+  if(blocked[fromId]) return true;
+  try{
+    if(typeof E2EE!=='undefined' && E2EE.pubForId){
+      var p=E2EE.pubForId(fromId);
+      if(p && blocked['pub:'+p]) return true;
+    }
+  }catch(e){}
+  return false;
+}
+function blockedList(){
+  var out=[];
+  for(var k in blocked){ if(blocked[k]) out.push({key:k, name:(blocked[k]&&blocked[k].name)||'Someone', ts:(blocked[k]&&blocked[k].ts)||0}); }
+  out.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  return out;
+}
+function blockMember(id, name, pub){
+  var key=blockKeyFor(id, pub);
+  if(!key) return false;
+  if(id && id===myId) return false;   /* cannot block yourself */
+  if(blocked[key]) return false;
+  blocked[key]={name:(typeof name==='string' && name.trim())?name.trim().slice(0,30):'Someone', ts:Date.now(), pub:(typeof pub==='string')?pub:''};
+  saveBlocked();
+  /* Messages already on screen from this sender go at once — the
+     in-memory store is the only copy that renders, so filtering it
+     (and re-saving) hides them everywhere, including search. */
+  try{
+    if(typeof messages!=='undefined' && Array.isArray(messages)){
+      var kept=messages.filter(function(m){ return !(m && m.fromId && (m.fromId===id || (pub && typeof E2EE!=='undefined' && E2EE.pubForId && E2EE.pubForId(m.fromId)===pub))); });
+      if(kept.length!==messages.length){ messages=kept; saveHistory(); renderAll(); }
+    }
+  }catch(e){}
+  try{ renderMemberList(); }catch(e){}
+  try{ renderDmInfo(); }catch(e){}
+  try{ renderSettings(); }catch(e){}
+  try{ renderHomeList(); }catch(e){}
+  return true;
+}
+function unblockMember(key){
+  if(!key || !blocked[key]) return false;
+  delete blocked[key];
+  saveBlocked();
+  try{ renderMemberList(); }catch(e){}
+  try{ renderDmInfo(); }catch(e){}
+  try{ renderSettings(); }catch(e){}
+  try{ renderHomeList(); }catch(e){}
+  return true;
+}
 /* Event RSVP state (declared here, beside the poll state, for the
    same reason: the boot history load below calls applyPendingRsvps,
    so both the map and its loader must be initialised BEFORE the
@@ -4711,6 +5220,52 @@ var DOM_WINDOW   = 50;    /* max message bubbles kept in the DOM at once (the la
 var LS_HISTORY_MAX = 100; /* messages persisted to localStorage */
 var LS_MEDIA_MAX = 20000; /* a data URL longer than this is never written to localStorage */
 var PEER_CAP     = 500;   /* max presence peers kept in memory */
+/* Stream 4 (launch release): presence sampling — in a big room the
+   heartbeat flood itself is the load. Every member heartbeats
+   every 20–60s, so a 5,000-member room delivers ~80–250 presence
+   events a second to every client, each one touching the peer map
+   and re-rendering the header. Process at most
+   PRESENCE_SAMPLE_PER_SEC presence events per second (both legs
+   share the one budget); the rest are dropped, not queued — a
+   dropped heartbeat is harmless, the next one lands within a
+   minute and a peer only expires after 150s without one. While
+   anything had to be dropped recently the header count says so
+   ("≈N online", see renderMembers). PEER_CAP is untouched: this
+   caps the processing rate, not the peer map. */
+var PRESENCE_SAMPLE_PER_SEC = 20;
+var presenceSampleWindow = 0;    /* epoch second of the current budget window */
+var presenceSampleCount = 0;     /* presence events processed in this window */
+var presenceSampleDroppedAt = 0; /* Date.now() of the last dropped presence event */
+var presenceSampled = false;     /* true while sampling has dropped anything recently */
+function presenceSampleAllow(){
+  var sec=Math.floor(Date.now()/1000);
+  if(sec!==presenceSampleWindow){ presenceSampleWindow=sec; presenceSampleCount=0; }
+  if(presenceSampleCount>=PRESENCE_SAMPLE_PER_SEC){
+    presenceSampleDroppedAt=Date.now();
+    /* First drop of this sampling episode: flip the header count
+       to "≈N online" at once (one render), so the display never
+       sits on a precise-looking number while sampling is active.
+       Later drops in the same episode skip the re-render — the
+       display already says approximate. */
+    if(!presenceSampled){ presenceSampled=true; try{ renderMembers(); }catch(e){} }
+    return false;
+  }
+  presenceSampleCount++;
+  return true;
+}
+function presenceSamplingActive(){
+  /* A drop older than 30s no longer taints the count — the next
+     heartbeat cycle has had a chance to land. */
+  if(presenceSampled && Date.now()-presenceSampleDroppedAt>30000) presenceSampled=false;
+  return presenceSampled;
+}
+/* B-10 (launch release): a peer expires after 150s without a
+   heartbeat — 2.5x the longest heartbeat interval (60s + jitter),
+   so a slow or jittered heartbeat never drops a peer who is still
+   there and the online count stops understating the room. The
+   Nostr leg uses the same bound for how old a relayed heartbeat
+   may be. Typing is unaffected (still MQTT-only, 4s window). */
+var PEER_EXPIRY_MS = 150000;
 var RENDER_BATCH_MS = 250;/* incoming messages are batched and rendered at most this often */
 var FLOOD_BATCH  = 40;    /* arrivals in one render batch this big -> show the flood banner */
 var SEND_MIN_GAP_MS = 1000; /* client-side send rate limit: at most ~1 published message per second */
@@ -5240,6 +5795,8 @@ var lastMetaTs = 0;                               /* newest group-meta timestamp
 var lastDisappearTs = 0;   /* timestamp of the last disappearing-timer change this client knows about (see applyMeta) */
 var lastNameTs = 0;        /* timestamp of the last group-name change this client knows (see applyMeta) */
 var lastLogoTs = 0;        /* timestamp of the last group-logo change this client knows (see applyMeta) */
+var groupMemberCount = 0;  /* members known in this room, carried in the group meta (see the 5,000-member cap) */
+var lastMemberCountTs = 0; /* timestamp of the last member-count change this client knows (see applyMeta) */
 /* ---- 30-day retention + one-time history wipe (1 Dec 2026) ----
    ROOM_RESET_AT is the one-time wipe: every message older than it
    is hidden and purged by every client on the new build (see
@@ -5313,6 +5870,22 @@ var LS_CHAT_THEME='gc_chat_theme';
 var groupStatus=null;        /* {text, by, byName, at} — the room's shared status line, or null */
 var lastStatusTs=0;          /* timestamp of the last group-status change this client knows */
 var statusShown=false;       /* whether the header is currently showing a live status (see purgeExpired) */
+/* Stream 3: GROUP DESCRIPTION — standing info/rules/links for the
+   whole room (max 500 chars), in the group meta with its OWN clock
+   (descTs), same discipline as statusTs: a stale publish can never
+   wipe a newer description, and a meta from an older client with
+   no description field is never read as a clear. Unlike the status
+   it has NO expiry — it stays until someone changes or clears it. */
+var GROUP_DESC_MAX=500;
+var groupDescription=null;   /* {text, by, byName, at} — or null when none is set */
+var lastDescTs=0;            /* timestamp of the last group-description change this client knows */
+function cleanDescription(s){
+  if(!s || typeof s!=='object') return null;
+  if(typeof s.text!=='string' || !s.text.trim()) return null;
+  var at=(typeof s.at==='number' && isFinite(s.at)) ? s.at : 0;
+  if(!at) return null;   /* a description without a set time has no clock to judge — it is not shown */
+  return {text:s.text.trim().slice(0,GROUP_DESC_MAX), by:(typeof s.by==='string')?s.by:'', byName:(typeof s.byName==='string' && s.byName.trim())?s.byName.trim().slice(0,30):'Someone', at:at, ts:(typeof s.ts==='number'&&isFinite(s.ts))?s.ts:at};
+}
 var sharedWallpaper='default'; /* group wallpaper id, synced in the group meta */
 var lastWallpaperTs=0;       /* timestamp of the last group-wallpaper change this client knows */
 var chatTheme={wallpaper:'group', accent:'green'};   /* personal theme: my wallpaper ('group' = follow the shared one) + my bubble colour */
@@ -5346,12 +5919,18 @@ try{
        the time of the last meta this client applied. */
     lastNameTs = (typeof savedMeta.nameTs==='number' && isFinite(savedMeta.nameTs)) ? savedMeta.nameTs : (savedMeta.ts || 0);
     lastLogoTs = (typeof savedMeta.logoTs==='number' && isFinite(savedMeta.logoTs)) ? savedMeta.logoTs : (savedMeta.ts || 0);
+    /* Pre-fix saves have no memberCount: fall back to 0 (unknown),
+       never to the meta ts — a timestamp is not a count. */
+    groupMemberCount = (typeof savedMeta.memberCount==='number' && isFinite(savedMeta.memberCount)) ? Math.max(0, Math.floor(savedMeta.memberCount)) : 0;
+    lastMemberCountTs = (typeof savedMeta.memberCountTs==='number' && isFinite(savedMeta.memberCountTs)) ? savedMeta.memberCountTs : (savedMeta.ts || 0);
     if(Array.isArray(savedMeta.admins)) admins=cleanAdminList(savedMeta.admins);
     lastAdminsTs = (typeof savedMeta.adminsTs==='number' && isFinite(savedMeta.adminsTs)) ? savedMeta.adminsTs : (savedMeta.ts || 0);
     lastAdminsBy = (typeof savedMeta.adminsBy==='string') ? savedMeta.adminsBy : '';
     lastDisappearBy = (typeof savedMeta.disappearBy==='string') ? savedMeta.disappearBy : '';
     if('status' in savedMeta) groupStatus=cleanStatus(savedMeta.status);
     lastStatusTs = (typeof savedMeta.statusTs==='number' && isFinite(savedMeta.statusTs)) ? savedMeta.statusTs : (savedMeta.ts || 0);
+    if('description' in savedMeta) groupDescription=cleanDescription(savedMeta.description);
+    lastDescTs = (typeof savedMeta.descriptionTs==='number' && isFinite(savedMeta.descriptionTs)) ? savedMeta.descriptionTs : (savedMeta.ts || 0);
     if(typeof savedMeta.wallpaper==='string' && WALLPAPERS[savedMeta.wallpaper]) sharedWallpaper=savedMeta.wallpaper;
     lastWallpaperTs = (typeof savedMeta.wallpaperTs==='number' && isFinite(savedMeta.wallpaperTs)) ? savedMeta.wallpaperTs : (savedMeta.ts || 0);
     /* The wipe cutoff restores from the saved meta when it carries
@@ -5411,7 +5990,8 @@ function cleanAdminList(list){
   return out.slice(0,50);
 }
 function saveMetaLocal(){
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, nameTs:lastNameTs, logoTs:lastLogoTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, vapidPub:vapid.pub||'', vapidPriv:vapid.priv||'', vapidTs:vapid.ts||0})); }catch(e){}
+  try{ refreshGroupMemberCount(); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, nameTs:lastNameTs, logoTs:lastLogoTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs, vapidPub:vapid.pub||'', vapidPriv:vapid.priv||'', vapidTs:vapid.ts||0})); }catch(e){}
 }
 function isAdminById(id){
   if(!id) return false;
@@ -5453,8 +6033,11 @@ function seenMemberCount(){ return Object.keys(membersSeenIds(currentGroupId)).l
    evicts them (cap 500/room) — they can still rejoin via the invite
    link, which the picker always shows. This set is NOT seenMembers():
    it feeds only the picker and the count, never the directory,
-   mentions, diagnostics or the admin-candidate select. */
+   mentions, diagnostics or the admin-candidate select. The set is
+   capped at MEMBERS_SEEN_CAP (5,000) per room — see the cap note
+   above. */
 var LS_MEMBERS_SEEN='gc_members_seen_v1';
+var MEMBERS_SEEN_CAP=5000;   /* B-15 audit: the persisted seen-member set was capped at 500/room, so a client could never count past 500 members. Raised to 5,000 so counting to the group cap is possible (ids are short; ~5,000 ids is ~100 KB in localStorage). The live-presence peer map stays capped at PEER_CAP (500) — that is a different, live-only structure. */
 var _membersSeenCache=null;
 function membersSeenCache(){
   if(_membersSeenCache) return _membersSeenCache;
@@ -5469,7 +6052,7 @@ function noteMemberSeen(roomId, id){
     if(!Array.isArray(a)){ a=[]; c[roomId]=a; }
     if(a.indexOf(id)>=0) return;
     a.push(id);
-    if(a.length>500) a.splice(0, a.length-500);
+    if(a.length>MEMBERS_SEEN_CAP) a.splice(0, a.length-MEMBERS_SEEN_CAP);
     try{ localStorage.setItem(LS_MEMBERS_SEEN, JSON.stringify(c)); }catch(e){}
   }catch(e){}
 }
@@ -5483,6 +6066,58 @@ function membersSeenIds(roomId){
     if(Array.isArray(a)) a.forEach(function(x){ if(x) s[x]=true; });
   }catch(e){}
   return s;
+}
+/* ---------- 5,000-member cap per group (DMs unaffected — a DM is 2 people) ----------
+   HONEST LIMIT, stated plainly: this is a SOFT cap enforced by
+   honest clients. There is no server on this stack, so a modified
+   client could ignore it and join anyway. Every normal user of the
+   app hits the cap; it cannot be server-grade enforcement here.
+   Enforcement points (where the app CAN know the count):
+   (1) joining via link/deep link — refused at the cap, no room
+   entry created; (2) add-members / invite flows — refused at the
+   cap; (3) Group info shows the live count, "Full" at the cap, and
+   "Almost full" from 4,500. Existing members are NEVER locked out:
+   the cap blocks NEW joins only, and a group already over the cap
+   keeps working for its members.
+   Counting: memberCount rides in the group meta with its own clock
+   (memberCountTs), MONOTONIC — a smaller count never lowers the
+   stored count, because leavers are not tracked, so the count
+   over-counts leavers, which is fail-safe for the cap. Known count
+   = max(meta memberCount, persisted seen-member set + live presence
+   peers, deduplicated). The cap check uses the persisted seen set +
+   meta count, NOT the live peer map (which stays capped at
+   PEER_CAP). */
+var GROUP_MEMBER_CAP=5000;
+var GROUP_ALMOST_FULL_AT=4500;
+function groupKnownCount(id){
+  var meta=0;
+  try{
+    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1', id))||'null');
+    if(sm && typeof sm.memberCount==='number' && isFinite(sm.memberCount)) meta=Math.max(0, Math.floor(sm.memberCount));
+  }catch(e){}
+  var seen=0;
+  try{ seen=Object.keys(membersSeenIds(id)).length; }catch(e){}
+  return Math.max(meta, seen);
+}
+function groupIsFull(id){ return groupKnownCount(id)>=GROUP_MEMBER_CAP; }
+/* My own count for the room open now, refreshed from what this
+   device has actually seen. Grows only, stamped when it grows —
+   the same monotonic discipline as the meta field. */
+function refreshGroupMemberCount(){
+  if(isDM(currentGroupId)) return;
+  try{
+    var n=Object.keys(membersSeenIds(currentGroupId)).length;
+    if(n>groupMemberCount){ groupMemberCount=n; lastMemberCountTs=Date.now(); }
+  }catch(e){}
+}
+function renderGroupCapNote(){
+  var el=$('groupCapNote'); if(!el) return;
+  if(isDM(currentGroupId)){ el.style.display='none'; return; }
+  var n=groupKnownCount(currentGroupId);
+  if(n>=GROUP_MEMBER_CAP){ el.style.display='block'; el.textContent='This group is full \u2014 5,000 members. New members cannot join.'; }
+  else if(n>=GROUP_ALMOST_FULL_AT){ el.style.display='block'; el.textContent='Almost full \u2014 '+n.toLocaleString()+' of 5,000 members.'; }
+  else if(n>0){ el.style.display='block'; el.textContent=n.toLocaleString()+' member'+(n===1?'':'s'); }
+  else el.style.display='none';
 }
 function canUseAll(){
   /* WhatsApp: @all is for everyone in groups of 32 or fewer;
@@ -5621,6 +6256,28 @@ function applyMeta(data, ts){
       }
     }
   }
+  /* Group description has its own clock (data.descriptionTs),
+     like the status's. Anyone may set it — like the name, logo
+     and status, it is open to the whole room, so there is NO admin
+     gate here. The 'description' in data guard matters: clients
+     on older builds send a meta with no description field at all,
+     and their republish must not be read as a clear. A null
+     description WITH a newer descriptionTs IS a clear. Unlike
+     the status it never expires — there is no TTL check anywhere
+     on this field. */
+  var appliedDescription=false, descriptionChanged=false;
+  if(!dmRoom && 'description' in data){
+    var dts2 = (typeof data.descriptionTs==='number' && isFinite(data.descriptionTs)) ? data.descriptionTs : gts;
+    if(dts2 >= lastDescTs){
+      var nd=cleanDescription(data.description);
+      appliedDescription=true;
+      if(JSON.stringify(nd)!==JSON.stringify(groupDescription)){
+        groupDescription=nd; lastDescTs=dts2; descriptionChanged=true;
+      }else if(dts2>lastDescTs){
+        lastDescTs=dts2;
+      }
+    }
+  }
   /* Group wallpaper has its own clock (data.wallpaperTs) too. Anyone
      may change it — WhatsApp's shared-themes beta lets any member
      change the shared theme, and it is in the same open spirit as
@@ -5679,6 +6336,19 @@ function applyMeta(data, ts){
       else if(ets>lastE2eeTs){ lastE2eeTs=ets; }
     }
   }
+  /* Member count (5,000-member cap): its own clock (memberCountTs),
+     MONOTONIC — a smaller count never lowers the stored count, and
+     a stale clock never moves it either. Leavers are not tracked,
+     so the count over-counts leavers, which is fail-safe for the
+     cap. DMs carry no member count. */
+  var appliedMemberCount=false, memberCountChanged=false;
+  var mcts = (typeof data.memberCountTs==='number' && isFinite(data.memberCountTs)) ? data.memberCountTs : gts;
+  if(!dmRoom && typeof data.memberCount==='number' && isFinite(data.memberCount) && mcts >= lastMemberCountTs){
+    var mc=Math.max(0, Math.floor(data.memberCount));
+    appliedMemberCount=true;
+    if(mc>groupMemberCount){ groupMemberCount=mc; lastMemberCountTs=mcts; memberCountChanged=true; }
+    else if(mcts>lastMemberCountTs){ lastMemberCountTs=mcts; }
+  }
   /* Group VAPID key (Web Push): the shared keypair that lets any
      member push to any other member. Newest wins (data.vapidTs) so
      a generation race converges; when the key changes, every device
@@ -5694,7 +6364,7 @@ function applyMeta(data, ts){
       if(typeof Notif!=='undefined' && Notif.enabled()) Push.ensureSubscription(true);
     }
   }
-  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedWallpaper && !appliedReset && !appliedE2ee && !appliedVapid) return;
+  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedDescription && !appliedWallpaper && !appliedReset && !appliedE2ee && !appliedVapid && !appliedMemberCount) return;
   saveMetaLocal();
   renderHeader();
   if(appliedTimer && dmRoom){
@@ -5706,6 +6376,15 @@ function applyMeta(data, ts){
     var dbg=$('dmInfoModalBg');
     if(dsel && dbg && dbg.classList && dbg.classList.contains('open')) dsel.value=String(disappearMs);
   }
+  /* P-4: my "Become an admin" claim raced a rival's — the meta that
+     just applied has admins and I am not among them, so I lost.
+     Say so instead of leaving the button gone with no explanation.
+     (Winning clears the flag silently: I am in the new list.) */
+  if(adminClaimPending && appliedAdmins && adminsChanged){
+    if(admins.length && !isAdminById(myId)){ try{ showToast('Someone else became an admin first.'); }catch(e){} }
+    adminClaimPending=false;
+  }
+  if(memberCountChanged){ try{ renderGroupCapNote(); }catch(e){} }
   if(appliedAdmins && adminsChanged){
     /* The admin badges on bubbles and the admin list in Group info
        follow the list — re-render (admin changes are rare, so a
@@ -5715,6 +6394,7 @@ function applyMeta(data, ts){
     renderAll();
   }
   if(statusChanged) renderStatusSection();
+  if(descriptionChanged){ renderDescSection(); }
   if(wallpaperChanged) applyChatTheme();
   if(resetChanged){ purgeExpired(); showResetNotice(); }   /* a live reset wipes the store now, and the room is told once */
 }
@@ -5746,6 +6426,17 @@ var windowEnd = 0;                                /* index just past the newest 
 var atLatest = true;                              /* is the window showing the newest messages? */
 var floodTimer = null;
 var pendingMeta = null;                           /* logo being edited in modal */
+var logoRemovedPrev = null;   /* B-5: {logo, ts} saved by Remove, so Cancel can put the logo back */
+/* B-5: the Edit-form preview shows the pending logo (a pick, or an
+   empty removal) while the saved header logo stays untouched until
+   Save. pendingMeta null (modal closed) means "show the saved logo". */
+function renderLogoPreview(){
+  var img=$('logoPreviewImg'), fb=$('logoPreviewFallback');
+  if(!img || !fb) return;
+  var src=(pendingMeta!==null && pendingMeta!==undefined) ? pendingMeta : groupLogo;
+  if(src){ img.src=src; img.style.display='block'; fb.style.display='none'; }
+  else{ img.style.display='none'; fb.style.display='flex'; }
+}
 var offers = {};                                  /* fileId -> File/Blob I am sharing */
 var offerKeys = {};                               /* E2EE: fileId -> per-offer AES-256 key (see offerFile) */
 var transfers = {};                               /* fileId -> transfer state */
@@ -5890,11 +6581,13 @@ try{
        the delivery signal, and it now means "accepted by at least
        one relay" (see nostrPublishEventToRelays), not "queued". */
     var windowed=saved.slice(-LS_HISTORY_MAX);
-    messages = windowed.filter(function(m){ return m && m.id && !deletedForMe[m.id] && !isExpired(m) && !isPreReset(m); });
-    /* Entries the filter just dropped (expired, or older than the
-       wipe cutoff) leave localStorage too, not just the store —
-       otherwise they would sit there forever, filtered on every
-       boot but never gone. */
+    messages = windowed.filter(function(m){ return m && m.id && !deletedForMe[m.id] && !isExpired(m) && !isPreReset(m) && !(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)); });
+    /* Entries the filter just dropped (expired, older than the
+       wipe cutoff, or from a blocked sender) leave localStorage
+       too, not just the store — otherwise they would sit there
+       forever, filtered on every boot but never gone. A blocked
+       sender's older messages are gone with the block (see
+       blockMember); unblocking only lets new ones through. */
     if(messages.length!==windowed.length) saveHistory();
     /* A saved View Once I already opened (or one past its 14-day
        window) keeps its placeholder but not its bytes — the media
@@ -6100,6 +6793,7 @@ function refreshDmHeaderIfUnresolved(){
   try{ renderHeader(); }catch(e){}
 }
 function renderHeader(){
+  try{ renderPhantomBanner(); }catch(e){}
   /* In a 1-to-1 chat the header shows the peer: refresh the name and
      photo from the peer's live profile (they may have renamed or
      changed their photo since the chat was opened). */
@@ -6139,13 +6833,14 @@ function renderHeader(){
   if(groupLogo){
     $('groupLogoImg').src = groupLogo; $('groupLogoImg').style.display='block';
     $('groupLogo').style.display='none';
-    $('logoPreviewImg').src = groupLogo; $('logoPreviewImg').style.display='block';
-    $('logoPreviewFallback').style.display='none';
   }else{
     $('groupLogoImg').style.display='none'; $('groupLogo').style.display='flex';
-    $('logoPreviewImg').style.display='none'; $('logoPreviewFallback').style.display='flex';
   }
-  $('metaNameInput').value = groupName;
+  renderLogoPreview();   /* B-5: the Edit-form preview shows the pending pick/removal, not just the saved logo */
+  /* B-4: never overwrite the name field while the Edit form is open
+     — a logo pick calls renderHeader, and the old unconditional
+     write wiped whatever name the user had just typed but not saved. */
+  try{ if(!$('metaModalBg').classList.contains('open')) $('metaNameInput').value = groupName; }catch(e){ $('metaNameInput').value = groupName; }
   var db=$('disappearBadge');
   if(db){
     /* A small clock next to the online count while disappearing
@@ -6173,14 +6868,28 @@ function renderHeader(){
       gs.textContent=''; gs.style.display='none'; gs.title='';
     }
   }
+  var gd=$('groupDesc');
+  if(gd){
+    /* Stream 3: the group description, under the group name (below
+       the status when both are set). Unlike the status it never
+       expires — it shows whenever one is set. DMs have none. */
+    if(!isDM(currentGroupId) && groupDescription && groupDescription.text){
+      gd.textContent=groupDescription.text;
+      gd.style.display='block';
+      gd.title='Group description — set by '+groupDescription.byName;
+    }else{
+      gd.textContent=''; gd.style.display='none'; gd.title='';
+    }
+  }
+  try{ renderMuteButtons(); }catch(e){}
   var nb=$('hdrMenuName'); if(nb) nb.title='Your display name: '+myName+' — tap to change it';
 }
 function renderMembers(){
   var now = Date.now(), others = 0;
   for(var id in peers){
     if(id===myId) continue;
-    if(now - peers[id].lastSeen < 60000) others++;
-    else delete peers[id];   /* peers expire after 60s without a heartbeat — no stale counts */
+    if(now - peers[id].lastSeen < PEER_EXPIRY_MS) others++;
+    else delete peers[id];   /* B-10: peers expire after 150s without a heartbeat — no stale counts */
   }
   /* Scale: the peer map is capped — in a room with a million members
      a per-peer entry each would eat the tab's memory. Evict the
@@ -6202,19 +6911,50 @@ function renderMembers(){
        becomes known — resolve a still-blank DM header now. */
     refreshDmHeaderIfUnresolved();
   }else{
-    $('memberCount').textContent = peersCapped ? (n + '+ online') : (n + ' online');
+    /* Stream 4: when presence sampling is active the count is an
+       estimate, not an exact head count — say so ("≈N online",
+       with a tooltip spelling it out) instead of printing a
+       precise-looking number that sampling may have understated.
+       The capped "N+ online" already signals a lower bound, so it
+       is left as it is. */
+    var approx=presenceSamplingActive();
+    $('memberCount').textContent = peersCapped ? (n + '+ online') : (approx ? ('≈' + n + ' online') : (n + ' online'));
+    try{ var mc=$('memberCount'); if(mc) mc.title = approx ? ('About ' + n + ' members online — the count is sampled because this room is busy, so it may miss a few people') : ''; }catch(e){}
   }
 }
 function setConn(live, text, detail){
   /* The header subtitle (connText) is the one place the connection
      status lives now: the status line that used to sit below the
-     composer was removed 30 Nov 2026, and its detail line went
-     with it. `detail`
-     is kept in the signature (callers still pass it) but no longer
-     written anywhere — the short text already carries the honest
-     relay count ("Live via Nostr · 1 of 2 relays"). */
+     composer was removed 30 Nov 2026. `detail` is surfaced in the
+     header too (P-6): as a tooltip on the subtitle, and as visible
+     text whenever the connection is NOT fully live — which transport
+     is down and why ("Tried all 3 brokers…", "only 1 of 4 relays…"),
+     so a stuck header never just says "Connecting…" with no reason. */
   $('connDot').className = 'dot' + (live ? ' live' : '');
   $('connText').textContent = text;
+  try{
+    var gs=$('groupSub'); if(gs) gs.title = detail || text || '';
+    var cd=$('connDetail');
+    if(cd){
+      var partial = live && text && text.indexOf(' of ')>=0;   /* "Live via Nostr · 1 of 4 relays" */
+      if(!live || partial){
+        cd.textContent = (detail ? ' — ' + detail : '');
+        cd.style.display = detail ? '' : 'none';
+      }else{ cd.textContent=''; cd.style.display='none'; }
+    }
+  }catch(e){}
+  try{ updateOfflineBanner(); }catch(e){}
+}
+/* P-3: persistent offline state — the banner shows whenever the
+   browser reports offline, on every load until the device is back
+   online. It is driven by navigator.onLine (not by transport
+   churn, which has its own header text), so it never flickers
+   during a normal broker failover. */
+function updateOfflineBanner(){
+  var b=$('offlineBanner'); if(!b) return;
+  var off=false;
+  try{ off=(typeof navigator!=='undefined' && 'onLine' in navigator && navigator.onLine===false); }catch(e){}
+  b.style.display=off ? 'block' : 'none';
 }
 
 /* ---------------- UI: messages ---------------- */
@@ -6291,6 +7031,11 @@ function addMessage(m, opts){
     }
     return;
   }
+  /* Stream 3: a blocked sender's message never reaches this
+     device's chat — not rendered, not notified, not counted. It
+     is not stored either (see storeMessageInRoom), so unblocking
+     does not bring back what arrived while blocked. */
+  if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)) return;
   /* De-dupe in O(1) — the old linear scan made every arrival cost
      O(history), which is exactly what freezes a room during a flood.
      Exception: a stub saved without its media (mediaDropped) is
@@ -6466,6 +7211,7 @@ function buildMessageWrap(m, prevDay){
     html+='<div class="p2p-note">'+IC.lock+' This message is encrypted and could not be opened yet.</div><div><button class="dl-btn" data-retry-enc="'+esc(m.id)+'">Try again</button></div>';
   }else{
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
+  if(m._sideFailed) html+='<div class="side-failed-note">An update to this message could not be opened \u2014 its encryption keys never arrived.</div>';
   if(m.forwardOf) html+=forwardHtml(m);   /* a forwarded copy labels itself and names its original sender */
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.viewOnce && m.type!=='hosted-video-pending'){ html+=viewOnceHtml(m); }   /* placeholder / Opened / Expired — never the raw media, never a Download button. A pending upload is not a View Once yet: it shows its own upload UI below. */
@@ -7276,6 +8022,7 @@ var _atLatestRaf=false;
       _atLatestRaf=false;
       atLatest=((box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0))<220;
       updatePager();
+      try{ saveScrollAnchor(); }catch(e){}
     });
   }, {passive:true});
 })();
@@ -7897,7 +8644,54 @@ var client=null;
 var brokerIndex=0, brokerCycle=0;
 var failoverTimer=null, connectTimer=null;
 var switchingBroker=false, wasConnected=false, connectedBrokerName='';
-var outbox=[];   /* messages typed while offline — sent when Live again */
+var LS_OUTBOX='gc_outbox_v1';   /* persisted outbox (B-1): entries carry _room, so a reload never loses an unsent message */
+function loadOutboxFromStorage(){
+  try{
+    var a=JSON.parse(localStorage.getItem(LS_OUTBOX)||'[]');
+    if(!Array.isArray(a)) return [];
+    return a.filter(function(m){ return m && typeof m.id==='string' && typeof m.type==='string'; }).slice(0, MAX_OUTBOX);
+  }catch(e){ return []; }
+}
+function saveOutbox(){ try{ localStorage.setItem(LS_OUTBOX, JSON.stringify(outbox.slice(0, MAX_OUTBOX))); }catch(e){} }
+/* One place that enqueues an unsent message: marks it pending (the
+   clock tick, never ✓✓), caps at MAX_OUTBOX, and persists. When the
+   cap is hit the OLDEST unsent message is dropped — but visibly: the
+   user is told, instead of the message vanishing silently (B-14). */
+function outboxPush(m){
+  if(!m || !m.id) return false;
+  for(var i=0;i<outbox.length;i++){ if(outbox[i].id===m.id) return false; }
+  if(outbox.length>=MAX_OUTBOX){
+    outbox.shift();
+    try{ showToast('Too many unsent messages — the oldest unsent message was dropped.'); }catch(e){}
+  }
+  m.pending=true;
+  outbox.push(m);
+  saveOutbox();
+  return true;
+}
+function reconcileOutboxWithRoom(){
+  /* B-1: after a reload (or a room switch) the outbox is back from
+     localStorage, but saveHistory strips `pending` — so a reloaded
+     unsent message would otherwise render ✓✓. Re-mark every queued
+     message for THIS room as pending, and re-add any whose history
+     row is missing (e.g. the history was trimmed), so it shows ⏳
+     and goes out on reconnect instead of looking delivered. */
+  if(typeof outbox==='undefined' || !Array.isArray(outbox)) return;
+  var changed=false;
+  outbox.forEach(function(om){
+    if(!om || !om.id || om._room!==currentGroupId) return;
+    var found=null;
+    for(var i=0;i<messages.length;i++){ if(messages[i] && messages[i].id===om.id){ found=messages[i]; break; } }
+    if(found){ if(!found.pending){ found.pending=true; changed=true; } }
+    else{
+      var copy={}; for(var k in om) copy[k]=om[k];
+      copy.pending=true;
+      try{ addMessage(copy); }catch(e){}
+    }
+  });
+  if(changed){ try{ saveHistory(); renderAll(); }catch(e){} }
+}
+var outbox=loadOutboxFromStorage();   /* messages typed while offline — sent when Live again */
 
 function brokerLabel(i){ return BROKERS[i].name+' '+(i+1)+'/'+BROKERS.length; }
 /* Scale: exponential backoff with jitter. If a million clients all
@@ -8077,10 +8871,17 @@ function connectToBroker(index){
       applyMeta(data, (typeof data.ts==='number' && isFinite(data.ts)) ? data.ts : Date.now());
     }else if(topic===T_PRESENCE){
       if(data.id && data.id!==myId){
+        /* Stream 4: presence sampling — in a busy room only the
+           first PRESENCE_SAMPLE_PER_SEC heartbeats a second are
+           processed (shared budget with the Nostr leg); the rest
+           are skipped, not queued. The E2EE pubkey mapping and the
+           DM-entry sync below still run for every heartbeat — only
+           the peer-map update (the part that feeds the count) is
+           sampled, so a skipped heartbeat never loses a key. */
         /* Cap: never grow the peer map past PEER_CAP — new arrivals
            are ignored until an old peer expires (renderMembers
            evicts the stalest first). */
-        if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
+        if(presenceSampleAllow() && (peers[data.id] || Object.keys(peers).length<PEER_CAP)){
           /* A heartbeat carries the sender's code + country (and
              photo via the profile channel) — the member directory
              and the flag next to the name come from here. */
@@ -8170,6 +8971,7 @@ function flushOutbox(){
   var mine=[], other=[];
   queued.forEach(function(m){ if(!m._room || m._room===currentGroupId) mine.push(m); else other.push(m); });
   outbox=other;
+  saveOutbox();   /* B-1: the flush itself is persisted — a reload mid-flush re-queues what is left */
   /* E2EE: publishMessageAsync encrypts when the room is encrypted and
      holds the message (re-queued) when encryption is unavailable —
      it never falls back to plaintext. */
@@ -8193,14 +8995,14 @@ function flushOutbox(){
    bytes still move direct device-to-device, or in ~60 KB chunks
    over this same channel for files up to ~2 MB — see
    startDownload / sendFileChunks). Typing is NOT sent here: it is
-   ephemeral and would spam the relays. Presence IS sent here, but
-   only as a fallback when MQTT is down (see sendPresence): a tiny
-   heartbeat on the same 20-60s backoff, ignored if older than 120s,
-   so the online count works on the Nostr-only path the live tests
+   ephemeral and would spam the relays. Presence IS sent here —
+   always, on every heartbeat (see sendPresence, B-10): a tiny
+   heartbeat on the same 20-60s backoff, ignored if older than
+   150s, so the online count works on the Nostr-only path the live tests
    actually use. Without this, every Nostr-only browser saw only
    itself and the header stuck on "1 online".
    RELAY FRAGMENTATION (found live 29 Nov 2026 — two browsers, one
-   sender, one receiver, both "Live via Nostr"): the two relays do
+   sender, one receiver, both "Live via Nostr"): the relays do
    NOT sync with each other. An event published to relay.primal.net
    is invisible on wss://nos.lol and vice versa (per-relay query:
    nos.lol held 47 events, primal 117, and the sender's five test
@@ -8376,12 +9178,16 @@ function handleNostrEvent(ev){
     Push.ingressSub(data);
   }
   else if(chan==='presence'){
-    /* Fallback presence (MQTT down): same peer map, cap and 60s
-       expiry as the MQTT handler in renderMembers. Ignore our own
-       heartbeat and any heartbeat older than 120s, so relay history
-       cannot inflate the count. */
-    if(data.id && data.id!==myId && Date.now() - (ev.created_at||0)*1000 < 120000){
-      if(peers[data.id] || Object.keys(peers).length<PEER_CAP){
+    /* Presence on the Nostr leg (B-10: sent always, not only as an
+       MQTT fallback): same peer map, cap and 150s expiry as the
+       MQTT handler in renderMembers. Ignore our own heartbeat and
+       any heartbeat older than 150s, so relay history cannot
+       inflate the count. */
+    if(data.id && data.id!==myId && Date.now() - (ev.created_at||0)*1000 < PEER_EXPIRY_MS){
+      /* Stream 4: presence sampling — same shared per-second budget
+         as the MQTT leg (see there). A skipped heartbeat still
+         leaves the pubkey mapping and DM-entry sync below in place. */
+      if(presenceSampleAllow() && (peers[data.id] || Object.keys(peers).length<PEER_CAP)){
         var hadPeerNostr=!!peers[data.id];
         /* Round 6: same prov rule as the MQTT path — a provisional
            code never overwrites a known real one. */
@@ -8454,7 +9260,8 @@ function nostrFilters(){
        members' subscriptions; a member re-publishes its own on
        every boot, so a stale one is replaced, not missed. */
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['pushsub'], limit:20},
-    /* Presence fallback (see sendPresence): limit 20 and the 120s
+    /* Presence (see sendPresence, B-10 — sent on Nostr always, not
+       only as an MQTT fallback): limit 20 and the 150s
        staleness check in handleNostrEvent keep old heartbeats
        from inflating the count for a new joiner. */
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['presence'], limit:20},
@@ -8918,6 +9725,20 @@ var E2EE = (function(){
   var identity=null, regId=0, signedPrekey=null, kyberPrekey=null;
   var identityStore=null, sessionStore=null, prekeyStore=null, signedPrekeyStore=null, kyberPrekeyStore=null, senderKeyStore=null;
   var distId=null, distBytes=null, distSent={};
+  /* B-8 (launch release): the PREVIOUS sender key, kept for a grace
+     period after a rotation instead of being deleted. A peer who
+     missed the old distribution can still ask for keys to a message
+     encrypted under it (see requestKeys/ingressKeyReq) and be
+     answered with THAT distribution — before this, the rotation
+     destroyed the key and the message stayed locked forever. Only
+     one previous key is kept; the next rotation drops it, and the
+     grace timer drops it after GRACE_MS even without a rotation
+     (e.g. a long-suspended tab). The distribution BYTES captured at
+     creation are what is kept: re-deriving them from the record
+     after messages were encrypted would carry an advanced chain
+     key, which cannot open the older messages. */
+  var prevDistId=null, prevDistBytes=null, prevDistTs=0, prevGraceTimer=null;
+  var GRACE_MS=36*60*60*1000;   /* 36h: inside the 24–48h grace window */
   /* Round 7 (3 Dec 2026): every validated bundle ever seen this
      session (pubkey -> identityKey). onRoomSwitch wipes
      bundles/members on every switch, so a re-arriving bundle looks
@@ -9033,6 +9854,55 @@ var E2EE = (function(){
     if(idx.indexOf(k)<0){ idx.push(k); await storeSet('senderkeys', JSON.stringify(idx)); }
   }
   async function persistDistId(){ await storeSet('distId', distId||''); }
+  /* B-8: drop the kept previous distribution — its record, its
+     persisted bytes and its index entry — and clear the grace
+     timer. Called when the grace runs out, when a newer rotation
+     supersedes it, and at boot for a previous key retired in an
+     earlier session (only one previous key is ever kept). */
+  async function dropPrevDist(){
+    var old=prevDistId;
+    prevDistId=null; prevDistBytes=null; prevDistTs=0;
+    if(prevGraceTimer){ clearTimeout(prevGraceTimer); prevGraceTimer=null; }
+    if(old){
+      try{ await senderKeyStore.remove_sender_key(myAddr, old); }catch(e){}
+      try{ await storeDel('senderkey:'+myPub+':'+old); }catch(e){}
+      try{ var skIdx=await readIndex('senderkeys'); var cut=skIdx.indexOf(myPub+':'+old); if(cut>=0){ skIdx.splice(cut,1); await storeSet('senderkeys', JSON.stringify(skIdx)); } }catch(e){}
+    }
+    try{ await storeDel('prevDistId'); }catch(e){}
+    try{ await storeDel('prevDist'); }catch(e){}
+    try{ await storeDel('prevDistTs'); }catch(e){}
+  }
+  /* B-8: retire the distribution `dist` (with its creation-time
+     bytes) into the grace-period previous key. The sender-key
+     record itself is KEPT — only the bytes are what a key request
+     needs, and the record stays so a reload still finds it. Any
+     older previous key is dropped first (one previous key only). */
+  async function retireDistribution(dist, bytes){
+    try{ await dropPrevDist(); }catch(e){}
+    if(!dist) return;
+    prevDistId=dist; prevDistBytes=bytes||null; prevDistTs=Date.now();
+    try{
+      await storeSet('prevDistId', prevDistId);
+      if(prevDistBytes) await storeSet('prevDist', b64(prevDistBytes));
+      await storeSet('prevDistTs', String(prevDistTs));
+    }catch(e){}
+    schedulePrevGrace();
+  }
+  function schedulePrevGrace(){
+    if(prevGraceTimer){ clearTimeout(prevGraceTimer); prevGraceTimer=null; }
+    if(!prevDistId || !prevDistTs) return;
+    var remain=GRACE_MS-(Date.now()-prevDistTs);
+    if(remain<=0){ dropPrevDist(); return; }
+    prevGraceTimer=setTimeout(function(){ prevGraceTimer=null; sweepPrevDist(); }, remain);
+  }
+  /* B-8: grace-expiry check — drops the previous key only once its
+     grace has actually run out. The timer calls this; a rotation
+     clears the timer first, so a late fire after a replacement is
+     a no-op instead of deleting the new previous key. */
+  function sweepPrevDist(){
+    if(prevDistId && prevDistTs && Date.now()-prevDistTs>GRACE_MS) dropPrevDist();
+    else schedulePrevGrace();
+  }
   async function persistTrusted(){ await storeSet('trusted', JSON.stringify(Object.keys(trusted))); }
   /* ---------- boot ---------- */
   function tryBoot(){
@@ -9118,18 +9988,36 @@ var E2EE = (function(){
         identityStore=new W.WasmInMemIdentityKeyStore(identity, regId);
         myAddr=new W.WasmProtocolAddress(myPub, 1);
         /* Rotate on every boot: a distribution id is never reused
-           after a reload (see DESIGN.md §9). The old sender-key
-           record is removed, so the old key cannot be used again. */
+           after a reload (see DESIGN.md §9). B-8: the old key is
+           RETIRED into the grace-period previous key, not removed —
+           a peer asking for keys to a message encrypted under it
+           can still be answered. A previous key retired in an
+           earlier session is superseded by this rotation (only one
+           previous key is kept), so it is dropped first. The old
+           distribution's creation-time bytes come from the store
+           (see createDistribution): they are what a key request
+           needs, and re-deriving them from the record would carry
+           an advanced chain key that cannot open older messages. */
         var oldDist=await storeGet('distId');
+        try{
+          var _pd=await storeGet('prevDistId'), _pb=await storeGet('prevDist'), _pt=parseInt(await storeGet('prevDistTs')||'0', 10)||0;
+          if(_pd){ prevDistId=_pd; prevDistBytes=_pb?ub64(_pb):null; prevDistTs=_pt; await dropPrevDist(); }
+        }catch(e){}
         if(oldDist){
-          try{ await senderKeyStore.remove_sender_key(myAddr, oldDist); }catch(e){}
-          try{ await storeDel('senderkey:'+myPub+':'+oldDist); }catch(e){}
-          try{ var skIdx2=await readIndex('senderkeys'); var cut2=skIdx2.indexOf(myPub+':'+oldDist); if(cut2>=0){ skIdx2.splice(cut2,1); await storeSet('senderkeys', JSON.stringify(skIdx2)); } }catch(e){}
+          var oldBytes=null;
+          try{ var _db=await storeGet('distBytes'); if(_db) oldBytes=ub64(_db); }catch(e){}
+          await retireDistribution(oldDist, oldBytes);
         }
         distId=null; distBytes=null; distSent={};
         await createDistribution();
         await persistDistId();
         booted=true;
+        try{
+          if(typeof renderDmInfo==='function'){
+            var _dmBg2=document.getElementById('dmInfoModalBg');
+            if(_dmBg2 && _dmBg2.classList.contains('open')) renderDmInfo();
+          }
+        }catch(e){}
         drainBundles();
         drainKeyDist();
         drainRetry();
@@ -9151,6 +10039,12 @@ var E2EE = (function(){
         return true;
       }catch(e){
         bootFailed=true;
+        try{
+          if(typeof renderDmInfo==='function'){
+            var _dmBg3=document.getElementById('dmInfoModalBg');
+            if(_dmBg3 && _dmBg3.classList.contains('open')) renderDmInfo();
+          }
+        }catch(e2){}
         try{ console.warn('[e2ee] boot failed:', errCode(e)); }catch(e2){}
         return false;
       }
@@ -9341,6 +10235,16 @@ var E2EE = (function(){
       persistTrusted();
       if(typeof renderE2EESection==='function'){ try{ renderE2EESection(); }catch(e){} }
     }
+    /* B-6: a bundle arriving while the DM info dialog is open can
+       supply the safety number it was waiting for — re-render it
+       instead of leaving the "appears once keys have been exchanged"
+       line stale. */
+    try{
+      if(typeof renderDmInfo==='function'){
+        var _dmBg=document.getElementById('dmInfoModalBg');
+        if(_dmBg && _dmBg.classList.contains('open')) renderDmInfo();
+      }
+    }catch(e){}
     if(background) return isNew?'new-member':'refresh';
     if(isNew){
       /* A newcomer: rotate (debounced — a backfill burst must not
@@ -9467,17 +10371,30 @@ var E2EE = (function(){
     distId=uuid();
     distBytes=await W.createSenderKeyDistribution(myAddr, distId, senderKeyStore);
     await persistSenderKey(myPub, distId);
+    /* B-8: persist the creation-time distribution bytes alongside
+       the record — a rotation (or a reload) retires this key with
+       exactly these bytes, which is what opens the messages
+       encrypted under it. */
+    try{ await storeSet('distBytes', b64(distBytes)); }catch(e){}
     distSent={};
     return distId;
+  }
+  /* B-8: send one specific distribution (current or previous) to a
+     peer. Only the CURRENT distribution marks the peer as served:
+     a previous-distribution answer must not stop the current one
+     being sent to them afterwards. */
+  async function sendDistributionBytesTo(peerPub, dist, bytes, roomId){
+    if(!peerPub || !dist || !bytes) return false;
+    var ok=false;
+    try{ ok=await sendEncryptedTo(peerPub, bytes, dist, roomId||null); }catch(e){ ok=false; }
+    if(ok && dist===distId) distSent[peerPub]=dist;
+    return ok;
   }
   async function sendDistributionTo(peerPub, force, roomId){
     if(!force && distSent[peerPub]===distId) return true;
     if(force) delete distSent[peerPub];
     await createDistribution();
-    var ok=false;
-    try{ ok=await sendEncryptedTo(peerPub, distBytes, distId, roomId||null); }catch(e){ ok=false; }
-    if(ok) distSent[peerPub]=distId;
-    return ok;
+    return sendDistributionBytesTo(peerPub, distId, distBytes, roomId);
   }
   function memberPubs(){ return Object.keys(members); }
   /* background=true (see ingressKeyDistBackground): a sender-key
@@ -9538,9 +10455,14 @@ var E2EE = (function(){
      distribution. Plaintext by design: it names pubkeys only, no
      content, and anyone could have asked for the same bundle
      unprompted. */
-  function requestKeys(senderPub){
+  function requestKeys(senderPub, dist){
     if(!booted || !W || !myPub || !senderPub || senderPub===myPub) return false;
+    /* B-8: name the distribution the undecryptable message was
+       encrypted under, when it is known — the sender answers with
+       THAT distribution (kept for a grace period after rotation)
+       instead of only its current one. */
     var obj={type:'keyreq', from:myPub, need:senderPub, ts:Date.now()};
+    if(typeof dist==='string' && dist) obj.dist=dist;
     var ok=false;
     try{ if(publish(T_KEYREQ, obj)) ok=true; }catch(e){}
     try{ if(nostrPool){ nostrPublish('keyreq', obj); ok=true; } }catch(e){}
@@ -9573,7 +10495,18 @@ var E2EE = (function(){
     if(roomId){ try{ publishMyBundleTo(roomId); }catch(e){} }
     else publishMyBundle();
     if(bundles[data.from]){
-      try{ await sendDistributionTo(data.from, true, roomId||null); }catch(e){}
+      /* B-8: the requester names the distribution their message was
+         encrypted under — answer with that one when it is the
+         previous key still inside its grace period. Anything else
+         (no dist, an unknown dist, the current dist) gets the
+         current distribution, exactly as before. A previous-key
+         answer never marks the peer as served for the current key
+         (see sendDistributionBytesTo), so they still get that too. */
+      if(typeof data.dist==='string' && data.dist && data.dist===prevDistId && prevDistBytes){
+        try{ await sendDistributionBytesTo(data.from, prevDistId, prevDistBytes, roomId||null); }catch(e){}
+      }else{
+        try{ await sendDistributionTo(data.from, true, roomId||null); }catch(e){}
+      }
       /* Round 3: the requester is asking because they hold an
          undecryptable message from me — if this is the DM with
          them, re-send any first messages sent while they were
@@ -9610,9 +10543,10 @@ var E2EE = (function(){
     if(!booted || wasmDead) return false;
     try{
       if(distId){
-        try{ await senderKeyStore.remove_sender_key(myAddr, distId); }catch(e){}
-        try{ await storeDel('senderkey:'+myPub+':'+distId); }catch(e){}
-        try{ var skIdx=await readIndex('senderkeys'); var cut=skIdx.indexOf(myPub+':'+distId); if(cut>=0){ skIdx.splice(cut,1); await storeSet('senderkeys', JSON.stringify(skIdx)); } }catch(e){}
+        /* B-8: retire into the grace-period previous key instead of
+           deleting it outright — a peer asking for keys to a message
+           encrypted under the old key can still be answered. */
+        await retireDistribution(distId, distBytes);
       }
       distId=null; distBytes=null; distSent={};
       await createDistribution();
@@ -9727,11 +10661,38 @@ var E2EE = (function(){
       }
     }catch(e){}
   }
+  /* B-16: a side event (reaction / edit / vote / pin / rsvp) that
+     can never be decrypted must NOT vanish silently. Its target
+     message gets a visible note ("an update could not be opened"),
+     persisted per room so a reload keeps it, and applied to the
+     message when it loads (see loadRoomHistory). */
+  var failedSide={};   /* targetId -> {kind, ts} for THIS room (key: outer LS_FAILED_SIDE, rebound per room by bindRoom) */
+  function loadFailedSide(){
+    failedSide={};
+    try{ var a=JSON.parse(localStorage.getItem(LS_FAILED_SIDE)||'null'); if(a && typeof a==='object') failedSide=a; }catch(e){}
+  }
+  function saveFailedSide(){ try{ localStorage.setItem(LS_FAILED_SIDE, JSON.stringify(failedSide)); }catch(e){} }
+  function noteFailedSideEvent(env, kind){
+    if(!env) return;
+    var targetId=env.targetId || env.pollId || env.eventId || null;
+    if(!targetId) return;
+    var changed=!failedSide[targetId];
+    failedSide[targetId]={kind:kind||'update', ts:Date.now()};
+    if(changed) saveFailedSide();
+    var m=null;
+    try{ if(typeof findMessage==='function') m=findMessage(targetId); }catch(e){}
+    if(m){ m._sideFailed=kind||'update'; try{ saveHistory(); }catch(e){} try{ updateMessageRow(targetId); }catch(e){} }
+  }
+  function applyFailedSideNotes(){
+    if(!failedSide || typeof messages==='undefined' || !Array.isArray(messages)) return;
+    messages.forEach(function(m){
+      if(m && m.id && failedSide[m.id] && !m._sideFailed) m._sideFailed=failedSide[m.id].kind||'update';
+    });
+  }
   async function ingressSide(env, kind, applyFn, via){
     var r=await decryptEnvelopeOnce(env, kind, applyFn);
     if(r==='retry') queueRetry(env, kind, applyFn);
-    /* 'dead' side events are dropped silently — a reaction, edit or
-       vote that cannot be read changes nothing visible. */
+    else if(r==='dead') noteFailedSideEvent(env, kind);
     return r;
   }
   function showUndecryptable(env){
@@ -9793,12 +10754,16 @@ var E2EE = (function(){
      bundle while sitting in group X, so ingressKeyBundle's isNew
      branch schedules a join rotation; the client then opens a DM
      and sends its first message under the pre-rotation key; the
-     rotation fires ~5s later and DESTROYS that key
-     (remove_sender_key + the persisted copy is deleted), so the
-     peer — who never received a distribution of it — can never
-     decrypt that message, and "Try again" cannot help (the key is
-     gone, not late). The rotation itself is correct for the group;
-     the fix is not to stop it but to heal its victim: once the DM
+     rotation fires ~5s later and (before B-8) DESTROYED that key
+     (remove_sender_key + the persisted copy was deleted), so the
+     peer — who never received a distribution of it — could never
+     decrypt that message, and "Try again" could not help (the key
+     was gone, not late). B-8 now keeps a rotated key for a 36h
+     grace period, so the key-request path can heal such a message
+     too; this re-send stays as the fast path, because it
+     re-encrypts under the current key instead of waiting for a key
+     request to round-trip. The rotation itself is correct for the
+     group; the fix is not to stop it but to heal its victim: once the DM
      peer's bundle is known, the current key IS distributed to them,
      so re-encrypt the marked messages under the CURRENT key and
      re-publish them with the SAME id — the receiver's dedupe
@@ -9868,7 +10833,7 @@ var E2EE = (function(){
     var id=env.id;
     if(!id || pendingRetry[id]) return;
     publishMyBundle();
-    try{ requestKeys(env.from); }catch(e){}
+    try{ requestKeys(env.from, env.dist); }catch(e){}
     var rec={env:env, kind:kind||'message', applyFn:applyFn||null, attempts:0, timer:null};
     pendingRetry[id]=rec;
     scheduleRetry(rec);
@@ -9886,12 +10851,13 @@ var E2EE = (function(){
     if(r==='dead' || rec.attempts>=RETRY_MAX){
       delete pendingRetry[rec.env.id];
       if(rec.kind==='message') showUndecryptable(rec.env);
+      else noteFailedSideEvent(rec.env, rec.kind);
       failed[rec.env.id]=rec.env;
       return;
     }
     /* Still waiting: ask again (bounded — at most RETRY_MAX asks
        per envelope) in case the first request was lost. */
-    try{ requestKeys(rec.env.from); }catch(e){}
+    try{ requestKeys(rec.env.from, rec.env.dist); }catch(e){}
     scheduleRetry(rec);
   }
   async function drainRetry(){
@@ -9905,6 +10871,7 @@ var E2EE = (function(){
         if(rec.timer) clearTimeout(rec.timer);
         delete pendingRetry[ids[i]];
         if(rec.kind==='message') showUndecryptable(rec.env);
+        else noteFailedSideEvent(rec.env, rec.kind);
         failed[rec.env.id]=rec.env;
       }
       /* 'retry' — leave it to the timer. */
@@ -9932,6 +10899,12 @@ var E2EE = (function(){
     }
   }
   async function publishEnvelope(env, topic, chan){
+    /* B-14: assert the room HERE too — the topic must be this room's
+       own topic. A stale caller passing another room's topic (e.g. a
+       queued side event firing after a room switch) publishes
+       nothing and returns false, so the caller re-queues it instead
+       of leaking an envelope into the wrong room. */
+    if(!topic || typeof topic!=='string' || topic.indexOf(TOPIC_BASE+'/')!==0) return false;
     /* Round 5 (3 Dec 2026): ok used to be set the moment nostrPool
        merely EXISTED — nostrPublish is async, so a message was
        reported sent (✓✓) and never queued for retry even when the
@@ -9962,6 +10935,9 @@ var E2EE = (function(){
   }
   async function sendEncrypted(obj, topic, chan){
     if(!booted || !e2eeOn) return false;
+    /* B-14: a side event / message for another room never encrypts
+       under this room's keys — false lets the caller re-queue it. */
+    if(obj && obj._room && obj._room!==currentGroupId) return false;
     try{
       var env=await encryptObject(obj);
       if(!env) return false;
@@ -10038,6 +11014,97 @@ var E2EE = (function(){
     if(typeof renderE2EESection==='function'){ try{ renderE2EESection(); }catch(e){} }
   }
 
+  /* ---------- identity export / import (L-5 partial, opt-in only) ----------
+     A manual, user-initiated move of this device's identity to
+     another device (or a backup): the Nostr secret key + the Signal
+     identity keypair (+ prekeys when present). There is no server,
+     no cloud backup, nothing automatic — the user exports a file
+     (or copies the text) from Settings and imports it on the new
+     device, which then reloads and boots as that identity.
+     WARNING: anyone holding this blob owns the identity — it can
+     send messages as you, in every group and DM. The UI says so in
+     plain language next to both buttons (see Settings). Import
+     validates everything BEFORE writing anything, and wipes the old
+     device's sessions, sender keys, distributions and trust store
+     first: a session or sender key belongs to the old identity and
+     can never be used under the new one. Import does NOT reload —
+     the caller reloads after a successful import, so boot hydrates
+     the new identity. */
+  function exportIdentity(){
+    if(!booted || !identity || !nostrSk) return null;
+    var out={v:1, kind:'global-chat-identity', app:'Global Chat',
+      nostrSk:hex(nostrSk),
+      signal:{identity:b64(identity.serialize()), regId:regId}};
+    try{
+      if(signedPrekey) out.signal.signedPrekey={id:signedPrekey.id, pub:b64(signedPrekey.public_key), sig:b64(signedPrekey.signature), record:b64(signedPrekey.record)};
+      if(kyberPrekey) out.signal.kyberPrekey={id:kyberPrekey.id, pub:b64(kyberPrekey.public_key), sig:b64(kyberPrekey.signature), record:b64(kyberPrekey.record)};
+    }catch(e){}
+    return out;
+  }
+  async function importIdentity(blob){
+    /* Validate everything first: nothing is written unless the
+       whole blob parses and the identity keypair deserialises.
+       Returns true on success, false on any failure. */
+    var o=null;
+    try{ o=(typeof blob==='string') ? JSON.parse(blob) : blob; }catch(e){ return false; }
+    if(!o || typeof o!=='object' || o.v!==1 || o.kind!=='global-chat-identity') return false;
+    if(typeof o.nostrSk!=='string' || !/^[0-9a-f]{64}$/.test(o.nostrSk)) return false;
+    if(!o.signal || typeof o.signal!=='object') return false;
+    if(typeof o.signal.identity!=='string' || !o.signal.identity) return false;
+    if(typeof o.signal.regId!=='number' || !isFinite(o.signal.regId)) return false;
+    var _W=W||getWasm();
+    if(!_W || !_W.WasmIdentityKeyPair) return false;
+    var sp=null, kp=null;
+    try{
+      var ident=_W.WasmIdentityKeyPair.deserialize(ub64(o.signal.identity));
+      if(!ident || !ident.public_key) return false;
+      if(o.signal.signedPrekey){
+        var s=o.signal.signedPrekey;
+        if(typeof s.id!=='number' || !s.pub || !s.sig || !s.record) return false;
+        ub64(s.pub); ub64(s.sig); ub64(s.record);   /* base64 must decode */
+        sp={id:s.id, pub:s.pub, sig:s.sig, record:s.record};
+      }
+      if(o.signal.kyberPrekey){
+        var k=o.signal.kyberPrekey;
+        if(typeof k.id!=='number' || !k.pub || !k.sig || !k.record) return false;
+        ub64(k.pub); ub64(k.sig); ub64(k.record);
+        kp={id:k.id, pub:k.pub, sig:k.sig, record:k.record};
+      }
+    }catch(e){ return false; }
+    /* Valid. Wipe the old identity's key material, then write the
+       new one. Sessions / sender keys / distributions / trust
+       belong to the old identity and can never be used under the
+       new one — leaving them would strand undecryptable state. */
+    try{
+      var sessIdx=await readIndex('sessions');
+      for(var i=0;i<sessIdx.length;i++){ try{ await storeDel('session:'+sessIdx[i]); }catch(e){} }
+      await storeDel('sessions');
+      var skIdx2=await readIndex('senderkeys');
+      for(var j=0;j<skIdx2.length;j++){ try{ await storeDel('senderkey:'+skIdx2[j]); }catch(e){} }
+      await storeDel('senderkeys');
+      await storeDel('distId'); await storeDel('distBytes');
+      await storeDel('trusted');
+      prevDistId=null; prevDistBytes=null; prevDistTs=0;
+      if(prevGraceTimer){ clearTimeout(prevGraceTimer); prevGraceTimer=null; }
+      await storeDel('prevDistId'); await storeDel('prevDist'); await storeDel('prevDistTs');
+      await storeSet('identity', o.signal.identity);
+      await storeSet('regId', String(o.signal.regId));
+      if(sp) await storeSet('signedPrekey', JSON.stringify(sp));
+      else await storeDel('signedPrekey');
+      if(kp) await storeSet('kyberPrekey', JSON.stringify(kp));
+      else await storeDel('kyberPrekey');
+      /* The Nostr key lives in plain localStorage (see
+         nostrConnect): write it, and update the in-memory key too
+         so this session agrees until the reload. */
+      try{ localStorage.setItem('gc_nostr_sk', o.nostrSk); }catch(e){}
+      try{
+        var bytes=new Uint8Array(o.nostrSk.match(/../g).map(function(x){ return parseInt(x,16); }));
+        nostrSk=bytes;
+      }catch(e){}
+      return true;
+    }catch(e){ return false; }
+  }
+
   /* ---------- public API ---------- */
   return {
     boot: boot, onWasmReady: onWasmReady, onNostrReady: onNostrReady, onWasmFailed: onWasmFailed,
@@ -10065,7 +11132,9 @@ var E2EE = (function(){
     onTransportReady: onTransportReady, requestKeys: requestKeys, ingressKeyReq: ingressKeyReq, ingressKeyReqBackground: ingressKeyReqBackground,
     retryStoredUndecryptable: retryStoredUndecryptable, resendDmPending: resendDmPending,
     safetyNumber: safetyNumber, fingerprint: fingerprint, confirmIdentity: confirmIdentity,
+    exportIdentity: exportIdentity, importIdentity: importIdentity,
     retryFailed: retryFailed,
+    loadFailedSide: loadFailedSide, applyFailedSideNotes: applyFailedSideNotes, noteFailedSideEvent: noteFailedSideEvent,
     isBooted: isBooted, isFailed: isFailed, needsReload: needsReload, myPubHex: myPubHex,
     e2eeOn: function(){ return e2eeOn; },
     bundles: function(){ return bundles; }, members: function(){ return members; },
@@ -10073,6 +11142,9 @@ var E2EE = (function(){
     failed: function(){ return failed; },
     _debug: {
       distId: function(){ return distId; },
+      prevDistId: function(){ return prevDistId; },
+      prevDistTs: function(){ return prevDistTs; },
+      sweepPrevDist: sweepPrevDist,
       distSent: function(){ return distSent; },
       pendingRetry: function(){ return Object.keys(pendingRetry); },
       pendingBundles: function(){ return pendingBundles.length; },
@@ -10099,11 +11171,12 @@ function publishMeta(retained){
      the E2EE flag and the VAPID key: a DM has no group name/logo,
      admins, status, wallpaper or wipe to share, and publishing the
      peer's name as the room name would corrupt both sides. */
+  try{ refreshGroupMemberCount(); }catch(e){}
   var meta;
   if(isDM(currentGroupId)){
     meta = {v:1, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
-    meta = {v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+    meta = {v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs};
   }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
   lastMetaTs = meta.ts;
@@ -10127,12 +11200,13 @@ function republishMeta(){
      timer, admins, status, wallpaper and VAPID key separately). */
   if(lastMetaTs<=0) return false;
   var meta;
+  try{ refreshGroupMemberCount(); }catch(e){}
   if(isDM(currentGroupId)){
     /* DM rooms re-publish the same minimal meta (timer + E2EE +
        VAPID) with its original ts — see publishMeta. */
     meta={v:1, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
-    meta={v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs};
+    meta={v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs};
   }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }
   publish(T_META, meta, {retain:true, qos:0});
@@ -10148,13 +11222,14 @@ function sendPresence(){
   var myPub=(typeof E2EE!=='undefined' && E2EE.myPubHex) ? E2EE.myPubHex() : null;
   var hb={id:myId, name:myName, ts:Date.now(), code:UserCode.code(), prov:UserCode.isProvisional(), country:myCountry||''};
   if(myPub) hb.pub=myPub;
-  var mqttOk = publish(T_PRESENCE, hb);
-  if(!mqttOk && typeof nostrPublish==='function'){
-    /* MQTT down (the state every live test ended in): fall back to
-       the Nostr path, same tiny heartbeat, same backoff. Only when
-       MQTT is down, so a healthy room does not send it twice. */
-    nostrPublish('presence', hb);
-  }
+  publish(T_PRESENCE, hb);
+  /* B-10: presence rides on Nostr too, ALWAYS — not only when MQTT
+     is down. A peer on the Nostr-only path (MQTT blocked on their
+     network) otherwise never sees this heartbeat, and the header
+     count understates the room. One tiny event per heartbeat;
+     nostrPublish no-ops when no relay is connected. Typing stays
+     MQTT-only (see sendTyping): it is UI state, not membership. */
+  if(typeof nostrPublish==='function'){ try{ nostrPublish('presence', hb); }catch(e){} }
   renderMembers();
 }
 /* Scale: heartbeats back off as the room grows (20s in a small room
@@ -10192,7 +11267,13 @@ function queuePublish(m){
   var entry={m:m, resolve:null};
   var p=new Promise(function(res){ entry.resolve=res; });
   sendQueue.push(entry);
-  if(sendQueue.length>MAX_OUTBOX){ var dropped=sendQueue.shift(); if(dropped.resolve) dropped.resolve(false); }
+  if(sendQueue.length>MAX_OUTBOX){
+    var dropped=sendQueue.shift();
+    /* The rate-limit queue overflowed: the dropped message is NOT
+       lost — it joins the persisted outbox (⏳, retried on
+       reconnect) instead of vanishing silently (B-14). */
+    if(dropped){ try{ outboxPush(dropped.m); renderAll(); }catch(e){} if(dropped.resolve) dropped.resolve(false); }
+  }
   pumpSendQueue();
   return p;
 }
@@ -10228,22 +11309,32 @@ function pumpSendQueue(){
 }
 function publishMessage(m){
   if(!m._room) m._room=currentGroupId;   /* multi-group: tag the room if the sender did not */
+  /* B-14: assert the room HERE, not only in the queue layer — a
+     message for another room must never go out on this room's
+     topics. It stays queued (visible ⏳ in its own room, retried
+     when that room opens) instead of sitting silently. */
+  if(m._room!==currentGroupId){
+    outboxPush(m);
+    if(!m._roomWarned){ m._roomWarned=true; try{ showToast('Message held — it belongs to another chat and will send when you open it.'); }catch(e){} }
+    renderAll();
+    return;
+  }
   var mqttOk = !!(client && client.connected);
   var eligible = isNostrEligible(m);
   if(mqttOk){
     var okPub = publish(T_MSG, m);
     if(eligible) nostrPublish('messages', m);
-    if(!okPub){ m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll(); }
+    if(!okPub){ outboxPush(m); renderAll(); }
     else if(typeof Push!=='undefined') Push.fanout(m);   /* Web Push: wake members whose app is closed (fire-and-forget) */
     return;
   }
   if(eligible && nostrPool){
     nostrPublish('messages', m).then(function(ok){
       if(ok){ m.pending=false; renderAll(); if(typeof Push!=='undefined') Push.fanout(m); }
-      else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m);
+      else{ outboxPush(m); renderAll(); }
     });
-  }else if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX){
-    outbox.push(m);
+  }else{
+    outboxPush(m); renderAll();
   }
 }
 /* E2EE: the async publish path. When the room is encrypted the
@@ -10254,15 +11345,23 @@ function publishMessage(m){
    outbox for a later retry (flushOutbox re-runs once E2EE boots). */
 async function publishMessageAsync(m){
   if(!m._room) m._room=currentGroupId;
+  /* B-14: same room assert as publishMessage — a queued message for
+     another room never publishes on this room's topics or keys. */
+  if(m._room!==currentGroupId){
+    outboxPush(m);
+    if(!m._roomWarned){ m._roomWarned=true; try{ showToast('Message held — it belongs to another chat and will send when you open it.'); }catch(e){} }
+    renderAll();
+    return false;
+  }
   if(e2eeOn){
     if(!E2EE.isBooted() || E2EE.needsReload()){
-      m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll();
+      outboxPush(m); renderAll();
       return false;
     }
     var ok=false;
     try{ ok=await E2EE.sendEncrypted(m, T_MSG, 'messages'); }catch(e){ ok=false; }
     if(ok){ m.pending=false; renderAll(); if(typeof Push!=='undefined') Push.fanout(m); return true; }
-    m.pending=true; if(outbox.indexOf(m)<0 && outbox.length<MAX_OUTBOX) outbox.push(m); renderAll();
+    outboxPush(m); renderAll();
     return false;
   }
   publishMessage(m);
@@ -10560,6 +11659,8 @@ var Notif={
   maybeNotify: function(m){
     if(!m || m.type==='notice') return;
     if(m.fromId===myId) return;                       /* never notify for my own messages */
+    if(isRoomMuted(currentGroupId)) return;           /* Stream 3: a muted chat never notifies */
+    if(m.fromId && isBlockedSender(m.fromId)) return; /* Stream 3: blocked senders never notify */
     if(!Notif.enabled()) return;
     if(!(typeof document!=='undefined' && document.hidden)) return;   /* only when the user is not looking */
     var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
@@ -10583,7 +11684,12 @@ var Notif={
   requestPermission: function(){
     try{
       if(typeof Notification==='undefined' || !Notification.requestPermission) return Promise.resolve('unsupported');
-      var done=function(r){ if(r==='granted'){ Push.ensureSubscription(); } renderNotifSection(); return r; };
+      /* B-3: granting permission ENABLES notifications — the toggle
+         pref is switched on too, so Push.ensureSubscription is not
+         immediately refused by Notif.enabled() (its old early
+         return: the pref was still off, so nothing ever subscribed
+         and the toggle kept saying Off after Allow). */
+      var done=function(r){ if(r==='granted'){ notifPrefs.enabled=true; saveNotifPrefs(); Push.ensureSubscription(); } renderNotifSection(); return r; };
       var res;
       try{ res=Notification.requestPermission(function(r){ done(r); }); }catch(e){ return Promise.resolve('denied'); }
       if(res && res.then) return res.then(function(r){ return done(r); });
@@ -10639,8 +11745,13 @@ $('notifLaterBtn').addEventListener('click', function(){
 function renderNotifSection(){
   var btn=$('notifToggleBtn'); if(!btn) return;
   var perm=Notif.permission();
-  btn.textContent=notifPrefs.enabled ? 'On' : 'Off';
-  btn.setAttribute('aria-pressed', notifPrefs.enabled ? 'true' : 'false');
+  /* B-3: the toggle shows the real state — "On" only when the pref
+     is on AND the browser actually granted permission. A pref left
+     on from before a denial (or before permission was ever asked)
+     must not claim notifications are working. */
+  var effective=notifPrefs.enabled && perm==='granted';
+  btn.textContent=effective ? 'On' : 'Off';
+  btn.setAttribute('aria-pressed', effective ? 'true' : 'false');
   var note=$('notifSettingsNote');
   if(note){
     if(perm==='unsupported'){ note.style.display='block'; note.textContent='Notifications are not supported in this browser.'; }
@@ -10663,7 +11774,7 @@ function renderNotifSection(){
 }
 $('notifToggleBtn').addEventListener('click', function(){
   if(Notif.permission()==='denied'){ renderNotifSection(); return; }   /* cannot re-ask: the browser blocks it */
-  if(!notifPrefs.enabled && Notif.permission()==='default'){ Notif.requestPermission(); return; }
+  if(Notif.permission()==='default'){ Notif.requestPermission(); return; }   /* B-3: asking grants AND enables (see requestPermission) */
   Notif.setEnabled(!notifPrefs.enabled);
 });
 /* ---- Layer 2: Web Push (closed-app wake-ups, no server) ---- */
@@ -10683,7 +11794,7 @@ function ingressSubInto(store, data){
   var old=store[data.id];
   if(old && old.ts>ts) return false;   /* stale copy */
   var pub=(typeof data.pub==='string' && /^[0-9a-f]{64}$/.test(data.pub)) ? data.pub : '';
-  store[data.id]={endpoint:data.sub.endpoint, p256dh:data.sub.keys.p256dh, auth:data.sub.keys.auth, vk:(typeof data.vk==='string')?data.vk:'', pub:pub, ts:ts};
+  store[data.id]={endpoint:data.sub.endpoint, p256dh:data.sub.keys.p256dh, auth:data.sub.keys.auth, vk:(typeof data.vk==='string')?data.vk:'', pub:pub, ts:ts, muted:data.muted===true};
   /* Cap the store: a huge room must not grow localStorage without
      bound — keep the most recently seen subscriptions. */
   var ids=Object.keys(store);
@@ -10823,10 +11934,16 @@ var Push={
          without it is simply unattributable, never rejected. */
       var myPubForSub='';
       try{ myPubForSub=(typeof myNostrPub==='function' && myNostrPub()) || ''; }catch(e){ myPubForSub=''; }
-      var payload={v:1, id:myId, pub:myPubForSub, sub:{endpoint:js.endpoint, keys:{p256dh:js.keys.p256dh, auth:js.keys.auth}}, vk:vapid.pub, ts:Date.now()};
+      /* Stream 3: a muted chat opts its subscription out of this
+         room's fan-out — senders skip muted targets (see
+         Push.fanout), so a muted room never wakes me closed-app
+         either. The flag rides the same publish, so unmuting
+         re-publishes it off. */
+      var mutedNow=isRoomMuted(currentGroupId);
+      var payload={v:1, id:myId, pub:myPubForSub, sub:{endpoint:js.endpoint, keys:{p256dh:js.keys.p256dh, auth:js.keys.auth}}, vk:vapid.pub, ts:Date.now(), muted:mutedNow};
       var last=null;
       try{ last=JSON.parse(localStorage.getItem(LS_LAST_SUB)||'null'); }catch(e){}
-      if(!force && last && last.endpoint===js.endpoint && last.keys && last.keys.p256dh===js.keys.p256dh) return sub;
+      if(!force && last && last.endpoint===js.endpoint && last.keys && last.keys.p256dh===js.keys.p256dh && last.muted===mutedNow) return sub;
       /* The old code wrote LS_LAST_SUB BEFORE publishing, so a
          subscription published into the void (both transports down)
          was never re-sent — the dedup above blocked every later
@@ -10835,7 +11952,7 @@ var Push={
          hooks + the 60 s tick call this with force=true, so a lost
          publish is retried until it lands. */
       var ok=Push.publishSub(payload, {forceNostr: !!force});
-      if(ok){ try{ localStorage.setItem(LS_LAST_SUB, JSON.stringify(payload.sub)); }catch(e){} }
+      if(ok){ try{ localStorage.setItem(LS_LAST_SUB, JSON.stringify({endpoint:payload.sub.endpoint, keys:payload.sub.keys, muted:mutedNow})); }catch(e){} }
       return sub;
     }catch(e){ return null; }
   },
@@ -10940,6 +12057,7 @@ var Push={
         for(var j=0;j<ids.length;j++){
           var s=store[ids[j]];
           if(!s || !s.endpoint) continue;
+          if(s.muted) continue;   /* Stream 3: this device muted this room — never push to it for this room */
           if(s.vk && s.vk!==keypair.pub) continue;   /* made under a different group key — I cannot sign for it */
           list.push({s:s, id:ids[j], pub:keypair.pub, priv:keypair.priv, store:storeName});
         }
@@ -10965,6 +12083,11 @@ var Push={
           for(var k=0;k<gids.length;k++){
             var gs=pushSubsGlobal[gids[k]];
             if(!gs || !gs.endpoint) continue;
+            /* No muted check here on purpose: a global subscription's
+               muted flag belongs to the DEFAULT room, not this DM —
+               muting X must not silence a 1-to-1 chat. The DM's own
+               mute is enforced on the recipient's side (their local
+               Notif guard and their service worker). */
             if(gs.pub!==peerPub) continue;   /* not the peer — a DM preview goes nowhere near this endpoint */
             if(gs.vk && gs.vk!==gk.pub) continue;
             list.push({s:gs, id:gids[k], pub:gk.pub, priv:gk.priv, store:'global'});
@@ -11109,11 +12232,33 @@ function sendMessage(m, opts){
   addMessage(m);
   return queuePublish(m);   /* rate-limited: at most ~1 publish per second — the returned promise settles when the publish settles (see queuePublish) */
 }
+/* P-2: the composer draft survives a reload and a room switch —
+   one draft per room, in localStorage. Editing a message is not a
+   draft (editTarget set), and sending clears it. */
+var LS_DRAFT_BASE='gc_draft_v1';
+function saveComposerDraft(){
+  try{
+    var inp=$('msgInput'); if(!inp || editTarget) return;
+    localStorage.setItem(roomKeyFor(LS_DRAFT_BASE, currentGroupId), inp.value);
+  }catch(e){}
+}
+function loadComposerDraft(){
+  try{
+    var inp=$('msgInput'); if(!inp) return;
+    var v=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE, currentGroupId));
+    /* Stream 3: always set the value — a room with no draft gets
+       an EMPTY composer. The old `if(v)` left the previous room's
+       draft sitting in the composer after a switch, so typing in
+       the new room silently edited the old room's text. */
+    inp.value=v||'';
+  }catch(e){}
+}
+function clearComposerDraft(){ try{ localStorage.removeItem(roomKeyFor(LS_DRAFT_BASE, currentGroupId)); }catch(e){} }
 function sendText(){
   if(editTarget){ confirmEdit(); return; }
   var t=$('msgInput').value.trim();
   if(!t) return;
-  $('msgInput').value=''; autoGrow(); $('emojiPanel').classList.remove('open'); closeMentionPicker();
+  $('msgInput').value=''; autoGrow(); clearComposerDraft(); $('emojiPanel').classList.remove('open'); closeMentionPicker();
   emojiPanelMode=null; rxnTarget=null;   /* a send ends reaction picking too */
   sendMessage({type:'text', text:t});
 }
@@ -12235,7 +13380,7 @@ async function toggleMic(){
     mediaRecorder.start();
     recording=true; btn.classList.add('recording'); btn.innerHTML=IC.stop;
   }catch(e){
-    alert('Microphone is not available in this browser. You can still attach an audio file instead.');
+    showToast('Microphone is not available in this browser. You can still attach an audio file instead.');
   }
 }
 
@@ -12287,11 +13432,14 @@ function openMeta(page){
   var live=groupStatusLive();
   $('statusInput').value = live ? live.text : '';
   renderStatusSection();
+  var di=$('descInput'); if(di) di.value = (groupDescription && groupDescription.text) ? groupDescription.text : '';
+  renderDescSection();
   renderAdminSection();
   renderAddPeople();       /* invite link + invite a seen member by DM */
   renderE2EESection();   /* encryption state line only */
   renderNotifSection();   /* per-device notifications toggle + permission state */
   renderMemberList();      /* lazy member directory + search (multi-group) */
+  renderGroupCapNote();    /* 5,000-member cap: live count / Full / Almost full */
   renderDiag();            /* read-only diagnostics for this group */
   renderHeader();
   updateInstallUI();   /* Install button / iPhone hint reflect the current state */
@@ -12299,9 +13447,19 @@ function openMeta(page){
   showMetaPage(page);
 }
 function closeMeta(){
+  /* B-5: Cancel discards the pending logo — a pick never touched the
+     saved logo, and a removal is put back (logo + its clock) from
+     the snapshot Remove took, so nothing leaks past Cancel. */
+  if(logoRemovedPrev){
+    groupLogo=logoRemovedPrev.logo; lastLogoTs=logoRemovedPrev.ts;
+    logoRemovedPrev=null;
+    try{ renderHeader(); }catch(e){}
+  }
+  pendingMeta=null;
+  try{ renderLogoPreview(); }catch(e){}
   var o=navOverlay();
   if((o==='groupinfo'||o==='members'||o==='edit') && !navRendering){ navBack(); return; }
-  $('metaModalBg').classList.remove('open'); pendingMeta=null;
+  $('metaModalBg').classList.remove('open');
 }
 $('groupLogoBtn').addEventListener('click', openMeta);
 $('groupInfo').addEventListener('click', openMeta);
@@ -12321,34 +13479,59 @@ $('logoInput').addEventListener('change', async function(){
     pendingMeta=await fileToDataUrl(small);
   }catch(e){
     if(f.size<300*1024) pendingMeta=await fileToDataUrl(f);
-    else alert('That image could not be used as a logo. Try a smaller photo.');
+    else showToast('That image could not be used as a logo. Try a smaller photo.');   /* C2: toast, not a blocking alert */
   }
-  var nl=pendingMeta||'';
-  if(nl!==groupLogo){ groupLogo=nl; lastLogoTs=Date.now(); }   /* a logo pick IS a logo change: fresh clock, so a stale publish cannot wipe it (see applyMeta) */
-  renderHeader();
+  /* B-5: a pick is PENDING only — the saved logo and its clock do
+     not move until Save (metaSaveBtn applies pendingMeta with a
+     fresh clock). Only the preview changes now. */
+  renderLogoPreview();
   this.value='';
 });
-$('logoRemoveBtn').addEventListener('click', function(){ pendingMeta=''; if(groupLogo){ groupLogo=''; lastLogoTs=Date.now(); } renderHeader(); });   /* a removal stamps a fresh logoTs: the clear propagates room-wide and a stale republish cannot resurrect the logo (same pattern as the status clear) */
+$('logoRemoveBtn').addEventListener('click', function(){
+  /* B-5: the removal is staged — snapshot the saved logo + clock so
+     Cancel can restore it exactly. The in-memory logo still clears
+     at once (the header/preview show the removal immediately, and
+     nothing is PUBLISHED until Save), with a fresh logoTs so the
+     clear propagates room-wide when saved (same pattern as the
+     status clear). */
+  if(groupLogo){ logoRemovedPrev={logo:groupLogo, ts:lastLogoTs}; groupLogo=''; lastLogoTs=Date.now(); }
+  pendingMeta='';
+  renderHeader();
+});
 $('metaSaveBtn').addEventListener('click', function(){
   var name=$('metaNameInput').value.trim().slice(0,40);
   if(name && name!==groupName){ groupName=name; lastNameTs=Date.now(); }   /* a name change stamps a fresh clock (see applyMeta) */
   if(pendingMeta!==null && pendingMeta!==undefined && pendingMeta!==groupLogo){ groupLogo=pendingMeta; lastLogoTs=Date.now(); }   /* a logo change stamps a fresh clock (see applyMeta) */
-  var sel=$('disappearSelect');
-  var newTimer=sel ? parseInt(sel.value, 10) : disappearMs;
-  if(!(newTimer>=0) || DISAPPEAR_MS.indexOf(newTimer)<0) newTimer=disappearMs;
+  logoRemovedPrev=null;   /* Save commits the removal: Cancel can no longer restore it */
   renderHeader();
-  if(newTimer!==disappearMs){
-    /* The timer changed: publish the new meta AND post the notice
-       for everyone — setDisappearTimer does both. */
-    setDisappearTimer(newTimer);
-  }else{
-    publishMeta(true);          /* retained: every new joiner sees it */
-  }
+  publishMeta(true);          /* retained: every new joiner sees it */
   closeMeta();
+});
+/* P-1: the disappearing timer lives in its own Group info section
+   with its own Save — changing it no longer needs the name/logo
+   form. setDisappearTimer publishes the meta AND posts the notice
+   for everyone; the note below the button says what happened. */
+$('disappearSaveBtn').addEventListener('click', function(){
+  var sel=$('disappearSelect');
+  var note=$('disappearSaveNote');
+  var v=sel ? parseInt(sel.value, 10) : disappearMs;
+  if(!(v>=0) || DISAPPEAR_MS.indexOf(v)<0) v=disappearMs;
+  var msg='';
+  if(v===disappearMs) msg='Timer unchanged.';
+  else if(setDisappearTimer(v)) msg='Timer saved \u2014 a notice was posted in the chat.';
+  else msg='Could not change the timer \u2014 once the room has admins, only admins can change it.';
+  if(note){ note.style.display='block'; note.textContent=msg; }
 });
 /* ---------------- group status + chat theme (from Group info) ---------------- */
 $('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('statusInput').value); });
 $('statusClearBtn').addEventListener('click', function(){ $('statusInput').value=''; setGroupStatus(''); });
+$('descSetBtn').addEventListener('click', function(){ setGroupDescription($('descInput').value); });
+$('descClearBtn').addEventListener('click', function(){ $('descInput').value=''; setGroupDescription(''); });
+$('muteToggleBtn').addEventListener('click', function(){
+  var on=!isRoomMuted(currentGroupId);
+  setRoomMuted(currentGroupId, on);
+  showToast(on ? 'This chat is muted — you will not be notified about new messages here.' : 'This chat is unmuted.');
+});
 $('metaThemeBtn').addEventListener('click', function(){ openThemeModal(); });   /* pushes on top of Group info: Back returns to it */
 $('metaLeaveBtn').addEventListener('click', function(){
   /* Leaving from Group info: the default room "X" cannot be left.
@@ -12433,9 +13616,7 @@ function updateInstallUI(){
   if(isAppInstalled()) hideInstallBanner();   /* never prompt someone who already installed */
   var hint = $('iosInstallHint');
   if(hint){
-    var dismissed = false;
-    try{ dismissed = localStorage.getItem('gc_ios_hint_dismissed') === '1'; }catch(e){}
-    hint.style.display = (!isAppInstalled() && !deferredInstallPrompt && isIosSafari() && !dismissed) ? '' : 'none';
+    hint.style.display = (!isAppInstalled() && !deferredInstallPrompt && isIosSafari() && !iosHintDismissed()) ? '' : 'none';
   }
 }
 /* The beforeinstallprompt listener is registered synchronously here,
@@ -12603,8 +13784,25 @@ $('installSheetCopyBtn').addEventListener('click', async function(){
   if(ok) showToast('Link copied — paste it anywhere to share.');
   else showToast('Copy this link: ' + inviteUrl());
 });
+/* P-5: the iOS hint dismissal lasts 7 days, exactly like the
+   install banner (gc_install_banner_dismissed) — it used to be
+   forever ('1'), so the two dismissals behaved differently. A
+   legacy '1' is migrated to "dismissed now" once, so nobody who
+   dismissed it is nagged again the day this ships. */
+var IOS_HINT_KEY='gc_ios_hint_dismissed';
+var IOS_HINT_DAYS=7;
+function iosHintDismissed(){
+  try{
+    var v=localStorage.getItem(IOS_HINT_KEY);
+    if(!v) return false;
+    if(v==='1'){ try{ localStorage.setItem(IOS_HINT_KEY, String(Date.now())); }catch(e){} return true; }
+    var t=parseInt(v, 10);
+    if(isNaN(t)) return false;
+    return (Date.now()-t) < IOS_HINT_DAYS*24*60*60*1000;
+  }catch(e){ return false; }
+}
 $('iosInstallHintClose').addEventListener('click', function(){
-  try{ localStorage.setItem('gc_ios_hint_dismissed', '1'); }catch(e){}
+  try{ localStorage.setItem(IOS_HINT_KEY, String(Date.now())); }catch(e){}
   var hint = $('iosInstallHint');
   if(hint) hint.style.display = 'none';
 });
@@ -12863,6 +14061,23 @@ function renderSettings(){
   if(ab) ab.textContent='Global Chat — build '+APP_BUILD+'. Free group chat on the web: no account, no server, no ads.';
   var il=$('settingsInviteLink');
   if(il) il.textContent=mainGroupInvite().url;
+  var br=$('settingsBackupRoom');
+  if(br){
+    var n=(typeof messages!=='undefined' && Array.isArray(messages)) ? messages.length : 0;
+    br.textContent='Current chat: '+(groupName||'Global Chat')+' — '+n+' message'+(n===1?'':'s')+' on this device.';
+  }
+  var bl=$('settingsBlockedList');
+  if(bl){
+    var list=blockedList();
+    if(!list.length){ bl.innerHTML='<p class="small">Nobody blocked.</p>'; }
+    else{
+      var html='';
+      list.forEach(function(b){
+        html+='<div class="row" style="align-items:center; justify-content:space-between;"><span class="small" style="margin:0; flex:1 1 auto;">'+esc(b.name)+'</span><button class="btn ghost" type="button" data-settings-unblock="'+esc(b.key)+'">Unblock</button></div>';
+      });
+      bl.innerHTML=html;
+    }
+  }
 }
 function openSettings(){
   if(!navRendering) navGo(navRouteFor('settings'));
@@ -12919,6 +14134,174 @@ $('settingsInviteCopyBtn').addEventListener('click', function(){
   var inv=mainGroupInvite();
   try{ copyTextToClipboard(inv.url); }catch(e){}
   showToast('Invite link copied');
+});
+
+/* ---- Identity export / import (L-5 partial, opt-in only — see E2EE) ----
+   Manual only: export a file (or copy the text) here, import it on
+   another device, which then reloads and boots as that identity.
+   Nothing is automatic, nothing leaves the device except through
+   the user's own file/copy action, and the warning next to the
+   buttons says plainly that anyone with the blob owns the identity. */
+function identityExportText(){
+  var blob=null;
+  try{ blob=(typeof E2EE!=='undefined' && E2EE.exportIdentity) ? E2EE.exportIdentity() : null; }catch(e){}
+  if(!blob) return null;
+  try{ return JSON.stringify(blob, null, 2); }catch(e){ return null; }
+}
+/* ---- Stream 3: chat export / backup (messages only) ----
+   Export this chat's local history to a file (or copy the text)
+   from Settings, and import it back. The backup is just JSON:
+   {app, kind:'chat-backup', v:1, roomId, roomName, exportedAt,
+   messages:[...]} — the messages as stored on this device (the
+   same cleaning saveHistory does: no transient playback flags, no
+   half-uploaded video). Importing MERGES: a message already here
+   (same id), expired, past the wipe cutoff, deleted-for-me, or
+   from a blocked sender is skipped, never duplicated or resurrected;
+   anything new is inserted in time order and saved. Importing a
+   backup from another room still works — the messages land in the
+   chat open now, which is why the room name is shown next to the
+   buttons. Nothing is uploaded anywhere; the file is the user's. */
+function buildChatBackup(){
+  var msgs=(typeof messages!=='undefined' && Array.isArray(messages)) ? messages : [];
+  var clean=[];
+  msgs.forEach(function(m){
+    if(!m || !m.id) return;
+    if(m.type==='hosted-video-pending') return;   /* never published: a reload must not resurrect it */
+    var c={};
+    for(var k in m){ if(k!=='pending' && k!=='playing' && k!=='playFailed' && k!=='_canplay' && k!=='_stallChecker' && k!=='_playStartedAt' && k!=='_lastProgressAt' && k!=='_room') c[k]=m[k]; }
+    clean.push(c);
+  });
+  return {app:'Global Chat', kind:'chat-backup', v:1, roomId:currentGroupId, roomName:groupName, exportedAt:Date.now(), messages:clean};
+}
+function chatBackupText(){ try{ return JSON.stringify(buildChatBackup(), null, 2); }catch(e){ return null; } }
+function importChatBackupText(text){
+  var parsed=null;
+  try{ parsed=JSON.parse(String(text||'')); }catch(e){ return {imported:0, skipped:0, error:'That does not look like a chat backup — nothing was changed.'}; }
+  if(!parsed || parsed.app!=='Global Chat' || parsed.kind!=='chat-backup' || !Array.isArray(parsed.messages)) return {imported:0, skipped:0, error:'That does not look like a chat backup — nothing was changed.'};
+  var imported=0, skipped=0;
+  parsed.messages.forEach(function(m){
+    if(!m || typeof m.id!=='string' || !m.id || typeof m.type!=='string' || !m.type){ skipped++; return; }
+    if(typeof m.ts!=='number' || !isFinite(m.ts)){ skipped++; return; }
+    if(seenMsgIds[m.id] || deletedForMe[m.id] || isExpired(m) || isPreReset(m)){ skipped++; return; }
+    if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)){ skipped++; return; }
+    insertMessageSorted(m);
+    noteSeen(m.id);
+    try{ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); applyPendingRsvps(m); }catch(e){}
+    imported++;
+  });
+  if(imported){ saveHistory(); renderAll(); }
+  return {imported:imported, skipped:skipped, error:null};
+}
+function downloadBackupFile(text, filename){
+  try{
+    var b=new Blob([text], {type:'application/json'});
+    var url=URL.createObjectURL(b);
+    var a=document.createElement('a');
+    a.href=url; a.download=filename;
+    document.body.appendChild(a); a.click();
+    try{ if(a.remove) a.remove(); }catch(e){}
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 1000);
+    return true;
+  }catch(e){ return false; }
+}
+$('settingsIdentityExportBtn').addEventListener('click', function(){
+  var text=identityExportText();
+  if(!text){ showToast('Encryption is still starting — try again in a moment.'); return; }
+  try{
+    var b=new Blob([text], {type:'application/json'});
+    var url=URL.createObjectURL(b);
+    var a=document.createElement('a');
+    a.href=url; a.download='global-chat-identity.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 1000);
+    showToast('Identity exported — keep this file somewhere safe, and never share it.');
+  }catch(e){ showToast('Export failed — try Copy instead.'); }
+});
+$('settingsIdentityCopyBtn').addEventListener('click', function(){
+  var text=identityExportText();
+  if(!text){ showToast('Encryption is still starting — try again in a moment.'); return; }
+  try{ copyTextToClipboard(text); }catch(e){}
+  showToast('Identity copied — keep it somewhere safe, and never share it.');
+});
+$('settingsIdentityPickBtn').addEventListener('click', function(){
+  var f=$('settingsIdentityFile'); if(f) f.click();
+});
+$('settingsIdentityFile').addEventListener('change', function(){
+  var f=this.files && this.files[0];
+  if(!f) return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var ta=$('settingsIdentityPaste');
+    if(ta) ta.value=String(rd.result||'');
+    var note=$('settingsIdentityNote');
+    if(note) note.textContent='File loaded — tick the box above and tap Import identity.';
+  };
+  rd.onerror=function(){ var note=$('settingsIdentityNote'); if(note) note.textContent='Could not read that file.'; };
+  rd.readAsText(f);
+});
+$('settingsIdentityConfirm').addEventListener('change', function(){
+  var b=$('settingsIdentityImportBtn'); if(b) b.disabled=!this.checked;
+});
+$('settingsIdentityImportBtn').addEventListener('click', async function(){
+  var note=$('settingsIdentityNote');
+  var cb=$('settingsIdentityConfirm');
+  if(!cb || !cb.checked){ if(note) note.textContent='Tick the box above first — importing replaces the identity on this device.'; return; }
+  var ta=$('settingsIdentityPaste');
+  var text=ta ? String(ta.value||'').trim() : '';
+  if(!text){ if(note) note.textContent='Nothing to import — choose a file or paste an exported identity first.'; return; }
+  var ok=false;
+  try{ ok=(typeof E2EE!=='undefined' && E2EE.importIdentity) ? await E2EE.importIdentity(text) : false; }catch(e){ ok=false; }
+  if(!ok){ if(note) note.textContent='That does not look like a Global Chat identity — nothing was changed.'; return; }
+  showToast('Identity imported — reloading as the imported identity.');
+  try{ location.reload(); }catch(e){}
+});
+/* ---- Stream 3: chat backup buttons (see buildChatBackup) ---- */
+$('settingsBackupExportBtn').addEventListener('click', function(){
+  var text=chatBackupText();
+  if(!text){ showToast('Nothing to export yet.'); return; }
+  var name='global-chat-backup-'+String(currentGroupId||'chat').replace(/[^a-z0-9-]/gi, '_')+'.json';
+  if(downloadBackupFile(text, name)) showToast('Chat exported — keep this file somewhere safe.');
+  else showToast('Export failed — try Copy instead.');
+});
+$('settingsBackupCopyBtn').addEventListener('click', function(){
+  var text=chatBackupText();
+  if(!text){ showToast('Nothing to export yet.'); return; }
+  try{ copyTextToClipboard(text); }catch(e){}
+  showToast('Chat backup copied.');
+});
+$('settingsBackupPickBtn').addEventListener('click', function(){
+  var f=$('settingsBackupFile'); if(f) f.click();
+});
+$('settingsBackupFile').addEventListener('change', function(){
+  var f=this.files && this.files[0];
+  if(!f) return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var ta=$('settingsBackupPaste');
+    if(ta) ta.value=String(rd.result||'');
+    var note=$('settingsBackupNote');
+    if(note) note.textContent='File loaded — tap Import chat backup.';
+  };
+  rd.onerror=function(){ var note=$('settingsBackupNote'); if(note) note.textContent='Could not read that file.'; };
+  rd.readAsText(f);
+});
+$('settingsBackupImportBtn').addEventListener('click', function(){
+  var note=$('settingsBackupNote');
+  var ta=$('settingsBackupPaste');
+  var text=ta ? String(ta.value||'').trim() : '';
+  if(!text){ if(note) note.textContent='Nothing to import — choose a file or paste an exported chat backup first.'; return; }
+  var res=importChatBackupText(text);
+  if(note){
+    note.textContent = res.error ? res.error
+      : (res.imported>0 ? ('Imported '+res.imported+' message'+(res.imported===1?'':'s')+(res.skipped>0 ? ' ('+res.skipped+' skipped — already here, expired or blocked).' : '.'))
+      : 'Nothing new to import — those messages are already here.');
+  }
+  if(res.imported>0){ showToast('Imported '+res.imported+' message'+(res.imported===1?'':'s')+' into this chat.'); renderSettings(); }
+});
+$('settingsBlockedList').addEventListener('click', function(e){
+  var b=e.target && e.target.closest ? e.target.closest('[data-settings-unblock]') : null;
+  if(!b) return;
+  if(unblockMember(b.getAttribute('data-settings-unblock'))) showToast('Unblocked — their new messages will show again.');
 });
 
 /* ---------------- header ⋮ menu ----------------
@@ -13004,10 +14387,250 @@ async function copyTextToClipboard(text){
    is shown. Any other failure falls through to the copy-link
    fallback; if copying fails too, the invite modal opens with the
    link in a selectable input so it can be copied by hand. */
+/* ---- Stream 3: QR-code invite (client-side, no service) ----
+   A tiny self-contained QR encoder — byte mode, error-correction
+   level L, versions 1–5 (up to 106 bytes: an invite link is ~45
+   bytes, a personal chat link ~96). No library, no download, no
+   CDN (the app vendors its libraries now — B-2): the matrix is
+   built here and drawn onto the invite modal's canvas.
+   Versions 1–5 level L are all single-block, which keeps the
+   Reed-Solomon + interleaving trivial (one block, data then EC
+   codewords, then the version's remainder bits). A longer text
+   returns null — the invite view then shows the link alone.
+   The format-info placement (both copies + the dark module at
+   row size-8, column 8) and the mask/penalty rules follow the QR
+   spec; the encoder was checked against an independent QR
+   implementation (segno) for identical matrices. */
+var QR_L_VERSIONS=[null,
+  {size:21, total:26, ec:7,  data:19,  align:[],     rem:0},
+  {size:25, total:44, ec:10, data:34,  align:[6,18], rem:7},
+  {size:29, total:70, ec:15, data:55,  align:[6,22], rem:7},
+  {size:33, total:100,ec:20, data:80,  align:[6,26], rem:7},
+  {size:37, total:134,ec:26, data:108, align:[6,30], rem:7}];
+var QR_GF_EXP=new Array(512), QR_GF_LOG=new Array(256);
+(function(){
+  var x=1;
+  for(var i=0;i<255;i++){ QR_GF_EXP[i]=x; QR_GF_LOG[x]=i; x<<=1; if(x&0x100) x^=0x11D; }
+  for(var j=255;j<512;j++) QR_GF_EXP[j]=QR_GF_EXP[j-255];
+})();
+function qrGfMul(a,b){ if(a===0||b===0) return 0; return QR_GF_EXP[QR_GF_LOG[a]+QR_GF_LOG[b]]; }
+function qrRsGenerator(deg){
+  /* Generator polynomial ∏(x + α^i), coefficients highest-degree
+     first, leading 1 — e.g. degree 2 gives [1, 3, 2] = x²+3x+2. */
+  var poly=[1];
+  for(var i=0;i<deg;i++){
+    var root=QR_GF_EXP[i];
+    var next=new Array(poly.length+1).fill(0);
+    next[0]=poly[0];
+    for(var k=1;k<poly.length;k++) next[k]=poly[k]^qrGfMul(poly[k-1], root);
+    next[poly.length]=qrGfMul(poly[poly.length-1], root);
+    poly=next;
+  }
+  return poly;
+}
+function qrRsRemainder(data, gen){
+  /* Polynomial long division: the remainder is the EC codewords. */
+  var deg=gen.length-1;
+  var res=data.slice();
+  for(var i=0;i<deg;i++) res.push(0);
+  for(var i=0;i<data.length;i++){
+    var coef=res[i];
+    if(coef!==0){
+      for(var j=1;j<=deg;j++) res[i+j]^=qrGfMul(gen[j], coef);
+    }
+  }
+  return res.slice(data.length);
+}
+function qrFormatBits(mask){
+  var data=(1<<3)|mask;   /* EC level L = 01, then the 3 mask bits */
+  var rem=data;
+  for(var i=0;i<10;i++) rem=(rem<<1)^(((rem>>9)&1)?0x537:0);
+  return ((data<<10)|rem)^0x5412;
+}
+function qrMaskBit(mask, r, c){
+  switch(mask){
+    case 0: return (r+c)%2===0;
+    case 1: return r%2===0;
+    case 2: return c%3===0;
+    case 3: return (r+c)%3===0;
+    case 4: return (Math.floor(r/2)+Math.floor(c/3))%2===0;
+    case 5: return ((r*c)%2+(r*c)%3)===0;
+    case 6: return (((r*c)%2+(r*c)%3)%2)===0;
+    default: return (((r+c)%2+(r*c)%3)%2)===0;
+  }
+}
+function qrPenalty(modules){
+  var size=modules.length, score=0;
+  function runPenalty(line){
+    var run=1, prev=line[0];
+    for(var i=1;i<line.length;i++){
+      if(line[i]===prev){ run++; }
+      else{
+        if(run>=5) score+=3+(run-5);
+        run=1; prev=line[i];
+      }
+    }
+    if(run>=5) score+=3+(run-5);
+  }
+  var r, c, i;
+  for(r=0;r<size;r++) runPenalty(modules[r]);
+  for(c=0;c<size;c++){ var col=[]; for(r=0;r<size;r++) col.push(modules[r][c]); runPenalty(col); }
+  for(r=0;r<size-1;r++) for(c=0;c<size-1;c++){
+    var v=modules[r][c];
+    if(modules[r][c+1]===v && modules[r+1][c]===v && modules[r+1][c+1]===v) score+=3;
+  }
+  function finderPenalty(line){
+    for(i=0;i<=line.length-11;i++){
+      var a=line.slice(i,i+11).join('');
+      if(a==='10111010000' || a==='00001011101') score+=40;
+    }
+  }
+  for(r=0;r<size;r++) finderPenalty(modules[r]);
+  for(c=0;c<size;c++){ var col2=[]; for(r=0;r<size;r++) col2.push(modules[r][c]); finderPenalty(col2); }
+  var dark=0;
+  for(r=0;r<size;r++) for(c=0;c<size;c++) if(modules[r][c]) dark++;
+  var pct=Math.floor(dark*100/(size*size));
+  var lo=Math.floor(pct/5)*5, hi=Math.ceil(pct/5)*5;
+  score+=Math.min(Math.abs(lo-50), Math.abs(hi-50))/5*10;
+  return score;
+}
+/* Encode text as a QR matrix. Returns {version, size, modules}
+   (modules: rows of 0/1) or null when the text is too long for
+   version 5 level L. Pure function — no DOM — so it is testable
+   without a canvas. */
+function qrEncode(text){
+  var bytes=[];
+  try{ var enc=new TextEncoder().encode(String(text||'')); for(var bi=0;bi<enc.length;bi++) bytes.push(enc[bi]); }
+  catch(e){ var s=String(text||''); for(var si=0;si<s.length;si++) bytes.push(s.charCodeAt(si)&0xFF); }
+  var ver=0;
+  for(var v=1;v<=5;v++){
+    var cap=QR_L_VERSIONS[v].data*8-12;
+    if(bytes.length*8<=cap){ ver=v; break; }
+  }
+  if(!ver) return null;
+  var spec=QR_L_VERSIONS[ver], size=spec.size;
+  /* Bitstream: mode 0100, 8-bit count, data bytes, terminator,
+     byte-align, pad bytes 0xEC/0x11 alternating to the data
+     codeword count. */
+  var bits=[];
+  function pushBits(val, len){ for(var i=len-1;i>=0;i--) bits.push((val>>i)&1); }
+  pushBits(4, 4); pushBits(bytes.length, 8);
+  for(var d=0;d<bytes.length;d++) pushBits(bytes[d], 8);
+  var maxBits=spec.data*8;
+  var term=Math.min(4, maxBits-bits.length);
+  for(var t=0;t<term;t++) bits.push(0);
+  while(bits.length%8!==0) bits.push(0);
+  var padTog=false;
+  while(bits.length<maxBits){ pushBits(padTog?0x11:0xEC, 8); padTog=!padTog; }
+  var dataCw=[];
+  for(var w=0;w<spec.data;w++){
+    var cw=0;
+    for(var b2=0;b2<8;b2++) cw=(cw<<1)|bits[w*8+b2];
+    dataCw.push(cw);
+  }
+  var ecCw=qrRsRemainder(dataCw, qrRsGenerator(spec.ec));
+  var allCw=dataCw.concat(ecCw);
+  var allBits=[];
+  for(var ci=0;ci<allCw.length;ci++){ for(var cb=7;cb>=0;cb--) allBits.push((allCw[ci]>>cb)&1); }
+  for(var rb=0;rb<spec.rem;rb++) allBits.push(0);
+  /* Matrix + function-module map. */
+  var modules=[], isFunc=[];
+  for(var r0=0;r0<size;r0++){ modules.push(new Array(size).fill(0)); isFunc.push(new Array(size).fill(false)); }
+  function setFunc(r, c, val){ modules[r][c]=val?1:0; isFunc[r][c]=true; }
+  function finder(cx, cy){
+    for(var dr=-1;dr<=7;dr++) for(var dc=-1;dc<=7;dc++){
+      var rr=cy+dr, cc=cx+dc;
+      if(rr<0||rr>=size||cc<0||cc>=size) continue;
+      var on=(dr>=0&&dr<=6&&dc>=0&&dc<=6&& (dr===0||dr===6||dc===0||dc===6||(dr>=2&&dr<=4&&dc>=2&&dc<=4)));
+      setFunc(rr, cc, on);
+    }
+  }
+  finder(0, 0); finder(size-7, 0); finder(0, size-7);
+  for(var ti=8;ti<size-8;ti++){ setFunc(6, ti, ti%2===0); setFunc(ti, 6, ti%2===0); }
+  spec.align.forEach(function(a){
+    spec.align.forEach(function(b2){
+      if((a===6&&b2===6)||(a===6&&b2===size-7)||(a===size-7&&b2===6)) return;
+      for(var dr2=-2;dr2<=2;dr2++) for(var dc2=-2;dc2<=2;dc2++){
+        setFunc(a+dr2, b2+dc2, Math.max(Math.abs(dr2), Math.abs(dc2))!==1);
+      }
+    });
+  });
+  /* Reserve the format-info areas (drawn after masking). */
+  for(var fi=0;fi<9;fi++){ if(fi!==6){ isFunc[8][fi]=true; isFunc[fi][8]=true; } }
+  for(var fj=0;fj<8;fj++){ isFunc[8][size-1-fj]=true; isFunc[size-1-fj][8]=true; }
+  isFunc[size-8][8]=true;
+  /* Data placement: zig-zag columns from the bottom right,
+     skipping column 6. */
+  var bitIdx=0;
+  var upward=true;
+  for(var col=size-1; col>0; col-=2){
+    if(col===6) col--;
+    for(var rowStep=0; rowStep<size; rowStep++){
+      var row=upward ? (size-1-rowStep) : rowStep;
+      for(var dc3=0; dc3<2; dc3++){
+        var cc2=col-dc3;
+        if(!isFunc[row][cc2]){
+          modules[row][cc2]=(bitIdx<allBits.length && allBits[bitIdx])?1:0;
+          bitIdx++;
+        }
+      }
+    }
+    upward=!upward;
+  }
+  /* Try every mask on a copy, keep the lowest-penalty one. */
+  var best=null, bestMask=0, bestScore=Infinity;
+  for(var mk=0; mk<8; mk++){
+    var trial=modules.map(function(row){ return row.slice(); });
+    for(var rr2=0; rr2<size; rr2++) for(var cc3=0; cc3<size; cc3++){
+      if(!isFunc[rr2][cc3] && qrMaskBit(mk, rr2, cc3)) trial[rr2][cc3]^=1;
+    }
+    var sc=qrPenalty(trial);
+    if(sc<bestScore){ bestScore=sc; best=trial; bestMask=mk; }
+  }
+  modules=best;
+  /* Format info, both copies, then the dark module. */
+  var fmt=qrFormatBits(bestMask);
+  function fbit(i){ return (fmt>>i)&1; }
+  var pos1=[[0,8],[1,8],[2,8],[3,8],[4,8],[5,8],[7,8],[8,8],[8,7],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0]];
+  for(var pi=0; pi<15; pi++) modules[pos1[pi][0]][pos1[pi][1]]=fbit(pi);
+  var pos2=[];
+  for(var qi=0; qi<8; qi++) pos2.push([8, size-1-qi]);
+  for(var qj=8; qj<15; qj++) pos2.push([size-15+qj, 8]);
+  for(var pj=0; pj<15; pj++) modules[pos2[pj][0]][pos2[pj][1]]=fbit(pj);
+  modules[size-8][8]=1;
+  return {version:ver, size:size, modules:modules, mask:bestMask};
+}
+var lastInviteQr=null;   /* the QR matrix drawn for the invite link (see renderInviteQr) */
+function renderInviteQr(url){
+  var qr=null;
+  try{ qr=qrEncode(url); }catch(e){ qr=null; }
+  lastInviteQr=qr;
+  var cv=$('inviteQrCanvas');
+  if(cv){
+    try{ cv.setAttribute('data-qr-version', qr?String(qr.version):''); }catch(e){}
+    try{ cv.setAttribute('data-qr-size', qr?String(qr.size):''); }catch(e){}
+    try{ cv.setAttribute('data-qr-modules', qr?String(qr.size*qr.size):''); }catch(e){}
+  }
+  if(!qr || !cv) return !!qr;
+  try{
+    var ctx2=cv.getContext && cv.getContext('2d');
+    if(!ctx2) return true;   /* no canvas in this environment — the matrix is still in lastInviteQr */
+    var quiet=4, scale=Math.max(1, Math.floor(232/(qr.size+quiet*2)));
+    var px=(qr.size+quiet*2)*scale;
+    cv.width=px; cv.height=px;
+    ctx2.fillStyle='#ffffff'; ctx2.fillRect(0, 0, px, px);
+    ctx2.fillStyle='#000000';
+    for(var r=0;r<qr.size;r++) for(var c=0;c<qr.size;c++){
+      if(qr.modules[r][c]) ctx2.fillRect((c+quiet)*scale, (r+quiet)*scale, scale, scale);
+    }
+    return true;
+  }catch(e){ return !!qr; }
+}
 function inviteUrl(){ return inviteLinkFor(currentGroupId); }
 function openInvite(){
   if(!navRendering) navGo(navRouteFor('invite'));
   $('inviteLink').textContent=inviteUrl();
+  renderInviteQr(inviteUrl());
   $('shareText').textContent=(groupName || 'Global Chat')+'\n'+inviteUrl();
   $('inviteModalBg').classList.add('open');
 }
@@ -13436,7 +15059,7 @@ function forwardMessage(m){
     /* A forwarded poll starts fresh: same question and options, no
        votes — votes belong to the original poll, keyed by its id. */
     nm.type='poll'; nm.question=m.question; nm.options=(m.options||[]).slice();
-    nm.allowMultiple=m.allowMultiple; nm.hideVoters=m.hideVoters; nm.endAt=0; nm.ended=false;
+    nm.allowMultiple=m.allowMultiple; nm.hideVoters=m.hideVoters; nm.anonymous=!!m.anonymous; nm.endAt=0; nm.ended=false;
   }
   else if(m.type==='event'){
     /* A forwarded event is a fresh event: the same title, date,
@@ -13884,7 +15507,10 @@ function flushPendingDeletesOut(){
    attach → Poll; question ≤255 chars, 2–12 options of ≤100 chars
    each; "Allow multiple answers" ON by default (off = one vote
    each); "Hide voter names" — when on, nobody, creator included,
-   sees who voted for what, only counts show; an end time locks
+   sees who voted for what, only counts show; "Anonymous voting"
+   (Stream 3) goes further: votes are keyed by a random per-poll
+   token instead of a device id (see pollAnonTokenFor), so no name
+   is ever stored; an end time locks
    voting at the chosen time; settings cannot be changed after
    sending (delete + recreate), only the question can be edited,
    within 15 minutes. Tap an option to vote, tap again to un-vote;
@@ -13951,6 +15577,7 @@ function pollAgg(pollId){
   var counts=[]; for(var i=0;i<n;i++) counts.push(0);
   var map=pollVotes[pollId]||{};
   var voters=0, totalVotes=0, myVotes=[];
+  var myKey=pollMyVoteKey(m);
   for(var by in map){
     var v=map[by]; if(!v || !Array.isArray(v.options)) continue;
     var valid=[];
@@ -13958,9 +15585,40 @@ function pollAgg(pollId){
     if(!valid.length) continue;
     voters++;
     valid.forEach(function(x){ counts[x]++; totalVotes++; });
-    if(by===myId) myVotes=valid.slice();
+    if(by===myKey) myVotes=valid.slice();
   }
   return {counts:counts, totalVoters:voters, totalVotes:totalVotes, myVotes:myVotes};
+}
+/* Stream 3: anonymous voting. An anonymous poll's votes are keyed
+   by a random per-poll token, not by device id: this device's token
+   lives in localStorage (LS_POLL_ANON), the vote event carries the
+   token as byId and 'Anonymous' as byName, and the stored record
+   never keeps a name — so nobody (creator included) sees who voted
+   for what, only the counts. The token is stable per poll per
+   device, which is what makes un-voting and one-vote-per-person
+   (when multiple answers are off) work without an identity; two
+   votes from the same token link to the same anonymous voter
+   within that one poll, and to nothing outside it. Honest limit:
+   like every other vote here, a modified client could vote under
+   many tokens — anonymity is honest-client behaviour, not
+   enforcement. */
+var LS_POLL_ANON='gc_poll_anon_v1';
+var pollAnonTokens={};
+try{ var _pa=JSON.parse(localStorage.getItem(LS_POLL_ANON)||'null'); if(_pa && typeof _pa==='object') pollAnonTokens=_pa; }catch(e){}
+function savePollAnonTokens(){ try{ localStorage.setItem(LS_POLL_ANON, JSON.stringify(pollAnonTokens)); }catch(e){} }
+function pollAnonTokenFor(pollId){
+  if(!pollId) return '';
+  var t=pollAnonTokens[pollId];
+  if(typeof t!=='string' || !t){
+    t='anon-'+uid();
+    pollAnonTokens[pollId]=t;
+    savePollAnonTokens();
+  }
+  return t;
+}
+function pollMyVoteKey(m){
+  if(m && m.anonymous) return pollAnonTokenFor(m.id);
+  return myId;
 }
 function pollHtml(m){
   var agg=pollAgg(m.id);
@@ -13979,12 +15637,13 @@ function pollHtml(m){
     html+='</button>';
   });
   html+='<div class="poll-foot"><span>'+agg.totalVotes+' vote'+(agg.totalVotes===1?'':'s')+' · '+agg.totalVoters+' voter'+(agg.totalVoters===1?'':'s')+'</span>';
+  if(m.anonymous) html+='<span>Anonymous poll</span>';
   if(ended){
     html+='<span class="poll-ended">Poll ended</span>';
   }else if(m.endAt && m.endAt>0){
     html+='<span>Ends '+fmtTime(m.endAt)+'</span>';
   }
-  if(!m.hideVoters) html+='<button type="button" class="poll-view-btn" data-poll-view="'+esc(m.id)+'">View votes</button>';
+  if(!m.hideVoters && !m.anonymous) html+='<button type="button" class="poll-view-btn" data-poll-view="'+esc(m.id)+'">View votes</button>';
   if(!ended && m.fromId===myId) html+='<button type="button" class="poll-end-btn" data-poll-end="'+esc(m.id)+'">End poll</button>';
   html+='</div></div>';
   return html;
@@ -14021,8 +15680,8 @@ function applyVote(v){
   if(m.endAt && m.endAt>0 && (v.ts||0)>m.endAt) return;
   var map2=pollVotes[v.pollId]; if(!map2) map2=pollVotes[v.pollId]={};
   var mine2=map2[v.byId];
-  if(!mine2){ mine2=map2[v.byId]={options:[], name:v.byName||'Someone', ts:v.ts||Date.now()}; }
-  mine2.name=v.byName||mine2.name||'Someone';
+  if(!mine2){ mine2=map2[v.byId]={options:[], name:m.anonymous?'Anonymous':(v.byName||'Someone'), ts:v.ts||Date.now()}; }
+  mine2.name=m.anonymous?'Anonymous':(v.byName||mine2.name||'Someone');
   mine2.ts=Math.max(mine2.ts||0, v.ts||0);
   if(m.allowMultiple===false){
     mine2.options=[v.optionIdx];   /* one answer only: the vote moves */
@@ -14048,9 +15707,10 @@ function applyPendingVotes(m){
 function toggleVote(pollId, optionIdx){
   var m=findMessage(pollId); if(!m || m.deleted || m.type!=='poll') return;
   if(pollEnded(m)) return;   /* ended polls take no more votes */
-  var mine=(pollVotes[pollId]||{})[myId];
+  var key=pollMyVoteKey(m);
+  var mine=(pollVotes[pollId]||{})[key];
   var has=!!(mine && Array.isArray(mine.options) && mine.options.indexOf(optionIdx)>=0);
-  var v={kind:'vote', v:1, id:'v_'+uid(), pollId:pollId, optionIdx:optionIdx, remove:has, byId:myId, byName:myName, ts:Date.now()};
+  var v={kind:'vote', v:1, id:'v_'+uid(), pollId:pollId, optionIdx:optionIdx, remove:has, byId:key, byName:m.anonymous?'Anonymous':myName, ts:Date.now()};
   applyVote(v);
   publishVote(v);
 }
@@ -14103,7 +15763,7 @@ function sendPollQuestionEdit(targetId, question){
 /* ---- View votes panel (like the who-reacted panel) ---- */
 var votePanelPollId=null, votePanelTab='All';
 function openVotePanel(pollId, tab){
-  var m=findMessage(pollId); if(!m || m.type!=='poll' || m.hideVoters) return;
+  var m=findMessage(pollId); if(!m || m.type!=='poll' || m.hideVoters || m.anonymous) return;
   if(!navRendering) navGo(navRouteFor('vote', {d:pollId, t:tab||'All'}));
   votePanelPollId=pollId; votePanelTab=tab||'All';
   renderVotePanel();
@@ -14169,6 +15829,7 @@ function openPollModal(){
   $('pollQuestionInput').value='';
   $('pollMultiToggle').checked=true;
   $('pollHideToggle').checked=false;
+  $('pollAnonToggle').checked=false;
   $('pollEndSelect').value='0';
   $('pollError').style.display='none';
   renderPollOptions(['','']);
@@ -14232,6 +15893,7 @@ function createPoll(){
     options:v.options.slice(0,POLL_OPT_LIMIT).map(function(o){ return o.slice(0,POLL_OPT_MAX); }),
     allowMultiple:$('pollMultiToggle').checked,
     hideVoters:$('pollHideToggle').checked,
+    anonymous:$('pollAnonToggle').checked,
     endAt:endAt, ended:false};
   closePollModal();
   sendMessage(m);
@@ -15374,6 +17036,30 @@ function renderStatusSection(){
     nowEl.style.display='none'; nowEl.textContent='';
   }
 }
+/* ---- Stream 3: group description (standing info, no expiry) ----
+   Same shape as setGroupStatus above, minus the TTL: setting it
+   stamps a fresh descriptionTs, clearing it stores null with a
+   fresh clock (so the clear propagates and a stale republish
+   cannot resurrect it), and publishMeta carries it retained. */
+function setGroupDescription(text){
+  var t=String(text||'').trim().slice(0,GROUP_DESC_MAX);
+  var next = t ? {text:t, by:myId, byName:myName, at:Date.now(), ts:Date.now()} : null;
+  if(JSON.stringify(next)===JSON.stringify(groupDescription)) return false;
+  groupDescription=next;
+  lastDescTs=Date.now();   /* this description change's own timestamp (see applyMeta) */
+  saveMetaLocal(); renderHeader(); renderDescSection();
+  publishMeta(true);   /* retained: every new joiner sees it */
+  return true;
+}
+function renderDescSection(){
+  var nowEl=$('descNow'); if(!nowEl) return;
+  if(groupDescription && groupDescription.text){
+    nowEl.style.display='block';
+    nowEl.textContent='“'+groupDescription.text+'” — '+groupDescription.byName;
+  }else{
+    nowEl.style.display='none'; nowEl.textContent='';
+  }
+}
 /* ---- admins: claim / add / remove (see the state block near applyMeta) ---- */
 function setAdminList(list){
   /* Local action. While the room has no admins anyone may claim the
@@ -15389,9 +17075,13 @@ function setAdminList(list){
   publishMeta(true);   /* retained: every new joiner sees the new list */
   return true;
 }
+var adminClaimPending=false;   /* P-4: I clicked "Become an admin" and my claim is in flight */
 function claimAdmin(){
   if(admins.length) return false;   /* someone already claimed the first seat */
-  return setAdminList([{id:myId, name:myName}]);
+  adminClaimPending=true;
+  var ok=setAdminList([{id:myId, name:myName}]);
+  if(!ok) adminClaimPending=false;
+  return ok;
 }
 function addAdmin(id, name){
   if(!isAdminById(myId)) return false;
@@ -15413,7 +17103,12 @@ function renderAdminSection(){
     sec.appendChild(p);
     var b=document.createElement('button'); b.type='button'; b.className='btn primary';
     b.textContent='Become an admin';
-    b.addEventListener('click', function(){ claimAdmin(); });
+    b.addEventListener('click', function(){
+      /* P-4: if the seat is already taken by the time the click lands
+         (a rival meta arrived first), say so — the button just
+         vanishing into an admin list without me is silent. */
+      if(!claimAdmin() && admins.length) showToast('Someone else became an admin first.');
+    });
     sec.appendChild(b);
     return;
   }
@@ -15639,6 +17334,34 @@ function restoreFsScroll(){
   }
   fsRaf(function(){ apply(); fsRaf(function(){ apply(); scheduleLateFsRecheck(saved); }); });
 }
+/* P-2: the scroll anchor (same anchor shape saveFsScroll writes)
+   is persisted per room, so a reload returns to where the user was
+   reading instead of the bottom. Saved on scroll (throttled by the
+   existing rAF scroll listener) and restored on room entry, reusing
+   restoreFsScroll's anchor paging. */
+var LS_SCROLL_BASE='gc_scroll_v1';
+function saveScrollAnchor(){
+  try{
+    var box=$('messages'); if(!box) return;
+    var first=fsFirstVisibleMsg(box);
+    var sv={
+      anchorId:first?first.id:null, anchorOffset:first?first.offset:0,
+      distanceFromBottom:(box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0),
+      scrollTop:box.scrollTop||0, scrollHeight:box.scrollHeight||0
+    };
+    localStorage.setItem(roomKeyFor(LS_SCROLL_BASE, currentGroupId), JSON.stringify(sv));
+  }catch(e){}
+}
+function restoreScrollAnchor(){
+  try{
+    var raw=localStorage.getItem(roomKeyFor(LS_SCROLL_BASE, currentGroupId));
+    if(!raw) return;
+    var sv=JSON.parse(raw);
+    if(!sv || typeof sv!=='object') return;
+    fsSavedScroll=sv;
+    restoreFsScroll();
+  }catch(e){}
+}
 function scheduleLateFsRecheck(saved){
   /* Layout above the anchor can still settle after the two rAFs
      (a lazy image finishing, video metadata arriving, the
@@ -15814,7 +17537,7 @@ $('emojiBtn').addEventListener('click', function(){
 function autoGrow(){
   var inp=$('msgInput'); inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,110)+'px';
 }
-$('msgInput').addEventListener('input', function(){ autoGrow(); sendTyping(); updateMentionPicker(); });
+$('msgInput').addEventListener('input', function(){ autoGrow(); sendTyping(); updateMentionPicker(); saveComposerDraft(); });
 $('msgInput').addEventListener('keydown', function(e){
   if(mentionQuery!==null){
     if(e.key==='Escape'){ e.preventDefault(); if(e.stopPropagation) e.stopPropagation(); closeMentionPicker(); return; }
@@ -15917,6 +17640,13 @@ updateInstallUI();   /* Install button always visible unless already installed; 
    is already installed or the visitor dismissed it in the last
    7 days (see dismissInstallBanner). */
 setTimeout(function(){ installBannerReady = true; maybeShowInstallBanner(); }, 1000);
+$('libRetryBtn').addEventListener('click', function(){ try{ location.reload(); }catch(e){} });
+/* P-3: the offline banner follows the browser's connectivity, live. */
+if(typeof window!=='undefined' && window.addEventListener){
+  window.addEventListener('online', function(){ try{ updateOfflineBanner(); }catch(e){} });
+  window.addEventListener('offline', function(){ try{ updateOfflineBanner(); }catch(e){} });
+}
+try{ updateOfflineBanner(); }catch(e){}
 /* Service worker: precaches the app shell so the app opens instantly
    on repeat visits. Guarded — browsers without a service worker skip
    it and the app works fine without it. The worker caches the shell

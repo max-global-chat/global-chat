@@ -71,6 +71,57 @@ function captureMeta(t) {
   return t.published.filter((p) => p.topic === t.ctx.T_META).map((p) => p.obj);
 }
 
+// ------------------------------------------------ one identity per device (idl)
+// makeIdlApp: an app with the fake IndexedDB on (the 'gc_e2ee_v1' / 'kv'
+// store), a counting Nostr key generator, and a controllable counter
+// fetch. The generator is shared across apps (idlKeyN) so every
+// freshly minted Nostr key is unique — the harness stub's
+// generateSecretKey always returns the same bytes, which would make
+// "same key" checks meaningless. A FakePool lets the real
+// nostrConnect() path run at boot. seedLS / seedIDB carry one store
+// across a simulated reload, the way a real browser keeps them.
+let idlKeyN = 0;
+function makeIdlApp(opts = {}) {
+  const app = loadApp({
+    withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true,
+    withIndexedDB: true,
+    seedLocalStorage: opts.seedLS || undefined,
+    seedIndexedDB: opts.seedIDB || undefined,
+  });
+  const ctx = app.ctx;
+  let genCalls = 0;
+  ctx.NostrTools = {
+    generateSecretKey: () => {
+      genCalls++;
+      idlKeyN++;
+      const a = new Uint8Array(32);
+      a.fill(idlKeyN & 0xff);
+      a[0] = (idlKeyN >> 8) & 0xff;
+      a[1] = (idlKeyN >> 16) & 0xff;
+      return a;
+    },
+    getPublicKey: ctx.NostrTools.getPublicKey,
+    finalizeEvent: ctx.NostrTools.finalizeEvent,
+    SimplePool: class FakePool { subscribeMany() { return { unsub() {} }; } },
+  };
+  const fetchCalls = [];
+  ctx.fetch = async (url) => {
+    fetchCalls.push(String(url));
+    if (String(url).includes('counter.test')) return { ok: true, status: 200, json: async () => ({ seq: opts.counterSeq ?? 42 }) };
+    throw new Error('no route for ' + url);
+  };
+  ctx.COUNTER_URL = 'https://counter.test';
+  const published = [];
+  ctx.publish = (topic, obj) => { published.push({ topic, obj }); return true; };
+  ctx.nostrPublish = (chan, obj) => { published.push({ chan, obj }); return Promise.resolve(true); };
+  ctx.nostrPublishEventToRelays = (ev) => { published.push({ ev }); return Promise.resolve([true]); };
+  return { app, ctx, published, fetchCalls, genCalls: () => genCalls };
+}
+function skHex(ctx) {
+  if (!ctx.nostrSk) return null;
+  return Array.from(ctx.nostrSk).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function main() {
   // ------------------------------------------------ f3a mute: toggle + persistence
   {
@@ -402,22 +453,78 @@ async function main() {
       t4.ctx.messages.length === 2 && t4.ctx.$('settingsBackupNote').textContent.indexOf('Imported 2') >= 0);
   }
 
-  // ---------------------------------------------------------- Stream 4: honest ceilings in Help
-  // The Help text is static HTML (the harness stub DOM does not parse
-  // it), so these checks read index.html itself.
+  // --------------------------------- Declutter (Dec 2026): Settings + Group info carry no essays
+  // The Help section, the diagnostics block and the long Group info
+  // paragraphs are gone. The removed text is static HTML / source (the
+  // harness stub DOM does not parse it), so these checks read
+  // index.html itself; live behaviour is checked where the stub can see it.
   {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-    const helpAt = html.indexOf('What are the limits?');
-    const help = helpAt >= 0 ? html.slice(helpAt, helpAt + 1200) : '';
-    check('s4j Help states the real limits in plain words',
-      helpAt >= 0 &&
-      help.indexOf('few thousand') >= 0 &&
-      help.indexOf('5,000 members') >= 0 &&
-      help.indexOf('best-effort') >= 0 &&
-      help.indexOf('30 days') >= 0 &&
-      help.indexOf('identity is gone') >= 0 &&
-      help.indexOf('2 GB') >= 0 &&
-      help.indexOf('sender has to stay online') >= 0);
+    check('dcl1a Settings has no Help section',
+      !html.includes('<div class="settings-label">Help</div>') &&
+      !html.includes('What are the limits?') &&
+      !html.includes('A message is locked?') &&
+      !html.includes('How do I add someone to a group?'));
+    check('dcl1b Group info has no diagnostics block',
+      !html.includes('id="diagSection"') &&
+      !html.includes('Diagnostics — this device') &&
+      !html.includes('renderDiag') &&
+      !html.includes('Honest limit: the free setup'));
+    check('dcl1c Group info has no padlock section, just the one E2EE line',
+      !html.includes('Messages are encrypted on your device before they are sent') &&
+      html.includes('<div class="small">Messages are end-to-end encrypted.</div>') &&
+      !html.includes('Only the group name, logo, disappearing-messages timer'));
+    check('dcl1d About is exactly the three short lines (build v9, free stack, 5,000 cap)',
+      html.includes("var APP_BUILD='v9'") &&
+      html.includes('<p class="small">Free group chat on the web: no account, no server, no ads.</p>') &&
+      html.includes('<p class="small">Groups hold up to 5,000 members.</p>') &&
+      !html.includes('Free, no account, no ads: messages travel over public Nostr relays'));
+    check('dcl1e Add people shows the single short line, not the three paragraphs',
+      html.includes('Only people this device has already seen. Anyone with the invite link can join directly.') &&
+      !html.includes('Tick the people to invite') &&
+      !html.includes('You can only invite people this device has already seen') &&
+      html.includes('No one seen yet — share the invite link instead.'));
+    check('dcl1f the invite line is the one short sentence and still states the 5,000 cap',
+      html.includes('<p class="small">Anyone can join — no login.</p>') &&
+      html.indexOf('no member limit') < 0 &&
+      html.indexOf('up to 5,000 members') >= 0);
+    check('dcl1g Settings keeps every control (no dead controls after the declutter)',
+      ['settingsNotifBtn', 'settingsDarkBtn', 'settingsSafetyBtn', 'settingsInviteBtn',
+       'settingsInviteCopyBtn', 'settingsBackupExportBtn', 'settingsIdentityExportBtn']
+        .every((id) => html.includes('id="' + id + '"')) &&
+      html.includes('id="settingsProfileRow"') &&
+      html.includes('Tap to change your photo, name or country.'));
+  }
+
+  // --------------------------------- dcl live checks: About line + Add people empty state
+  {
+    const t = makeApp();
+    t.ctx.renderSettings();
+    check('dcl1d (live) About shows the build v9 line',
+      t.ctx.$('settingsAboutInfo').textContent === 'Global Chat — build v9.');
+    check('dcl1d (live) Privacy shows one short line, not the honest-limits essay',
+      t.ctx.$('settingsE2eeNote').textContent.length > 0 &&
+      t.ctx.$('settingsE2eeNote').textContent.length < 60 &&
+      !t.ctx.$('settingsE2eeNote').textContent.includes('relays can still see') &&
+      !t.ctx.$('settingsE2eeNote').textContent.includes('Honest limits'));
+    check('dcl1d (live) the Privacy "on" state maps to exactly the one E2EE line',
+      readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+        .includes("encState==='on' ? 'Messages are end-to-end encrypted.'"));
+    t.ctx.renderAddPeople();
+    check('dcl1e (live) Add people renders no invite essay and keeps the empty-state line',
+      !t.ctx.$('addPeopleSection').innerHTML.includes('Tick the people') &&
+      t.ctx.$('apMemberList').innerHTML.includes('No one seen yet — share the invite link instead.'));
+    t.ctx.renderE2EESection();
+    check('dcl1c (live) the E2EE section is one short line with no padlock graphic',
+      t.ctx.$('e2eeSection').innerHTML.indexOf('<svg') < 0 &&
+      t.ctx.$('e2eeSection').textContent.length > 0 &&
+      t.ctx.$('e2eeSection').textContent.length < 160 &&
+      !t.ctx.$('e2eeSection').textContent.includes('Messages are encrypted on your device'));
+  }
+
+  // ---------------------------------------------------------- Stream 4: share preview (Help is gone — see dcl1a)
+  {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     check('s4k the share preview stays image + name + link only (og/twitter descriptions empty)',
       /<meta property="og:description" content="">/.test(html) &&
       /<meta name="twitter:description" content="">/.test(html));
@@ -438,6 +545,136 @@ async function main() {
       t.ctx.$('inviteModalBg').classList.contains('open'));
     check('f3m the invite modal renders a QR matrix for the invite link',
       !!t.ctx.lastInviteQr && typeof t.ctx.lastInviteQr.version === 'number');
+  }
+
+  // --------------------------------- idl one identity per device (Stream 2)
+  {
+    // idl1a: a localStorage-only wipe restores the identity from the mirror
+    const a = makeIdlApp({ counterSeq: 42 });
+    await a.app.flush(); await a.app.flush();
+    const id1 = a.ctx.myId, name1 = a.ctx.myName, code1 = a.ctx.UserCode.code(), sk1 = a.app.ls('gc_nostr_sk');
+    const pub1 = a.ctx.NostrTools.getPublicKey(a.ctx.nostrSk);
+    const idb1 = a.app.idbDump();
+    check('idl1a fresh boot with the mirror on creates one identity (id, name, real code, Nostr key)',
+      !!id1 && !!name1 && code1 === a.ctx.seqToCode(42) && !a.ctx.UserCode.isProvisional() && !!sk1 && a.genCalls() === 1);
+    check('idl1a the mirror holds the same identity (uid, name, code, Nostr key)',
+      idb1['id:uid'] === id1 && idb1['id:name'] === name1 && JSON.parse(idb1['id:code']).code === code1 && idb1['id:nostrSk'] === sk1);
+    // wipe localStorage only — the counter would hand out a different seq if asked
+    const b = makeIdlApp({ seedIDB: idb1, counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    check('idl1a localStorage wiped: the same id is restored from the mirror', b.ctx.myId === id1);
+    check('idl1a localStorage wiped: same name, same code, same Nostr key (no new key minted)',
+      b.ctx.myName === name1 && b.ctx.UserCode.code() === code1 && b.app.ls('gc_nostr_sk') === sk1 && b.genCalls() === 0);
+    check('idl1a localStorage wiped: the restored identity did not ask the counter for a new code',
+      b.fetchCalls.filter((u) => u.includes('counter.test')).length === 0);
+    check('idl1a localStorage wiped: the restored identity is written back to localStorage',
+      b.app.ls('gc_uid') === id1 && b.app.ls('gc_display_name') === name1 && b.app.ls('gc_user_code_v1') === a.app.ls('gc_user_code_v1'));
+    check('idl1a localStorage wiped: the restored Nostr pubkey matches',
+      !!b.ctx.nostrSk && a.ctx.NostrTools.getPublicKey(b.ctx.nostrSk) === pub1);
+  }
+  {
+    // idl1b: an IndexedDB-only wipe restores from localStorage and heals the mirror
+    const a = makeIdlApp({ counterSeq: 43 });
+    await a.app.flush(); await a.app.flush();
+    const id1 = a.ctx.myId, code1 = a.ctx.UserCode.code(), sk1 = a.app.ls('gc_nostr_sk');
+    const ls1 = a.app.lsDump();
+    const b = makeIdlApp({ seedLS: ls1, counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    check('idl1b IndexedDB wiped: the identity survives from localStorage (same id)', b.ctx.myId === id1);
+    check('idl1b IndexedDB wiped: same code and same Nostr key', b.ctx.UserCode.code() === code1 && b.app.ls('gc_nostr_sk') === sk1);
+    check('idl1b IndexedDB wiped: the mirror is healed from localStorage',
+      b.app.idbDump()['id:uid'] === id1 && b.app.idbDump()['id:nostrSk'] === sk1 && JSON.parse(b.app.idbDump()['id:code']).code === code1);
+    check('idl1b IndexedDB wiped: no new Nostr key was minted', b.genCalls() === 0);
+  }
+  {
+    // idl1c: a second boot reuses the same identity — exactly one, same pubkey + same code
+    const a = makeIdlApp({ counterSeq: 44 });
+    await a.app.flush(); await a.app.flush();
+    const id1 = a.ctx.myId, code1 = a.ctx.UserCode.code(), sk1 = a.app.ls('gc_nostr_sk');
+    const pub1 = a.ctx.NostrTools.getPublicKey(a.ctx.nostrSk);
+    const b = makeIdlApp({ seedLS: a.app.lsDump(), seedIDB: a.app.idbDump(), counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    b.ctx.nostrConnect(); await b.app.flush();
+    check('idl1c a second boot reuses the same identity (same id, same code)', b.ctx.myId === id1 && b.ctx.UserCode.code() === code1);
+    check('idl1c a second boot reuses the same Nostr key (same pubkey, no new key minted)',
+      b.app.ls('gc_nostr_sk') === sk1 && skHex(b.ctx) === sk1 && b.ctx.NostrTools.getPublicKey(b.ctx.nostrSk) === pub1 && b.genCalls() === 0 &&
+      b.app.idbDump()['id:uid'] === id1 && b.app.idbDump()['id:nostrSk'] === sk1);
+  }
+  {
+    // idl1d: no second identity while one exists — re-running the mint paths reuses it
+    const a = makeIdlApp({ counterSeq: 45 });
+    await a.app.flush(); await a.app.flush();
+    const id1 = a.ctx.myId, code1 = a.ctx.UserCode.code(), sk1 = a.app.ls('gc_nostr_sk');
+    a.ctx.nostrConnect(); await a.app.flush();
+    a.ctx.blossomSigningKey(); await a.app.flush();
+    check('idl1d re-running nostrConnect / blossomSigningKey reuses the key (no second identity)',
+      a.app.ls('gc_nostr_sk') === sk1 && a.ctx.myId === id1 && a.ctx.UserCode.code() === code1 && a.genCalls() === 1 &&
+      a.app.idbDump()['id:nostrSk'] === sk1);
+    check('idl1d the mirror still agrees with localStorage after re-entry',
+      a.app.idbDump()['id:uid'] === id1 && a.app.idbDump()['id:nostrSk'] === sk1);
+    // a stale mirror must never overwrite the live localStorage identity (primary wins)
+    const stale = { ...a.app.idbDump(), 'id:uid': 'u_stale0001', 'id:name': 'StaleName-0001', 'id:nostrSk': '11'.repeat(32) };
+    const b = makeIdlApp({ seedLS: a.app.lsDump(), seedIDB: stale, counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    check('idl1d a stale mirror never overwrites the live identity (localStorage wins, mirror healed)',
+      b.ctx.myId === id1 && b.app.ls('gc_uid') === id1 && b.app.idbDump()['id:uid'] === id1 && b.app.idbDump()['id:nostrSk'] === sk1);
+  }
+  {
+    // idl1f: no IndexedDB at all — boot still works, localStorage-only, no crash
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    check('idl1f with no IndexedDB the app still boots and creates one identity',
+      !!app.ctx.myId && !!app.ctx.myName && /^[0-9A-Z]{4}$/.test(app.ctx.UserCode.code()));
+    await app.flush();
+    check('idl1f with no IndexedDB the identity is in localStorage only and stable',
+      app.ls('gc_uid') === app.ctx.myId && app.ctx.identityPending === false);
+  }
+  {
+    // idl1h: only the code wiped — the real code is restored from the mirror, not re-requested
+    const a = makeIdlApp({ counterSeq: 47 });
+    await a.app.flush(); await a.app.flush();
+    const code1 = a.ctx.UserCode.code();
+    const ls1 = a.app.lsDump(); delete ls1['gc_user_code_v1'];
+    const b = makeIdlApp({ seedLS: ls1, seedIDB: a.app.idbDump(), counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    check('idl1h only the code wiped: the real code is restored from the mirror',
+      b.ctx.UserCode.code() === code1 && !b.ctx.UserCode.isProvisional());
+    check('idl1h only the code wiped: the counter was not asked for a new code',
+      b.fetchCalls.filter((u) => u.includes('counter.test')).length === 0);
+  }
+  {
+    // idl1i: wiping BOTH stores creates a new identity (honest limit — nothing survives a full clear)
+    const a = makeIdlApp({ counterSeq: 48 });
+    await a.app.flush(); await a.app.flush();
+    const id1 = a.ctx.myId, sk1 = a.app.ls('gc_nostr_sk');
+    const b = makeIdlApp({ counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    check('idl1i wiping both stores creates a new identity (honest limit: a full clear cannot be survived)',
+      b.ctx.myId !== id1 && b.app.ls('gc_nostr_sk') !== sk1 && b.genCalls() === 1);
+  }
+  {
+    // idl1j: photo + country restore from the mirror too
+    const photo = 'data:image/png;base64,iVBORw0KGgo=';
+    const a = makeIdlApp({ counterSeq: 49, seedLS: { gc_photo_v1: photo, gc_country_v1: JSON.stringify({ code: 'in', source: 'manual', manual: true }) } });
+    await a.app.flush(); await a.app.flush();
+    check('idl1j photo and country are mirrored',
+      a.app.idbDump()['id:photo'] === photo && JSON.parse(a.app.idbDump()['id:country']).code === 'in');
+    const b = makeIdlApp({ seedIDB: a.app.idbDump(), counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    check('idl1j localStorage wiped: photo and country are restored from the mirror',
+      b.ctx.myPhoto === photo && b.ctx.myCountry === 'in' && b.app.ls('gc_photo_v1') === photo);
+  }
+  {
+    // idl1k: renaming mirrors the new name (a later wipe restores the RENAMED identity)
+    const a = makeIdlApp({ counterSeq: 50 });
+    await a.app.flush(); await a.app.flush();
+    a.ctx.setMyName('RenamedOne');
+    await a.app.flush(); await a.app.flush();
+    check('idl1k renaming writes the new name to the mirror',
+      a.app.idbDump()['id:name'] === 'RenamedOne' && a.app.ls('gc_display_name') === 'RenamedOne');
+    const b = makeIdlApp({ seedIDB: a.app.idbDump(), counterSeq: 999 });
+    await b.app.flush(); await b.app.flush();
+    check('idl1k localStorage wiped: the renamed identity is restored',
+      b.ctx.myName === 'RenamedOne' && b.ctx.myId === a.ctx.myId);
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

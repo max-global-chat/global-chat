@@ -1158,7 +1158,6 @@
     <div class="modal">
       <div class="meta-page active" id="metaPageInfo">
       <h2>Group info</h2>
-      <p>Anyone can change the group name, logo, status and wallpaper. Admins can also change the disappearing-messages timer, delete any member's message for everyone, and manage the admin list. Nothing else can be edited.</p>
       <div class="center">
         <img class="logo-preview" id="infoLogoImg" style="display:none" alt="Group logo">
         <div class="logo-fallback" id="infoLogoFallback">G</div>
@@ -1176,7 +1175,6 @@
         <button class="btn primary" id="statusSetBtn" type="button">Set status</button>
         <button class="btn ghost" id="statusClearBtn" type="button">Clear</button>
       </div>
-      <p class="small">A short line for the whole group, shown under the group name. It disappears after 24 hours. Anyone can set it.</p>
       <label for="descInput">Group description</label>
       <div id="descNow" class="small" style="display:none"></div>
       <textarea id="descInput" rows="3" maxlength="500" placeholder="e.g. Rules, links and info for everyone in the group" autocomplete="off" style="width:100%;"></textarea>
@@ -1184,13 +1182,11 @@
         <button class="btn primary" id="descSetBtn" type="button">Set description</button>
         <button class="btn ghost" id="descClearBtn" type="button">Clear</button>
       </div>
-      <p class="small">Standing info for the whole group — rules, links, what this group is for — shown under the group name. Unlike the status above, it stays until someone changes or clears it. Anyone can set it.</p>
       <label>Group admins</label>
       <div id="adminSection"></div>
-      <p class="small">Admins can delete any member's message for everyone, change the disappearing-messages timer, and add or remove admins. If there are no admins yet, the first member to claim it becomes one. Admin status is per device — a member who leaves stays listed until an admin removes them.</p>
       <label>Add people</label>
       <div id="addPeopleSection"></div>
-      <p class="small">You can only invite people this device has already seen — in a group or in a 1-to-1 chat — there is no global directory and no contact access. Anyone with the invite link can also join directly.</p>
+      <p class="small">Only people this device has already seen. Anyone with the invite link can join directly.</p>
       <label for="disappearSelect">Disappearing messages</label>
       <select id="disappearSelect">
         <option value="0">Off</option>
@@ -1198,14 +1194,12 @@
         <option value="604800000">7 days</option>
         <option value="7776000000">90 days</option>
       </select>
-      <p class="small">While a timer is on, every new message disappears after that time. Changing the timer posts a notice in the chat. It never deletes messages sent before the change, and a message you Keep stays. Once the room has admins, only admins can change the timer.</p>
       <div class="row" style="margin-top:8px;">
         <button class="btn primary" id="disappearSaveBtn" type="button">Save timer</button>
       </div>
       <div class="small" id="disappearSaveNote" style="display:none"></div>
       <label>End-to-end encryption</label>
       <div id="e2eeSection"></div>
-      <p class="small">Messages are encrypted on your device before they are sent, and only members of this group can read them — the relays and the hosts cannot. Names stay untrusted, so a display name alone never proves who someone is: to check someone, open a 1-to-1 chat with them and compare the safety number shown in that chat's info.</p>
       <label>Notifications — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Get notified when someone writes in the group</span>
@@ -1213,16 +1207,11 @@
       </div>
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
-      <p class="small">Notifications appear when the app is in the background. Turning this off stops them on this device only. They only work once this device has opened the app with notifications on.</p>
       <label>Mute this chat — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Muted chats never notify you, but their messages still arrive normally</span>
         <button class="btn ghost" id="muteToggleBtn" type="button" aria-pressed="false">Unmuted</button>
       </div>
-      <label>Diagnostics — this device, this group</label>
-      <div class="small" id="diagSection"></div>
-      <div class="only-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Only the group name, logo, disappearing-messages timer and admin list can be changed.<br>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Everything else — the room, the code, the connection, the settings — is fixed and cannot be changed from this app.</div>
       <div class="row">
         <button class="btn ghost" id="myNameBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Change my display name</button>
       </div>
@@ -1254,7 +1243,6 @@
       <div class="row" style="margin-top:4px;">
         <button class="btn ghost" id="memberMoreBtn" type="button" style="display:none">Show more members</button>
       </div>
-      <p class="small">The directory only ever lists the members this device has actually seen — people online and recent chatters — never the whole group at once, so a huge group cannot freeze the app. Search by name or by 4-character code; the flag shows automatically.</p>
       </div>
       <div class="meta-page" id="metaPageEdit">
       <div class="row" style="margin-top:0;">
@@ -1688,7 +1676,7 @@
           </span>
           <span class="settings-chev" aria-hidden="true">›</span>
         </button>
-        <p class="small">Tap to change your photo, display name or country — the same profile editor as before. Your code is unique to you and assigned automatically.</p>
+        <p class="small">Tap to change your photo, name or country.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Notifications</div>
@@ -1696,7 +1684,6 @@
           <span class="settings-row-text">Message notifications<small id="settingsNotifNote"></small></span>
           <button id="settingsNotifBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="true">On</button>
         </div>
-        <p class="small">Notifications appear only when the app is in the background. While you are looking at a chat, no notification is shown. Turning this off stops them on this device only — other members are not affected.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Chats</div>
@@ -1708,7 +1695,6 @@
         <div class="swatches" id="settingsWallSwatches"></div>
         <div class="settings-label2">Bubble colour — only on this device</div>
         <div class="swatches" id="settingsAccentSwatches"></div>
-        <p class="small">The group wallpaper is shared — everyone in the room sees it. Change it from a chat's theme picker, not here.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Chat backup — this chat</div>
@@ -1739,7 +1725,7 @@
         <div class="row">
           <button class="btn ghost" id="settingsSafetyBtn" type="button">Safety numbers</button>
         </div>
-        <p class="small">Safety numbers live in a 1-to-1 chat's info — open the chat, then its info, and compare the number with the other person to be sure nobody is in the middle. Honest limits: display names are untrusted, so a name alone never proves who someone is; and while message contents are encrypted, the relays can still see who sent what, and when.</p>
+        <p class="small">Safety numbers live in a 1-to-1 chat's info.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Your identity — move to another device</div>
@@ -1763,26 +1749,17 @@
       <div class="settings-sec">
         <div class="settings-label">Storage</div>
         <p class="small" id="settingsStorageInfo"></p>
-        <p class="small">Messages live on this device — nothing is stored on a server for you. Messages disappear 30 days after they are sent, and media is kept only briefly on its host.</p>
+        <p class="small">Messages disappear 30 days after they are sent.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">About</div>
         <p class="small" id="settingsAboutInfo"></p>
-        <p class="small">Free, no account, no ads: messages travel over public Nostr relays and MQTT brokers, and media is stored briefly on Blossom. There is no server of ours to log in to — your profile and settings live only on this device.</p>
-      </div>
-      <div class="settings-sec">
-        <div class="settings-label">Help</div>
-        <p class="small"><b>How it works.</b> There is no account — your profile lives only on this device. Messages travel over public Nostr relays and MQTT brokers, and media is stored briefly on Blossom. Messages disappear 30 days after they are sent.</p>
-        <p class="small"><b>A message is locked?</b> It is encrypted and the key has not arrived yet — it usually opens on its own within a minute. Tap “Try again” on the message if it stays locked.</p>
-        <p class="small"><b>How do I add someone to a group?</b> Share the group invite link, or pick them in Group info → Add people — they tap the link to join. Nobody can be added without choosing to.</p>
-        <p class="small"><b>How do I start a 1-to-1 chat?</b> Tap ＋ on the home page, then New chat, and pick someone this device has already seen — or share your personal chat link from there.</p>
-        <p class="small"><b>What is my code?</b> A short code, unique to you, assigned automatically — people can find you by it in search. It may show a temporary code first, then update on its own.</p>
-        <p class="small"><b>Why no phone number?</b> This app never asks for one — there is no account and nothing to sign in to.</p>
-        <p class="small"><b>What are the limits?</b> A group works comfortably with up to a few thousand people in it, and no group can grow past 5,000 members. Messages are best-effort: there is no server storing them, so a message sent while you are offline may never arrive, and anything older than 30 days is gone. If you lose this device, your identity is gone too — unless you exported it first (Settings → Your identity). Files over 2 GB cannot be uploaded, and for a direct transfer the sender has to stay online while you download.</p>
+        <p class="small">Free group chat on the web: no account, no server, no ads.</p>
+        <p class="small">Groups hold up to 5,000 members.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Invite friends</div>
-        <p class="small">Share the group link — anyone can join, no login. The preview shows only the group image, the group name and the link.</p>
+        <p class="small">Anyone can join — no login.</p>
         <div class="invite-link" id="settingsInviteLink"></div>
         <div class="row" style="margin-top:8px;">
           <button class="btn primary" id="settingsInviteBtn" type="button">Share invite link</button>
@@ -3091,9 +3068,12 @@ function bootSwitch(){
   if(target) switchGroup(target, {boot:true});
 }
 
-/* ---------------- Multi-group UI: diagnostics, member directory, groups screen ----------------
-   Diagnostics are read-only measurements, no new infrastructure:
-   connections, messages/sec, members seen, fan-out estimate. The
+/* ---------------- Multi-group UI: member directory, groups screen ----------------
+   Diag keeps counting received/sent traffic and estimating fan-out
+   (read-only measurements, no new infrastructure) for other code
+   that needs it — but there is NO diagnostics UI any more: the
+   Group info diagnostics block was removed (declutter, Dec 2026).
+   The
    member directory is lazy by design — it only ever lists the
    members this device has actually seen (presence peers + senders
    in history), 50 rows at a time, searchable by name or code. */
@@ -3121,16 +3101,6 @@ var Diag={
     return {rx:this.rx, tx:this.tx, perSec:perSec, avg:avg, members:members, fanoutKBs:fanoutKBs, store:(typeof messages!=='undefined'?messages.length:0), dom:domCount, transports:transports.join(' · ')};
   }
 };
-function renderDiag(){
-  var el=$('diagSection'); if(!el) return;
-  var s=Diag.snapshot();
-  el.innerHTML =
-    'Connection: '+esc(s.transports||'—')+'<br>'+
-    'Members seen: '+s.members+' · Messages in this group: '+s.store+' ('+s.dom+' shown)<br>'+
-    'Received: '+s.rx+' · Sent: '+s.tx+' · Rate: '+s.perSec.toFixed(1)+' messages/sec (last 10s)<br>'+
-    'Fan-out now: ≈ '+s.fanoutKBs+' KB/s if every member received every message<br>'+
-    '<span style="color:var(--text-dim)">Honest limit: the free setup (public relays + brokers) covers roughly 1,500 people online at once. Past that the fan-out bandwidth — not the app — is the wall: 100,000 members × 1 message a second ≈ 100 MB/s, which no free relay or broker carries.</span>';
-}
 /* ---- Member directory (Group info): lazy, searchable, paginated ---- */
 var memberListShown=50;
 var memberSearchQuery='';
@@ -4420,7 +4390,6 @@ function renderAddPeople(){
     +'<div class="row" style="margin-top:8px;"><button class="btn ghost" id="apCopyBtn" type="button">Copy invite link</button>'
     +'<button class="btn ghost" id="apShareBtn" type="button">Share…</button></div>'
     +'<label style="margin-top:12px;">Add members</label>'
-    +'<p class="small" style="margin-top:0;">Tick the people to invite — each one gets the invite as a 1-to-1 message. They have to tap the link to join; nobody can be added without them choosing to. Only people this device has already seen are listed — there is no global directory.</p>'
     +'<div id="apMemberList"></div>'
     +'<div class="row" style="margin-top:8px;"><button class="btn primary" id="apSendBtn" type="button" data-send-invites>Send invite(s)</button></div>';
   sec.innerHTML=html;
@@ -5305,9 +5274,212 @@ function todayLabel(ts){
 }
 function safeJson(str){ try{ return JSON.parse(str); }catch(e){ return null; } }
 
+/* ---------------- one identity per device: the IndexedDB mirror ----------------
+   Once an identity is created on this device it must remain the only
+   identity this device can ever have — no new accounts, ever. The
+   identity already lived in localStorage only, so clearing one store
+   (or a browser "clear site data" that takes localStorage but not
+   IndexedDB, or vice versa) minted a brand-new person. The fix is a
+   mirror, not a server and not a fingerprint: every identity write
+   goes to BOTH localStorage (the primary) and IndexedDB (the mirror),
+   and on boot a primary that is empty is restored from the mirror
+   before anything is minted. No IP tracking, no fingerprinting, no
+   new network call, no new database: the mirror lives in the SAME
+   IndexedDB database + 'kv' store the Signal module already uses
+   (see its openDb), under 'id:*' keys. When IndexedDB is unavailable
+   (private mode / blocked) the mirror calls are no-ops and boot
+   behaves exactly as before — localStorage-only, never crashing.
+   The catch is timing: IndexedDB is async-only, but the old code
+   minted the identity synchronously while the script loads. So when
+   IndexedDB exists and any core piece (device id, name, code, Nostr
+   key) is missing from localStorage, the mint is DEFERRED — the
+   in-memory identity stays blank, no transport connects, no counter
+   request fires — until resolveIdentity() has checked the mirror and
+   either restored the stored identity or minted a fresh one. When
+   IndexedDB is absent there is no mirror to check, so the mint stays
+   synchronous exactly as before. Honest limit: clearing ALL browser
+   data (both stores) still creates a new identity — nothing on the
+   device can survive that, by design. */
+var IDB_MIRROR_DB='gc_e2ee_v1';
+var IDB_MIRROR_STORE='kv';
+var _mirrorDbPromise=null;
+function mirrorOpenDb(){
+  if(_mirrorDbPromise) return _mirrorDbPromise;
+  _mirrorDbPromise=new Promise(function(resolve){
+    if(typeof indexedDB==='undefined'){ resolve(null); return; }
+    var req;
+    try{ req=indexedDB.open(IDB_MIRROR_DB, 1); }catch(e){ resolve(null); return; }
+    req.onupgradeneeded=function(){ try{ req.result.createObjectStore(IDB_MIRROR_STORE); }catch(e){} };
+    req.onsuccess=function(){ resolve(req.result); };
+    req.onerror=function(){ resolve(null); };
+    req.onblocked=function(){ resolve(null); };
+  });
+  return _mirrorDbPromise;
+}
+function mirrorIdbGet(key){
+  return mirrorOpenDb().then(function(db){
+    if(!db) return null;
+    return new Promise(function(res){
+      try{
+        var r=db.transaction(IDB_MIRROR_STORE,'readonly').objectStore(IDB_MIRROR_STORE).get(key);
+        r.onsuccess=function(){ res(r.result==null?null:String(r.result)); };
+        r.onerror=function(){ res(null); };
+      }catch(e){ res(null); }
+    });
+  });
+}
+function mirrorIdbSet(key, val){
+  /* Fire-and-forget: an identity write must never wait on the mirror
+     and must never throw. The promise is returned only so callers
+     (and tests) can observe it; nobody awaits it. */
+  return mirrorOpenDb().then(function(db){
+    if(!db) return false;
+    return new Promise(function(res){
+      try{
+        var r=db.transaction(IDB_MIRROR_STORE,'readwrite').objectStore(IDB_MIRROR_STORE).put(String(val), key);
+        r.onsuccess=function(){ res(true); };
+        r.onerror=function(){ res(false); };
+      }catch(e){ res(false); }
+    });
+  }).catch(function(){ return false; });
+}
+function mirrorIdbDel(key){
+  return mirrorOpenDb().then(function(db){
+    if(!db) return false;
+    return new Promise(function(res){
+      try{
+        var r=db.transaction(IDB_MIRROR_STORE,'readwrite').objectStore(IDB_MIRROR_STORE).delete(key);
+        r.onsuccess=function(){ res(true); };
+        r.onerror=function(){ res(false); };
+      }catch(e){ res(false); }
+    });
+  }).catch(function(){ return false; });
+}
+/* True while the identity is unresolved: a core piece is missing
+   from localStorage and the mirror has not been checked yet. While
+   true, nothing mints (see the guards in UserCode._ensure,
+   requestFromCounter, detectCountry, nostrConnect and
+   blossomSigningKey) and the boot tail does not connect. */
+var identityPending=false;
+var _identityResolvePromise=null;
+function resolveIdentity(){
+  if(_identityResolvePromise) return _identityResolvePromise;
+  _identityResolvePromise=(async function(){
+    var wasPending=identityPending;
+    try{
+      var mUid=await mirrorIdbGet('id:uid');
+      var mName=await mirrorIdbGet('id:name');
+      var mCode=await mirrorIdbGet('id:code');
+      var mPhoto=await mirrorIdbGet('id:photo');
+      var mCountry=await mirrorIdbGet('id:country');
+      var mSk=await mirrorIdbGet('id:nostrSk');
+      /* Validate the mirror the same way the localStorage readers do;
+         a corrupt mirror entry is treated as absent, never adopted. */
+      var uidOk=(typeof mUid==='string' && /^u_[a-z0-9]+$/.test(mUid));
+      var nameOk=(typeof mName==='string' && !!mName.trim());
+      var codeObj=null, codeOk=false;
+      try{ codeObj=JSON.parse(mCode||'null'); codeOk=!!(codeObj && typeof codeObj.code==='string' && /^[0-9A-Z]{4,5}$/.test(codeObj.code) && typeof codeObj.seq==='number' && codeObj.seq>=1 && codeObj.seq<CODE_MOD); }catch(e){ codeObj=null; }
+      var photoOk=(typeof mPhoto==='string' && mPhoto.indexOf('data:image/')===0 && mPhoto.length<=30000);
+      var countryObj=null, countryOk=false;
+      try{ countryObj=JSON.parse(mCountry||'null'); countryOk=!!(countryObj && typeof countryObj.code==='string' && cleanCountryCode(countryObj.code)); }catch(e){ countryObj=null; }
+      var skOk=(typeof mSk==='string' && /^[0-9a-f]{64}$/.test(mSk));
+      /* localStorage, when it holds a value, wins — and the mirror is
+         healed from it. The mirror fills only gaps. One narrow
+         exception: a provisional code loses to a REAL code from the
+         mirror. A provisional code is only ever a stand-in until the
+         counter answers; the mirror's real code is the code this
+         device already had, and keeping the provisional would burn a
+         second counter sequence for the same device. */
+      var lsUid=null, lsName=null, lsCodeRaw=null, lsPhoto=null, lsCountryRaw=null, lsSk=null;
+      try{ lsUid=localStorage.getItem(LS_UID); lsName=localStorage.getItem(LS_NAME); lsCodeRaw=localStorage.getItem(LS_USER_CODE); lsPhoto=localStorage.getItem(LS_PHOTO); lsCountryRaw=localStorage.getItem(LS_COUNTRY); lsSk=localStorage.getItem('gc_nostr_sk'); }catch(e){}
+      var uidAdopted=null;
+      if(typeof lsUid==='string' && /^u_[a-z0-9]+$/.test(lsUid)) uidAdopted=lsUid;
+      else if(uidOk){ uidAdopted=mUid; try{ localStorage.setItem(LS_UID, mUid); }catch(e){} }
+      if(uidAdopted && mUid!==uidAdopted) mirrorIdbSet('id:uid', uidAdopted);
+      var nameAdopted=null;
+      if(typeof lsName==='string' && lsName.trim()) nameAdopted=lsName.trim().slice(0,30);
+      else if(nameOk){ nameAdopted=mName.trim().slice(0,30); try{ localStorage.setItem(LS_NAME, nameAdopted); }catch(e){} }
+      if(nameAdopted && mName!==nameAdopted) mirrorIdbSet('id:name', nameAdopted);
+      var lsCodeObj=null, lsCodeOk=false;
+      try{ lsCodeObj=JSON.parse(lsCodeRaw||'null'); lsCodeOk=!!(lsCodeObj && typeof lsCodeObj.code==='string' && /^[0-9A-Z]{4,5}$/.test(lsCodeObj.code) && typeof lsCodeObj.seq==='number' && lsCodeObj.seq>=1 && lsCodeObj.seq<CODE_MOD); }catch(e){ lsCodeObj=null; }
+      var codeAdopted=null;
+      if(lsCodeOk) codeAdopted=lsCodeRaw;
+      if(codeOk && !codeObj.provisional && (!lsCodeOk || lsCodeObj.provisional)){ codeAdopted=mCode; try{ localStorage.setItem(LS_USER_CODE, mCode); }catch(e){} }
+      if(codeAdopted && mCode!==codeAdopted) mirrorIdbSet('id:code', codeAdopted);
+      var photoAdopted=null;
+      if(typeof lsPhoto==='string' && lsPhoto.indexOf('data:image/')===0 && lsPhoto.length<=30000) photoAdopted=lsPhoto;
+      else if(photoOk){ photoAdopted=mPhoto; try{ localStorage.setItem(LS_PHOTO, mPhoto); }catch(e){} }
+      if(photoAdopted && mPhoto!==photoAdopted) mirrorIdbSet('id:photo', photoAdopted);
+      var lsCountryObj=null, lsCountryOk=false;
+      try{ lsCountryObj=JSON.parse(lsCountryRaw||'null'); lsCountryOk=!!(lsCountryObj && typeof lsCountryObj.code==='string' && cleanCountryCode(lsCountryObj.code)); }catch(e){ lsCountryObj=null; }
+      var countryAdopted=null;
+      if(lsCountryOk) countryAdopted=lsCountryObj;
+      else if(countryOk){ countryAdopted=countryObj; try{ localStorage.setItem(LS_COUNTRY, mCountry); }catch(e){} }
+      if(countryAdopted && mCountry!==JSON.stringify(countryAdopted)) mirrorIdbSet('id:country', JSON.stringify(countryAdopted));
+      var skAdopted=null;
+      if(typeof lsSk==='string' && /^[0-9a-f]{64}$/.test(lsSk)) skAdopted=lsSk;
+      else if(skOk){ skAdopted=mSk; try{ localStorage.setItem('gc_nostr_sk', mSk); }catch(e){} }
+      if(skAdopted && mSk!==skAdopted) mirrorIdbSet('id:nostrSk', skAdopted);
+      /* Mint only what is still missing in BOTH stores — this is the
+         only place a fresh identity can now be created when
+         IndexedDB exists, and it runs only after the mirror has
+         been checked. (When IndexedDB is absent the mint stayed
+         synchronous at load, as before.) */
+      if(!uidAdopted){ uidAdopted='u_'+uid(); try{ localStorage.setItem(LS_UID, uidAdopted); }catch(e){} mirrorIdbSet('id:uid', uidAdopted); }
+      myId=uidAdopted;
+      if(!nameAdopted){ myName=assignDisplayName(); if(myName) mirrorIdbSet('id:name', myName); }
+      else myName=nameAdopted;
+      if(photoAdopted) myPhoto=photoAdopted;
+      if(countryAdopted){ myCountry=String(countryAdopted.code).toLowerCase(); countrySource=countryAdopted.source||''; countryManual=!!countryAdopted.manual; }
+      /* The identity is resolved now: clear the flag BEFORE the
+         code is re-read, or _ensure would hand out another
+         transient provisional instead of loading the restored one. */
+      identityPending=false;
+      if(typeof UserCode!=='undefined' && UserCode){
+        if(wasPending) UserCode._state=null;   /* drop any transient provisional minted while unresolved */
+        try{ UserCode._ensure(); }catch(e){}
+      }
+    }catch(e){
+      /* The mirror must never wedge boot: on any failure the
+         localStorage values (or the synchronous mint, when there is
+         no mirror) stand, and the deferred steps still run. */
+    }finally{
+      identityPending=false;
+      if(wasPending){
+        /* The boot steps that were deferred while the identity was
+           unresolved: counter upgrade (only if still provisional),
+           country detection, transports, and a re-render so the
+           restored name/code replace the blank placeholders. */
+        try{ if(typeof UserCode!=='undefined' && UserCode) UserCode.boot(); }catch(e){}
+        try{ if(typeof detectCountry==='function') detectCountry(); }catch(e){}
+        try{ if(typeof nostrConnect==='function') nostrConnect(); }catch(e){}
+        try{ if(typeof connect==='function') connect(); }catch(e){}
+        try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
+        try{ if(typeof renderAll==='function') renderAll(); }catch(e){}
+        try{ if(typeof renderHomeList==='function' && typeof currentView!=='undefined' && currentView==='home') renderHomeList(); }catch(e){}
+      }
+    }
+  })();
+  return _identityResolvePromise;
+}
+
 /* ---------------- identity ---------------- */
-var myId = localStorage.getItem(LS_UID);
-if(!myId){ myId = 'u_'+uid(); localStorage.setItem(LS_UID, myId); }
+var _idbPresent=(typeof indexedDB!=='undefined');
+var myId=null; try{ myId=localStorage.getItem(LS_UID); }catch(e){}
+var _lsName0=null, _lsSk0=null;
+try{ _lsName0=localStorage.getItem(LS_NAME); }catch(e){}
+try{ _lsSk0=localStorage.getItem('gc_nostr_sk'); }catch(e){}
+/* One identity per device: when IndexedDB exists and any core piece
+   is missing from localStorage, do NOT mint here — leave the identity
+   blank and let resolveIdentity() restore it from the mirror (or
+   mint it, once the mirror has been checked). Without IndexedDB
+   there is no mirror to check, so mint synchronously as before. */
+if(!myId){
+  if(!_idbPresent){ myId='u_'+uid(); try{ localStorage.setItem(LS_UID, myId); }catch(e){} }
+  else { myId=''; identityPending=true; }
+}else if(_idbPresent && (!_lsName0 || !_lsName0.trim() || !_lsSk0 || !/^[0-9a-f]{64}$/.test(_lsSk0))){
+  identityPending=true;
+}
 /* ---- Unique display names, auto-assigned, no input required ----
    On first open every user gets a friendly random name like
    "HappyFox-4821" (adjective + animal + 4 digits), stored in
@@ -5356,7 +5528,16 @@ function assignDisplayName(){
   try{ localStorage.setItem(LS_NAME, name); }catch(e){}
   return name;
 }
-var myName = assignDisplayName();
+/* One identity per device: when IndexedDB exists and the name is
+   missing from localStorage, do NOT mint a random name here — the
+   mirror may still hold the stored one, and a minted name would
+   occupy the slot the restore reads. The name stays blank until
+   resolveIdentity() restores or mints it. Without IndexedDB, mint
+   synchronously as before. */
+var myName='';
+try{ var _mn=localStorage.getItem(LS_NAME); if(_mn && _mn.trim()) myName=_mn.trim().slice(0,30); }catch(e){}
+if(!myName && !_idbPresent) myName=assignDisplayName();
+if(!myName && _idbPresent) identityPending=true;
 /* Set a (possibly new) display name; returns what the user ended up with. */
 function setMyName(raw){
   var wanted=String(raw||'').trim().slice(0,30);
@@ -5369,6 +5550,7 @@ function setMyName(raw){
   }
   myName=finalName;
   try{ localStorage.setItem(LS_NAME, myName); }catch(e){}
+  try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:name', myName); }catch(e){}   /* one identity per device: a rename mirrors too */
   /* A new name is part of the profile — re-announce it. */
   try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
   sendPresence();
@@ -5463,7 +5645,11 @@ var UserCode={
     try{ var o=JSON.parse(localStorage.getItem(LS_USER_CODE)||'null'); if(o && typeof o.code==='string' && /^[0-9A-Z]{4,5}$/.test(o.code) && typeof o.seq==='number' && o.seq>=1 && o.seq<CODE_MOD) return o; }catch(e){}
     return null;
   },
-  _save:function(){ try{ localStorage.setItem(LS_USER_CODE, JSON.stringify(this._state)); }catch(e){} },
+  _save:function(){
+    if(this._state && this._state._transient) return;   /* never persist a transient provisional (see _ensure) */
+    try{ localStorage.setItem(LS_USER_CODE, JSON.stringify(this._state)); }catch(e){}
+    try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:code', JSON.stringify(this._state)); }catch(e){}   /* one identity per device: the code mirrors too */
+  },
   _ensure:function(){
     if(this._state) return this._state;
     this._state=this._load();
@@ -5473,6 +5659,16 @@ var UserCode={
        provisional is just skipped forward until it is clean. */
     while(isRudeCode(seqToCode(seq)) && guard<100){ seq=(seq%(CODE_MOD-1))+1; guard++; }
     this._state={seq:seq, code:seqToCode(seq), provisional:true};
+    if(typeof identityPending!=='undefined' && identityPending){
+      /* One identity per device: the identity is unresolved — a
+         stored code may still be restored from the mirror. Hand out
+         this provisional for display only and DO NOT save it: saving
+         would occupy the localStorage slot the restore reads, and a
+         counter request now would burn a new sequence for an identity
+         that already has a real code in the mirror. */
+      this._state._transient=true;
+      return this._state;
+    }
     this._save();
     return this._state;
   },
@@ -5530,6 +5726,11 @@ var UserCode={
   },
   requestFromCounter:function(){
     var self=this;
+    /* One identity per device: while the identity is unresolved the
+       mirror may still hold this device's real code — asking the
+       counter now would burn a second sequence for the same device.
+       resolveIdentity() re-runs boot() once it is resolved. */
+    if(typeof identityPending!=='undefined' && identityPending) return Promise.resolve(false);
     if(!COUNTER_URL || typeof fetch!=='function' || this._exhausted) return Promise.resolve(false);
     var done=false;
     var timeout=new Promise(function(_, rej){ setTimeout(function(){ if(!done) rej(new Error('counter timeout')); }, COUNTER_TIMEOUT_MS); });
@@ -5642,12 +5843,18 @@ function setCountry(cc, source){
   myCountry=cc; countrySource=source||'manual';
   if(source==='manual') countryManual=true;
   try{ localStorage.setItem(LS_COUNTRY, JSON.stringify({code:cc, source:countrySource, manual:countryManual})); }catch(e){}
+  try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:country', JSON.stringify({code:cc, source:countrySource, manual:countryManual})); }catch(e){}   /* one identity per device: the country mirrors too */
   try{ sendPresence(); }catch(e){}
   try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
   return true;
 }
 function setMyCountry(cc){ return setCountry(cc, 'manual'); }
 function detectCountry(){
+  /* One identity per device: while the identity is unresolved, do
+     not detect-and-save a country — the mirror may still hold the
+     stored one, and a fresh detection would occupy the slot the
+     restore reads. resolveIdentity() re-runs this once resolved. */
+  if(typeof identityPending!=='undefined' && identityPending) return Promise.resolve(myCountry);
   if(countryManual || myCountry) return Promise.resolve(myCountry);
   if(typeof fetch!=='function'){
     var tz0=timezoneCountry();
@@ -5672,12 +5879,14 @@ function setMyPhoto(dataUrl){
   if(typeof dataUrl!=='string' || dataUrl.indexOf('data:image/')!==0 || dataUrl.length>30000) return false;
   myPhoto=dataUrl;
   try{ localStorage.setItem(LS_PHOTO, dataUrl); }catch(e){}
+  try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:photo', dataUrl); }catch(e){}   /* one identity per device: the photo mirrors too */
   try{ if(typeof Profiles!=='undefined') Profiles.publishMyProfile(true); }catch(e){}
   return true;
 }
 function clearMyPhoto(){
   myPhoto='';
   try{ localStorage.removeItem(LS_PHOTO); }catch(e){}
+  try{ if(typeof mirrorIdbDel==='function') mirrorIdbDel('id:photo'); }catch(e){}   /* one identity per device: clearing the photo clears the mirror too */
   try{ if(typeof Profiles!=='undefined') Profiles.publishMyProfile(true); }catch(e){}
 }
 /* Merged view of one member (me, a presence peer, a profile, a
@@ -5785,8 +5994,15 @@ var Profiles={
     return true;
   }
 };
-UserCode.boot();
-detectCountry();
+/* One identity per device: a stored code that fails validation is
+   treated the same as a missing one — the mirror may still hold the
+   good copy, and _ensure must not mint a provisional over it. While
+   anything is pending, the counter request and country detection
+   wait: resolveIdentity() runs them once the identity is
+   restored-or-minted. */
+if(_idbPresent && !UserCode._load()) identityPending=true;
+if(!identityPending){ UserCode.boot(); detectCountry(); }
+resolveIdentity();
 
 /* ---------------- state ---------------- */
 var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
@@ -9401,6 +9617,11 @@ function nostrHealthCheck(){
   if(nostrLive) refreshStatus();
 }
 function nostrConnect(){
+  /* One identity per device: while the identity is unresolved the
+     mirror may still hold this device's Nostr key — minting one now
+     would create a second identity. resolveIdentity() calls
+     nostrConnect() again once the identity is restored-or-minted. */
+  if(typeof identityPending!=='undefined' && identityPending) return;
   if(typeof NostrTools==='undefined' || !NostrTools.SimplePool) return;
   if(nostrPool) return;
   try{
@@ -9413,6 +9634,7 @@ function nostrConnect(){
       sk=NostrTools.generateSecretKey();
       skHex=Array.from(sk).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
       try{ localStorage.setItem('gc_nostr_sk', skHex); }catch(e){}
+      try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:nostrSk', skHex); }catch(e){}   /* one identity per device: the Nostr key mirrors too */
     }
     nostrSk=sk;
     /* E2EE: the Nostr key is the Signal identity's anchor — now that
@@ -9772,7 +9994,13 @@ var E2EE = (function(){
      One object store ('kv'), plain string values. Session / sender-key
      records are listed through an index key ('sessions', 'senderkeys')
      instead of enumerating the store, so the localStorage fallback —
-     which has no key enumeration in the test harness — works too. */
+     which has no key enumeration in the test harness — works too.
+     One identity per device: storeSet writes BOTH stores on every
+     write (it used to write localStorage only when IndexedDB failed),
+     so the Signal identity — like the Nostr key, the device id, the
+     name and the code — survives a wipe of either store alone.
+     storeGet already reads IndexedDB first and falls back to
+     localStorage, and storeDel already deletes from both. */
   function openDb(){
     if(dbPromise) return dbPromise;
     dbPromise=new Promise(function(resolve){
@@ -9826,7 +10054,7 @@ var E2EE = (function(){
   function lsSet(key, val){ try{ localStorage.setItem(LS_PREFIX+key, String(val)); return true; }catch(e){ return false; } }
   function lsDel(key){ try{ localStorage.removeItem(LS_PREFIX+key); }catch(e){} }
   async function storeGet(key){ var v=await idbGet(key); if(v!==null) return v; return lsGet(key); }
-  async function storeSet(key, val){ var ok=await idbSet(key, val); if(!ok) lsSet(key, val); }
+  async function storeSet(key, val){ var ok=await idbSet(key, val); lsSet(key, val); return ok; }
   async function storeDel(key){ await idbDel(key); lsDel(key); }
   async function readIndex(key){
     try{ var v=await storeGet(key); var a=v?JSON.parse(v):[]; return Array.isArray(a)?a:[]; }catch(e){ return []; }
@@ -11095,9 +11323,11 @@ var E2EE = (function(){
       if(kp) await storeSet('kyberPrekey', JSON.stringify(kp));
       else await storeDel('kyberPrekey');
       /* The Nostr key lives in plain localStorage (see
-         nostrConnect): write it, and update the in-memory key too
-         so this session agrees until the reload. */
+         nostrConnect): write it — and its IndexedDB mirror, so an
+         import survives a wipe of either store — and update the
+         in-memory key too so this session agrees until the reload. */
       try{ localStorage.setItem('gc_nostr_sk', o.nostrSk); }catch(e){}
+      try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:nostrSk', o.nostrSk); }catch(e){}
       try{
         var bytes=new Uint8Array(o.nostrSk.match(/../g).map(function(x){ return parseInt(x,16); }));
         nostrSk=bytes;
@@ -12636,6 +12866,11 @@ async function uploadHostedVideoAsync(m){
    Blossom only uses it to prove the uploader owns the file. */
 function blossomSigningKey(){
   if(nostrSk) return nostrSk;
+  /* One identity per device: while the identity is unresolved the
+     mirror may still hold this device's Nostr key — minting one now
+     would create a second identity. The caller (an upload) fails
+     gracefully until resolveIdentity() finishes, moments later. */
+  if(typeof identityPending!=='undefined' && identityPending) return null;
   if(typeof NostrTools==='undefined' || !NostrTools.generateSecretKey) return null;
   try{
     var skHex=null;
@@ -12647,6 +12882,7 @@ function blossomSigningKey(){
       sk=NostrTools.generateSecretKey();
       skHex=Array.from(sk).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
       try{ localStorage.setItem('gc_nostr_sk', skHex); }catch(e){}
+      try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:nostrSk', skHex); }catch(e){}   /* one identity per device: the Nostr key mirrors too */
     }
     nostrSk=sk;
     return sk;
@@ -13441,7 +13677,6 @@ function openMeta(page){
   renderNotifSection();   /* per-device notifications toggle + permission state */
   renderMemberList();      /* lazy member directory + search (multi-group) */
   renderGroupCapNote();    /* 5,000-member cap: live count / Full / Almost full */
-  renderDiag();            /* read-only diagnostics for this group */
   renderHeader();
   updateInstallUI();   /* Install button / iPhone hint reflect the current state */
   $('metaModalBg').classList.add('open');
@@ -13943,16 +14178,15 @@ $('myNameInput').addEventListener('keydown', function(e){ if(e.key==='Enter') sa
      button) — Group info no longer lists safety numbers
    - Storage: counts/sizes computed live from the room keys this
      device actually stored (gc_msgs_v1[:room]) — no invented numbers
-   - About: build marker + the free-stack note
-   - Help: static, accurate in-app answers (no account, 30-day
-     expiry, locked messages, adding people, codes)
+   - About: build marker + two short lines (free stack, 5,000 cap)
+     — no Help section: Settings carries no essays
    - Invite friends: shares the main group's link (navigator.share
      with a clipboard fallback) — the preview shows only the group
      image, name and link
    Deliberately ABSENT: any group name/logo control (that stays in
    Group info's edit UI), and the shared group wallpaper (it lives
    in the group meta — Settings must never touch group state). */
-var APP_BUILD='v7';   /* build marker — keep in sync with CACHE in sw.js */
+var APP_BUILD='v9';   /* build marker — keep in sync with CACHE in sw.js */
 function fmtSettingsBytes(n){
   if(!(n>0)) return '0 KB';
   if(n<1024) return n+' B';
@@ -14050,16 +14284,16 @@ function renderSettings(){
       else if(E2EE.isBooted && E2EE.isBooted()) encState=e2eeOn ? 'on' : 'ready';
       else encState='starting';
     }catch(e){}
-    ee.textContent = encState==='on' ? 'Messages are end-to-end encrypted. New messages can only be read by members of the chat — the relays and the hosts cannot read them.'
-      : encState==='ready' ? 'Encryption is ready on this device. It switches on automatically for the whole room.'
-      : encState==='starting' ? 'Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.'
+    ee.textContent = encState==='on' ? 'Messages are end-to-end encrypted.'
+      : encState==='ready' ? 'Encryption is ready on this device.'
+      : encState==='starting' ? 'Encryption is starting…'
       : 'Encryption is not available in this build.';
   }
   var st=settingsStorageInfo();
   var si=$('settingsStorageInfo');
   if(si) si.textContent=st.messages+' message'+(st.messages===1?'':'s')+' in '+st.rooms+' chat'+(st.rooms===1?'':'s')+' · about '+fmtSettingsBytes(st.bytes)+' stored on this device.';
   var ab=$('settingsAboutInfo');
-  if(ab) ab.textContent='Global Chat — build '+APP_BUILD+'. Free group chat on the web: no account, no server, no ads.';
+  if(ab) ab.textContent='Global Chat — build '+APP_BUILD+'.';
   var il=$('settingsInviteLink');
   if(il) il.textContent=mainGroupInvite().url;
   var br=$('settingsBackupRoom');
@@ -17144,10 +17378,7 @@ function renderAdminSection(){
       var np=document.createElement('p'); np.className='small'; np.textContent='No other members seen yet to add.';
       sec.appendChild(np);
     }
-  }else{
-    var np2=document.createElement('p'); np2.className='small'; np2.textContent='Only admins can add or remove admins.';
-    sec.appendChild(np2);
-  }
+  }/* non-admins see names + Admin badges only — no explanation line. */
 }
 /* ---- End-to-end encryption (Group info) ----
    One short state line only. The per-member safety numbers used to
@@ -17170,7 +17401,7 @@ function renderE2EESection(){
       ? '<div class="small">Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.</div>'
       : '<div class="small">Encryption is starting… it switches on automatically for the whole room once it is ready.</div>';
   }else if(e2eeOn){
-    h+='<div class="small">'+IC.lock+' <b>Messages are end-to-end encrypted.</b> New messages can only be read by members of this group.</div>';
+    h+='<div class="small">Messages are end-to-end encrypted.</div>';
   }else{
     h+='<div class="small">Encryption is ready on this device. It switches on automatically for the whole room.</div>';
   }
@@ -17622,8 +17853,12 @@ renderMembers();
 navReplace({v:'home'});
 if(groupIdFromHash() || dmPubFromHash()) showChatView();
 else showHome();
-connect();       /* MQTT, with multi-broker failover */
-nostrConnect();  /* Nostr relays on port 443, for history + fallback */
+/* One identity per device: while the identity is unresolved (a
+   stored identity may still be restored from the mirror) do not
+   connect — connect() would publish presence under a blank id and
+   nostrConnect() would mint a fresh Nostr key. resolveIdentity()
+   connects once the identity is restored-or-minted. */
+if(!identityPending){ connect(); nostrConnect(); }
 /* E2EE: the WASM loader below (a <script type="module"> at the end of
    <body>) sets window.E2EE_WASM and dispatches 'e2ee-wasm-ready' when
    the Signal module has loaded; boot here if it already did, and

@@ -152,7 +152,7 @@
   /* ---------- Header ⋮ menu ----------
      The header holds only two actions: Share (always visible) and
      the three-dot menu. Everything else that used to be a header
-     icon — Group info, Search, Night vision, My display name,
+     icon — Group info, Invite people, Search, Night vision, My display name,
      Install app — lives in this dropdown, so the header stays
      uncluttered on a phone. The menu is positioned against the
      header (position:relative below) and drops over the messages,
@@ -1047,6 +1047,7 @@
     <button class="hdr-btn icon-btn" id="hdrMenuBtn" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
     <div id="hdrMenu" role="menu" aria-label="Chat menu">
       <button id="hdrMenuInfo" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Group info</button>
+      <button id="hdrMenuInvite" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Invite people</button>
       <button id="hdrMenuGroups" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> All chats</button>
       <button id="hdrMenuSearch" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</button>
       <button id="hdrMenuNight" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Night vision <span class="menu-state" id="hdrMenuNightState">Off</span></button>
@@ -1360,7 +1361,7 @@
   <div class="modal-bg" id="inviteModalBg">
     <div class="modal">
       <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Invite people</h2>
-      <p>Share this link with anyone — there is <b>no member limit</b> and <b>no login</b>.
+      <p>Share this link with anyone — groups hold up to 5,000 members, and there is <b>no login</b>.
       They just open it and they are straight in the chat — a unique display name is assigned automatically.</p>
       <div class="invite-link" id="inviteLink"></div>
       <div id="inviteQrWrap">
@@ -14339,6 +14340,7 @@ function toggleSearchBar(){
 }
 $('hdrMenuBtn').addEventListener('click', toggleHdrMenu);
 $('hdrMenuInfo').addEventListener('click', function(){ closeHdrMenu(); openMeta(); });
+$('hdrMenuInvite').addEventListener('click', function(){ closeHdrMenu(); openInvite(); });
 $('hdrMenuSearch').addEventListener('click', function(){ closeHdrMenu(); toggleSearchBar(); });
 $('hdrMenuNight').addEventListener('click', function(){ closeHdrMenu(); toggleTheme(); });
 $('hdrMenuName').addEventListener('click', function(){ closeHdrMenu(); openMyName(); });

@@ -1541,8 +1541,14 @@ async function main() {
   pctx.renderAddPeople();
   check('p1 the Add people section shows the group invite link',
     pctx.$('addPeopleSection').innerHTML.includes('#g=' + gid));
-  check('p2 the Add people section says honestly there is no global directory',
-    pctx.$('addPeopleSection').innerHTML.includes('no global directory'));
+  /* Declutter (Dec 2026): the Add people essay is gone — the section
+     shows the invite link + picker, and the single short line lives
+     in the static Group info markup next to it. */
+  check('p2 the Add people section carries no essay; the one short line is in the Group info markup',
+    !pctx.$('addPeopleSection').innerHTML.includes('no global directory') &&
+    !pctx.$('addPeopleSection').innerHTML.includes('They have to tap the link to join') &&
+    readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+      .includes('Only people this device has already seen. Anyone with the invite link can join directly.'));
   const invited = await settleInvites(addApp, pctx.inviteMemberToGroup('peer-dev-9', INV_PUB), 1);
   check('p3 inviting a seen member opens a 1-to-1 DM with them',
     invited === true && pctx.currentGroupId === pctx.dmRoomId(pctx.myNostrPub(), INV_PUB));

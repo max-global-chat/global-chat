@@ -873,5 +873,39 @@ async function fireSW(sw, type, ev) {
   check('n6i A malformed pubkey is ignored (DM push still dropped, no crash)', sw.shown.length === 0);
 }
 
+// --- B-3: granting permission actually enables notifications ------
+{
+  const t = makeApp({ permission: 'default', requestResult: 'granted' });
+  t.ctx.notifPrefs.enabled = false;
+  t.ctx.renderNotifSection();
+  let subCalls = 0;
+  const origSub = t.ctx.Push.ensureSubscription;
+  t.ctx.Push.ensureSubscription = function (...a) { subCalls++; return origSub.apply(this, a); };
+  check('n7a the toggle shows Off while permission is still default (real state, not the stored pref)',
+    t.ctx.$('notifToggleBtn').textContent === 'Off');
+  t.ctx.$('notifToggleBtn').click();
+  await t.app.flush();
+  check('n7b granting permission via the toggle actually enables notifications and calls the subscribe path',
+    t.ctx.notifPrefs.enabled === true && t.ctx.Notif.enabled() === true && subCalls >= 1);
+  check('n7c the toggle now reads On (real permission state)',
+    t.ctx.$('notifToggleBtn').textContent === 'On');
+}
+{
+  const t = makeApp({ permission: 'denied' });
+  const requestedBefore = FakeNotification.requested;
+  t.ctx.$('notifToggleBtn').click();
+  check('n7d a denied permission is never re-asked from the toggle, and the toggle stays Off',
+    FakeNotification.requested === requestedBefore && t.ctx.$('notifToggleBtn').textContent === 'Off');
+}
+{
+  const t = makeApp({ permission: 'granted' });
+  t.ctx.Notif.setEnabled(false);
+  check('n7e turning notifications off via setEnabled shows Off',
+    t.ctx.$('notifToggleBtn').textContent === 'Off');
+  t.ctx.$('notifToggleBtn').click();
+  check('n7f turning them back on via the toggle re-enables (subscribe path runs)',
+    t.ctx.notifPrefs.enabled === true && t.ctx.$('notifToggleBtn').textContent === 'On');
+}
+
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

@@ -421,6 +421,23 @@ async function main() {
     check('s4k the share preview stays image + name + link only (og/twitter descriptions empty)',
       /<meta property="og:description" content="">/.test(html) &&
       /<meta name="twitter:description" content="">/.test(html));
+    check('f3k the header menu has an Invite people item wired to openInvite',
+      html.indexOf('id="hdrMenuInvite"') >= 0 &&
+      html.indexOf("hdrMenuInvite').addEventListener('click'") >= 0 &&
+      html.indexOf('closeHdrMenu(); openInvite();') >= 0);
+    check('f3l the invite text states the 5,000 cap, not "no member limit"',
+      html.indexOf('no member limit') < 0 &&
+      html.indexOf('up to 5,000 members') >= 0);
+  }
+
+  // ------------------------------------------------ f3m the invite modal opens from the menu and renders a QR
+  {
+    const t = makeApp();
+    t.ctx.$('hdrMenuInvite').click();
+    check('f3m tapping Invite people in the header menu opens the invite modal',
+      t.ctx.$('inviteModalBg').classList.contains('open'));
+    check('f3m the invite modal renders a QR matrix for the invite link',
+      !!t.ctx.lastInviteQr && typeof t.ctx.lastInviteQr.version === 'number');
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

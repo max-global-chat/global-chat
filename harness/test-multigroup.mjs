@@ -343,8 +343,13 @@ async function main() {
   check('am1 the Add members picker lists only people this device has seen, with a tick box each',
     apHtml.includes('Amy') && apHtml.includes('Ben') && !apHtml.includes('Zed') &&
     apHtml.includes('data-pick-pub="' + AM_PUB1 + '"') && apHtml.includes('data-pick-pub="' + AM_PUB2 + '"'));
-  check('am2 the picker never lists me, and says plainly that joining is the invitee\'s choice',
-    !apHtml.includes('data-pick-id="' + actx.myId + '"') && apHtml.includes('They have to tap the link to join'));
+  /* Declutter (Dec 2026): the "They have to tap the link to join"
+     essay is gone — the picker lists seen people only, and the one
+     short Add people line lives in the static Group info markup. */
+  check('am2 the picker never lists me, and carries no invite essay',
+    !apHtml.includes('data-pick-id="' + actx.myId + '"') &&
+    !apHtml.includes('They have to tap the link to join') &&
+    !apHtml.includes('no global directory'));
   const sent2 = await settleInvites(amApp, actx.inviteMembersToGroup([{ peerId: 'peer-am-1', peerPub: AM_PUB1 }, { peerId: 'peer-am-2', peerPub: AM_PUB2 }], amGid), 2);
   check('am3 inviting two people sends two invites and returns to the group',
     sent2 === 2 && actx.currentGroupId === amGid);
@@ -551,7 +556,7 @@ async function main() {
     l2ctx.maybeNoteJoin('peer-ned', l2Gid) === false &&
     !l2ctx.messages.some((m) => m.type === 'notice' && String(m.text || '').includes('Ned joined')));
 
-  // ------------------------------------------------ diagnostics
+  // ------------------------------------------------ diagnostics computation (no UI any more)
   const dgApp = loadApp();
   const dctx = dgApp.ctx;
   dctx.Diag.noteRx({ type: 'text', text: 'x'.repeat(100) });
@@ -559,9 +564,15 @@ async function main() {
   const snap = dctx.Diag.snapshot();
   check('d1 diagnostics count received/sent traffic and estimate fan-out',
     snap.rx === 1 && snap.tx === 1 && snap.perSec > 0 && snap.avg > 100 && typeof snap.fanoutKBs === 'number' && snap.store >= 0);
-  dctx.renderDiag();
-  check('d2 the diagnostics view renders in Group info',
-    dctx.$('diagSection').innerHTML.includes('Members seen') && dctx.$('diagSection').innerHTML.includes('1,500'));
+  /* Declutter (Dec 2026): the Diag computation is kept, but Group info
+     has no diagnostics block any more — no renderDiag, no diagSection. */
+  check('d2 Group info has no diagnostics block (declutter)',
+    (() => {
+      const html = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+      return !html.includes('id="diagSection"') &&
+        !html.includes('Diagnostics — this device') &&
+        !html.includes('renderDiag');
+    })());
 
   // ------------------------------------------------ 5,000-member cap per group
   // Soft cap enforced by honest clients (no server on this stack):

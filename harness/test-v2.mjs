@@ -2096,7 +2096,7 @@ async function main() {
     const hpool = {
       subs: [],          // {url, params, closed}
       published: [],     // {ev, urls}
-      connected: { 'wss://nos.lol': true, 'wss://relay.primal.net': true, 'wss://relay.damus.io': true, 'wss://relay.snort.social': true },
+      connected: { 'wss://nos.lol': true, 'wss://relay.primal.net': true, 'wss://relay.damus.io': true, 'wss://relay.snort.social': true, 'wss://relay.nos.social': true, 'wss://nostr.mom': true, 'wss://offchain.pub': true },
       failSubscribe: {}, // url -> true: the subscription attempt fails (onclose, sync)
       failPublish: {},   // url -> true: publish to that relay rejects
       subscribeMany(relays, filters, params) {
@@ -2133,27 +2133,33 @@ async function main() {
   hctx.NostrTools.SimplePool = function () { return hpool; };
   hctx.nostrConnect();
   check('rh1 connect subscribes to each relay separately',
-    hpool.subs.length === 4 && hpool.subs.some((s) => s.url === 'wss://nos.lol') && hpool.subs.some((s) => s.url === 'wss://relay.primal.net') && hpool.subs.some((s) => s.url === 'wss://relay.damus.io') && hpool.subs.some((s) => s.url === 'wss://relay.snort.social'));
+    hpool.subs.length === 7 && hpool.subs.some((s) => s.url === 'wss://nos.lol') && hpool.subs.some((s) => s.url === 'wss://relay.primal.net') && hpool.subs.some((s) => s.url === 'wss://relay.damus.io') && hpool.subs.some((s) => s.url === 'wss://relay.snort.social') && hpool.subs.some((s) => s.url === 'wss://relay.nos.social') && hpool.subs.some((s) => s.url === 'wss://nostr.mom') && hpool.subs.some((s) => s.url === 'wss://offchain.pub'));
   hpool.eose('wss://nos.lol');
-  check('rh2 one relay EOSE sets live with no relay-count suffix when all four are connected',
+  check('rh2 one relay EOSE sets live with no relay-count suffix when all seven are connected',
     hctx.nostrLive === true && hctx.$('connText').textContent === 'Live via Nostr');
   hpool.connected['wss://relay.primal.net'] = false;
   hpool.connected['wss://relay.damus.io'] = false;
   hpool.connected['wss://relay.snort.social'] = false;
+  hpool.connected['wss://relay.nos.social'] = false;
+  hpool.connected['wss://nostr.mom'] = false;
+  hpool.connected['wss://offchain.pub'] = false;
   hctx.refreshStatus();
   check('rh3 status names the shortfall when only one relay is connected',
-    hctx.$('connText').textContent === 'Live via Nostr · 1 of 4 relays');
+    hctx.$('connText').textContent === 'Live via Nostr · 1 of 7 relays');
   hpool.connected['wss://relay.primal.net'] = true;
   hpool.connected['wss://relay.damus.io'] = true;
   hpool.connected['wss://relay.snort.social'] = true;
+  hpool.connected['wss://relay.nos.social'] = true;
+  hpool.connected['wss://nostr.mom'] = true;
+  hpool.connected['wss://offchain.pub'] = true;
   hctx.refreshStatus();
-  check('rh3b status returns to plain Live via Nostr when all four are back',
+  check('rh3b status returns to plain Live via Nostr when all seven are back',
     hctx.$('connText').textContent === 'Live via Nostr');
-  // rh4–rh5c: publish reaches all four relays; a failed relay is retried
+  // rh4–rh5c: publish reaches all seven relays; a failed relay is retried
   const hp1 = hctx.nostrPublish('messages', { v: 1, id: 'rh-m1', text: 'hello' });
   await happ.flush();
-  check('rh4 publish reaches all four relays',
-    hpool.published.length === 1 && hpool.published[0].urls.length === 4);
+  check('rh4 publish reaches all seven relays',
+    hpool.published.length === 1 && hpool.published[0].urls.length === 7);
   check('rh4b publish resolves true when a relay ACKs', (await hp1) === true);
   hpool.failPublish['wss://relay.primal.net'] = true;
   const hp2 = hctx.nostrPublish('messages', { v: 1, id: 'rh-m2', text: 'hello2' });
@@ -2174,12 +2180,15 @@ async function main() {
   hpool6.failPublish['wss://relay.primal.net'] = true;
   hpool6.failPublish['wss://relay.damus.io'] = true;
   hpool6.failPublish['wss://relay.snort.social'] = true;
+  hpool6.failPublish['wss://relay.nos.social'] = true;
+  hpool6.failPublish['wss://nostr.mom'] = true;
+  hpool6.failPublish['wss://offchain.pub'] = true;
   h6.NostrTools.SimplePool = function () { return hpool6; };
   h6.nostrConnect();
   const hp3 = h6.nostrPublish('messages', { v: 1, id: 'rh-m3', text: 'hello3' });
   await h6app.flush();
   check('rh6 publish resolves false when no relay ACKs', (await hp3) === false);
-  check('rh6b all four failed relays get retry records', h6.nostrPublishRetries.length === 4);
+  check('rh6b all seven failed relays get retry records', h6.nostrPublishRetries.length === 7);
   // rh7–rh9: a dropped subscription is re-established by the health check; backfill merges
   const h3app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const h3 = h3app.ctx;
@@ -2190,9 +2199,12 @@ async function main() {
   hpool3.eose('wss://relay.primal.net');
   hpool3.eose('wss://relay.damus.io');
   hpool3.eose('wss://relay.snort.social');
+  hpool3.eose('wss://relay.nos.social');
+  hpool3.eose('wss://nostr.mom');
+  hpool3.eose('wss://offchain.pub');
   await h3app.flush();
-  check('rh7 all four relays EOSE and the client is live with four subscriptions',
-    h3.nostrLive === true && Object.keys(h3.nostrSubs).length === 4);
+  check('rh7 all seven relays EOSE and the client is live with seven subscriptions',
+    h3.nostrLive === true && Object.keys(h3.nostrSubs).length === 7);
   hpool3.drop('wss://relay.primal.net');
   check('rh7b a dropped relay subscription is forgotten (not left as live)', !h3.nostrSubs['wss://relay.primal.net']);
   const subsBefore = hpool3.subs.length;
@@ -2224,8 +2236,8 @@ async function main() {
   await h4app.flush();
   check('rh10 a relay that fails at connect leaves the client live on the other relay',
     h4.nostrLive === true && !h4.nostrSubs['wss://relay.primal.net'] && !!h4.nostrSubs['wss://nos.lol']);
-  check('rh10b the status says 3 of 4 relays (not plain Live)',
-    h4.$('connText').textContent === 'Live via Nostr · 3 of 4 relays');
+  check('rh10b the status says 6 of 7 relays (not plain Live)',
+    h4.$('connText').textContent === 'Live via Nostr · 6 of 7 relays');
   hpool4.failSubscribe['wss://relay.primal.net'] = false;
   hpool4.connected['wss://relay.primal.net'] = true;
   h4app.tick(30000);
@@ -2267,15 +2279,282 @@ async function main() {
     check('s4g the count is exact again once the last drop is over 30s old',
       ctx.$('memberCount').textContent === '21 online' && ctx.$('memberCount').title === '');
   }
-  // s4h–s4i: four relays — the original two kept, damus + snort added.
-  check('s4h the relay list has four free public relays, originals kept',
-    Array.isArray(hctx.NOSTR_RELAYS) && hctx.NOSTR_RELAYS.length === 4 &&
+  // s4h–s4i: seven relays — the original four kept, nos.social + nostr.mom + offchain.pub added (Stream 1, delivery).
+  check('s4h the relay list has seven free public relays, originals kept',
+    Array.isArray(hctx.NOSTR_RELAYS) && hctx.NOSTR_RELAYS.length === 7 &&
     hctx.NOSTR_RELAYS.indexOf('wss://nos.lol') >= 0 &&
     hctx.NOSTR_RELAYS.indexOf('wss://relay.primal.net') >= 0 &&
     hctx.NOSTR_RELAYS.indexOf('wss://relay.damus.io') >= 0 &&
-    hctx.NOSTR_RELAYS.indexOf('wss://relay.snort.social') >= 0);
-  check('s4i with all four relays connected the count is 4 of 4',
-    hctx.nostrConnectedRelayCount() === 4 && hctx.NOSTR_RELAYS.length === 4);
+    hctx.NOSTR_RELAYS.indexOf('wss://relay.snort.social') >= 0 &&
+    hctx.NOSTR_RELAYS.indexOf('wss://relay.nos.social') >= 0 &&
+    hctx.NOSTR_RELAYS.indexOf('wss://nostr.mom') >= 0 &&
+    hctx.NOSTR_RELAYS.indexOf('wss://offchain.pub') >= 0);
+  check('s4i with all seven relays connected the count is 7 of 7',
+    hctx.nostrConnectedRelayCount() === 7 && hctx.NOSTR_RELAYS.length === 7);
+
+  // ---------------------------------------------------------- Stream 1 (delivery): three new relays
+  // dlv1a–dlv1e: the added relays are in the list and counted; a dead
+  // new relay never blocks the others or stalls the app (per-relay
+  // subscribe/publish + 30s health check + publish retry, unchanged).
+  {
+    const dapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const dctx = dapp.ctx;
+    const dpool = makeFakePool();
+    dctx.NostrTools.SimplePool = function () { return dpool; };
+    check('dlv1a the three added relays are present in the relay list (seven total)',
+      dctx.NOSTR_RELAYS.length === 7 &&
+      dctx.NOSTR_RELAYS.indexOf('wss://relay.nos.social') >= 0 &&
+      dctx.NOSTR_RELAYS.indexOf('wss://nostr.mom') >= 0 &&
+      dctx.NOSTR_RELAYS.indexOf('wss://offchain.pub') >= 0);
+    dctx.nostrConnect();
+    check('dlv1b connect subscribes to each of the three new relays too',
+      dpool.subs.some((s) => s.url === 'wss://relay.nos.social') &&
+      dpool.subs.some((s) => s.url === 'wss://nostr.mom') &&
+      dpool.subs.some((s) => s.url === 'wss://offchain.pub') && dpool.subs.length === 7);
+    dpool.eose('wss://nos.lol');
+    dpool.eose('wss://relay.nos.social');
+    dpool.eose('wss://nostr.mom');
+    dpool.eose('wss://offchain.pub');
+    check('dlv1c the header count includes the new relays once they are up (7 of 7, plain Live)',
+      dctx.nostrConnectedRelayCount() === 7 && dctx.$('connText').textContent === 'Live via Nostr');
+    // Dead-relay isolation: all three NEW relays fail to publish — the
+    // publish still resolves true on the old relays, and only the
+    // failed new relays get retry records.
+    dpool.failPublish['wss://relay.nos.social'] = true;
+    dpool.failPublish['wss://nostr.mom'] = true;
+    dpool.failPublish['wss://offchain.pub'] = true;
+    const pubBefore = dpool.published.length;
+    const dp1 = dctx.nostrPublish('messages', { v: 1, id: 'dlv-m1', text: 'hello' });
+    await dapp.flush();
+    check('dlv1d publish resolves true when all three new relays fail but the old ones ACK',
+      (await dp1) === true);
+    check('dlv1d2 only the three failed new relays get retry records',
+      dctx.nostrPublishRetries.length === 3 &&
+      dctx.nostrPublishRetries.every((r) => ['wss://relay.nos.social', 'wss://nostr.mom', 'wss://offchain.pub'].indexOf(r.url) >= 0));
+    check('dlv1d3 the publish still reached all seven relays (one attempt each)',
+      dpool.published.length === pubBefore + 1 && dpool.published[dpool.published.length - 1].urls.length === 7);
+    // A NEW relay that fails at connect leaves the client live on the
+    // others and the header says so (6 of 7); the health check heals it.
+    const d2app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const d2 = d2app.ctx;
+    const dpool2 = makeFakePool();
+    dpool2.failSubscribe['wss://nostr.mom'] = true;
+    dpool2.connected['wss://nostr.mom'] = false;
+    d2.NostrTools.SimplePool = function () { return dpool2; };
+    d2.nostrConnect();
+    dpool2.eose('wss://nos.lol');
+    await d2app.flush();
+    check('dlv1e a new relay failing at connect leaves the client live on the other six',
+      d2.nostrLive === true && !d2.nostrSubs['wss://nostr.mom'] && !!d2.nostrSubs['wss://nos.lol'] && !!d2.nostrSubs['wss://offchain.pub']);
+    check('dlv1e2 the status says 6 of 7 relays (not plain Live)',
+      d2.$('connText').textContent === 'Live via Nostr · 6 of 7 relays');
+    dpool2.failSubscribe['wss://nostr.mom'] = false;
+    dpool2.connected['wss://nostr.mom'] = true;
+    d2app.tick(30000);
+    check('dlv1e3 the health check subscribes the failed new relay once it is back',
+      !!d2.nostrSubs['wss://nostr.mom']);
+  }
+
+  // ---------------------------------------------------------- Stream 2 (delivery): confirmed sends + bounded retry
+  // dlv2a–dlv2q: MQTT QoS 1 with PUBACK, Nostr OK tracking, no ✓✓
+  // without a confirmation, bounded republish with backoff, failed
+  // marking with the existing "Try again" action, dedupe of
+  // redeliveries, and the offline outbox unchanged.
+  function makeFakeMqtt() {
+    return {
+      connected: true,
+      publishes: [],   // {topic, payload, opts}
+      puback: true,    // invoke the QoS 1 callback (PUBACK); false = the broker never answers
+      publish(topic, payload, opts, cb) {
+        this.publishes.push({ topic, payload, opts });
+        if (this.puback && typeof cb === 'function') cb(null);
+      },
+    };
+  }
+  function dlvBubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid="' + id + '"]'); }
+  // Only message publishes count here: presence heartbeats and meta
+  // share the same transports and would pollute a raw count.
+  function dlvMsgPubs(mq) { return mq.publishes.filter((p) => p.topic === 'max-global-chat-v1/messages'); }
+  function dlvNostrMsgPubs(pool) {
+    // A message attempt publishes to all seven relays at once; the
+    // pre-existing per-relay retry queue re-publishes to one relay
+    // at a time (same event, urls.length 1) — only full attempts count.
+    return pool.published.filter((p) => p.urls.length === 7 &&
+      (p.ev.tags || []).some((t) => t[0] === 'c' && t[1] === 'messages'));
+  }
+  // dlv2a–dlv2b: a message publish uses MQTT QoS 1 and only ticks ✓✓ on the PUBACK.
+  {
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const ctx = app.ctx;
+    const mq = makeFakeMqtt();
+    ctx.client = mq;
+    ctx.sendMessage({ type: 'text', text: 'qos1 hello' });
+    app.tick(10); await app.flush();
+    const m = ctx.messages.find((x) => x.text === 'qos1 hello');
+    check('dlv2a the message publish uses MQTT QoS 1 (one publish, qos 1, on the messages topic)',
+      dlvMsgPubs(mq).length === 1 && dlvMsgPubs(mq)[0].opts && dlvMsgPubs(mq)[0].opts.qos === 1);
+    check('dlv2b the message ticks sent only after the PUBACK (pending false, delivered tick, no clock)',
+      !!m && m.pending === false && !m.sendFailed &&
+      !!dlvBubble(ctx, m.id) && !!dlvBubble(ctx, m.id).querySelector('.tick') &&
+      !dlvBubble(ctx, m.id).querySelector('.tick.pending'));
+  }
+  // dlv2c–dlv2h: no PUBACK → stays unconfirmed, republishes with
+  // backoff, stops after 3 attempts and marks failed with a retry.
+  {
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const ctx = app.ctx;
+    const mq = makeFakeMqtt();
+    mq.puback = false;   // the broker takes the publish and never answers
+    ctx.client = mq;
+    ctx.sendMessage({ type: 'text', text: 'no ack yet' });
+    app.tick(10); await app.flush();
+    const m = ctx.messages.find((x) => x.text === 'no ack yet');
+    check('dlv2c with no PUBACK the message stays unconfirmed (pending clock, never ✓✓)',
+      !!m && m.pending === true && !m.sendFailed &&
+      !!dlvBubble(ctx, m.id) && !!dlvBubble(ctx, m.id).querySelector('.tick.pending') &&
+      !(dlvBubble(ctx, m.id).innerHTML || '').includes('M7 12l5 5L22 7'));
+    check('dlv2c2 no republish before the ack timeout (still one publish at 4999ms)',
+      (() => { app.tick(4999); return dlvMsgPubs(mq).length === 1; })());
+    app.tick(1); await app.flush();   // ack timeout fires at 5000ms; retry is delayed, not instant
+    check('dlv2d the ack timeout alone does not republish yet (backoff: retry waits 5s)',
+      dlvMsgPubs(mq).length === 1);
+    app.tick(4999);
+    check('dlv2d2 still one publish just before the backoff ends',
+      dlvMsgPubs(mq).length === 1);
+    app.tick(1); await app.flush();   // attempt 2 at ~10000ms
+    check('dlv2d3 the republish happens after the backoff (two publishes, still unconfirmed)',
+      dlvMsgPubs(mq).length === 2 && m.pending === true);
+    app.tick(5000); await app.flush();   // attempt 2 ack timeout at ~15000ms; 10s backoff
+    app.tick(10000); await app.flush();  // attempt 3 at ~25000ms
+    check('dlv2d4 the third attempt goes out after the longer backoff',
+      dlvMsgPubs(mq).length === 3);
+    app.tick(5000); await app.flush();   // attempt 3 ack timeout at ~30000ms → bound hit
+    check('dlv2e the bound is hit after 3 attempts: the message is marked failed (no ✓✓, Try again offered)',
+      m.pending === false && m.sendFailed === true &&
+      !!dlvBubble(ctx, m.id) && !!dlvBubble(ctx, m.id).querySelector('[data-retry-send]') &&
+      dlvBubble(ctx, m.id).querySelector('[data-retry-send]').textContent === 'Try again' &&
+      !!dlvBubble(ctx, m.id).querySelector('.side-failed-note') &&
+      !dlvBubble(ctx, m.id).querySelector('.tick.pending'));
+    check('dlv2e2 the failed message stays in the persistent outbox (goes out on reconnect, survives reload)',
+      ctx.outbox.some((o) => o.id === m.id) &&
+      JSON.parse(app.ls('gc_outbox_v1') || '[]').some((o) => o.id === m.id));
+    app.tick(30000); await app.flush();
+    check('dlv2f no unbounded retry: still exactly 3 publishes 30s after the bound',
+      dlvMsgPubs(mq).length === 3);
+    // The retry affordance works: the broker answers now, so Try again confirms.
+    // (Guarded: on a build with no failed marking there is no button —
+    // the check must FAIL, not throw, so the control run completes.)
+    const dlv2gBtn = dlvBubble(ctx, m.id) ? dlvBubble(ctx, m.id).querySelector('[data-retry-send]') : null;
+    if (dlv2gBtn) { mq.puback = true; dlv2gBtn.click(); await app.flush(); }
+    check('dlv2g Try again re-sends and confirms (fourth publish, tick flips to sent)',
+      !!dlv2gBtn && dlvMsgPubs(mq).length === 4 && m.pending === false && !m.sendFailed &&
+      !ctx.outbox.some((o) => o.id === m.id));
+  }
+  // dlv2h–dlv2j: Nostr OK alone confirms (MQTT down); the OK is tracked per relay.
+  {
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const ctx = app.ctx;
+    ctx.client = { connected: false };
+    ctx.nostrSk = new Uint8Array(32);
+    const pool = makeFakePool();
+    ctx.NostrTools.SimplePool = function () { return pool; };
+    ctx.nostrConnect();
+    ctx.sendMessage({ type: 'text', text: 'nostr ok hello' });
+    app.tick(10); await app.flush();
+    const m = ctx.messages.find((x) => x.text === 'nostr ok hello');
+    check('dlv2h with MQTT down, a Nostr relay OK still confirms the send',
+      !!m && m.pending === false && !m.sendFailed);
+    check('dlv2i the Nostr publish reached all seven relays (one event)',
+      dlvNostrMsgPubs(pool).length === 1 && dlvNostrMsgPubs(pool)[0].urls.length === 7);
+    check('dlv2j the relay OK is tracked (lastPublishOkAt recorded for the relay)',
+      typeof ctx.nostrRelayStateFor === 'function' &&
+      (ctx.nostrRelayStateFor('wss://nos.lol').lastPublishOkAt || 0) > 0);
+  }
+  // dlv2k: both legs failing → unconfirmed, then failed after 3 attempts, bounded.
+  {
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const ctx = app.ctx;
+    ctx.client = { connected: false };
+    ctx.nostrSk = new Uint8Array(32);
+    const pool = makeFakePool();
+    for (const u of Object.keys(pool.connected)) pool.failPublish[u] = true;
+    ctx.NostrTools.SimplePool = function () { return pool; };
+    ctx.nostrConnect();
+    ctx.sendMessage({ type: 'text', text: 'both legs down' });
+    app.tick(10); await app.flush();
+    const m = ctx.messages.find((x) => x.text === 'both legs down');
+    check('dlv2k both legs failing: the message stays unconfirmed after the first attempt',
+      !!m && m.pending === true && !m.sendFailed && dlvNostrMsgPubs(pool).length === 1);
+    app.tick(5000); await app.flush();   // attempt 2 at ~5000ms (fast-failing legs: no ack wait)
+    app.tick(10000); await app.flush();  // attempt 3 at ~15000ms
+    check('dlv2k2 the bound is hit after 3 attempts with both legs failing (failed, Try again offered)',
+      m.sendFailed === true && dlvNostrMsgPubs(pool).length === 3 &&
+      !!dlvBubble(ctx, m.id) && !!dlvBubble(ctx, m.id).querySelector('[data-retry-send]'));
+    app.tick(30000); await app.flush();
+    check('dlv2k3 no further publishes after the bound (no retry storm)',
+      dlvNostrMsgPubs(pool).length === 3);
+  }
+  // dlv2l–dlv2n: duplicate deliveries never double-render; the own echo confirms.
+  {
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const ctx = app.ctx;
+    const mq = makeFakeMqtt();
+    mq.puback = false;   // no PUBACK: the echo is the only confirmation
+    ctx.client = mq;
+    ctx.sendMessage({ type: 'text', text: 'echo confirms me' });
+    app.tick(10); await app.flush();
+    const m = ctx.messages.find((x) => x.text === 'echo confirms me');
+    check('dlv2l the message is unconfirmed before its echo arrives',
+      !!m && m.pending === true);
+    const echo = { type: 'text', v: 1, id: m.id, fromId: ctx.myId, name: ctx.myName, ts: m.ts, text: 'echo confirms me' };
+    ctx.addMessage({ ...echo });
+    ctx.addMessage({ ...echo });   // QoS 1 redelivery of the same echo, twice over
+    await app.flush();
+    check('dlv2m the own echo confirms the send (pending false) and the redelivery renders once',
+      m.pending === false && !m.sendFailed &&
+      ctx.messages.filter((x) => x.id === m.id).length === 1 &&
+      ctx.$('messages').querySelectorAll('.msg[data-mid="' + m.id + '"]').length === 1);
+    app.tick(30000); await app.flush();
+    check('dlv2m2 the echo cancels the retry: still exactly one publish 30s later',
+      dlvMsgPubs(mq).length === 1);
+    // A peer message arriving on two relays is stored and rendered once.
+    const pool = makeFakePool();
+    ctx.nostrSk = new Uint8Array(32);
+    ctx.NostrTools.SimplePool = function () { return pool; };
+    ctx.nostrConnect();
+    const dupEv = nostrEv(ctx, 'messages', { v: 1, id: 'dlv2-dup1', fromId: 'peer1', name: 'PeerOne', ts: ctx.Date.now(), text: 'dup test' });
+    pool.deliver('wss://nos.lol', dupEv);
+    pool.deliver('wss://relay.primal.net', dupEv);
+    app.tick(300); await app.flush();   // let the batched render land before reading the DOM
+    check('dlv2n the same event from two relays is stored and rendered once',
+      ctx.messages.filter((x) => x.id === 'dlv2-dup1').length === 1 &&
+      ctx.$('messages').querySelectorAll('.msg[data-mid="dlv2-dup1"]').length === 1);
+  }
+  // dlv2o–dlv2p: the offline outbox is unchanged (unsent never ✓✓ after reload; sends on reconnect).
+  {
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const ctx = app.ctx;
+    ctx.sendMessage({ type: 'text', text: 'offline still' });
+    app.tick(300); await app.flush();
+    const ob = JSON.parse(app.ls('gc_outbox_v1') || '[]');
+    const obId = (ob.find((x) => x.text === 'offline still') || {}).id;
+    const app2 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true,
+      seedLocalStorage: { gc_uid: app.ls('gc_uid'), gc_msgs_v1: app.ls('gc_msgs_v1'), gc_outbox_v1: app.ls('gc_outbox_v1') } });
+    const ctx2 = app2.ctx;
+    app2.tick(300); await app2.flush();
+    const m2 = ctx2.messages.find((x) => x.id === obId);
+    check('dlv2o after a reload the unsent message is still pending (no ✓✓) and NOT marked failed',
+      !!m2 && m2.pending === true && !m2.sendFailed &&
+      !!dlvBubble(ctx2, obId) && !!dlvBubble(ctx2, obId).querySelector('.tick.pending') &&
+      !dlvBubble(ctx2, obId).querySelector('[data-retry-send]'));
+    const mq2 = makeFakeMqtt();
+    ctx2.client = mq2;
+    ctx2.flushOutbox();
+    await app2.flush();
+    check('dlv2p the reloaded unsent message sends on reconnect and ticks sent (QoS 1)',
+      !!m2 && m2.pending === false && dlvMsgPubs(mq2).length === 1 &&
+      dlvMsgPubs(mq2)[0].opts && dlvMsgPubs(mq2)[0].opts.qos === 1);
+  }
 
   // ---------------------------------------------------------- chat themes + group status (rank 15)
   const thapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
@@ -2694,7 +2973,7 @@ async function main() {
   const fapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const fctx = fapp.ctx;
   check('ft4 status writers run without error after the footer is gone (header subtitle still updates)',
-    (() => { fctx.setConn(true, 'Live via Nostr', 'Live via Nostr — only 1 of 4 relays connected'); fctx.refreshStatus(); return fctx.$('connText').textContent === 'Live via Nostr'; })());
+    (() => { fctx.setConn(true, 'Live via Nostr', 'Live via Nostr — only 1 of 7 relays connected'); fctx.refreshStatus(); return fctx.$('connText').textContent === 'Live via Nostr'; })());
 
   // ------------------------------------------------ calls are gone (chat-only)
   const capp2 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });

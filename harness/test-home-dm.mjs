@@ -422,6 +422,75 @@ async function main() {
   check('d18 the DM home row carries the peer’s flag',
     !!dmRow && dmRow.innerHTML.includes('flags.svg#flag-in'));
 
+  // ------------------------------------------------ B-9: DM pending re-send on entry + retry timer
+  // Alice sends a first DM message while Bob's bundle is unknown, so
+  // it is marked pending. Bob's bundle then arrives via the
+  // BACKGROUND subscription (which records it without re-sending),
+  // and Alice re-enters the DM: the entry-time re-send must go out
+  // now, not only when the bundle arrives in the open room.
+  alice.ctx.switchDM(bob.pub);
+  delete alice.ctx.E2EE.members()[bob.pub]; // Bob's bundle unknown again
+  alice.ctx.sendMessage({ type: 'text', text: 'pending one, entry heals it' });
+  alice.app.tick(1100); await alice.app.flush();
+  const m1 = alice.ctx.messages.find((m) => m.text === 'pending one, entry heals it');
+  check('r9a a first DM message sent while the peer is unknown is marked pending',
+    !!m1 && alice.ctx.dmPendingIds(dmId).includes(m1.id));
+  alice.ctx.switchGroup('max-global-chat-v1');
+  await alice.ctx.E2EE.ingressKeyBundleBackground(bBundle.obj, 'mqtt'); // Bob learned in the background
+  await alice.app.flush();
+  takeOut(alice); // drain everything so the entry-time re-send is the only envelope
+  alice.ctx.switchDM(bob.pub);
+  await alice.app.flush();
+  const entryEnv = takeOut(alice, dmId + '/messages').map((e) => e.obj).find((o) => o && o.id === m1.id);
+  check('r9b re-entering the DM re-sends the pending message (same id, encrypted)',
+    !!entryEnv && entryEnv.v === 2 && entryEnv.enc === 1);
+  check('r9c the pending id is dropped once the re-send goes out',
+    !alice.ctx.dmPendingIds(dmId).includes(m1.id));
+  // Now the timer half: transports down, so the entry-time re-send
+  // fails and the id stays pending; the 30s timer retries it once
+  // the transports recover, then stops.
+  delete alice.ctx.E2EE.members()[bob.pub];
+  const pub0 = alice.ctx.publish;
+  alice.ctx.publish = () => false; // both legs down: publishEnvelope can never succeed
+  alice.ctx.sendMessage({ type: 'text', text: 'pending two, timer heals it' });
+  alice.app.tick(1100); await alice.app.flush();
+  const m2 = alice.ctx.messages.find((m) => m.text === 'pending two, timer heals it');
+  check('r9d a second pending message is marked while the peer is unknown',
+    !!m2 && alice.ctx.dmPendingIds(dmId).includes(m2.id));
+  await alice.ctx.E2EE.ingressKeyBundleBackground(bBundle.obj, 'mqtt');
+  await alice.app.flush();
+  alice.ctx.switchGroup('max-global-chat-v1');
+  // NOTE: the group switch wipes in-memory member state, so the
+  // background-learned bundle must arrive AFTER it (as it would
+  // live, on the background subscription) — otherwise the entry
+  // gate rightly sees an unknown peer and keeps the backstop.
+  await alice.ctx.E2EE.ingressKeyBundleBackground(bBundle.obj, 'mqtt');
+  await alice.app.flush();
+  takeOut(alice);
+  alice.ctx.switchDM(bob.pub);
+  await alice.app.flush();
+  check('r9e with the transports down the entry-time re-send fails and the id stays pending',
+    alice.ctx.dmPendingIds(dmId).includes(m2.id) &&
+    !takeOut(alice, dmId + '/messages').some((e) => e.obj && e.obj.id === m2.id));
+  alice.ctx.publish = pub0; // transports recover
+  alice.app.tick(30000); await alice.app.flush();
+  const timerEnv = takeOut(alice, dmId + '/messages').map((e) => e.obj).find((o) => o && o.id === m2.id);
+  check('r9f the 30s retry timer re-sends the pending message once the transports recover',
+    !!timerEnv && timerEnv.v === 2 && timerEnv.enc === 1);
+  check('r9g the pending id is dropped after the timer’s re-send',
+    !alice.ctx.dmPendingIds(dmId).includes(m2.id));
+  takeOut(alice);
+  alice.app.tick(30000); await alice.app.flush();
+  check('r9h with nothing pending the timer stops (no further re-send)',
+    !takeOut(alice, dmId + '/messages').some((e) => e.obj && e.obj.id === m2.id));
+  // The re-sent messages actually arrive: Bob reads both.
+  await bob.ctx.E2EE.ingressEnvelope(entryEnv, 'mqtt');
+  await bob.ctx.E2EE.ingressEnvelope(timerEnv, 'mqtt');
+  await bob.app.flush();
+  check('r9i Bob reads both re-sent messages (same ids, no duplicates)',
+    bob.ctx.messages.filter((m) => m.text === 'pending one, entry heals it').length === 1 &&
+    bob.ctx.messages.filter((m) => m.text === 'pending two, timer heals it').length === 1);
+
   // ------------------------------------------------ DM: personal chat link deep link
   const bobPubHex = bob.pub;
   const linkApp = loadApp({
@@ -2010,6 +2079,73 @@ async function main() {
     r7cAlice.ctx.dmEntry(r7cFrank.pub).code === 'REAL' &&
     r7cSaved3.some((d) => d.peerPub === r7cFrank.pub && d.code === 'REAL'),
     'entry=' + r7cAlice.ctx.dmEntry(r7cFrank.pub).code + ' saved=' + JSON.stringify(r7cSaved3));
+
+  // ------------------------------------------------ Stream 1: DM info safety number (B-6/B-7) + phantom groups (B-13)
+  {
+    const tim = makeMember();
+    const tom = makeMember();
+    check('r8a Tim and Tom boot E2EE', (await bootMember(tim)) === true && (await bootMember(tom)) === true);
+    const timDmId = tim.ctx.dmRoomId(tim.pub, tom.pub);
+    tim.ctx.switchDM(tom.pub);
+    tim.ctx.renderDmInfo();
+    check('r8b before keys arrive the DM info says the safety number appears once keys are exchanged',
+      tim.ctx.$('dmE2eeSection').textContent.includes('appears once keys have been exchanged'));
+    /* Tom's bundle arrives while the dialog is open: the dialog must
+       re-render with the safety number instead of staying stale. */
+    tim.ctx.$('dmInfoModalBg').classList.add('open');
+    const bundleEv = (tom.out.find((o) => o.topic && o.topic.endsWith('/keybundle')) || {}).obj;
+    check('r8c Tom published a signed key bundle', !!bundleEv && typeof bundleEv.content === 'string');
+    await tim.ctx.E2EE.ingressKeyBundle(bundleEv, 'mqtt');
+    await tim.app.flush();
+    const sn = tim.ctx.E2EE.safetyNumber(tom.pub);
+    check('r8d the DM info refreshes when keys arrive (safety number appears with the dialog open)',
+      typeof sn === 'string' && sn.length > 20 &&
+      tim.ctx.$('dmE2eeSection').textContent.includes(sn));
+    /* B-7: the peer's identity key changes — the dialog surfaces it
+       with a Confirm button wired to E2EE.confirmIdentity(). */
+    tim.ctx.E2EE.changedIdentity()[tom.pub] = true;
+    tim.ctx.renderDmInfo();
+    check('r8e an identity change surfaces in the DM info with a Confirm button',
+      tim.ctx.$('dmE2eeSection').textContent.includes('Safety number changed') &&
+      !!tim.ctx.$('dmConfirmIdentityBtn'));
+    tim.ctx.$('dmConfirmIdentityBtn').click();
+    check('r8f confirming the new identity clears the warning (safety number shown again)',
+      !tim.ctx.$('dmE2eeSection').textContent.includes('Safety number changed') &&
+      tim.ctx.$('dmE2eeSection').textContent.includes(sn));
+    /* B-6 error state: encryption failed to start. */
+    const tim2 = makeMember();
+    await bootMember(tim2);
+    tim2.ctx.switchDM(tom.pub);
+    tim2.ctx.E2EE.onWasmFailed();
+    tim2.ctx.renderDmInfo();
+    check('r8g when encryption failed to start the DM info shows a distinct error state',
+      tim2.ctx.$('dmE2eeSection').textContent.includes('Encryption failed to start'));
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    const PH = 'gc-phantom001';
+    check('r8h joining a well-formed id with no group behind it still opens (nothing is known yet)',
+      ctx.joinGroupById(PH) === true && ctx.currentGroupId === PH);
+    check('r8i the phantom group shows "waiting for group info…" in the chat',
+      typeof ctx.phantomGroupState === 'function' && ctx.phantomGroupState(PH) === 'waiting' &&
+      ctx.$('phantomBanner').style.display !== 'none' &&
+      ctx.$('phantomBannerText').textContent.includes('Waiting for group info'));
+    check('r8j a group with a saved meta is known, not a phantom',
+      (() => {
+        ctx.localStorage.setItem('gc_meta_v1:' + PH, JSON.stringify({ name: 'Real', ts: 100 }));
+        return typeof ctx.phantomGroupState === 'function' && ctx.phantomGroupState(PH) === 'known';
+      })());
+    ctx.localStorage.removeItem('gc_meta_v1:' + PH);
+    app.tick(31000);
+    check('r8k after 30 seconds with no group info the banner flips to timed-out with a Remove button',
+      typeof ctx.phantomGroupState === 'function' && ctx.phantomGroupState(PH, ctx.Date.now()) === 'timed-out' &&
+      ctx.$('phantomBannerText').textContent.includes('No group found') &&
+      ctx.$('phantomRemoveBtn').style.display !== 'none');
+    ctx.$('phantomRemoveBtn').click();
+    check('r8l Remove drops the phantom entry and returns home',
+      !ctx.groupEntry(PH) && ctx.currentGroupId === 'max-global-chat-v1');
+  }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) console.log('Failures:\n - ' + failures.join('\n - '));

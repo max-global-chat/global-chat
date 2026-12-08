@@ -564,7 +564,7 @@ check('e19e boot re-queues stored undecryptable stubs and asks for keys',
 // keys, and every message stayed undecryptable — even though the
 // MQTT topics, the Nostr filters, onTransportReady and the 60s
 // republish timer were all correct, and MQTT was down live ("Live
-// via Nostr · 0 of 2 relays"), so Nostr was the only path. The
+// via Nostr · 0 of 4 relays"), so Nostr was the only path. The
 // harness missed it because every bundle exchange called
 // ingressKeyBundle(..., 'mqtt') directly, never through
 // handleNostrEvent with channel 'keybundle'. This section delivers
@@ -635,6 +635,160 @@ check('e20e Ruth decrypts Quinn’s message delivered over Nostr only (bundles +
   ruth.ctx.messages.some((m) => m.text === 'nostr-only hello, keys exchanged over Nostr' && m._e2ee === true));
 check('e20f Ruth’s Group info can show Quinn’s safety number (keys seen)',
   typeof ruth.ctx.E2EE.safetyNumber(quinn.pub) === 'string' && /^\d{60}$/.test(ruth.ctx.E2EE.safetyNumber(quinn.pub) || ''));
+
+// --- 21. B-8: previous sender key kept for a grace period -----------------
+// Uma sends a message under dist1; Vic never receives the
+// distribution. Uma rotates; Vic's retry must ask for keys naming
+// dist1, and Uma must answer with THAT distribution — not the new one.
+const uma = makeMember();
+const vic = makeMember();
+await bootMember(uma); await bootMember(vic);
+const umaB = takeOut(uma, TOPIC + '/keybundle')[0];
+const vicB = takeOut(vic, TOPIC + '/keybundle')[0];
+await vic.ctx.E2EE.ingressKeyBundle(umaB.obj, 'mqtt');
+await uma.ctx.E2EE.ingressKeyBundle(vicB.obj, 'mqtt');
+await uma.app.flush(); await vic.app.flush();
+uma.app.tick(6000); vic.app.tick(6000);
+await uma.app.flush(); await vic.app.flush();
+takeOut(uma, TOPIC + '/keydist'); takeOut(vic, TOPIC + '/keydist');
+uma.ctx.e2eeOn = true; vic.ctx.e2eeOn = true;
+const dist1 = uma.ctx.E2EE._debug.distId();
+const umaEnv1 = await uma.ctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'uma secret under dist1', id: 'm_uma1', fromId: uma.ctx.myId, name: uma.ctx.myName, ts: uma.ctx.Date.now() });
+takeOut(uma, TOPIC + '/keydist'); // the distribution is lost — deliver only the envelope, AFTER the rotation
+await uma.ctx.E2EE.rotateSenderKey();
+await uma.app.flush();
+takeOut(uma, TOPIC + '/keydist'); // the rotation's fan-out of the new key is not part of this test
+const dist2 = uma.ctx.E2EE._debug.distId();
+check('e21a rotation creates a new distribution id',
+  typeof dist2 === 'string' && dist2.length > 0 && dist2 !== dist1);
+check('e21b the rotated key is kept as the previous key, with a fresh grace timestamp',
+  typeof uma.ctx.E2EE._debug.prevDistId === 'function' && typeof uma.ctx.E2EE._debug.prevDistTs === 'function' && uma.ctx.E2EE._debug.prevDistId() === dist1 &&
+  typeof uma.ctx.E2EE._debug.prevDistTs() === 'number' &&
+  uma.ctx.Date.now() - uma.ctx.E2EE._debug.prevDistTs() < 60000);
+check('e21c the old sender-key record is still in storage (not deleted on rotation)',
+  !!uma.app.ls('gc_e2ee_v1_senderkey:' + uma.pub + ':' + dist1));
+check('e21d the previous distribution bytes are persisted for a reload',
+  !!uma.app.ls('gc_e2ee_v1_prevDist'));
+await vic.ctx.E2EE.ingressEnvelope(umaEnv1, 'mqtt');
+await vic.app.flush();
+check('e21e the envelope is undecryptable without the key (retry queued)',
+  vic.ctx.E2EE._debug.pendingRetry().includes('m_uma1'));
+const reqs21 = takeOut(vic, TOPIC + '/keyreq');
+check('e21f the key request names the old distribution it cannot open',
+  reqs21.some((r) => r.obj && r.obj.need === uma.pub && r.obj.dist === dist1));
+const req21 = reqs21.find((r) => r.obj && r.obj.need === uma.pub).obj;
+await uma.ctx.E2EE.ingressKeyReq(req21, 'mqtt');
+await uma.app.flush();
+const umaKd21 = takeOut(uma, TOPIC + '/keydist');
+check('e21g the sender answers with the PREVIOUS distribution for that dist',
+  umaKd21.some((k) => k.obj && k.obj.to === vic.pub && k.obj.dist === dist1));
+for (const k of umaKd21) await vic.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await vic.app.flush();
+vic.app.tick(15000); await vic.app.flush();
+check('e21h the retry now succeeds — Vic reads the message encrypted under the rotated key',
+  vic.ctx.messages.some((m) => m.id === 'm_uma1' && m.text === 'uma secret under dist1' && !m._undecryptable));
+// Fallback: a request naming an unknown distribution gets the current one.
+uma.app.tick(6000); await uma.app.flush(); // past the 5s per-requester debounce
+const vicReq2 = { type: 'keyreq', from: vic.pub, need: uma.pub, ts: uma.ctx.Date.now(), dist: '00000000-0000-4000-8000-000000000000' };
+await uma.ctx.E2EE.ingressKeyReq(vicReq2, 'mqtt');
+await uma.app.flush();
+const umaKd21b = takeOut(uma, TOPIC + '/keydist');
+check('e21i a key request naming an unknown distribution gets the current one',
+  umaKd21b.some((k) => k.obj && k.obj.to === vic.pub && k.obj.dist === dist2));
+// Bounded retention: after the grace period the retired key is gone
+// (the 24h epoch rotation supersedes it first, and the grace timer
+// would drop it even without a rotation).
+uma.app.tick(36 * 60 * 60 * 1000 + 1000); await uma.app.flush();
+check('e21j after the grace period the retired key record is gone from storage',
+  !uma.app.ls('gc_e2ee_v1_senderkey:' + uma.pub + ':' + dist1));
+check('e21k after the grace period the previous slot no longer names the retired key',
+  typeof uma.ctx.E2EE._debug.prevDistId === 'function' && uma.ctx.E2EE._debug.prevDistId() !== dist1);
+
+// --- 22. Identity export / import (L-5 partial, opt-in only) ---------------
+const xena = makeMember();
+const yara = makeMember();
+await bootMember(xena); await bootMember(yara);
+// Give Yara a real session + distribution first, so the import's wipe
+// has something to remove.
+const xenaB = takeOut(xena, TOPIC + '/keybundle')[0];
+const yaraB = takeOut(yara, TOPIC + '/keybundle')[0];
+await yara.ctx.E2EE.ingressKeyBundle(xenaB.obj, 'mqtt');
+await xena.ctx.E2EE.ingressKeyBundle(yaraB.obj, 'mqtt');
+await xena.app.flush(); await yara.app.flush();
+const xBlob = typeof xena.ctx.E2EE.exportIdentity === 'function' ? xena.ctx.E2EE.exportIdentity() : null;
+check('e22a export returns a versioned blob with this device’s Nostr key + Signal identity',
+  !!xBlob && xBlob.v === 1 && xBlob.kind === 'global-chat-identity' &&
+  xBlob.nostrSk === Buffer.from(xena.sk).toString('hex') &&
+  typeof xBlob.signal.identity === 'string' && xBlob.signal.identity.length > 10 &&
+  typeof xBlob.signal.regId === 'number');
+check('e22b import of a valid blob succeeds',
+  typeof yara.ctx.E2EE.importIdentity === 'function' && (await yara.ctx.E2EE.importIdentity(JSON.stringify(xBlob))) === true);
+check('e22c the stored Signal identity is now Xena’s',
+  !!xBlob && yara.app.ls('gc_e2ee_v1_identity') === xBlob.signal.identity);
+check('e22d the stored Nostr key is now Xena’s',
+  !!xBlob && yara.app.ls('gc_nostr_sk') === xBlob.nostrSk);
+check('e22e the import wiped the old device’s sessions, sender keys and distribution id',
+  !yara.app.ls('gc_e2ee_v1_sessions') && !yara.app.ls('gc_e2ee_v1_senderkeys') && !yara.app.ls('gc_e2ee_v1_distId'));
+// A fresh device booting on the imported keys IS Xena (same pubkey).
+function makeSeededMember(seeds) {
+  const app = loadApp({ withWindowEvents: true, seedLocalStorage: seeds });
+  const ctx = app.ctx;
+  ctx.crypto.subtle = webcrypto.subtle;
+  ctx.E2EE_WASM = Sig;
+  const realm = (ev) => JSON.parse(JSON.stringify(ev));
+  ctx.NostrTools = {
+    generateSecretKey, getPublicKey,
+    finalizeEvent: (ev, sk) => finalizeEvent(realm(ev), sk),
+    verifyEvent: (ev) => verifyEvent(realm(ev)),
+  };
+  ctx.client = { connected: true };
+  const out = [];
+  ctx.publish = (topic, obj) => { out.push({ via: 'mqtt', topic, obj }); return true; };
+  ctx.nostrPublish = (chan, obj) => { out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+  ctx.nostrPublishEventToRelays = (ev, relays) => { out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+  return { app, ctx, out };
+}
+const yaraSeeds = {
+  gc_nostr_sk: yara.app.ls('gc_nostr_sk'),
+  gc_e2ee_v1_identity: yara.app.ls('gc_e2ee_v1_identity'),
+  gc_e2ee_v1_regId: yara.app.ls('gc_e2ee_v1_regId'),
+  gc_e2ee_v1_signedPrekey: yara.app.ls('gc_e2ee_v1_signedPrekey'),
+  gc_e2ee_v1_kyberPrekey: yara.app.ls('gc_e2ee_v1_kyberPrekey'),
+};
+const yaraNew = makeSeededMember(yaraSeeds);
+check('e22f a fresh boot on the imported keys is Xena (same Nostr pubkey, same Signal identity)',
+  (await bootMember(yaraNew)) === true && yaraNew.ctx.E2EE.myPubHex() === xena.pub);
+// Invalid imports change nothing.
+check('e22g import rejects a wrong-kind blob and changes nothing',
+  !!xBlob && typeof yara.ctx.E2EE.importIdentity === 'function' && (await yara.ctx.E2EE.importIdentity(JSON.stringify({ v: 1, kind: 'not-an-identity', nostrSk: xBlob.nostrSk, signal: xBlob.signal }))) === false &&
+  yara.app.ls('gc_nostr_sk') === xBlob.nostrSk);
+check('e22h import rejects a bad Nostr key and changes nothing',
+  typeof yara.ctx.E2EE.importIdentity === 'function' && (await yara.ctx.E2EE.importIdentity(JSON.stringify({ ...xBlob, nostrSk: 'zz'.repeat(32) }))) === false &&
+  yara.app.ls('gc_nostr_sk') === xBlob.nostrSk);
+check('e22i import rejects garbage text and changes nothing',
+  typeof yara.ctx.E2EE.importIdentity === 'function' && (await yara.ctx.E2EE.importIdentity('hello world')) === false &&
+  yara.app.ls('gc_nostr_sk') === xBlob.nostrSk);
+const zed = makeMember(); // never booted
+check('e22j export before boot returns null (nothing to export yet)',
+  typeof zed.ctx.E2EE.exportIdentity === 'function' && zed.ctx.E2EE.exportIdentity() === null);
+// Settings wiring: the import box rejects garbage through the real
+// button, and the copy button reports the export.
+{
+  const zctx = yaraNew.ctx;
+  zctx.$('settingsIdentityPaste').value = 'not an identity';
+  zctx.$('settingsIdentityConfirm').checked = true;
+  zctx.$('settingsIdentityConfirm').dispatchEvent({ type: 'change' });
+  check('e22k ticking the confirm box enables the Import button (it starts disabled)',
+    zctx.$('settingsIdentityImportBtn').disabled === false);
+  zctx.$('settingsIdentityImportBtn').click();
+  await yaraNew.app.flush();
+  check('e22l importing garbage through Settings says so and changes nothing',
+    zctx.$('settingsIdentityNote').textContent.indexOf('does not look like a Global Chat identity') >= 0 &&
+    zctx.E2EE.myPubHex() === xena.pub);
+  zctx.$('settingsIdentityCopyBtn').click();
+  check('e22m the Copy identity button reports the export (toast confirms)',
+    zctx.$('toast').textContent.indexOf('Identity copied') === 0);
+}
 
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

@@ -1809,7 +1809,8 @@
      timeout, so the app abandoned each broker just before it would
      have connected. Non-443 WebSocket ports are also blocked on
      some networks, while wss on port 443 (Nostr relays nos.lol,
-     relay.primal.net, relay.damus.io and relay.snort.social,
+     relay.primal.net, relay.damus.io, relay.snort.social,
+     relay.nos.social, nostr.mom and offchain.pub,
      tested: publish + subscribe round-trip works) gets through. No account, key or signup for either transport;
      the Nostr signing key below is a per-device key, generated once
      and kept only in this browser's localStorage — it is not a login.
@@ -1890,8 +1891,27 @@ var BROKERS = [
    treats a down relay as "N of 4" and retries it, and damus is a
    canonical reliable public relay, so this looks transient (or
    specific to this machine's egress). Free public relays only;
-   nothing here needs an account. */
-var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.damus.io', 'wss://relay.snort.social'];
+   nothing here needs an account.
+   Stream 1 (delivery, 9 Dec 2026): three more relays — nos.social,
+   nostr.mom, offchain.pub — each verified from the build machine
+   with a live REQ answered by a real EVENT *and* a signed kind-1
+   EVENT publish answered OK accepted=true (scratch g-tag, never
+   the live room): nos.social in ~2.3s, offchain.pub in ~1.8s,
+   nostr.mom in ~12.4s (slow but answering; a slow relay never
+   blocks the others — each relay subscribes and publishes
+   independently, and the count shows "N of 7" until it is up).
+   Rejected, not added: nostr.wine and eden.nostr.land answer REQ
+   but reject writes unless paid ("restricted: sign up at
+   https://nostr.wine to write events", "Pay on https://nostr.land
+   for access"); relay.nostr.info rejects writes ("blocked: not
+   accepted by this relay"); relay.nostr.band, relay.current.fyi,
+   relay.plebstr.com, nostr-pub.wellorder.net, relay.mostr.pub
+   never answered (timeout / closed, twice each); nostr.oxtr.dev
+   answered EOSE then dropped the socket before the publish OK.
+   MQTT: mqtt.eclipseprojects.io:443/mqtt never completed its
+   WebSocket handshake in 30s (and its HTTPS root timed out), so no
+   extra broker was added — the three existing brokers stay. */
+var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.damus.io', 'wss://relay.snort.social', 'wss://relay.nos.social', 'wss://nostr.mom', 'wss://offchain.pub'];
 var NOSTR_MAX = 100000;  /* relays reject events over ~100KB (measured: 100KB accepted, 200KB rejected); media that cannot fit is sent as a file offer instead */
 var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nostr chunks when the receiver taps Download — this works even when WebRTC/ICE cannot connect at all (both peers behind proxies/NATs, STUN-only, no TURN), which is exactly what the live tests showed: the offer arrived, but every Download sat on "Waiting for sender…" forever because the WebRTC data channel never opened */
 var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, safely under the ~100 KB relay event limit */
@@ -7145,7 +7165,7 @@ function setConn(live, text, detail){
      composer was removed 30 Nov 2026. `detail` is surfaced in the
      header too (P-6): as a tooltip on the subtitle, and as visible
      text whenever the connection is NOT fully live — which transport
-     is down and why ("Tried all 3 brokers…", "only 1 of 4 relays…"),
+     is down and why ("Tried all 3 brokers…", "only 1 of 7 relays…"),
      so a stuck header never just says "Connecting…" with no reason. */
   $('connDot').className = 'dot' + (live ? ' live' : '');
   $('connText').textContent = text;
@@ -7153,7 +7173,7 @@ function setConn(live, text, detail){
     var gs=$('groupSub'); if(gs) gs.title = detail || text || '';
     var cd=$('connDetail');
     if(cd){
-      var partial = live && text && text.indexOf(' of ')>=0;   /* "Live via Nostr · 1 of 4 relays" */
+      var partial = live && text && text.indexOf(' of ')>=0;   /* "Live via Nostr · 1 of 7 relays" */
       if(!live || partial){
         cd.textContent = (detail ? ' — ' + detail : '');
         cd.style.display = detail ? '' : 'none';
@@ -7260,6 +7280,11 @@ function addMessage(m, opts){
   for(var i=0;i<messages.length;i++){
     if(messages[i].id===m.id){
       var stub=messages[i];
+      /* Stream 2: my own message arriving back on a relay
+         subscription is a confirmation — the message reached the
+         room, so the tick flips even if the PUBACK / Nostr OK
+         never arrived (see dlvConfirm). */
+      if(stub.fromId===myId && (stub.pending || stub.sendFailed)){ try{ dlvConfirm(stub); }catch(e){} }
       var sTs=usableTs(stub), nTs=usableTs(m);
       /* The arriving event can carry a timestamp the stub lacks, or
          a different one — a stub saved without ts, or saved out of
@@ -7429,6 +7454,10 @@ function buildMessageWrap(m, prevDay){
   }else{
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
   if(m._sideFailed) html+='<div class="side-failed-note">An update to this message could not be opened \u2014 its encryption keys never arrived.</div>';
+  /* Stream 2: a send that exhausted its bounded retries is marked
+     failed visibly, reusing the failed-side-event marking and the
+     existing short "Try again" label — no new UI copy. */
+  if(mine && m.sendFailed) html+='<div class="side-failed-note"><button class="dl-btn" data-retry-send="'+esc(m.id)+'">Try again</button></div>';
   if(m.forwardOf) html+=forwardHtml(m);   /* a forwarded copy labels itself and names its original sender */
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.viewOnce && m.type!=='hosted-video-pending'){ html+=viewOnceHtml(m); }   /* placeholder / Opened / Expired — never the raw media, never a Download button. A pending upload is not a View Once yet: it shows its own upload UI below. */
@@ -7590,7 +7619,7 @@ function buildMessageWrap(m, prevDay){
   } /* end of the decrypted content (the undecryptable branch above skips it) */
   } /* end of non-deleted content */
   /* The time (and ticks) stay on a deleted placeholder, like WhatsApp; an edited text message says so next to its time. */
-  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m._e2ee?' '+IC.lock:'')+(m.edited?' <span class="edited-label">Edited</span>':'')+(mine?(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>'):'')+'</span></div>';
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m._e2ee?' '+IC.lock:'')+(m.edited?' <span class="edited-label">Edited</span>':'')+(mine?(m.sendFailed?' <span class="tick">'+IC.alert+'</span>':(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>')):'')+'</span></div>';
   /* Reaction chips live under the bubble (not inside it), rendered
      from the reactions map — never from DOM state alone — so a
      re-render can never lose them. A deleted message keeps none. */
@@ -8063,6 +8092,9 @@ function wireMessageButtons(wrap, m){
      re-delivers it. */
   var retryEncBtn = wrap.querySelector('[data-retry-enc]');
   if(retryEncBtn) retryEncBtn.addEventListener('click', function(){ E2EE.retryFailed(m.id); });
+  /* Stream 2: a failed send offers its retry (see retrySend). */
+  var retrySendBtn = wrap.querySelector('[data-retry-send]');
+  if(retrySendBtn) retrySendBtn.addEventListener('click', function(){ if(justLongPressed()) return; retrySend(m); });
   /* A hosted <video> that just rendered: hide "Loading…" once it
      can play. If this video was warmed while its bubble was on
      screen, adopt the warmed element (already buffered) instead of
@@ -8934,6 +8966,228 @@ function publishRaw(topic, str, opts){
   try{ client.publish(topic, str, opts||{}); return true; }
   catch(e){ return false; }
 }
+/* ---------------- Stream 2: confirmed sends + bounded retry --------
+   Messages used to count as sent the moment MQTT accepted them for
+   transmission (QoS 0, no ack) — or, on the Nostr-only path, when
+   the publish promise was merely created. A sender could show ✓✓
+   while no transport had actually delivered anything (live 29 Nov
+   2026). Now a message counts as sent only when at least one
+   transport confirms it:
+     - MQTT QoS 1: the broker's PUBACK (see publishConfirmed), or
+     - Nostr: at least one relay's OK (see nostrPublishEventToRelays), or
+     - the sender's own echo arriving back on a relay subscription
+       (see the duplicate branch in addMessage -> dlvConfirm).
+   Until then the bubble shows the sending clock, never ✓✓.
+   An unconfirmed message is republished with backoff, BOUNDED:
+   at most DLV_MAX_ATTEMPTS attempts over ~30s (5s ack wait, then
+   5s / 10s between attempts), then it stops and the bubble is
+   marked failed with the existing short "Try again" action (see
+   retrySend) — the message stays in the persistent outbox, so it
+   still goes out on the next reconnect (see flushOutbox) and still
+   survives a reload (see reconcileOutboxWithRoom). No unbounded
+   retry loops, no retry storms: attempts are capped, backed off,
+   and presence/meta publish cadence is untouched. A message can
+   still be lost if every transport drops it and the sender goes
+   offline — there is no server of ours that stores and re-delivers;
+   this only makes the sender's tick honest and retries briefly. */
+var DLV_MAX_ATTEMPTS=3;          /* attempts per send, then stop and mark failed */
+var DLV_ACK_TIMEOUT_MS=5000;     /* wait this long for a PUBACK / Nostr OK per attempt */
+var DLV_RETRY_DELAYS=[5000,10000]; /* pause between attempts: ~30s total (5+5+5+10+5) */
+var dlvPending={};               /* msgId -> {m, attempts, timer, resolve, promise, settled, attemptFn} */
+/* First true wins: resolves true on the first leg that confirms,
+   false only when every leg has answered false (or the timeout
+   fires). A leg that never settles (a relay holding its socket
+   open without answering, a PUBACK that never comes) cannot stall
+   the others — the timeout bounds the wait. */
+function firstTrue(promises, timeoutMs){
+  return new Promise(function(resolve){
+    var done=false, remaining=promises.length, timer=null;
+    var finish=function(v){ if(done) return; done=true; if(timer) clearTimeout(timer); resolve(v); };
+    if(!remaining){ resolve(false); return; }
+    timer=setTimeout(function(){ finish(false); }, timeoutMs);
+    promises.forEach(function(p){
+      Promise.resolve(p).then(function(v){
+        if(v) finish(true);
+        else if(--remaining<=0) finish(false);
+      }, function(){ if(--remaining<=0) finish(false); });
+    });
+  });
+}
+/* One MQTT publish with a broker confirmation: QoS 1, so the
+   broker answers PUBACK (mqtt.js invokes the callback on it, or
+   with an error if the broker rejects the publish). Resolves true
+   only on PUBACK. Where the client offers no publish method at all
+   (harness stubs that replace the global publish() instead), the
+   global publish()'s boolean is the confirmation, exactly as
+   before — the live client always has publish(). */
+function publishConfirmed(topic, obj, opts){
+  if(!client || !client.connected) return Promise.resolve(false);
+  var payload;
+  try{ payload=JSON.stringify(obj); }catch(e){ return Promise.resolve(false); }
+  if(!client.publish || typeof client.publish!=='function'){
+    var ok=false;
+    try{ ok=!!publish(topic, obj, {qos:1}); }catch(e){ ok=false; }
+    return Promise.resolve(ok);
+  }
+  return new Promise(function(resolve){
+    var done=false;
+    var timer=setTimeout(function(){ if(!done){ done=true; resolve(false); } }, DLV_ACK_TIMEOUT_MS);
+    var finish=function(v){ if(done) return; done=true; clearTimeout(timer); resolve(!!v); };
+    try{
+      client.publish(topic, payload, {qos:1}, function(err){ finish(!err); });
+    }catch(e){ finish(false); }
+  });
+}
+/* Start (or join) the bounded confirm-or-retry cycle for one
+   message. Returns a promise resolving true when a transport
+   confirms it, false when the bound is hit or no transport is up.
+   Joining an in-flight cycle never re-publishes: a flush and a
+   manual retry racing each other send once. A message already
+   confirmed (not pending, not failed) is never re-published.
+   attemptFn, when given, is one attempt (the E2EE path passes
+   sendEncrypted); without it the attempt is the plaintext legs
+   (MQTT QoS 1 + Nostr) raced for the first confirmation. */
+function dlvSend(m, attemptFn){
+  if(!m || !m.id) return Promise.resolve(false);
+  var existing=dlvPending[m.id];
+  if(existing) return existing.promise;
+  /* After a reload the outbox holds a COPY of the message while
+     messages[] holds the rendered one — the cycle must run on the
+     rendered object, or a confirmation would flip the copy's tick
+     and the bubble would stay on ⏳ forever. */
+  try{ var live=(typeof findMessage==='function') ? findMessage(m.id) : null; if(live) m=live; }catch(e){}
+  if(m.pending!==true && !m.sendFailed) return Promise.resolve(true);
+  var rec={m:m, attempts:0, timer:null, resolve:null, settled:false, attemptFn:attemptFn||null};
+  rec.promise=new Promise(function(res){ rec.resolve=res; });
+  dlvPending[m.id]=rec;
+  /* Persisted as unsent from the first attempt: a reload mid-cycle
+     never loses the message, and the outbox is what a reconnect
+     flushes (see flushOutbox). Removed again by dlvConfirm. */
+  try{ outboxPush(m); }catch(e){}
+  dlvRunAttempt(rec);
+  return rec.promise;
+}
+function dlvRunAttempt(rec){
+  var m=rec.m;
+  if(!m || !m.id || rec.settled) return;
+  /* A message for another room never publishes on this room's
+     transports — it stays queued until its room opens. */
+  if(m._room && m._room!==currentGroupId){
+    rec.settled=true; delete dlvPending[m.id];
+    try{ outboxPush(m); renderAll(); }catch(e){}
+    if(rec.resolve) rec.resolve(false);
+    return;
+  }
+  var mqttOk=!!(client && client.connected);
+  var nostrOk=!!nostrPool;
+  if(!mqttOk && !nostrOk){
+    /* No transport at all: park in the outbox (pending, never ✓✓).
+       This is NOT a failure — the message goes out when a
+       transport returns (flushOutbox). No retry timer is started,
+       so an offline device never burns attempts or spins. */
+    rec.settled=true; delete dlvPending[m.id];
+    try{ outboxPush(m); renderAll(); }catch(e){}
+    if(rec.resolve) rec.resolve(false);
+    return;
+  }
+  rec.attempts++;
+  rec.betweenAttempts=false;
+  m.pending=true; m.sendFailed=false;
+  try{ renderAll(); }catch(e){}
+  var attempt;
+  try{
+    attempt = rec.attemptFn ? rec.attemptFn()
+      : (function(){
+          var legs=[];
+          if(mqttOk) legs.push(publishConfirmed(T_MSG, m));
+          if(nostrOk && isNostrEligible(m)) legs.push(nostrPublish('messages', m));
+          return firstTrue(legs, DLV_ACK_TIMEOUT_MS);
+        })();
+  }catch(e){ attempt=Promise.resolve(false); }
+  var after=function(ok){
+    if(rec.settled) return;
+    if(ok){ dlvConfirm(m); return; }
+    if(rec.attempts>=DLV_MAX_ATTEMPTS){ dlvFail(m); return; }
+    var delay=DLV_RETRY_DELAYS[rec.attempts-1]||DLV_RETRY_DELAYS[DLV_RETRY_DELAYS.length-1];
+    rec.betweenAttempts=true;
+    rec.timer=setTimeout(function(){ rec.timer=null; rec.betweenAttempts=false; dlvRunAttempt(rec); }, delay);
+  };
+  Promise.resolve(attempt).then(after, after);
+}
+/* A transport confirmed this message (PUBACK, Nostr OK, or the
+   sender's own echo). Idempotent: a late echo after the bound was
+   hit still clears the failed marking — the message IS in the room,
+   so the tick and the retry button go away. */
+function dlvConfirm(m){
+  if(!m || !m.id) return;
+  var rec=dlvPending[m.id];
+  if(rec){
+    rec.settled=true;
+    if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+    delete dlvPending[m.id];
+    if(rec.resolve) rec.resolve(true);
+  }
+  /* Confirmed means out of the outbox: a reconnect must never
+     re-send a message that already went out. */
+  try{
+    var kept=false;
+    for(var i=0;i<outbox.length;i++){ if(outbox[i] && outbox[i].id===m.id){ outbox.splice(i,1); kept=true; break; } }
+    if(kept) saveOutbox();
+  }catch(e){}
+  if(m.pending || m.sendFailed){
+    m.pending=false; m.sendFailed=false;
+    try{ saveHistory(); }catch(e){}
+    try{ renderAll(); }catch(e){}
+  }
+}
+/* The bound is hit: 3 attempts, no transport confirmed. Stop —
+   no further timer is started. The bubble is marked failed
+   (alert tick + the existing short "Try again" action) and the
+   message stays in the persistent outbox, so a reconnect still
+   sends it (flushOutbox starts a fresh bounded cycle) and a
+   reload keeps it (see reconcileOutboxWithRoom). */
+function dlvFail(m){
+  if(!m || !m.id) return;
+  var rec=dlvPending[m.id];
+  if(rec){
+    rec.settled=true;
+    if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+    delete dlvPending[m.id];
+    if(rec.resolve) rec.resolve(false);
+  }
+  try{ outboxPush(m); }catch(e){}
+  m.pending=false; m.sendFailed=true;
+  try{ saveHistory(); }catch(e){}
+  try{ renderAll(); }catch(e){}
+}
+/* A transport just came back (see flushOutbox): a message sitting
+   between attempts retries NOW instead of waiting out its backoff
+   — the attempt count does not change, only the timing. A cycle
+   still awaiting an ack is left alone (its ack may still arrive).
+   Without this, a reconnect would not send a message whose cycle
+   was mid-backoff until the timer fired. */
+function dlvExpedite(){
+  if(!dlvPending) return;
+  Object.keys(dlvPending).forEach(function(id){
+    var rec=dlvPending[id];
+    if(!rec || !rec.betweenAttempts || !rec.timer) return;
+    clearTimeout(rec.timer); rec.timer=null; rec.betweenAttempts=false;
+    dlvRunAttempt(rec);
+  });
+}
+/* Manual retry from the bubble's "Try again" action (see
+   buildMessageWrap): a fresh bounded cycle for the same message.
+   If a cycle is already in flight the tap joins it instead of
+   double-sending. With no transport up the message parks in the
+   outbox again (pending, never ✓✓) — the tap never invents a tick. */
+function retrySend(m){
+  if(!m || !m.id) return;
+  if(m._room && m._room!==currentGroupId){ try{ outboxPush(m); renderAll(); }catch(e){} return; }
+  m.sendFailed=false; m.pending=true;
+  try{ saveHistory(); }catch(e){}
+  try{ renderAll(); }catch(e){}
+  dlvSend(m);
+}
 function clearFailoverTimers(){
   if(failoverTimer){ clearTimeout(failoverTimer); failoverTimer=null; }
   if(connectTimer){ clearTimeout(connectTimer); connectTimer=null; }
@@ -9174,6 +9428,10 @@ function connectToBroker(index){
 }
 function connect(){ connectToBroker(0); }   /* boot entry point — always starts at EMQX */
 function flushOutbox(){
+  /* Stream 2: a transport is back — retry any message sitting
+     between attempts now (see dlvExpedite), before the outbox
+     slice below re-offers the rest. */
+  try{ dlvExpedite(); }catch(e){}
   if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length && !pendingPinsOut.length && !pendingRsvpsOut.length) return;
   flushPendingReactions();   /* reactions queued while offline go out too */
   flushPendingEditsOut();
@@ -9193,7 +9451,7 @@ function flushOutbox(){
      holds the message (re-queued) when encryption is unavailable —
      it never falls back to plaintext. */
   mine.forEach(function(m){ publishMessageAsync(m); });
-  renderAll();   /* refreshes ⏳ → ✓✓ for messages that just went out */
+  renderAll();   /* ticks flip on confirmation (see dlvConfirm), not here */
 }
 
 /* ---------------- Nostr transport (port 443, second live path) -------- */
@@ -11134,33 +11392,19 @@ var E2EE = (function(){
        nothing and returns false, so the caller re-queues it instead
        of leaking an envelope into the wrong room. */
     if(!topic || typeof topic!=='string' || topic.indexOf(TOPIC_BASE+'/')!==0) return false;
-    /* Round 5 (3 Dec 2026): ok used to be set the moment nostrPool
-       merely EXISTED — nostrPublish is async, so a message was
-       reported sent (✓✓) and never queued for retry even when the
-       MQTT leg was down and no relay ever ACKed it. Now: when MQTT
-       already accepted the envelope the tick is earned and the Nostr
-       leg publishes in the background (its own retry queue covers a
-       failed relay, and awaiting it would only delay the tick by the
-       relay round-trip); when MQTT did NOT accept it, await the
-       Nostr result — bounded at 4s, since a relay that holds its
-       socket open without answering never settles — so a double
-       failure lands in the outbox (⏳) and retries on reconnect
-       instead of vanishing with a tick. */
-    var ok=false;
-    try{ if(publish(topic, env)) ok=true; }catch(e){}
-    try{
-      if(nostrPool){
-        if(ok){ nostrPublish(chan, env).catch(function(){}); }
-        else{
-          var nOk=await Promise.race([
-            nostrPublish(chan, env),
-            new Promise(function(res){ setTimeout(function(){ res(false); }, 4000); })
-          ]);
-          if(nOk) ok=true;
-        }
-      }
-    }catch(e){}
-    return ok;
+    /* Stream 2 (supersedes Round 5): one attempt confirms on the
+       FIRST transport that answers — MQTT QoS 1 PUBACK (see
+       publishConfirmed) or a Nostr relay OK — bounded by
+       DLV_ACK_TIMEOUT_MS, so a relay holding its socket open
+       without answering never stalls the send. The losing leg
+       still runs in the background (its own retry queue covers a
+       failed relay). The old code counted a bare MQTT queue
+       (QoS 0) as sent, so a ✓✓ never proved delivery. */
+    var legs=[];
+    try{ legs.push(publishConfirmed(topic, env)); }catch(e){}
+    try{ if(nostrPool) legs.push(nostrPublish(chan, env)); }catch(e){}
+    if(!legs.length) return false;
+    try{ return await firstTrue(legs, DLV_ACK_TIMEOUT_MS); }catch(e){ return false; }
   }
   async function sendEncrypted(obj, topic, chan){
     if(!booted || !e2eeOn) return false;
@@ -11550,23 +11794,13 @@ function publishMessage(m){
     renderAll();
     return;
   }
-  var mqttOk = !!(client && client.connected);
-  var eligible = isNostrEligible(m);
-  if(mqttOk){
-    var okPub = publish(T_MSG, m);
-    if(eligible) nostrPublish('messages', m);
-    if(!okPub){ outboxPush(m); renderAll(); }
-    else if(typeof Push!=='undefined') Push.fanout(m);   /* Web Push: wake members whose app is closed (fire-and-forget) */
-    return;
-  }
-  if(eligible && nostrPool){
-    nostrPublish('messages', m).then(function(ok){
-      if(ok){ m.pending=false; renderAll(); if(typeof Push!=='undefined') Push.fanout(m); }
-      else{ outboxPush(m); renderAll(); }
-    });
-  }else{
-    outboxPush(m); renderAll();
-  }
+  /* Stream 2: a plaintext message counts as sent only when a
+     transport confirms it (QoS 1 PUBACK, a Nostr OK, or the own
+     echo) — see dlvSend. The returned promise settles true on
+     confirmation, false when the bound is hit or no transport is
+     up; the message is already in the outbox from the first
+     attempt, so it is never lost either way. */
+  return dlvSend(m);
 }
 /* E2EE: the async publish path. When the room is encrypted the
    published copy is a v2 envelope (see E2EE.sendEncrypted); the
@@ -11589,14 +11823,27 @@ async function publishMessageAsync(m){
       outboxPush(m); renderAll();
       return false;
     }
+    /* Stream 2: the encrypted send runs the same bounded
+       confirm-or-retry cycle (see dlvSend) — sendEncrypted is one
+       attempt (QoS 1 PUBACK or a Nostr OK, whichever confirms
+       first), and a false result is a failed attempt, not a
+       silent queue. Re-encryption per attempt is safe: the
+       envelope carries the same message id (see encryptObject),
+       so receivers dedupe it. */
     var ok=false;
-    try{ ok=await E2EE.sendEncrypted(m, T_MSG, 'messages'); }catch(e){ ok=false; }
-    if(ok){ m.pending=false; renderAll(); if(typeof Push!=='undefined') Push.fanout(m); return true; }
-    outboxPush(m); renderAll();
+    try{ ok=await dlvSend(m, function(){ return E2EE.sendEncrypted(m, T_MSG, 'messages'); }); }catch(e){ ok=false; }
+    if(ok){ if(typeof Push!=='undefined') Push.fanout(m); return true; }
+    renderAll();
     return false;
   }
-  publishMessage(m);
-  return true;
+  /* Stream 2: the plaintext path confirms the same way — the
+     promise settles only when a transport confirms (true) or the
+     bound is hit / no transport is up (false). */
+  var ok2=false;
+  try{ ok2=await dlvSend(m); }catch(e){ ok2=false; }
+  if(ok2){ if(typeof Push!=='undefined') Push.fanout(m); return true; }
+  renderAll();
+  return false;
 }
 /* E2EE: one helper for every side channel (reaction / edit / delete /
    vote / pin / rsvp). When the room is encrypted the event goes out
@@ -12456,8 +12703,11 @@ function sendMessage(m, opts){
      history a late joiner loads. Media that cannot fit in a relay
      event is sent as a file offer instead (thumbnail included), so
      the offer still lands in history via Nostr. */
-  var mqttOk = !!(client && client.connected);
-  m.pending = !mqttOk;
+  /* Stream 2: a message starts unconfirmed (sending clock, never
+     ✓✓) — only a transport confirmation flips it (see dlvSend /
+     dlvConfirm). The old `pending = !mqttOk` ticked it sent the
+     moment MQTT was merely connected, before any PUBACK. */
+  m.pending = true;
   if(e2eeOn) m._e2ee=true;   /* the published copy will be a v2 envelope — show the lock on my own bubble */
   try{ if(typeof Diag!=='undefined') Diag.noteTx(m); }catch(e){}
   addMessage(m);

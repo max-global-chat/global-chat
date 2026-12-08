@@ -310,6 +310,116 @@ async function main() {
       !!sm3 && sm3.name === 'Renamed' && sm3.logo === 'data:image/png;base64,NEW');
   }
 
+  // ------------------------------------------------ Stream 1: logo form (B-4/B-5), timer save (P-1), admin race (P-4)
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.groupName = 'X';
+    /* B-4: a renderHeader while the Edit form is open must not wipe
+       the name the user just typed but has not saved. */
+    ctx.$('metaModalBg').classList.add('open');
+    ctx.$('metaNameInput').value = 'Typed name';
+    ctx.renderHeader();
+    check('m29 renderHeader with the Edit form open does NOT clobber an unsaved name edit',
+      ctx.$('metaNameInput').value === 'Typed name');
+    ctx.$('metaModalBg').classList.remove('open');
+    ctx.renderHeader();
+    check('m29b with the form closed, renderHeader restores the saved name',
+      ctx.$('metaNameInput').value === 'X');
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.groupName = 'X';
+    ctx.groupLogo = LOGO_NEW;
+    ctx.lastNameTs = 1000;
+    ctx.lastLogoTs = 1000;
+    ctx.$('metaModalBg').classList.add('open');
+    ctx.$('metaNameInput').value = 'Typed name';
+    /* B-5: picking a logo stages it (preview only) — the saved logo
+       and its clock do not move until Save. */
+    const input = ctx.$('logoInput');
+    input.files = [{ name: 'pic.png', size: 100, type: 'image/png' }];
+    input.dispatch('change', {});
+    await app.flush();
+    check('m30 a logo pick is pending only: saved logo + clock untouched, preview shows the pick',
+      ctx.groupLogo === LOGO_NEW && ctx.lastLogoTs === 1000 &&
+      typeof ctx.pendingMeta === 'string' && ctx.pendingMeta.indexOf('data:') === 0 &&
+      ctx.$('logoPreviewImg').src === ctx.pendingMeta);
+    check('m30b the pick does not wipe the unsaved name edit either',
+      ctx.$('metaNameInput').value === 'Typed name');
+    ctx.$('metaCancelBtn').click();
+    check('m31 Cancel discards a picked logo (saved logo + preview restored)',
+      ctx.groupLogo === LOGO_NEW && ctx.pendingMeta === null &&
+      ctx.$('logoPreviewImg').src === LOGO_NEW);
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.groupName = 'X';
+    ctx.groupLogo = LOGO_NEW;
+    ctx.lastLogoTs = 1000;
+    /* B-5: Remove stages the removal; Cancel puts the logo (and its
+       clock) back exactly. */
+    ctx.$('logoRemoveBtn').click();
+    check('m32 Remove clears the logo at once (kept behaviour) but nothing is published yet',
+      ctx.groupLogo === '');
+    ctx.$('metaCancelBtn').click();
+    check('m33 Cancel after Remove restores the logo and its clock',
+      ctx.groupLogo === LOGO_NEW && ctx.lastLogoTs === 1000);
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    const out = captureTransports(ctx);
+    ctx.groupName = 'X';
+    ctx.groupLogo = LOGO_NEW;
+    ctx.lastNameTs = 1000;
+    ctx.lastLogoTs = 1000;
+    const input = ctx.$('logoInput');
+    input.files = [{ name: 'pic.png', size: 100, type: 'image/png' }];
+    input.dispatch('change', {});
+    await app.flush();
+    const picked = ctx.pendingMeta;
+    ctx.$('metaNameInput').value = 'Renamed';
+    ctx.$('metaSaveBtn').click();
+    const meta = out.find((o) => o.via === 'mqtt' && o.topic === ctx.T_META);
+    check('m34 Save applies the pending logo with a fresh clock (and the new name)',
+      ctx.groupLogo === picked && ctx.lastLogoTs === ctx.Date.now() &&
+      !!meta && meta.obj.logo === picked && meta.obj.name === 'Renamed');
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.disappearMs = 0;
+    /* P-1: the timer has its own section + Save now — the name/logo
+       Save must not touch it. */
+    ctx.$('disappearSelect').value = '86400000';
+    ctx.$('disappearSaveBtn').click();
+    check('m35 the timer Save button changes the timer and says so',
+      ctx.disappearMs === 86400000 &&
+      ctx.$('disappearSaveNote').style.display !== 'none' &&
+      ctx.$('disappearSaveNote').textContent.includes('Timer saved'));
+    ctx.$('disappearSelect').value = '604800000';
+    ctx.$('metaNameInput').value = 'X';
+    ctx.$('metaSaveBtn').click();
+    check('m36 Save name & logo no longer changes the timer',
+      ctx.disappearMs === 86400000);
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    /* P-4: my "Become an admin" claim loses the race to a rival meta
+       (no adminsBy — an older client) with a newer clock: I am told. */
+    ctx.claimAdmin();
+    check('m37a claiming the first seat works',
+      ctx.admins.some((a) => a.id === ctx.myId));
+    ctx.applyMeta({ name: 'X', admins: [{ id: 'rival1', name: 'Rival' }], adminsTs: ctx.Date.now() + 1000, ts: ctx.Date.now() + 1000 });
+    check('m38 losing the admin race to a newer meta toasts the loser',
+      !ctx.admins.some((a) => a.id === ctx.myId) &&
+      ctx.$('toast').textContent.includes('Someone else became an admin first'));
+  }
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
   process.exit(fail ? 1 : 0);

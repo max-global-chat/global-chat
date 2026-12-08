@@ -27,8 +27,8 @@ function bubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid
 
 // One member: an app instance with real crypto, a Nostr key, and
 // stubbed transports that record everything it publishes.
-function makeMember() {
-  const app = loadApp({ withWindowEvents: true });
+function makeMember(opts = {}) {
+  const app = loadApp({ withWindowEvents: true, ...opts });
   const ctx = app.ctx;
   ctx.crypto.subtle = webcrypto.subtle;   // the harness fake has digest only; AES-GCM needs the real one
   ctx.E2EE_WASM = Sig;
@@ -730,8 +730,8 @@ check('e22d the stored Nostr key is now Xena’s',
 check('e22e the import wiped the old device’s sessions, sender keys and distribution id',
   !yara.app.ls('gc_e2ee_v1_sessions') && !yara.app.ls('gc_e2ee_v1_senderkeys') && !yara.app.ls('gc_e2ee_v1_distId'));
 // A fresh device booting on the imported keys IS Xena (same pubkey).
-function makeSeededMember(seeds) {
-  const app = loadApp({ withWindowEvents: true, seedLocalStorage: seeds });
+function makeSeededMember(seeds, opts = {}) {
+  const app = loadApp({ withWindowEvents: true, seedLocalStorage: seeds, ...opts });
   const ctx = app.ctx;
   ctx.crypto.subtle = webcrypto.subtle;
   ctx.E2EE_WASM = Sig;
@@ -789,6 +789,44 @@ check('e22j export before boot returns null (nothing to export yet)',
   check('e22m the Copy identity button reports the export (toast confirms)',
     zctx.$('toast').textContent.indexOf('Identity copied') === 0);
 }
+
+// --- 23. One identity per device: the Signal identity + import mirror (idl)
+// Dave boots with the fake IndexedDB on, so the E2EE store's mirror
+// (storeSet writes BOTH stores) is exercised through the real boot.
+// The SimplePool is faked here: the real one would open live relay
+// sockets from the harness, which no check needs.
+const erin = makeMember({ withIndexedDB: true });
+erin.ctx.NostrTools = { ...erin.ctx.NostrTools, SimplePool: class FakePool { subscribeMany() { return { unsub() {} }; } } };
+await erin.app.flush(); await erin.app.flush(); // let resolveIdentity() finish first (Nostr key minted, transports started)
+check('idl1e Signal identity is written to BOTH stores after boot (IndexedDB + localStorage)',
+  (await bootMember(erin)) === true && !!erin.app.ls('gc_e2ee_v1_identity') && erin.app.idbDump()['identity'] === erin.app.ls('gc_e2ee_v1_identity'));
+check('idl1e the Signal regId and prekeys are mirrored too',
+  !!erin.app.ls('gc_e2ee_v1_regId') && erin.app.idbDump()['regId'] === erin.app.ls('gc_e2ee_v1_regId') &&
+  !!erin.app.ls('gc_e2ee_v1_signedPrekey') && !!erin.app.idbDump()['signedPrekey']);
+// IndexedDB wiped, localStorage carried: a fresh boot reuses the SAME
+// Signal identity from the localStorage mirror (it must not regenerate).
+const erinSeeds = {
+  gc_nostr_sk: erin.app.ls('gc_nostr_sk'),
+  gc_e2ee_v1_identity: erin.app.ls('gc_e2ee_v1_identity'),
+  gc_e2ee_v1_regId: erin.app.ls('gc_e2ee_v1_regId'),
+  gc_e2ee_v1_signedPrekey: erin.app.ls('gc_e2ee_v1_signedPrekey'),
+  gc_e2ee_v1_kyberPrekey: erin.app.ls('gc_e2ee_v1_kyberPrekey'),
+};
+const erin2 = makeSeededMember(erinSeeds, { withIndexedDB: true });
+erin2.ctx.NostrTools = { ...erin2.ctx.NostrTools, SimplePool: class FakePool { subscribeMany() { return { unsub() {} }; } } };
+await erin2.app.flush(); await erin2.app.flush(); // resolveIdentity() first (Nostr key reloaded from localStorage)
+check('idl1e IndexedDB wiped: a fresh boot reuses the same Signal identity from localStorage',
+  (await bootMember(erin2)) === true && erin2.app.ls('gc_e2ee_v1_identity') === erin.app.ls('gc_e2ee_v1_identity'));
+check('idl1e IndexedDB wiped: the Signal identity is mirrored back into IndexedDB',
+  erin2.app.idbDump()['identity'] === erin.app.ls('gc_e2ee_v1_identity'));
+// Import writes both stores too (Nostr key via the identity mirror,
+// Signal identity via the store mirror).
+const erinImportOk = typeof erin.ctx.E2EE.importIdentity === 'function' && !!xBlob && (await erin.ctx.E2EE.importIdentity(JSON.stringify(xBlob))) === true;
+await erin.app.flush(); await erin.app.flush();
+check('idl1g import writes the Nostr key to both stores',
+  erinImportOk === true && erin.app.ls('gc_nostr_sk') === xBlob.nostrSk && erin.app.idbDump()['id:nostrSk'] === xBlob.nostrSk);
+check('idl1g import writes the Signal identity to both stores',
+  erin.app.ls('gc_e2ee_v1_identity') === xBlob.signal.identity && erin.app.idbDump()['identity'] === xBlob.signal.identity);
 
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

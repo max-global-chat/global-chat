@@ -1746,7 +1746,10 @@ async function main() {
   const na2 = naApp2.ctx;
   na2.openMeta();
   check('ad13d the timer select is disabled for a non-admin once the room has admins',
-    na2.$('disappearSelect').disabled === true && na2.$('adminSection').textContent.includes('Only admins can add or remove admins.'));
+    na2.$('disappearSelect').disabled === true);
+  check('ad13e the admin section for a non-admin shows names + Admin badges only, no explanation line',
+    na2.$('adminSection').textContent.includes('Admin') &&
+    !na2.$('adminSection').textContent.includes('Only admins can add or remove admins.'));
 
   // ---------------------------------------------------------- events
   const evapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });

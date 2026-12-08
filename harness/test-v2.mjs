@@ -3,6 +3,7 @@
 // memory, upload pause/resume, gallery navigation, animations.
 // Run with: node test-v2.mjs   (base regression suite is test.mjs, 73 checks)
 import { loadApp } from './harness.mjs';
+import vm from 'node:vm';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
@@ -2092,7 +2093,7 @@ async function main() {
     const hpool = {
       subs: [],          // {url, params, closed}
       published: [],     // {ev, urls}
-      connected: { 'wss://nos.lol': true, 'wss://relay.primal.net': true },
+      connected: { 'wss://nos.lol': true, 'wss://relay.primal.net': true, 'wss://relay.damus.io': true, 'wss://relay.snort.social': true },
       failSubscribe: {}, // url -> true: the subscription attempt fails (onclose, sync)
       failPublish: {},   // url -> true: publish to that relay rejects
       subscribeMany(relays, filters, params) {
@@ -2129,23 +2130,27 @@ async function main() {
   hctx.NostrTools.SimplePool = function () { return hpool; };
   hctx.nostrConnect();
   check('rh1 connect subscribes to each relay separately',
-    hpool.subs.length === 2 && hpool.subs.some((s) => s.url === 'wss://nos.lol') && hpool.subs.some((s) => s.url === 'wss://relay.primal.net'));
+    hpool.subs.length === 4 && hpool.subs.some((s) => s.url === 'wss://nos.lol') && hpool.subs.some((s) => s.url === 'wss://relay.primal.net') && hpool.subs.some((s) => s.url === 'wss://relay.damus.io') && hpool.subs.some((s) => s.url === 'wss://relay.snort.social'));
   hpool.eose('wss://nos.lol');
-  check('rh2 one relay EOSE sets live with no relay-count suffix when both are connected',
+  check('rh2 one relay EOSE sets live with no relay-count suffix when all four are connected',
     hctx.nostrLive === true && hctx.$('connText').textContent === 'Live via Nostr');
   hpool.connected['wss://relay.primal.net'] = false;
+  hpool.connected['wss://relay.damus.io'] = false;
+  hpool.connected['wss://relay.snort.social'] = false;
   hctx.refreshStatus();
   check('rh3 status names the shortfall when only one relay is connected',
-    hctx.$('connText').textContent === 'Live via Nostr · 1 of 2 relays');
+    hctx.$('connText').textContent === 'Live via Nostr · 1 of 4 relays');
   hpool.connected['wss://relay.primal.net'] = true;
+  hpool.connected['wss://relay.damus.io'] = true;
+  hpool.connected['wss://relay.snort.social'] = true;
   hctx.refreshStatus();
-  check('rh3b status returns to plain Live via Nostr when both are back',
+  check('rh3b status returns to plain Live via Nostr when all four are back',
     hctx.$('connText').textContent === 'Live via Nostr');
-  // rh4–rh5c: publish reaches both relays; a failed relay is retried
+  // rh4–rh5c: publish reaches all four relays; a failed relay is retried
   const hp1 = hctx.nostrPublish('messages', { v: 1, id: 'rh-m1', text: 'hello' });
   await happ.flush();
-  check('rh4 publish reaches both relays',
-    hpool.published.length === 1 && hpool.published[0].urls.length === 2);
+  check('rh4 publish reaches all four relays',
+    hpool.published.length === 1 && hpool.published[0].urls.length === 4);
   check('rh4b publish resolves true when a relay ACKs', (await hp1) === true);
   hpool.failPublish['wss://relay.primal.net'] = true;
   const hp2 = hctx.nostrPublish('messages', { v: 1, id: 'rh-m2', text: 'hello2' });
@@ -2164,12 +2169,14 @@ async function main() {
   const hpool6 = makeFakePool();
   hpool6.failPublish['wss://nos.lol'] = true;
   hpool6.failPublish['wss://relay.primal.net'] = true;
+  hpool6.failPublish['wss://relay.damus.io'] = true;
+  hpool6.failPublish['wss://relay.snort.social'] = true;
   h6.NostrTools.SimplePool = function () { return hpool6; };
   h6.nostrConnect();
   const hp3 = h6.nostrPublish('messages', { v: 1, id: 'rh-m3', text: 'hello3' });
   await h6app.flush();
   check('rh6 publish resolves false when no relay ACKs', (await hp3) === false);
-  check('rh6b both failed relays get retry records', h6.nostrPublishRetries.length === 2);
+  check('rh6b all four failed relays get retry records', h6.nostrPublishRetries.length === 4);
   // rh7–rh9: a dropped subscription is re-established by the health check; backfill merges
   const h3app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const h3 = h3app.ctx;
@@ -2178,9 +2185,11 @@ async function main() {
   h3.nostrConnect();
   hpool3.eose('wss://nos.lol');
   hpool3.eose('wss://relay.primal.net');
+  hpool3.eose('wss://relay.damus.io');
+  hpool3.eose('wss://relay.snort.social');
   await h3app.flush();
-  check('rh7 both relays EOSE and the client is live with two subscriptions',
-    h3.nostrLive === true && Object.keys(h3.nostrSubs).length === 2);
+  check('rh7 all four relays EOSE and the client is live with four subscriptions',
+    h3.nostrLive === true && Object.keys(h3.nostrSubs).length === 4);
   hpool3.drop('wss://relay.primal.net');
   check('rh7b a dropped relay subscription is forgotten (not left as live)', !h3.nostrSubs['wss://relay.primal.net']);
   const subsBefore = hpool3.subs.length;
@@ -2212,13 +2221,58 @@ async function main() {
   await h4app.flush();
   check('rh10 a relay that fails at connect leaves the client live on the other relay',
     h4.nostrLive === true && !h4.nostrSubs['wss://relay.primal.net'] && !!h4.nostrSubs['wss://nos.lol']);
-  check('rh10b the status says 1 of 2 relays (not plain Live)',
-    h4.$('connText').textContent === 'Live via Nostr · 1 of 2 relays');
+  check('rh10b the status says 3 of 4 relays (not plain Live)',
+    h4.$('connText').textContent === 'Live via Nostr · 3 of 4 relays');
   hpool4.failSubscribe['wss://relay.primal.net'] = false;
   hpool4.connected['wss://relay.primal.net'] = true;
   h4app.tick(30000);
   check('rh10c the health check subscribes the failed relay once it is back',
     !!h4.nostrSubs['wss://relay.primal.net']);
+
+  // ---------------------------------------------------------- Stream 4: presence sampling + relay list
+  // s4a–s4f: presence sampling caps processing at 20 events/second
+  // (shared budget across the MQTT and Nostr legs) and the header
+  // count says "≈N online" while sampling is active.
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    const hb = (id) => ({
+      kind: 1, pubkey: 'ff'.repeat(32),
+      created_at: Math.floor(ctx.Date.now() / 1000),
+      tags: [['g', 'max-global-chat-v1'], ['c', 'presence']],
+      content: JSON.stringify({ id, name: 'Peer ' + id, ts: ctx.Date.now(), code: '', country: '' }),
+    });
+    for (let i = 0; i < 20; i++) ctx.handleNostrEvent(hb('s4-p' + i));
+    check('s4a 20 presence events in one second are all processed (within the budget)',
+      Object.keys(ctx.peers).filter((id) => id.indexOf('s4-p') === 0).length === 20 &&
+      ctx.$('memberCount').textContent === '21 online');
+    ctx.handleNostrEvent(hb('s4-p20'));
+    check('s4b the 21st presence event in the same second is sampled out (peer never lands)',
+      !ctx.peers['s4-p20']);
+    check('s4c while sampling is active the header count says it is approximate',
+      ctx.$('memberCount').textContent === '≈21 online' &&
+      ctx.$('memberCount').title.indexOf('sampled') >= 0);
+    check('s4d the sampling budget is shared: with the window exhausted the gate refuses more (either leg)',
+      typeof ctx.presenceSampleAllow === 'function' && ctx.presenceSampleAllow() === false);
+    check('s4e the budget resets in the next second',
+      (() => { app.tick(1000); return typeof ctx.presenceSampleAllow === 'function' && ctx.presenceSampleAllow() === true; })());
+    check('s4f sampling does not touch the peer-map cap (PEER_CAP stays 500)',
+      ctx.PEER_CAP === 500);
+    // The approximate flag ages out: a drop 31s ago no longer taints the count.
+    ctx.presenceSampleDroppedAt = ctx.Date.now() - 31000;
+    ctx.renderMembers();
+    check('s4g the count is exact again once the last drop is over 30s old',
+      ctx.$('memberCount').textContent === '21 online' && ctx.$('memberCount').title === '');
+  }
+  // s4h–s4i: four relays — the original two kept, damus + snort added.
+  check('s4h the relay list has four free public relays, originals kept',
+    Array.isArray(hctx.NOSTR_RELAYS) && hctx.NOSTR_RELAYS.length === 4 &&
+    hctx.NOSTR_RELAYS.indexOf('wss://nos.lol') >= 0 &&
+    hctx.NOSTR_RELAYS.indexOf('wss://relay.primal.net') >= 0 &&
+    hctx.NOSTR_RELAYS.indexOf('wss://relay.damus.io') >= 0 &&
+    hctx.NOSTR_RELAYS.indexOf('wss://relay.snort.social') >= 0);
+  check('s4i with all four relays connected the count is 4 of 4',
+    hctx.nostrConnectedRelayCount() === 4 && hctx.NOSTR_RELAYS.length === 4);
 
   // ---------------------------------------------------------- chat themes + group status (rank 15)
   const thapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
@@ -2630,14 +2684,14 @@ async function main() {
   // the honest connection status; the pager ("Load older messages" /
   // "Jump to latest") lives with the list and stays.
   check('ft1 no <footer> element remains in index.html', !/<footer[\s>]/.test(hdSrc));
-  check('ft2 no connDetail element, footer CSS or footer-long span remains',
-    !hdSrc.includes('connDetail') && !/footer\s*\{/.test(hdSrc) && !hdSrc.includes('footer-long'));
+  check('ft2 no footer CSS or footer-long span remains (connDetail is the P-6 header detail element, not the old footer)',
+    !/footer\s*\{/.test(hdSrc) && !hdSrc.includes('footer-long') && hdSrc.includes('id="connDetail"'));
   check('ft3 #messages is still flex:1 in the column shell, so it takes the freed space',
     hdSrc.includes('flex:1 1 auto; min-height:0; overflow-anchor:auto;'));
   const fapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const fctx = fapp.ctx;
   check('ft4 status writers run without error after the footer is gone (header subtitle still updates)',
-    (() => { fctx.setConn(true, 'Live via Nostr', 'Live via Nostr — only 1 of 2 relays connected'); fctx.refreshStatus(); return fctx.$('connText').textContent === 'Live via Nostr'; })());
+    (() => { fctx.setConn(true, 'Live via Nostr', 'Live via Nostr — only 1 of 4 relays connected'); fctx.refreshStatus(); return fctx.$('connText').textContent === 'Live via Nostr'; })());
 
   // ------------------------------------------------ calls are gone (chat-only)
   const capp2 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
@@ -2858,7 +2912,7 @@ async function main() {
   /* service worker source: versioned cache, lifecycle, and the cache rules */
   const swSrc = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   check('pwa-s1 SW has a versioned cache name, skipWaiting + clients.claim, and deletes old caches on activate',
-    swSrc.includes("'global-chat-v7'") && swSrc.includes('skipWaiting') &&
+    swSrc.includes("'global-chat-v9'") && swSrc.includes('skipWaiting') &&
     swSrc.includes('clients.claim') && swSrc.includes('caches.delete'));
   check('pwa-s2 SW passes non-GET and cross-origin requests through untouched (live chat data never cached)',
     /e\.request\.method !== 'GET'\) return;/.test(swSrc) &&
@@ -2911,8 +2965,9 @@ async function main() {
   check('pwa-b7 iPhone Safari shows the Add to Home Screen hint AND the (always-visible) Install button',
     iosCtx.$('iosInstallHint').style.display !== 'none' && iosCtx.$('installAppBtn').style.display !== 'none');
   iosCtx.$('iosInstallHintClose').click();
-  check('pwa-b8 dismissing the iPhone hint hides it and remembers the choice',
-    iosCtx.$('iosInstallHint').style.display === 'none' && iosApp.ls('gc_ios_hint_dismissed') === '1');
+  check('pwa-b8 dismissing the iPhone hint hides it and remembers the choice (7-day timestamp, P-5)',
+    iosCtx.$('iosInstallHint').style.display === 'none' &&
+    (() => { const v = Number(iosApp.ls('gc_ios_hint_dismissed')); return Number.isFinite(v) && Math.abs(iosCtx.Date.now() - v) < 60000; })());
   const iosApp2 = loadApp({ withWindowEvents: true, iosUserAgent: IOS_UA, seedLocalStorage: { gc_ios_hint_dismissed: '1' } });
   check('pwa-b9 a dismissed iPhone hint stays hidden on the next visit',
     iosApp2.ctx.$('iosInstallHint').style.display === 'none');
@@ -2989,8 +3044,8 @@ async function main() {
     tag(/<meta property="og:url" content="https:\/\/global-chat\.is-a\.dev\/">/) &&
     tag(/<meta property="og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/) &&
     tag(/<meta name="twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/));
-  check('dom3 service worker cache name is global-chat-v7 (and v6 is gone)',
-    swSrc.includes("'global-chat-v7'") && !swSrc.includes("'global-chat-v6'"));
+  check('dom3 service worker cache name is global-chat-v9 (and v8 is gone)',
+    swSrc.includes("'global-chat-v9'") && !swSrc.includes("'global-chat-v8'"));
   check('dom4 no /global-chat/ path reference remains in index.html, manifest.webmanifest or sw.js',
     !HTML.includes('/global-chat/') && !manifestSrc.includes('/global-chat/') && !swSrc.includes('/global-chat/'));
   check('dom5 og:title and og:site_name are the group name "X"; the app itself stays "Global Chat"',
@@ -3262,6 +3317,186 @@ async function main() {
   check('bn11 the banner hides while the keyboard is open (kb-open rule) and the header is still in-flow',
     HTML.includes('html.kb-open #installBanner') &&
     !/header\s*\{[^}]*position\s*:\s*(fixed|sticky)/.test(HTML));
+
+  // ------------------------------------------------ Stream 1 reliability (B-1..C3)
+  // B-1: the outbox survives a reload, and an unsent message never
+  // renders as delivered (✓✓) after one.
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.sendMessage({ type: 'text', text: 'hello offline' });
+    app.tick(300); await app.flush();
+    const ob = JSON.parse(app.ls('gc_outbox_v1') || '[]');
+    check('r1a sending while offline persists the message in the outbox (pending, never ✓✓)',
+      ob.some((m) => m.text === 'hello offline') &&
+      ctx.messages.some((m) => m.text === 'hello offline' && m.pending === true));
+    const obId = (ob.find((m) => m.text === 'hello offline') || {}).id;
+    const app2 = loadApp({ seedLocalStorage: {
+      gc_uid: app.ls('gc_uid'), gc_msgs_v1: app.ls('gc_msgs_v1'), gc_outbox_v1: app.ls('gc_outbox_v1'),
+    } });
+    const ctx2 = app2.ctx;
+    app2.tick(300); await app2.flush();
+    check('r1b after a reload the unsent message is back in the outbox AND still pending (no ✓✓)',
+      ctx2.outbox.some((m) => m.id === obId) &&
+      !!ctx2.messages.find((m) => m.id === obId && m.pending === true));
+    check('r1c the reloaded bubble shows the pending clock tick, not the delivered tick',
+      !!ctx2.$('messages').querySelector('.msg[data-mid="' + obId + '"] .tick.pending'));
+  }
+  // B-2: mqtt + nostr-tools are vendored (no CDN), with the globals
+  // the app code expects.
+  check('r1d index.html has no unpkg reference and loads the vendored libraries',
+    !HTML.includes('unpkg') && HTML.includes('<script src="mqtt.min.js">') && HTML.includes('<script src="nostr.bundle.js">'));
+  check('r1e the vendored libraries exist on disk and expose mqtt.connect + NostrTools.getPublicKey/SimplePool',
+    (() => {
+      try {
+        const sb = { console, setTimeout, clearTimeout, navigator: { language: 'en-US', userAgent: 'test' }, location: { href: 'https://x/' }, WebSocket: class {}, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Promise, JSON, Math, Blob: class {}, AbortController, AbortSignal, URL, performance: { now: () => 0 }, crypto: globalThis.crypto };
+        sb.window = sb; sb.self = sb; sb.globalThis = sb;
+        vm.createContext(sb);
+        vm.runInContext(fs.readFileSync(new URL('../mqtt.min.js', import.meta.url), 'utf8'), sb);
+        vm.runInContext(fs.readFileSync(new URL('../nostr.bundle.js', import.meta.url), 'utf8'), sb);
+        return typeof sb.mqtt.connect === 'function' && typeof sb.NostrTools.getPublicKey === 'function' &&
+          typeof sb.NostrTools.SimplePool === 'function' && typeof sb.NostrTools.verifyEvent === 'function';
+      } catch (e) { return false; }
+    })());
+  check('r1f the service worker precaches the vendored libraries (offline load still works)',
+    swSrc.includes("'/mqtt.min.js'") && swSrc.includes("'/nostr.bundle.js'"));
+  // B-14: the room is asserted inside publishMessage, and a message
+  // for another room is visibly held — never silently dropped.
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    let pubCalls = 0;
+    ctx.publish = () => { pubCalls++; return true; };
+    const m = { id: 'x1', type: 'text', text: 'hi', fromId: ctx.myId, name: ctx.myName, ts: ctx.Date.now(), _room: 'gc-aaaaaaaaaa' };
+    ctx.publishMessage(m);
+    check('r1g publishMessage refuses another room\'s message: nothing published, held visibly pending in the outbox',
+      pubCalls === 0 && m.pending === true && ctx.outbox.some((o) => o.id === 'x1') &&
+      ctx.$('toast').textContent.includes('another chat'));
+    for (let i = 0; i < 51; i++) {
+      ctx.queuePublish({ id: 'q' + i, type: 'text', text: 'q' + i, fromId: ctx.myId, name: ctx.myName, ts: ctx.Date.now(), _room: ctx.currentGroupId });
+    }
+    check('r1h a rate-limit queue overflow moves the dropped message to the persisted outbox (visible ⏳), not the void',
+      ctx.outbox.some((o) => o.id === 'q0') && JSON.parse(app.ls('gc_outbox_v1') || '[]').some((o) => o.id === 'q0'));
+  }
+  // B-16: a side event that can never be decrypted leaves a visible
+  // placeholder on its target message instead of vanishing.
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    const m1 = { type: 'text', v: 1, id: 'm-side1', fromId: 'peer1', name: 'PeerOne', ts: ctx.Date.now(), text: 'hello' };
+    ctx.messages.push(m1);
+    ctx.renderAll(); app.tick(300);
+    if (typeof ctx.E2EE.noteFailedSideEvent === 'function') ctx.E2EE.noteFailedSideEvent({ targetId: 'm-side1' }, 'react');
+    check('r1i a failed side event marks its target bubble with a visible note',
+      !!ctx.$('messages').querySelector('.msg[data-mid="m-side1"] .side-failed-note') &&
+      JSON.parse(app.ls('gc_failed_side_v1') || '{}')['m-side1'] !== undefined);
+    const app2 = loadApp({ seedLocalStorage: {
+      gc_msgs_v1: JSON.stringify([m1]), gc_failed_side_v1: JSON.stringify({ 'm-side1': { kind: 'react', ts: 1 } }),
+    } });
+    const ctx2 = app2.ctx;
+    app2.tick(300);
+    check('r1j the failed-side note survives a reload (persisted per room)',
+      !!ctx2.messages.find((m) => m.id === 'm-side1' && m._sideFailed === 'react'));
+  }
+  // P-2: composer draft per room + scroll anchor across reload.
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    const inp = ctx.$('msgInput');
+    inp.value = 'hello draft';
+    inp.dispatch('input', {});
+    check('r1k typing saves the composer draft per room',
+      app.ls('gc_draft_v1') === 'hello draft');
+    const app2 = loadApp({ seedLocalStorage: { gc_draft_v1: 'hello draft' } });
+    check('r1l the draft is restored after a reload',
+      app2.ctx.$('msgInput').value === 'hello draft');
+    if (typeof ctx.saveScrollAnchor === 'function') ctx.saveScrollAnchor();
+    check('r1m the scroll anchor is persisted per room',
+      (() => { const v = JSON.parse(app.ls('gc_scroll_v1') || 'null'); return !!v && typeof v.scrollTop === 'number' && 'anchorId' in v; })());
+    const app3 = loadApp({ seedLocalStorage: {
+      gc_msgs_v1: JSON.stringify([{ type: 'text', v: 1, id: 'm-anchor', fromId: 'peer1', name: 'PeerOne', ts: 1793000000000, text: 'anchored' }]),
+      gc_scroll_v1: JSON.stringify({ anchorId: 'm-anchor', anchorOffset: 0, distanceFromBottom: 500, scrollTop: 120, scrollHeight: 800 }),
+    } });
+    check('r1n the saved scroll anchor is restored on entry',
+      app3.ctx.fsSavedScroll && app3.ctx.fsSavedScroll.anchorId === 'm-anchor');
+  }
+  // P-3: persistent offline state. P-5: iOS hint dismissal is 7 days.
+  // P-6: connection detail in the header. C2: no blocking alert().
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.navigator.onLine = false;
+    if (typeof ctx.updateOfflineBanner === 'function') ctx.updateOfflineBanner();
+    check('r1o the offline banner shows while the browser is offline',
+      ctx.$('offlineBanner').style.display !== 'none');
+    ctx.navigator.onLine = true;
+    if (typeof ctx.updateOfflineBanner === 'function') ctx.updateOfflineBanner();
+    check('r1p the offline banner hides when back online',
+      ctx.$('offlineBanner').style.display === 'none');
+    ctx.setConn(false, 'Trying another connection…', 'Couldn’t reach EMQX (timeout) — trying HiveMQ…');
+    check('r1q the header shows which transport is down and why when not live',
+      ctx.$('connDetail').style.display !== 'none' && ctx.$('connDetail').textContent.includes('EMQX'));
+    ctx.setConn(true, 'Live via EMQX', 'Live via EMQX — messages now go to everyone');
+    check('r1r the header detail hides again once fully live',
+      ctx.$('connDetail').style.display === 'none');
+    check('r1s no blocking alert() call remains in the app (mic / logo failures toast instead)',
+      !HTML.includes('alert('));
+    check('r1t the service worker has an offline fallback page for first visits',
+      swSrc.includes('OFFLINE_HTML'));
+  }
+  {
+    const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+    const oldApp = loadApp({ iosUserAgent: IOS_UA, seedLocalStorage: { gc_ios_hint_dismissed: String(1793000000000 - 8 * 86400 * 1000) } });
+    check('r1u an iOS hint dismissed 8 days ago shows again (7-day dismissal, P-5)',
+      oldApp.ctx.$('iosInstallHint').style.display !== 'none');
+    const newApp = loadApp({ iosUserAgent: IOS_UA, seedLocalStorage: { gc_ios_hint_dismissed: String(1793000000000 - 1000) } });
+    check('r1v an iOS hint dismissed a second ago stays hidden',
+      newApp.ctx.$('iosInstallHint').style.display === 'none');
+  }
+
+  // ------------------------------------------------ B-10: presence expiry 150s + always on Nostr
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    // A peer whose heartbeat arrived 100s ago still counts (the old
+    // code expired peers at 60s, so the header understated the room).
+    ctx.peers['peer-old'] = { name: 'Old Peer', lastSeen: ctx.Date.now() - 100000 };
+    ctx.renderMembers();
+    check('b10a a peer silent for 100s still counts as online (expiry is 150s, not 60s)',
+      ctx.$('memberCount').textContent.includes('2 online'));
+    if (ctx.peers['peer-old']) ctx.peers['peer-old'].lastSeen = ctx.Date.now() - 200000;
+    ctx.renderMembers();
+    check('b10b a peer silent for 200s is expired (past the 150s bound)',
+      ctx.$('memberCount').textContent.includes('1 online') && !ctx.peers['peer-old']);
+    // A heartbeat goes out on MQTT AND on Nostr even when MQTT accepted it.
+    const seen = [];
+    ctx.publish = (topic, obj) => { seen.push({ via: 'mqtt', topic, obj }); return true; };
+    ctx.nostrPublish = (chan, obj) => { seen.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
+    ctx.sendPresence();
+    check('b10c a heartbeat is published on Nostr too, even when MQTT accepted it',
+      seen.some((s) => s.via === 'mqtt' && s.topic && s.topic.endsWith('/presence')) &&
+      seen.some((s) => s.via === 'nostr' && s.chan === 'presence'));
+    // Typing stays MQTT-only.
+    ctx.client = { connected: true };
+    seen.length = 0;
+    ctx.sendTyping();
+    check('b10d typing stays MQTT-only (no Nostr leg)',
+      seen.some((s) => s.via === 'mqtt' && s.topic && s.topic.endsWith('/typing')) &&
+      !seen.some((s) => s.via === 'nostr'));
+    // A relayed heartbeat uses the same 150s bound for its age.
+    const nostrPresence = (id, ageMs) => ({
+      kind: 1, pubkey: 'ff'.repeat(32),
+      created_at: Math.floor((ctx.Date.now() - ageMs) / 1000),
+      tags: [['g', 'max-global-chat-v1'], ['c', 'presence']],
+      content: JSON.stringify({ id, name: 'Nostr Peer', ts: ctx.Date.now() - ageMs, code: '', country: '' }),
+    });
+    ctx.handleNostrEvent(nostrPresence('peer-nostr-140', 140000));
+    check('b10e a Nostr heartbeat 140s old still registers the peer (bound is 150s)',
+      !!ctx.peers['peer-nostr-140']);
+    ctx.handleNostrEvent(nostrPresence('peer-nostr-200', 200000));
+    check('b10f a Nostr heartbeat 200s old is ignored (past the 150s bound)',
+      !ctx.peers['peer-nostr-200']);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

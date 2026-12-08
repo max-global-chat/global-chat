@@ -11,6 +11,12 @@
 //   withWindowEvents: provide window.addEventListener/removeEventListener/dispatchEvent
 //   withDocumentEvents: provide document.addEventListener/removeEventListener/dispatchEvent
 //   withServiceWorker: provide navigator.serviceWorker.register (recorded)
+//   withIndexedDB: provide a fake IndexedDB (the 'gc_e2ee_v1' / 'kv'
+//     store the app uses for Signal state and the identity mirror)
+//   seedIndexedDB: {storeKey: value} pre-seeded kv entries; implies
+//     withIndexedDB. A test carries the mirror across a simulated
+//     reload by passing a previous app's idbDump() here, the way it
+//     carries localStorage with seedLocalStorage + lsDump().
 //   standalone: matchMedia('(display-mode: standalone|fullscreen|minimal-ui)')
 //     matches (the app is already installed / running from the home screen)
 //   iosUserAgent: use this UA string (iPhone Safari, in-app browsers, …)
@@ -496,6 +502,88 @@ export function makeFakeIO() {
   return FakeIO;
 }
 
+// Minimal fake IndexedDB, faithful for the app's one store only: the
+// 'gc_e2ee_v1' database, 'kv' object store, string values, get/put/
+// delete through requests whose onsuccess/onerror fire on a later
+// microtask (so handlers attached after the call still run — the app
+// attaches them synchronously after get()/put()/delete() returns).
+// Both the app's Signal store (E2EE openDb) and the identity mirror
+// (mirrorOpenDb) open the same database, so they share one underlying
+// kv map here, exactly as in a real browser. `seedKv` pre-fills that
+// map (keys are the store keys, e.g. 'id:uid', 'identity').
+// A test wipes one store by simply not seeding it: seed only
+// localStorage (IDB wipe) or only seedKv (localStorage wipe).
+export function makeFakeIndexedDB(seedKv = {}) {
+  const dbs = new Map(); // name -> { version, stores: Map<storeName, Map> }
+  class FakeRequest {
+    constructor() { this.result = null; this.error = null; this.onsuccess = null; this.onerror = null; this.onupgradeneeded = null; this.onblocked = null; }
+  }
+  class FakeObjectStore {
+    constructor(map) { this._map = map; }
+    get(key) {
+      const req = new FakeRequest();
+      req.result = this._map.has(key) ? this._map.get(key) : undefined;
+      queueMicrotask(() => { if (typeof req.onsuccess === 'function') { try { req.onsuccess.call(req, { target: req }); } catch (e) {} } });
+      return req;
+    }
+    put(value, key) {
+      const req = new FakeRequest();
+      this._map.set(key, value);
+      req.result = key;
+      queueMicrotask(() => { if (typeof req.onsuccess === 'function') { try { req.onsuccess.call(req, { target: req }); } catch (e) {} } });
+      return req;
+    }
+    delete(key) {
+      const req = new FakeRequest();
+      this._map.delete(key);
+      req.result = undefined;
+      queueMicrotask(() => { if (typeof req.onsuccess === 'function') { try { req.onsuccess.call(req, { target: req }); } catch (e) {} } });
+      return req;
+    }
+  }
+  class FakeDB {
+    constructor(rec) { this._rec = rec; }
+    createObjectStore(name) {
+      if (!this._rec.stores.has(name)) this._rec.stores.set(name, new Map());
+      return new FakeObjectStore(this._rec.stores.get(name));
+    }
+    transaction(storeNames) {
+      const name = Array.isArray(storeNames) ? storeNames[0] : storeNames;
+      if (!this._rec.stores.has(name)) this._rec.stores.set(name, new Map());
+      const store = new FakeObjectStore(this._rec.stores.get(name));
+      return { objectStore: () => store };
+    }
+  }
+  // The seeded database already exists at version 1 with its kv map,
+  // so open() takes the no-upgrade path for it, like a real browser
+  // opening an existing database.
+  dbs.set('gc_e2ee_v1', { version: 1, stores: new Map([['kv', new Map(Object.entries(seedKv))]]) });
+  const indexedDB = {
+    open(name, version) {
+      const req = new FakeRequest();
+      let rec = dbs.get(name);
+      let upgraded = false;
+      if (!rec) { rec = { version: version || 1, stores: new Map() }; dbs.set(name, rec); upgraded = true; }
+      else if (version && version > rec.version) { rec.version = version; upgraded = true; }
+      const db = new FakeDB(rec);
+      req.result = db;
+      queueMicrotask(() => {
+        if (upgraded && typeof req.onupgradeneeded === 'function') {
+          try { req.onupgradeneeded.call(req, { target: req }); } catch (e) {}
+        }
+        if (typeof req.onsuccess === 'function') { try { req.onsuccess.call(req, { target: req }); } catch (e) {} }
+      });
+      return req;
+    },
+    _dumpKv() {
+      const rec = dbs.get('gc_e2ee_v1');
+      if (!rec || !rec.stores.has('kv')) return {};
+      return Object.fromEntries(rec.stores.get('kv'));
+    },
+  };
+  return indexedDB;
+}
+
 // Fake WebRTC for call tests (and any transfer test that opens a peer
 // connection): mirrors the API surface the app uses — addTrack,
 // createOffer/createAnswer, setLocal/RemoteDescription, addIceCandidate,
@@ -697,6 +785,14 @@ export function loadApp(opts = {}) {
     sandbox._winListeners = winListeners;
   }
   if (opts.withFetch) sandbox.fetch = FakeFetch;
+  /* Fake IndexedDB (opt-in: withIndexedDB, or seedIndexedDB which
+     implies it). Off by default, so suites that never asked for it
+     keep exercising the localStorage-only fallback exactly as before. */
+  let fakeIdb = null;
+  if (opts.withIndexedDB || opts.seedIndexedDB) {
+    fakeIdb = makeFakeIndexedDB(opts.seedIndexedDB || {});
+    sandbox.indexedDB = fakeIdb;
+  }
   /* Invite-link boot: set location.hash (e.g. '#g=gc-abc123') so
      bootSwitch() picks the linked group over the last-used one. */
   if (opts.locationHash !== undefined) {
@@ -745,6 +841,8 @@ export function loadApp(opts = {}) {
     tick: (ms) => timers.tick(ms),
     flush: async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); },
     ls: (k) => lsStore.get(k),
+    lsDump: () => Object.fromEntries(lsStore),
+    idbDump: () => (fakeIdb ? fakeIdb._dumpKv() : {}),
     ss: (k) => ssStore.get(k),
   };
 }

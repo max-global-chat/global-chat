@@ -290,6 +290,20 @@ async function main() {
   input.dispatchEvent({ type: 'input' });
   check('s4 typing in the search box filters the directory',
     mctx.memberSearchQuery === 'bob' && mctx.$('memberList').innerHTML.includes('Bob'));
+  // L-7: one short public-key fingerprint line per member in Group info.
+  mctx.E2EE.noteMemberPub('alice-id', 'aa'.repeat(32));
+  mctx.E2EE.noteMemberPub('bob-id', 'bb'.repeat(32));
+  mctx.addMessage(textMsg(mctx, 's3', 'hey', 'carol-id', { name: 'Carol', code: 'CROL', country: 'FR' }));
+  mctx.memberSearchQuery = '';
+  mctx.renderMemberList();
+  const fpHtml = mctx.$('memberList').innerHTML;
+  check('s5 a member with a known key shows one short fingerprint line (the known fingerprint, not a safety number)',
+    (fpHtml.match(/member-fp/g) || []).length === 2 &&
+    fpHtml.includes('Key ' + mctx.E2EE.fingerprint('aa'.repeat(32))) &&
+    fpHtml.includes('Key ' + mctx.E2EE.fingerprint('bb'.repeat(32))) &&
+    !fpHtml.includes('Safety number'));
+  check('s6 a member whose key was never seen shows no fingerprint line (never a wrong one)',
+    fpHtml.includes('Carol') && (fpHtml.match(/member-fp/g) || []).length === 2);
 
   // ------------------------------------------------ add members: invite via DM (Track C, Dec 2026)
   /* Stored history of one DM room (room-scoped key), for asserting
@@ -548,6 +562,99 @@ async function main() {
   dctx.renderDiag();
   check('d2 the diagnostics view renders in Group info',
     dctx.$('diagSection').innerHTML.includes('Members seen') && dctx.$('diagSection').innerHTML.includes('1,500'));
+
+  // ------------------------------------------------ 5,000-member cap per group
+  // Soft cap enforced by honest clients (no server on this stack):
+  // new joins and invites are refused at 5,000, existing members
+  // are never locked out, and the meta memberCount is monotonic
+  // (max-wins, own clock).
+  const FULL_ID = 'gc-fullgroup1';   // 10 base-36 chars after gc-
+  const ROOMY_ID = 'gc-almostfull';  // 10 base-36 chars after gc-
+  function seedMetaCount(ctx, id, n, ts = 100) {
+    ctx.localStorage.setItem('gc_meta_v1:' + id, JSON.stringify({ name: 'Group', ts, memberCount: n, memberCountTs: ts }));
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    seedMetaCount(ctx, FULL_ID, 5000);
+    check('cap1 join refused at exactly 5,000 (no room entry created, clear message)',
+      ctx.joinGroupById(FULL_ID) === false && !ctx.groupEntry(FULL_ID) &&
+      ctx.$('toast').textContent.includes('This group is full'));
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    seedMetaCount(ctx, ROOMY_ID, 4999);
+    check('cap2 join allowed at 4,999',
+      ctx.joinGroupById(ROOMY_ID) === true && !!ctx.groupEntry(ROOMY_ID) && ctx.currentGroupId === ROOMY_ID);
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    const gid = ctx.createGroup('Cap Invite Test', '');
+    seedMetaCount(ctx, gid, 5000);
+    const sent = typeof ctx.groupIsFull === 'function' ? await ctx.inviteMembersToGroup([{ peerId: 'peer-cap-1', peerPub: 'cc'.repeat(32) }], gid) : -1;
+    check('cap3 invites into a full group are refused (none sent, clear message)',
+      sent === 0 && ctx.$('toast').textContent.includes('This group is full'));
+    const one = typeof ctx.groupIsFull === 'function' ? await ctx.inviteMemberToGroup('peer-cap-1', 'cc'.repeat(32), gid) : false;
+    check('cap3b the single-invite flow is refused the same way',
+      one === false && ctx.$('toast').textContent.includes('This group is full'));
+  }
+  {
+    const app = loadApp({ seedLocalStorage: {
+      gc_groups_v1: JSON.stringify([{ id: FULL_ID, name: 'Full Group', logo: '', joinedAt: 1 }]),
+      ['gc_meta_v1:' + FULL_ID]: JSON.stringify({ name: 'Full Group', ts: 100, memberCount: 6000, memberCountTs: 100 }),
+    } });
+    const ctx = app.ctx;
+    check('cap4 an existing member can rejoin a group at/above the cap',
+      ctx.joinGroupById(FULL_ID) === true && ctx.currentGroupId === FULL_ID);
+    ctx.sendMessage({ type: 'text', text: 'still chatting' });
+    check('cap4b an existing member can still send in a group above the cap',
+      ctx.messages.some((m) => m.text === 'still chatting'));
+    if (typeof ctx.renderGroupCapNote === 'function') ctx.renderGroupCapNote();
+    check('cap4c Group info shows the Full state at the cap',
+      ctx.$('groupCapNote').style.display !== 'none' && ctx.$('groupCapNote').textContent.includes('full'));
+    seedMetaCount(ctx, ROOMY_ID, 4600);
+    ctx.switchGroup(ROOMY_ID);
+    if (typeof ctx.renderGroupCapNote === 'function') ctx.renderGroupCapNote();
+    check('cap4d Group info shows Almost full from 4,500',
+      ctx.$('groupCapNote').textContent.includes('Almost full'));
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    ctx.groupMemberCount = 100;
+    ctx.lastMemberCountTs = 1000;
+    ctx.applyMeta({ name: 'X', memberCount: 50, memberCountTs: 2000, ts: 2000 });
+    check('cap5 a smaller meta count never lowers the stored count',
+      ctx.groupMemberCount === 100);
+    ctx.applyMeta({ name: 'X', memberCount: 150, memberCountTs: 2500, ts: 2500 });
+    check('cap5b a larger count with a newer clock is adopted',
+      ctx.groupMemberCount === 150 && ctx.lastMemberCountTs === 2500);
+    ctx.applyMeta({ name: 'X', memberCount: 200, memberCountTs: 500, ts: 500 });
+    check('cap5c a larger count with a stale clock is ignored',
+      ctx.groupMemberCount === 150);
+    const saved = JSON.parse(app.ls('gc_meta_v1'));
+    check('cap5d the count persists in the saved meta with its clock',
+      saved.memberCount === 150 && saved.memberCountTs === 2500);
+    const out = [];
+    ctx.publish = (topic, obj) => { out.push({ topic, obj }); return true; };
+    ctx.nostrPublish = (chan, obj) => { out.push({ chan, obj }); return Promise.resolve(true); };
+    ctx.publishMeta(true);
+    const meta = out.find((o) => o.topic === ctx.T_META);
+    check('cap5e publishMeta carries the member count',
+      !!meta && meta.obj.memberCount === 150 && meta.obj.memberCountTs === 2500);
+  }
+  {
+    const app = loadApp();
+    const ctx = app.ctx;
+    for (let i = 0; i < 5100; i++) ctx.noteMemberSeen('max-global-chat-v1', 'seen-' + i);
+    const kept = JSON.parse(app.ls('gc_members_seen_v1'))['max-global-chat-v1'];
+    check('cap6 the persisted seen-member set holds 5,000 ids (raised from 500) so counting to the cap is possible',
+      Array.isArray(kept) && kept.length === 5000);
+    check('cap6b the live presence peer cap is unchanged (PEER_CAP stays 500)',
+      ctx.PEER_CAP === 500);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

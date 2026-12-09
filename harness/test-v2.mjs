@@ -3202,8 +3202,8 @@ async function main() {
     tag(/<meta property="og:site_name" content="X">/) &&
     tag(/<meta property="og:title" content="X">/) &&
     tag(/<meta property="og:description" content="">/) &&
-    tag(/<meta property="og:url" content="https:\/\/x-group\.is-a\.dev\/">/) &&
-    tag(/<meta property="og:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/) &&
+    tag(/<meta property="og:url" content="https:\/\/global-chat\.is-a\.dev\/">/) &&
+    tag(/<meta property="og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/) &&
     tag(/<meta property="og:image:width" content="1200">/) &&
     tag(/<meta property="og:image:height" content="630">/) &&
     tag(/<meta property="og:image:type" content="image\/jpeg">/) &&
@@ -3212,7 +3212,7 @@ async function main() {
     tag(/<meta name="twitter:card" content="summary_large_image">/) &&
     tag(/<meta name="twitter:title" content="X">/) &&
     tag(/<meta name="twitter:description" content="">/) &&
-    tag(/<meta name="twitter:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/));
+    tag(/<meta name="twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/));
   check('pwa-h7 no og-image.png reference remains in index.html',
     !HTML.includes('og-image.png'));
   /* manifest file: parses, fields match the spec, every icon src exists */
@@ -3411,10 +3411,10 @@ async function main() {
   const manifestSrc = fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8');
   check('dom1 manifest start_url/scope/id are root paths',
     manifest.id === '/' && manifest.start_url === '/?source=pwa' && manifest.scope === '/');
-  check('dom2 og:url/og:image/twitter:image point at https://x-group.is-a.dev/ with no /global-chat/ in them',
-    tag(/<meta property="og:url" content="https:\/\/x-group\.is-a\.dev\/">/) &&
-    tag(/<meta property="og:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/) &&
-    tag(/<meta name="twitter:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/));
+  check('dom2 og:url/og:image/twitter:image point at the live domain https://global-chat.is-a.dev/ (the domain switch updates them to x-group.is-a.dev when PR #64920 merges — until then x-group.is-a.dev shows the is-a.dev "available" page, so a preview pointing there would be broken)',
+    tag(/<meta property="og:url" content="https:\/\/global-chat\.is-a\.dev\/">/) &&
+    tag(/<meta property="og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/) &&
+    tag(/<meta name="twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/));
   check('dom3 service worker cache name is x-group-v9 (and global-chat-v9 is gone)',
     swSrc.includes("'x-group-v9'") && !swSrc.includes("'global-chat-v9'"));
   check('dom4 no /global-chat/ path reference remains in index.html, manifest.webmanifest or sw.js',

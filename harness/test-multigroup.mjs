@@ -293,20 +293,21 @@ async function main() {
   input.dispatchEvent({ type: 'input' });
   check('s4 typing in the search box filters the directory',
     mctx.memberSearchQuery === 'bob' && mctx.$('memberList').innerHTML.includes('Bob'));
-  // L-7: one short public-key fingerprint line per member in Group info.
+  // The fingerprint moved OUT of member rows into the profile modal
+  // (10 Dec 2026): rows stay clean, the profile shows the key.
   mctx.E2EE.noteMemberPub('alice-id', 'aa'.repeat(32));
   mctx.E2EE.noteMemberPub('bob-id', 'bb'.repeat(32));
   mctx.addMessage(textMsg(mctx, 's3', 'hey', 'carol-id', { name: 'Carol', code: 'CROL', country: 'FR' }));
   mctx.memberSearchQuery = '';
   mctx.renderMemberList();
   const fpHtml = mctx.$('memberList').innerHTML;
-  check('s5 a member with a known key shows one short fingerprint line (the known fingerprint, not a safety number)',
-    (fpHtml.match(/member-fp/g) || []).length === 2 &&
-    fpHtml.includes('Key ' + mctx.E2EE.fingerprint('aa'.repeat(32))) &&
-    fpHtml.includes('Key ' + mctx.E2EE.fingerprint('bb'.repeat(32))) &&
-    !fpHtml.includes('Safety number'));
-  check('s6 a member whose key was never seen shows no fingerprint line (never a wrong one)',
-    fpHtml.includes('Carol') && (fpHtml.match(/member-fp/g) || []).length === 2);
+  check('s5 member rows carry no fingerprint line any more (it lives in the profile modal, not on the row)',
+    !fpHtml.includes('member-fp') && !fpHtml.includes('Key ') && fpHtml.includes('Alice') && fpHtml.includes('Bob') && fpHtml.includes('Carol'));
+  mctx.openProfileModal('alice-id');
+  check('s5 the profile modal shows the fingerprint for a member whose key is known',
+    (mctx.$('profileFpLine').textContent || '').includes('Key ' + mctx.E2EE.fingerprint('aa'.repeat(32))) && mctx.$('profileFpLine').style.display !== 'none');
+  check('s6 a member whose key was never seen shows no fingerprint line in their profile (never a wrong one)',
+    (function(){ mctx.openProfileModal('carol-id'); var fp=mctx.$('profileFpLine'); return (fp.textContent || '') === '' && fp.style.display === 'none'; })());
 
   // ------------------------------------------------ add members: invite via DM (Track C, Dec 2026)
   /* Stored history of one DM room (room-scoped key), for asserting

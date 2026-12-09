@@ -658,6 +658,11 @@ export function loadApp(opts = {}) {
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k),
     clear: () => store.clear(),
+    /* Fresh start (9 Dec 2026): purgeAllStoredHistory enumerates
+       stored keys, so the fake must mirror the real Storage API's
+       length/key — otherwise the boot sweep silently no-ops here. */
+    get length() { return store.size; },
+    key: (i) => { const ks = [...store.keys()]; return (i >= 0 && i < ks.length) ? ks[i] : null; },
   });
   const localStorage = makeStorage(lsStore);
   const sessionStorage = makeStorage(ssStore);
@@ -833,7 +838,17 @@ export function loadApp(opts = {}) {
   }
 
   const ctx = vm.createContext(sandbox);
-  vm.runInContext(extractScript(), ctx);
+  /* Fresh start (9 Dec 2026): the shipped ROOM_RESET_AT is real build
+     time (~5 weeks AFTER this fake clock), so without neutralising it
+     every test message in every room would read as pre-reset — the
+     fresh start applies the cutoff to ALL rooms, not just the default
+     group (the old default-only scoping is what let the harness get
+     away with the seeded neutral meta alone). Neutralise the literal
+     in the EXECUTED copy only; the file on disk keeps the real value,
+     verified statically by the wipe checks (wf0). Tests that need a
+     cutoff set one explicitly via a seeded meta (resetAt) or
+     applyMeta, exactly like the ex-series. */
+  vm.runInContext(extractScript().replace(/var ROOM_RESET_AT=\d+/, 'var ROOM_RESET_AT=0'), ctx);
 
   return {
     ctx: sandbox, doc, timers, FakeXHR, FakeFetch, FakeIO, FakeMedia, alertCalls, serviceWorkerCalls: swCalls,

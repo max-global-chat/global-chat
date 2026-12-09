@@ -1182,6 +1182,7 @@
       <div class="row" style="margin-top:12px;">
         <button class="btn ghost" id="metaEditBtn" type="button">Edit name &amp; logo</button>
         <button class="btn ghost" id="metaMembersBtn" type="button">Members</button>
+        <button class="btn ghost" id="metaInviteBtn" type="button">Invite people</button>
       </div>
       <div class="small" id="groupCapNote" style="display:none"></div>
       <label for="statusInput">Group status</label>
@@ -16007,6 +16008,7 @@ $('metaCancelBtn').addEventListener('click', closeMeta);
    Group info; the ‹ Back buttons and Close unwind one step. */
 $('metaEditBtn').addEventListener('click', function(){ openMeta('edit'); });
 $('metaMembersBtn').addEventListener('click', function(){ openMeta('members'); });
+$('metaInviteBtn').addEventListener('click', function(){ openInvite(); });   /* Group info → the Invite modal, with its QR code + link */
 $('metaMembersBackBtn').addEventListener('click', function(){ navBack(); });
 $('metaEditBackBtn').addEventListener('click', function(){ navBack(); });
 $('metaCloseBtn').addEventListener('click', closeMeta);

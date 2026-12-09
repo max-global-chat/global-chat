@@ -675,6 +675,7 @@ async function main() {
   ctx.applyTheme('light');
   check('t2 light theme sets Night vision Off in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'light' && ctx.$('hdrMenuNightState').textContent === 'Off' && !ctx.$('hdrMenuNight').classList.contains('active'));
   check('t2b the website has its own fixed logo (her photo) in the home header and in About — a static <img>, not a user profile picture', /<img id="homeLogo" src="\/icons\/icon-192\.png"/.test(HTML) && /<img class="about-logo" src="\/icons\/icon-192\.png"/.test(HTML));
+  check('t2c a one-line welcome explains the site to a brand-new visitor and can be dismissed once, forever', /id="homeWelcome"[^>]*><span>Free group chat — no account, no phone number/.test(HTML) && /gc_welcome_dismissed/.test(HTML) && /homeWelcomeClose/.test(HTML));
   ctx.typers = { peer1: { name: 'PeerOne', ts: Date.now() } };
   ctx.renderTyping();
   check('t3 renderTyping shows typer name', ctx.$('typingBar').textContent.includes('PeerOne'));

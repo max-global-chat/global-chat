@@ -39,7 +39,13 @@ function fakeSub(endpoint, p256dh, auth) {
 }
 
 function makeApp(opts = {}) {
-  const app = loadApp({ withWindowEvents: true, withDocumentEvents: true });
+  /* First-chat setup (9 Dec 2026): a fresh member has no name and
+     cannot send until they pick one — seed one so every test member
+     is an "existing member". The setup sheet itself is covered by
+     test-login. */
+  const seeds = { ...(opts.seedLS || {}) };
+  if (!seeds.gc_display_name) seeds.gc_display_name = 'NotifUser';
+  const app = loadApp({ withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: seeds });
   const ctx = app.ctx;
   ctx.crypto.subtle = webcrypto.subtle;   // the harness fake has digest only; push crypto needs the real one
   ctx.groupName = 'X';

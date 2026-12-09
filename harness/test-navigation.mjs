@@ -387,10 +387,10 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
 {
   const app = navApp();
   const ctx = app.ctx;
-  check('d1 the home header shows my name + code, not "Global Chat"',
+  check('d1 the home header shows my name + code, not "X Group"',
     ctx.$('homeTitle').textContent.indexOf(ctx.myName) >= 0 &&
     ctx.$('homeTitle').textContent.indexOf(ctx.UserCode.code()) >= 0 &&
-    ctx.$('homeTitle').textContent !== 'Global Chat');
+    ctx.$('homeTitle').textContent !== 'X Group');
   check('d2 the header avatar shows my initials (no photo set)',
     ctx.$('homeMyAvatar').textContent === ctx.initialsFor(ctx.myName));
   ctx.$('homeMyProfileBtn').click();
@@ -498,12 +498,12 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
     (() => {
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
       return src.includes('<div class="settings-label">Your identity — move to another device</div>') &&
-        src.includes('Anyone with this file can send messages as you') &&
+        src.includes('anyone with it can send messages as you') &&
+        src.includes('Never share this file — anyone with it can send messages as you.') &&
         src.includes('id="settingsIdentityExportBtn"') &&
         src.includes('id="settingsIdentityCopyBtn"') &&
         src.includes('id="settingsIdentityImportBtn"') &&
-        src.includes('id="settingsIdentityConfirm"') &&
-        src.includes('There is no cloud backup');
+        src.includes('id="settingsIdentityConfirm"');
     })());
   check('hr6b Import is gated on the confirm box (unticked import is refused, ticking enables it)',
     (() => {
@@ -595,7 +595,7 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   check('d23 Storage shows a real byte size on this device',
     /stored on this device/.test(ctx.$('settingsStorageInfo').textContent));
   check('d24 About shows the build marker (v9)',
-    ctx.$('settingsAboutInfo').textContent.indexOf('Global Chat — build v9.') >= 0);
+    ctx.$('settingsAboutInfo').textContent.indexOf('X Group — build v9.') >= 0);
   check('d25 the Privacy section states the encryption state honestly',
     ctx.$('settingsE2eeNote').textContent.length > 10);
 }

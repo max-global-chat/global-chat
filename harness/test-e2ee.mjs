@@ -27,8 +27,16 @@ function bubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid
 
 // One member: an app instance with real crypto, a Nostr key, and
 // stubbed transports that record everything it publishes.
+/* First-chat setup (9 Dec 2026): a fresh member has no name and
+   cannot send until they pick one — so the harness seeds a name
+   here, making every test member an "existing member". The setup
+   sheet itself is covered by test-login. */
+let memberN = 0;
 function makeMember(opts = {}) {
-  const app = loadApp({ withWindowEvents: true, ...opts });
+  memberN++;
+  const seeds = { ...(opts.seedLocalStorage || {}) };
+  if (!seeds.gc_display_name) seeds.gc_display_name = 'E2EUser-' + memberN;
+  const app = loadApp({ withWindowEvents: true, ...opts, seedLocalStorage: seeds });
   const ctx = app.ctx;
   ctx.crypto.subtle = webcrypto.subtle;   // the harness fake has digest only; AES-GCM needs the real one
   ctx.E2EE_WASM = Sig;

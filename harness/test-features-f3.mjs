@@ -29,7 +29,13 @@ function fakeSub(endpoint) {
 }
 
 function makeApp(opts = {}) {
-  const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+  /* First-chat setup (9 Dec 2026): a fresh member has no name and
+     cannot send until they pick one — seed one so every test member
+     is an "existing member". The setup sheet itself is covered by
+     test-login. */
+  const seeds = { ...(opts.seedLS || {}) };
+  if (!seeds.gc_display_name) seeds.gc_display_name = 'F3User';
+  const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: seeds });
   const ctx = app.ctx;
   ctx.groupName = 'X';
   FakeNotification.instances = [];
@@ -82,10 +88,20 @@ function captureMeta(t) {
 // across a simulated reload, the way a real browser keeps them.
 let idlKeyN = 0;
 function makeIdlApp(opts = {}) {
+  /* First-chat setup (9 Dec 2026): a fresh member has no name —
+     the harness seeds one so a fresh boot is an "existing member"
+     whose name the mirror/restore checks can track. The seed goes
+     in ONLY on a truly fresh boot (nothing seeded): a reload member
+     whose localStorage was wiped must boot with EMPTY localStorage,
+     or the injected name would win over the mirror and hide the
+     restore. The fresh-boot-no-name behaviour itself is covered by
+     test-login. */
+  const seeds = { ...(opts.seedLS || {}) };
+  if (opts.seedLS === undefined && opts.seedIDB === undefined && !seeds.gc_display_name) seeds.gc_display_name = 'IdlUser';
   const app = loadApp({
     withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true,
     withIndexedDB: true,
-    seedLocalStorage: opts.seedLS || undefined,
+    seedLocalStorage: seeds,
     seedIndexedDB: opts.seedIDB || undefined,
   });
   const ctx = app.ctx;
@@ -626,7 +642,9 @@ async function main() {
   }
   {
     // idl1f: no IndexedDB at all — boot still works, localStorage-only, no crash
-    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    /* First-chat setup (9 Dec 2026): the harness seeds a name so
+       this test member is an "existing member". */
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'IdlUser' } });
     check('idl1f with no IndexedDB the app still boots and creates one identity',
       !!app.ctx.myId && !!app.ctx.myName && /^[0-9A-Z]{4}$/.test(app.ctx.UserCode.code()));
     await app.flush();

@@ -1,17 +1,23 @@
-// First-chat identity setup harness tests (9 Dec 2026).
+// First-chat identity setup harness tests (9 Dec 2026, rewritten 10 Dec 2026).
 //
 // The user request: new members join with NO username; when they
 // first try to send, a setup sheet asks them to choose a username
-// and create a password (their 4-char ID shown with them), saved
-// like a website account signup — a real <form> with username /
-// new-password autocomplete so Chrome offers to save the
-// credential. The username is saved as the display name (LS +
-// IndexedDB mirror) and published in the profile/hello; the
-// password is stored ONLY as a local SHA-256 hash (salted with the
-// device id), never sent anywhere. Settings gets an identity card
-// (username + ID + password state) with a Lock toggle (default
-// OFF); when locked, the app asks for the password on next open
-// before the identity can be used. Joining/reading stay free.
+// (their 4-char ID shown with it). The username is 4-5 characters
+// (maxlength 5 on the setup field, enforced in submitSetupForm),
+// and the setup suggestion is at most 5 characters too. That
+// username is DIFFERENT from the display name a member can change
+// afterwards in Settings ("Change my display name") — that one
+// keeps its 30-character limit and is never capped at 5. Existing
+// members' longer names stay exactly as they are.
+//
+// There is no password and no lock any more (removed 10 Dec 2026):
+// the setup sheet is username-only, nothing asks for a password,
+// and sending, exporting and copying never gate on one. A password
+// hash / lock flag stored by an older build is left untouched in
+// storage and must never lock anyone out. The optional server
+// account in Settings (for moving devices) is a separate feature
+// and stays.
+//
 // Single-ID rule: the setup attaches to the EXISTING device
 // identity and never mints a new code or device id.
 //
@@ -22,7 +28,6 @@ import { initSync } from '../signal_wasm.js';
 import * as Sig from '../signal_wasm.js';
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from '../tools/e2ee-prototype/node_modules/nostr-tools/lib/esm/index.js';
 import { webcrypto } from 'node:crypto';
-import crypto from 'node:crypto';
 
 initSync({ module: readFileSync(new URL('../signal_wasm_bg.wasm', import.meta.url)) });
 
@@ -61,12 +66,10 @@ function makeMember(opts = {}) {
   const send = async (m) => { const r = ctx.sendMessage(m); app.tick(1100); await app.flush(); await app.flush(); return r; };
   const msgWithText = (t) => (ctx.messages || []).find((m) => m && m.text === t);
   const drain = async () => { await app.flush(); await app.flush(); await app.flush(); };
-  /* Wait for a condition that depends on a real async op. WebCrypto's
-     subtle.digest runs off the fake clock and can outlast a fixed
-     number of flushes under load, which flaked lge/lgf about 1 run
-     in 6. Polls with real yields until the condition holds (or the
-     bound is hit); the caller still ticks the fake clock afterwards
-     for the app's own timers. */
+  /* Wait for a condition that depends on a real async op. Polls with
+     real yields until the condition holds (or the bound is hit); the
+     caller still ticks the fake clock afterwards for the app's own
+     timers. */
   const waitFor = async (cond, tries = 60) => {
     for (let i = 0; i < tries; i++) { if (cond()) return true; await app.flush(); }
     return cond();
@@ -74,22 +77,20 @@ function makeMember(opts = {}) {
   return { app, ctx, out, relay, send, msgWithText, drain, waitFor };
 }
 
-const PW = 'rosebud-99';
-function sha256Hex(s) { return crypto.createHash('sha256').update(s, 'utf8').digest('hex'); }
-
 async function main() {
 
-  // ---- static checks: the form + autocomplete + ID plumbing ---------
+  // ---- static checks: the form, the 5-char username, no lock -----
   check('lg0 setup form is a real <form> with a username field', tag(/<form id="setupForm"/));
   check('lg0 setup username field has autocomplete="username"', tag(/id="setupName"[^>]*autocomplete="username"/));
-  check('lg0 setup password field has autocomplete="new-password"', tag(/id="setupPass"[^>]*autocomplete="new-password"/));
-  check('lg0 sign-in form is a real <form>', tag(/<form id="signinForm"/));
-  check('lg0 sign-in username field has autocomplete="username"', tag(/id="signinUser"[^>]*autocomplete="username"/));
-  check('lg0 sign-in password field has autocomplete="current-password"', tag(/id="signinPass"[^>]*autocomplete="current-password"/));
-  check('lg0 setup sheet, sign-in screen and Settings card all have an ID element', tag(/id="setupIdCode"/) && tag(/id="signinIdCode"/) && tag(/id="settingsIdLine"/));
+  check('lg0 setup username is capped at 5 characters (maxlength="5")', tag(/id="setupName"[^>]*maxlength="5"/));
+  check('lg0 submitSetupForm enforces the 5-char username cap', tag(/function submitSetupForm[\s\S]*?slice\(0,5\)/) && tag(/setMyName\(name, 5\)/));
+  check('lg0 setup suggestion is at most 5 characters', tag(/function suggestDisplayName[\s\S]*?slice\(0,5\)/));
+  check('lg0 there is no password field in the setup sheet', !tag(/id="setupPass"/));
+  check('lg0 there is no sign-in screen anywhere', !tag(/id="signinBg"/) && !tag(/id="signinForm"/) && !tag(/function showSignin/) && !tag(/function submitSigninForm/));
+  check('lg0 there is no identity lock anywhere (no toggle, no lock flag, no lock gate)', !tag(/id="settingsIdLockBtn"/) && !tag(/identityLocked/) && !tag(/function lockIsOn/) && !tag(/function hashPassword/));
+  check('lg0 setup sheet and Settings card both have an ID element', tag(/id="setupIdCode"/) && tag(/id="settingsIdLine"/));
   check('lg0 setup submit button is a submit button labelled Save & send', tag(/type="submit"[^>]*>Save &amp; send</));
-  check('lg0 setup sheet hashes the password before saving (SHA-256 via crypto.subtle)', tag(/function hashPassword/) && tag(/crypto\.subtle\.digest\('SHA-256'/));
-  check('lg0 setup sheet stores only the hash (LS_PW_HASH) and never the password', tag(/LS_PW_HASH\s*=\s*'gc_pw_hash'/) && tag(/function setPwHash/));
+  check('lg0 the display-name change in Settings is NOT capped at 5 (maxlength="30")', tag(/id="myNameInput"[^>]*maxlength="30"/));
   check('lg0 the profile carries only id/name/code/country/photo (no password field)', tag(/id:myId, name:myName, code:UserCode\.code\(\)/));
 
   // ---- (a) a new profile has no adopted name at join --------------
@@ -109,28 +110,34 @@ async function main() {
   check('lgb first send sends nothing (no publish)', A.out.length === outBefore);
   check('lgb first send sends nothing (no message stored)', (A.ctx.messages || []).length === msgsBefore);
   check('lgb first send leaves the gated promise pending until the user answers', typeof gated.then === 'function');
-  check('lgb setup sheet pre-fills a suggested username', (A.ctx.$('setupName').value || '').length > 0);
+  const sug = A.ctx.$('setupName').value || '';
+  check('lgb setup sheet pre-fills a suggested username of at most 5 characters', sug.length > 0 && sug.length <= 5);
   check('lgb setup sheet shows the member ID', A.ctx.$('setupIdCode').textContent === codeA);
 
-  // ---- (c) saving adopts the name, stores the hash, sends --------
-  A.ctx.$('setupName').value = 'ChosenName';
-  A.ctx.$('setupPass').value = PW;
+  // ---- (c) saving adopts the name and sends the queued message ----
+  A.ctx.$('setupName').value = 'Kiran';
   A.ctx.$('setupForm').dispatch('submit', { preventDefault: function() {} });
-  await A.waitFor(() => !!A.app.ls('gc_pw_hash'));   /* the async hash must land before the checks below */
   A.app.tick(1100); await A.drain();
-  A.app.tick(1100); await A.drain();   /* the queued send is flushed after the async hash; its publish timer needs a tick after that */
-  const storedHash = A.app.ls('gc_pw_hash');
-  const expectedHash = sha256Hex(idA + ':' + PW);
-  check('lgc saving adopts the chosen name in memory', A.ctx.myName === 'ChosenName');
-  check('lgc saving stores the name in localStorage (same store as renames)', A.app.ls('gc_display_name') === 'ChosenName');
-  check('lgc saving stores a 64-hex SHA-256 hash of device id + password', typeof storedHash === 'string' && /^[0-9a-f]{64}$/.test(storedHash) && storedHash === expectedHash);
+  A.app.tick(1100); await A.drain();   /* the queued send is flushed after the save; its publish timer needs a tick after that */
+  check('lgc saving adopts the chosen name in memory', A.ctx.myName === 'Kiran');
+  check('lgc saving stores the name in localStorage (same store as renames)', A.app.ls('gc_display_name') === 'Kiran');
   check('lgc saving closes the setup sheet', !A.ctx.$('setupSheetBg').classList.contains('open'));
-  check('lgc saving publishes the adopted name in the profile', A.out.some((e) => e.obj && e.obj.name === 'ChosenName' && e.obj.id === idA));
-  check('lgc saving publishes the code with the name in the profile', A.out.some((e) => e.obj && e.obj.name === 'ChosenName' && e.obj.code === codeA));
+  check('lgc saving publishes the adopted name in the profile', A.out.some((e) => e.obj && e.obj.name === 'Kiran' && e.obj.id === idA));
+  check('lgc saving publishes the code with the name in the profile', A.out.some((e) => e.obj && e.obj.name === 'Kiran' && e.obj.code === codeA));
   check('lgc saving sends the queued message after the setup', !!A.msgWithText('first hello'));
-  check('lgc the plaintext password never appears in any published payload', !JSON.stringify(A.out).includes(PW) && !JSON.stringify(A.relay.events).includes(PW));
-  check('lgc the plaintext password never appears in any stored value', !JSON.stringify(A.app.lsDump()).includes(PW));
-  check('lgc the plaintext password never appears in the profile payload', !JSON.stringify(A.out.filter((e) => e.obj && e.obj.name === 'ChosenName')).includes(PW));
+  check('lgc saving stores no password hash (there is no password any more)', A.app.ls('gc_pw_hash') == null);
+
+  // ---- (c2) a username over 5 characters is capped at 5 ----------
+  const C2 = makeMember();
+  await C2.drain();
+  C2.ctx.sendMessage({ type: 'text', text: 'long name hello' });
+  C2.app.tick(1100); await C2.drain();
+  C2.ctx.$('setupName').value = 'TooLongName';
+  C2.ctx.$('setupForm').dispatch('submit', { preventDefault: function() {} });
+  C2.app.tick(1100); await C2.drain();
+  C2.app.tick(1100); await C2.drain();
+  check('lgc a username over 5 chars is capped to 5 in setup', C2.ctx.myName === 'TooLo' && C2.ctx.myName.length === 5);
+  check('lgc the capped name still sends the queued message', !!C2.msgWithText('long name hello'));
 
   // ---- (d) cancel saves nothing, sends nothing, prompts again -----
   const B = makeMember();
@@ -141,80 +148,66 @@ async function main() {
   B.app.tick(1100); await B.drain();
   check('lgd cancel: the setup sheet opens for a fresh member', B.ctx.$('setupSheetBg').classList.contains('open'));
   B.ctx.$('setupName').value = 'ShouldNotSave';
-  B.ctx.$('setupPass').value = PW;
   B.ctx.$('setupCancelBtn').dispatch('click');
   await B.drain();
   check('lgd cancel closes the sheet', !B.ctx.$('setupSheetBg').classList.contains('open'));
   check('lgd cancel saves no name', B.ctx.myName === '' && B.app.ls('gc_display_name') == null);
-  check('lgd cancel stores no password hash', B.app.ls('gc_pw_hash') == null);
   check('lgd cancel sends nothing', !B.msgWithText('cancelled hello') && B.out.length === outB);
   B.ctx.sendMessage({ type: 'text', text: 'second try' });
   B.app.tick(1100); await B.drain();
   check('lgd cancel: the next send prompts again', B.ctx.$('setupSheetBg').classList.contains('open'));
   check('lgd cancel: the member still has the same code + device id', B.ctx.UserCode.code() === codeB && B.ctx.myId === idB);
 
-  // ---- (e) the ID is shown with username + password everywhere -----
+  // ---- (e) the ID is shown with the username; display name is not capped at 5 ----
   const E = makeMember();
   await E.drain();
   const codeE = E.ctx.UserCode.code();
   E.ctx.sendMessage({ type: 'text', text: 'id check' });
   E.app.tick(1100); await E.drain();
-  check('lge setup sheet shows the ID with the username + password', E.ctx.$('setupIdCode').textContent === codeE && codeE.length >= 4);
-  E.ctx.$('setupName').value = 'IdPerson';
-  E.ctx.$('setupPass').value = PW;
+  check('lge setup sheet shows the ID with the username', E.ctx.$('setupIdCode').textContent === codeE && codeE.length >= 4);
+  E.ctx.$('setupName').value = 'IdPer';
   E.ctx.$('setupForm').dispatch('submit', { preventDefault: function() {} });
-  await E.waitFor(() => !E.ctx.$('setupSheetBg').classList.contains('open'));   /* the sheet closes only after the async hash + save */
+  await E.waitFor(() => !E.ctx.$('setupSheetBg').classList.contains('open'));
   E.app.tick(1100); await E.drain();
   E.app.tick(1100); await E.drain();
   E.ctx.renderSettings();
   const idLine = String(E.ctx.$('settingsIdLine').textContent || '');
-  check('lge Settings identity card shows the username', idLine.indexOf('IdPerson') !== -1);
+  check('lge Settings identity card shows the username', idLine.indexOf('IdPer') !== -1);
   check('lge Settings identity card shows the ID', idLine.indexOf(codeE) !== -1);
-  check('lge Settings identity card shows the password is set', String(E.ctx.$('settingsIdPwState').textContent || '') === 'Set on this device');
+  check('lge Settings identity card has no password state and no lock button', !tag(/id="settingsIdPwState"/) && !tag(/id="settingsIdLockBtn"/));
+  // The display name changed afterwards in Settings is a different,
+  // longer name — it is NOT capped at 5.
+  E.ctx.openMyName();
+  await E.drain();
+  E.ctx.$('myNameInput').value = 'A Very Long Display Name';
+  E.ctx.$('myNameSaveBtn').dispatch('click');
+  await E.drain();
+  check('lge the display-name change in Settings is not capped at 5', E.ctx.myName === 'A Very Long Display Name' && E.ctx.myName.length > 5);
 
-  // ---- (f) the lock, when on, blocks the identity until the correct password ----
+  // ---- (f) legacy lock data from an older build locks nobody out ---
   const seedF = {
-    gc_display_name: 'LockedUser',
+    gc_display_name: 'OldLock',
     gc_uid: 'u_locktest1',
     gc_user_code_v1: JSON.stringify({ seq: 1, code: '1NTP', provisional: false }),
-    gc_pw_hash: sha256Hex('u_locktest1:secret123'),
+    gc_pw_hash: 'a'.repeat(64),
     gc_id_lock: '1',
   };
   const F = makeMember({ seedLocalStorage: seedF });
   await F.drain();
-  check('lgf lock on: the sign-in screen shows on open', F.ctx.$('signinBg').classList.contains('open'));
-  check('lgf lock on: the sign-in screen prefills the username', F.ctx.$('signinUser').value === 'LockedUser');
-  check('lgf lock on: the sign-in screen shows the ID', F.ctx.$('signinIdCode').textContent === '1NTP');
-  check('lgf lock on: the identity is locked until a password is given', F.ctx.identityLocked === true);
-  // A send while locked asks to sign in and sends nothing.
-  F.ctx.sendMessage({ type: 'text', text: 'locked hello' });
-  F.app.tick(1100); await F.drain();
-  check('lgf lock on: a send while locked sends nothing', !F.msgWithText('locked hello'));
-  // A wrong password is rejected and the identity stays locked.
-  F.ctx.$('signinPass').value = 'wrong-password';
-  F.ctx.$('signinForm').dispatch('submit', { preventDefault: function() {} });
-  await F.waitFor(() => (F.ctx.$('signinError').textContent || '').length > 0);   /* the error shows only after the async hash */
+  check('lgf legacy lock data: there is no sign-in function to call', typeof F.ctx.showSignin === 'undefined');
+  check('lgf legacy lock data: the stored hash and lock flag are left untouched', F.app.ls('gc_pw_hash') === 'a'.repeat(64) && F.app.ls('gc_id_lock') === '1');
+  const rF = F.send({ type: 'text', text: 'legacy lock hello' });
+  await rF;
+  check('lgf legacy lock data: sending works immediately, nothing gates it', !!F.msgWithText('legacy lock hello') && !F.ctx.$('setupSheetBg').classList.contains('open'));
+  // Export and copy work with legacy lock data in storage: the
+  // handler runs (E2EE is not booted in this minimal harness, so it
+  // reports that) instead of gating on a lock that no longer exists.
+  F.ctx.$('settingsIdentityExportBtn').dispatch('click');
   await F.drain();
-  check('lgf lock on: a wrong password is rejected', F.ctx.identityLocked === true && F.ctx.$('signinBg').classList.contains('open'));
-  check('lgf lock on: a wrong password shows an error', (F.ctx.$('signinError').textContent || '').length > 0);
-  check('lgf lock on: a wrong password still sends nothing', !F.msgWithText('locked hello'));
-  // The right password signs in — and the queued send then goes out.
-  F.ctx.$('signinPass').value = 'secret123';
-  F.ctx.$('signinForm').dispatch('submit', { preventDefault: function() {} });
-  await F.waitFor(() => F.ctx.identityLocked === false);   /* unlock happens only after the async hash matches */
-  F.app.tick(1100); await F.drain();
-  F.app.tick(1100); await F.drain();
-  check('lgf lock on: the correct password signs in', F.ctx.identityLocked === false && !F.ctx.$('signinBg').classList.contains('open'));
-  check('lgf lock on: the queued send goes out after signing in', !!F.msgWithText('locked hello'));
-
-  // Browse without signing in: reading stays free, identity stays locked.
-  const G = makeMember({ seedLocalStorage: seedF });
-  await G.drain();
-  G.ctx.$('signinBrowseBtn').dispatch('click');
-  await G.drain();
-  check('lgf browse without signing in closes the screen', !G.ctx.$('signinBg').classList.contains('open'));
-  check('lgf browse without signing in leaves the identity locked', G.ctx.identityLocked === true);
-  check('lgf browse without signing in still allows reading (messages list exists)', Array.isArray(G.ctx.messages));
+  check('lgf legacy lock data: exporting the identity is not gated by a lock (the handler runs, no sign-in)', (F.ctx.$('toast').textContent || '').indexOf('Encryption is still starting') !== -1);
+  F.ctx.$('settingsIdentityCopyBtn').dispatch('click');
+  await F.drain();
+  check('lgf legacy lock data: copying the identity is not gated by a lock (the handler runs, no sign-in)', (F.ctx.$('toast').textContent || '').indexOf('Encryption is still starting') !== -1);
 
   // ---- (g) existing members with a name are never prompted --------
   const H = makeMember({ seedLocalStorage: { gc_display_name: 'OldHand', gc_uid: 'u_oldhand1', gc_user_code_v1: JSON.stringify({ seq: 1, code: '1NTP', provisional: false }) } });
@@ -226,34 +219,29 @@ async function main() {
   check('lgg existing member sends immediately', !!H.msgWithText('no prompt needed'));
   check('lgg existing member keeps the same code', H.ctx.UserCode.code() === '1NTP');
 
+  // ---- (g2) an existing long name is never truncated --------------
+  const H2 = makeMember({ seedLocalStorage: { gc_display_name: 'A Very Long Existing Name', gc_uid: 'u_longname1', gc_user_code_v1: JSON.stringify({ seq: 1, code: '1NTP', provisional: false }) } });
+  await H2.drain();
+  check('lgg an existing name longer than 5 stays exactly as it is', H2.ctx.myName === 'A Very Long Existing Name');
+  const rH2 = H2.send({ type: 'text', text: 'long name still works' });
+  await rH2;
+  check('lgg an existing long name still sends without a prompt', !!H2.msgWithText('long name still works') && H2.ctx.myName === 'A Very Long Existing Name');
+
   // ---- (h) the setup never mints a new code/device id ------------
   const I = makeMember();
   await I.drain();
   const codeI = I.ctx.UserCode.code(), seqI = I.ctx.UserCode.seq(), idI = I.ctx.myId;
   I.ctx.sendMessage({ type: 'text', text: 'keep my id' });
   I.app.tick(1100); await I.drain();
-  I.ctx.$('setupName').value = 'SameId';
-  I.ctx.$('setupPass').value = PW;
+  I.ctx.$('setupName').value = 'SameI';
   I.ctx.$('setupForm').dispatch('submit', { preventDefault: function() {} });
-  await I.waitFor(() => !I.ctx.$('setupSheetBg').classList.contains('open'));   /* the sheet closes only after the async hash + save */
+  await I.waitFor(() => !I.ctx.$('setupSheetBg').classList.contains('open'));
   I.app.tick(1100); await I.drain();
   I.app.tick(1100); await I.drain();
   check('lgh setup keeps the same device id', I.ctx.myId === idI);
   check('lgh setup keeps the same code', I.ctx.UserCode.code() === codeI);
   check('lgh setup keeps the same code sequence', I.ctx.UserCode.seq() === seqI);
   check('lgh setup keeps the same code in localStorage', String(I.app.ls('gc_user_code_v1') || '').includes(codeI));
-
-  // ---- lock toggle in Settings ------------------------------------
-  const J = makeMember({ seedLocalStorage: { gc_display_name: 'ToggleUser', gc_uid: 'u_toggle1', gc_user_code_v1: JSON.stringify({ seq: 1, code: '1NTP', provisional: false }), gc_pw_hash: sha256Hex('u_toggle1:pw-1') } });
-  await J.drain();
-  J.ctx.renderSettings();
-  check('lgj lock toggle starts off by default', String(J.ctx.$('settingsIdLockBtn').textContent || '') === 'Off');
-  J.ctx.$('settingsIdLockBtn').dispatch('click');
-  await J.drain();
-  check('lgj lock toggle turns the lock on', J.app.ls('gc_id_lock') === '1' && String(J.ctx.$('settingsIdLockBtn').textContent || '') === 'On');
-  J.ctx.$('settingsIdLockBtn').dispatch('click');
-  await J.drain();
-  check('lgj lock toggle turns the lock back off', J.app.ls('gc_id_lock') === '0' && String(J.ctx.$('settingsIdLockBtn').textContent || '') === 'Off');
 }
 
 main().then(() => {

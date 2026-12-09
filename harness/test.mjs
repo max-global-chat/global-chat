@@ -47,7 +47,11 @@ function pendingUpload(ctx, id, file) {
   return m;
 }
 
-const app = loadApp();
+/* First-chat setup (9 Dec 2026): a fresh member has no name and
+   cannot send until they pick one — the harness seeds a name so
+   this test member is an "existing member". The setup sheet itself
+   is covered by test-login. */
+const app = loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
 const ctx = app.ctx;
 
 async function main() {
@@ -592,7 +596,7 @@ async function main() {
   const uids = new Set(); for (let i = 0; i < 100; i++) uids.add(ctx.uid());
   check('u3 uid unique across 100 calls', uids.size === 100);
   check('u4 mediaTypeOf detects video/audio', ctx.mediaTypeOf({ fileType: 'video/mp4' }) === 'video' && ctx.mediaTypeOf({ fileName: 'song.mp3' }) === 'audio' && ctx.mediaTypeOf({ fileName: 'doc.pdf' }) === '');
-  const sendApp = loadApp();
+  const sendApp = loadApp({ seedLocalStorage: { gc_display_name: 'SendUser' } });
   const sendCtx = sendApp.ctx;
   sendCtx.$('msgInput').value = 'x'.repeat(5000);
   sendCtx.sendText();

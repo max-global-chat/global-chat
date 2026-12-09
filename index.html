@@ -1984,6 +1984,165 @@ var BROKERS = [
    E2EE-encrypted, so it is consistent with the existing design,
    and if it dies the 3-broker cycle is unchanged. */
 var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.damus.io', 'wss://relay.snort.social', 'wss://relay.nos.social', 'wss://nostr.mom', 'wss://offchain.pub'];
+/* ---- Same-origin transport list (resilience #4, 9 Dec 2026) ----
+   Relays churn constantly (one run: primal down then up, damus
+   flaky, oxtr flaky) — a data file lets the list adapt without an
+   app redeploy. A probe job (see tools/probe-transports/) tests
+   every relay and broker directly and writes transports.json next
+   to the site; the app loads it at boot (same origin, so no CORS)
+   and merges it with the hardcoded lists above, which stay as the
+   fallback. The JSON can add a newly-working endpoint and mark a
+   known-down one down, but it can never disconnect anything
+   already working (local reality wins over a probe run elsewhere),
+   and if the file is missing, stale (> 24 h), corrupt, or the
+   fetch fails, the hardcoded lists are used exactly as before.
+   The file is fetched with cache:'no-store' and is not in the
+   service-worker shell list, so a probe refresh reaches clients
+   on their next load instead of serving a stale cached copy.
+   Never depends on nostr.watch (its API 502'd at check time). */
+var TRANSPORT_LIST_URL='transports.json';
+var TRANSPORT_LIST_MAX_AGE_MS=24*60*60*1000;   /* a list older than a day is ignored */
+var TRANSPORT_LIST_BOOT_WAIT_MS=1500;          /* boot waits at most this long for the list */
+var TRANSPORT_LIST_FETCH_TIMEOUT_MS=5000;
+var TRANSPORT_LIST_MAX_RELAYS=12;              /* cap on merged relays (hardcoded 7 + new) */
+var TRANSPORT_LIST_MAX_BROKERS=8;              /* cap on merged brokers (hardcoded 4 + new) */
+var transportListLoaded=false;   /* true once a valid list has been applied this session */
+var transportListPromise=null;
+function isTransportUrl(u){
+  return typeof u==='string' && /^wss:\/\/[A-Za-z0-9.\-:]+(\/\S*)?$/.test(u);
+}
+/* Validate + merge a transports.json body against the hardcoded
+   lists. Returns {relays:[urls], brokers:[{name,url}]} or null
+   when the file is unusable (wrong version, missing fields, stale,
+   from the future, or a list that would leave no relay/broker at
+   all). Hardcoded order is preserved; JSON-down entries are
+   removed; JSON-healthy/degraded entries not already listed are
+   appended (capped). A JSON entry with an unknown status is
+   ignored unless it is already hardcoded (it stays). */
+function mergeTransportList(data){
+  try{
+    if(!data || typeof data!=='object' || data.version!==1) return null;
+    var now=Date.now();
+    if(typeof data.checkedAt!=='number' || !isFinite(data.checkedAt)) return null;
+    if(data.checkedAt>now+60000) return null;   /* from the future: clock skew or a bad file */
+    if(now-data.checkedAt>TRANSPORT_LIST_MAX_AGE_MS) return null;
+    if(!Array.isArray(data.relays) || !Array.isArray(data.brokers)) return null;
+    var i, e, u, relays=[], brokers=[], downRelays={}, downBrokers={};
+    for(i=0;i<data.relays.length;i++){
+      e=data.relays[i];
+      if(e && isTransportUrl(e.url) && e.status==='down') downRelays[e.url]=true;
+    }
+    for(i=0;i<NOSTR_RELAYS.length;i++){ u=NOSTR_RELAYS[i]; if(!downRelays[u]) relays.push(u); }
+    for(i=0;i<data.relays.length;i++){
+      e=data.relays[i];
+      if(!e || !isTransportUrl(e.url)) continue;
+      if(e.status!=='healthy' && e.status!=='degraded') continue;
+      if(relays.indexOf(e.url)>=0) continue;
+      if(relays.length>=TRANSPORT_LIST_MAX_RELAYS) break;
+      relays.push(e.url);
+    }
+    if(!relays.length) return null;
+    var byUrl={};
+    BROKERS.forEach(function(b){ byUrl[b.url]=b; });
+    for(i=0;i<data.brokers.length;i++){
+      e=data.brokers[i];
+      if(e && isTransportUrl(e.url) && e.status==='down') downBrokers[e.url]=true;
+    }
+    BROKERS.forEach(function(b){ if(!downBrokers[b.url]) brokers.push(b); });
+    for(i=0;i<data.brokers.length;i++){
+      e=data.brokers[i];
+      if(!e || !isTransportUrl(e.url)) continue;
+      if(e.status!=='healthy' && e.status!=='degraded') continue;
+      if(byUrl[e.url]) continue;
+      if(brokers.length>=TRANSPORT_LIST_MAX_BROKERS) break;
+      var nm=(typeof e.name==='string' && e.name.trim()) ? e.name.trim().slice(0,24) : e.url.replace(/^wss:\/\//,'').split(/[/:]/)[0];
+      brokers.push({name:nm, url:e.url});
+    }
+    if(!brokers.length) return null;
+    return {relays:relays, brokers:brokers};
+  }catch(err){ return null; }
+}
+/* Apply a validated list: mutate NOSTR_RELAYS / BROKERS in place
+   so every existing reader (connect, health check, publish,
+   counts) sees the merged list with no call-site change. Clamps
+   brokerIndex so the MQTT cycle never reads past the new list.
+   If the pool already exists, subscribe any relay the merge added
+   (the 30 s health check would do it anyway). A relay/broker the
+   merge removed is left alone while connected — the health and
+   scoring systems already treat a dead endpoint as down, and
+   tearing down a live socket on a probe's say-so would be worse. */
+function applyTransportList(data){
+  var m=null;
+  try{ m=mergeTransportList(data); }catch(e){ m=null; }
+  if(!m) return false;
+  try{
+    NOSTR_RELAYS.length=0; m.relays.forEach(function(r){ NOSTR_RELAYS.push(r); });
+    BROKERS.length=0; m.brokers.forEach(function(b){ BROKERS.push(b); });
+    if(typeof brokerIndex==='number' && brokerIndex>=BROKERS.length) brokerIndex=0;
+    transportListLoaded=true;
+    if(typeof nostrPool!=='undefined' && nostrPool){
+      NOSTR_RELAYS.forEach(function(url){
+        if(!nostrSubs[url]){ try{ nostrSubscribeRelay(url); }catch(e){} }
+      });
+    }
+    return true;
+  }catch(e){ return false; }
+}
+/* Fetch transports.json once per session (same-origin, no-store,
+   5 s timeout). Any failure — no fetch here, network error, bad
+   status, unparseable body, invalid/stale content — resolves
+   false and the hardcoded lists stand; nothing is ever surfaced
+   to the user. */
+function loadTransportList(){
+  if(transportListPromise) return transportListPromise;
+  transportListPromise=new Promise(function(resolve){
+    var done=false;
+    function finish(v){ if(done) return; done=true; resolve(v); }
+    if(typeof fetch!=='function'){ finish(false); return; }
+    var timer=null;
+    try{ timer=setTimeout(function(){ finish(false); }, TRANSPORT_LIST_FETCH_TIMEOUT_MS); }catch(e){}
+    var p=null;
+    try{ p=fetch(TRANSPORT_LIST_URL, {cache:'no-store'}); }catch(e){ finish(false); return; }
+    if(!p || typeof p.then!=='function'){ finish(false); return; }
+    p.then(function(resp){
+      if(!resp || !resp.ok){ finish(false); return; }
+      var t=null;
+      try{ t=resp.json(); }catch(e){ finish(false); return; }
+      if(!t || typeof t.then!=='function'){ finish(false); return; }
+      t.then(function(data){
+        var ok=false;
+        try{ ok=applyTransportList(data); }catch(e){ ok=false; }
+        finish(ok);
+      }, function(){ finish(false); });
+    }, function(){ finish(false); });
+  });
+  return transportListPromise;
+}
+loadTransportList();   /* start at parse time, so the list is usually in hand before boot connects */
+/* Boot waits briefly for the transport list so the first connect
+   already uses the merged list; if the list is slow or missing,
+   boot proceeds on the hardcoded list — never blocked. Called
+   from the two places that used to call connect()+nostrConnect()
+   directly (boot and resolveIdentity); runs once. */
+var transportConnectStarted=false;
+function connectTransports(){
+  if(transportConnectStarted) return;
+  transportConnectStarted=true;
+  var started=false;
+  function go(){
+    if(started) return; started=true;
+    try{ connect(); }catch(e){}
+    try{ nostrConnect(); }catch(e){}
+  }
+  var p=null;
+  try{ p=loadTransportList(); }catch(e){ p=null; }
+  if(!p || typeof p.then!=='function'){ go(); return; }
+  var timer=null;
+  try{
+    timer=setTimeout(function(){ go(); }, TRANSPORT_LIST_BOOT_WAIT_MS);
+    p.then(function(){ if(timer){ try{ clearTimeout(timer); }catch(e){} } go(); }, function(){ if(timer){ try{ clearTimeout(timer); }catch(e){} } go(); });
+  }catch(e){ go(); }
+}
 var NOSTR_MAX = 100000;  /* relays reject events over ~100KB (measured: 100KB accepted, 200KB rejected); media that cannot fit is sent as a file offer instead */
 var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nostr chunks when the receiver taps Download — this works even when WebRTC/ICE cannot connect at all (both peers behind proxies/NATs, STUN-only, no TURN), which is exactly what the live tests showed: the offer arrived, but every Download sat on "Waiting for sender…" forever because the WebRTC data channel never opened */
 var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, safely under the ~100 KB relay event limit */
@@ -5637,8 +5796,7 @@ function resolveIdentity(){
            restored name/code replace the blank placeholders. */
         try{ if(typeof UserCode!=='undefined' && UserCode) UserCode.boot(); }catch(e){}
         try{ if(typeof detectCountry==='function') detectCountry(); }catch(e){}
-        try{ if(typeof nostrConnect==='function') nostrConnect(); }catch(e){}
-        try{ if(typeof connect==='function') connect(); }catch(e){}
+        try{ if(typeof connectTransports==='function') connectTransports(); }catch(e){}
         try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
         try{ if(typeof renderAll==='function') renderAll(); }catch(e){}
         try{ if(typeof renderHomeList==='function' && typeof currentView!=='undefined' && currentView==='home') renderHomeList(); }catch(e){}
@@ -9666,6 +9824,13 @@ function connectToBroker(index){
   if(typeof mqtt==='undefined'){
     setConn(false, 'Could not load chat network',
       'Chat network failed to load — check your connection & reload the page.');
+    /* The connect entry point is now deferred behind the transport
+       list (see connectTransports), so this can run AFTER Nostr went
+       live — a failed MQTT library load must not clobber the live
+       Nostr header. refreshStatus() restores it when Nostr is live
+       and leaves this text alone when nothing is live (same pattern
+       as the branch below). */
+    refreshStatus();
     return;
   }
   setConn(false, 'Connecting…', 'Connecting to '+BROKERS[index].name+' ('+brokerLabel(index)+')…');
@@ -18997,7 +19162,7 @@ else showHome();
    connect — connect() would publish presence under a blank id and
    nostrConnect() would mint a fresh Nostr key. resolveIdentity()
    connects once the identity is restored-or-minted. */
-if(!identityPending){ connect(); nostrConnect(); }
+if(!identityPending){ connectTransports(); }
 /* E2EE: the WASM loader below (a <script type="module"> at the end of
    <body>) sets window.E2EE_WASM and dispatches 'e2ee-wasm-ready' when
    the Signal module has loaded; boot here if it already did, and

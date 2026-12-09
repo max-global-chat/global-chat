@@ -495,6 +495,14 @@
   /* Profile modal: a large circular DP, name, code + flag, and the
      public-key fingerprint line (only when the key is known). */
   #profileAvatar .avatar, #profileAvatar .avatar-img{width:96px; height:96px; font-size:38px;}
+  #profileAvatar{cursor:pointer;}
+  /* Full-screen DP viewer — dark backdrop, the picture large and
+     centred, name below. Tap anywhere to close. */
+  .dp-viewer{position:fixed; inset:0; z-index:999; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; cursor:pointer;}
+  .dp-viewer .dp-big-wrap{width:min(78vw, 320px); height:min(78vw, 320px);}
+  .dp-viewer .dp-big-wrap .avatar, .dp-viewer .dp-big-wrap .avatar-img{width:100%; height:100%; font-size:110px; border-radius:50%; object-fit:cover;}
+  .dp-viewer .dp-name{color:#fff; font-size:18px; font-weight:600; text-align:center; max-width:90vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .dp-close{position:absolute; top:14px; right:16px; background:none; border:none; color:#fff; font-size:34px; line-height:1; cursor:pointer; padding:8px;}
   #profileName{text-align:center; margin:8px 0 0;}
   #profileCodeLine{text-align:center;}
   #profileFpLine{text-align:center; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
@@ -1233,6 +1241,15 @@
       </div>
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
+      <label>Permissions — ask the browser for what the app needs</label>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <span class="small" style="margin:0; flex:1 1 auto;" id="permNotifState">Notifications: not turned on yet</span>
+        <button class="btn ghost" id="permNotifBtn" type="button">Allow notifications</button>
+      </div>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <span class="small" style="margin:0; flex:1 1 auto;" id="permLocState">Location: used only when you share your location in a chat</span>
+        <button class="btn ghost" id="permLocBtn" type="button">Allow location</button>
+      </div>
       <label>Mute this chat — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Muted chats never notify you, but their messages still arrive normally</span>
@@ -1520,6 +1537,14 @@
         <button class="btn ghost" id="profileCloseBtn" type="button">Close</button>
       </div>
     </div>
+  </div>
+
+  <!-- Full-screen profile picture viewer (WhatsApp-style: tap a DP to
+       see it large). Tap anywhere, or the ×, to close. -->
+  <div id="dpViewer" class="dp-viewer" style="display:none" role="dialog" aria-label="Profile picture">
+    <button class="dp-close" id="dpViewerClose" type="button" aria-label="Close">×</button>
+    <div class="dp-big-wrap"><span id="dpViewerAvatar"></span></div>
+    <div class="dp-name" id="dpViewerName"></div>
   </div>
 
 
@@ -5168,6 +5193,22 @@ function closeProfileModal(){
   var bg=$('profileModalBg'); if(bg) bg.classList.remove('open');
 }
 $('profileCloseBtn').addEventListener('click', closeProfileModal);
+/* Full-screen DP viewer (WhatsApp-style): tap the profile picture in
+   the profile card to see it large. Reads the current profile from
+   the DOM — the photo if there is one, else the initials avatar. */
+function openDpViewer(){
+  var nameEl=$('profileName'); var name=nameEl ? nameEl.textContent : '';
+  var av=$('profileAvatar'); var big=$('dpViewerAvatar');
+  /* Copy the avatar markup itself (photo <img> or initials <span>) —
+     the viewer CSS scales it to full size. */
+  if(big && av) big.innerHTML=av.innerHTML||'';
+  var nm=$('dpViewerName'); if(nm) nm.textContent=name;
+  var v=$('dpViewer'); if(v) v.style.display='flex';
+}
+function closeDpViewer(){ var v=$('dpViewer'); if(v) v.style.display='none'; }
+$('profileAvatar').addEventListener('click', openDpViewer);
+$('dpViewer').addEventListener('click', closeDpViewer);
+$('dpViewerClose').addEventListener('click', function(e){ e.stopPropagation(); closeDpViewer(); });
 $('profileMsgBtn').addEventListener('click', function(){
   var pub=profilePeerPub||'';
   if(!pub){ showToast('Chat link not known yet — they need to be online once with the current app, or share their chat link.'); return; }
@@ -14304,6 +14345,40 @@ $('notifToggleBtn').addEventListener('click', function(){
   if(Notif.permission()==='default'){ Notif.requestPermission(); return; }   /* B-3: asking grants AND enables (see requestPermission) */
   Notif.setEnabled(!notifPrefs.enabled);
 });
+/* ---- Permissions section (Settings) — the app asks the browser
+   directly for what it needs, instead of leaving it to chance.
+   Notifications: the same browser prompt as the toggle. Location:
+   there is no install-time location permission on the web — the
+   browser only asks when a site actually reads the location, so
+   this button reads it once (and sends nothing) to trigger the
+   real browser prompt; sharing a location later then just works. */
+function renderPermSection(){
+  var ns=$('permNotifState'); var nb=$('permNotifBtn');
+  if(ns && nb){
+    var p=Notif.permission();
+    if(p==='granted'){ ns.textContent='Notifications: allowed'; nb.textContent='Allowed'; nb.disabled=true; }
+    else if(p==='denied'){ ns.textContent='Notifications: blocked — turn them on in your browser\u2019s site settings'; nb.textContent='Allow notifications'; nb.disabled=true; }
+    else { ns.textContent='Notifications: not turned on yet'; nb.textContent='Allow notifications'; nb.disabled=false; }
+  }
+  var ls=$('permLocState'); var lb=$('permLocBtn');
+  if(ls && lb){
+    var loc=''; try{ loc=localStorage.getItem('gc_loc_perm')||''; }catch(e){}
+    if(loc==='granted'){ ls.textContent='Location: allowed — you can share it from the attach menu'; lb.textContent='Allowed'; lb.disabled=true; }
+    else if(loc==='denied'){ ls.textContent='Location: blocked — turn it on in your browser\u2019s site settings to share it'; lb.textContent='Allow location'; lb.disabled=false; }
+    else { ls.textContent='Location: used only when you share your location in a chat'; lb.textContent='Allow location'; lb.disabled=false; }
+  }
+}
+$('permNotifBtn').addEventListener('click', function(){ Notif.requestPermission(); });
+$('permLocBtn').addEventListener('click', function(){
+  if(typeof navigator==='undefined' || !navigator.geolocation){ showToast('Location is not available on this device.'); return; }
+  navigator.geolocation.getCurrentPosition(function(){
+    try{ localStorage.setItem('gc_loc_perm','granted'); }catch(e){}
+    renderPermSection(); showToast('Location allowed — you can share it from the attach menu.');
+  }, function(){
+    try{ localStorage.setItem('gc_loc_perm','denied'); }catch(e){}
+    renderPermSection(); showToast('Location was not allowed — you can still chat without it.');
+  }, {timeout:10000, maximumAge:60000});
+});
 /* ---- Layer 2: Web Push (closed-app wake-ups, no server) ---- */
 /* Shared validation + insert for one learned push subscription,
    used by both stores (the per-room store and the default-room
@@ -16004,6 +16079,7 @@ function openMeta(page){
   renderAddPeople();       /* invite link + invite a seen member by DM */
   renderE2EESection();   /* encryption state line only */
   renderNotifSection();   /* per-device notifications toggle + permission state */
+  renderPermSection();    /* Permissions section: notifications + location */
   renderMemberList();      /* lazy member directory + search (multi-group) */
   renderGroupCapNote();    /* 5,000-member cap: live count / Full / Almost full */
   renderHeader();

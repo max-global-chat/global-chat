@@ -633,16 +633,26 @@ async function main() {
   const upMsg4 = pendingUpload(ctx, 'up5', upFile4);
   ctx.uploadHostedVideo(upMsg4);
   await app.flush();
-  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, JSON.stringify({ url: 'https://evil.example.com/x.mp4', sha256: '00' }));
-  await app.flush();
+  // The uploader tries the Blossom servers in order (first success
+  // wins), so a bad answer from one server is not a failure yet —
+  // answer all three badly before the upload fails. No bad
+  // descriptor is ever accepted as a success.
+  for (let s = 0; s < 3; s++) {
+    await app.flush();
+    app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, JSON.stringify({ url: 'https://evil.example.com/x.mp4', sha256: '00' }));
+    await app.flush();
+  }
   check('p5 upload rejects wrong-host URL', upMsg4.uploadState === 'failed');
 
   const upFile5 = fakeFile();
   const upMsg5 = pendingUpload(ctx, 'up6', upFile5);
   ctx.uploadHostedVideo(upMsg5);
   await app.flush();
-  app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, JSON.stringify({ url: 'https://blossom.primal.net/' + 'f'.repeat(64) + '.mp4', sha256: 'f'.repeat(64) }));
-  await app.flush();
+  for (let s = 0; s < 3; s++) {
+    await app.flush();
+    app.FakeXHR.instances[app.FakeXHR.instances.length - 1].respond(200, JSON.stringify({ url: 'https://blossom.primal.net/' + 'f'.repeat(64) + '.mp4', sha256: 'f'.repeat(64) }));
+    await app.flush();
+  }
   check('p6 upload rejects hash mismatch', upMsg5.uploadState === 'failed');
 
   const upMsg6 = pendingUpload(ctx, 'up7', fakeFile());

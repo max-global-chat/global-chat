@@ -99,7 +99,7 @@ async function main() {
   check('c9 "SHIT" maps to a real sequence number', Number.isInteger(rudeSeq) && rudeSeq >= 1 && rudeSeq <= 1679615);
   const rudeApp = loadApp();
   const rctx = rudeApp.ctx;
-  rctx.COUNTER_URL = 'https://counter.test';
+  rctx.serverApiBase = 'https://counter.test/api';
   const rudeFetch = queueFetch([{ seq: rudeSeq }, { seq: 42 }]);
   rctx.fetch = rudeFetch;
   await rctx.UserCode.requestFromCounter();
@@ -117,7 +117,7 @@ async function main() {
     const again = loadApp({ seedLocalStorage: { gc_user_code_v1: fbApp.ls('gc_user_code_v1') } });
     return again.ctx.UserCode.code() === code;
   })());
-  fctx.COUNTER_URL = 'https://counter.test';
+  fctx.serverApiBase = 'https://counter.test/api';
   fctx.fetch = jsonFetch({ 'counter.test': { seq: 42 } });
   await fctx.UserCode.requestFromCounter();
   await fbApp.flush();
@@ -127,7 +127,7 @@ async function main() {
   // Counter unreachable -> stays provisional, retry fires in the background.
   const rtApp = loadApp();
   const rtctx = rtApp.ctx;
-  rtctx.COUNTER_URL = 'https://counter.test';
+  rtctx.serverApiBase = 'https://counter.test/api';
   let fetchCalls = 0;
   rtctx.fetch = async () => { fetchCalls++; if (fetchCalls === 1) throw new Error('offline'); return { ok: true, status: 200, json: async () => ({ seq: 7 }) }; };
   await rtctx.UserCode.requestFromCounter();
@@ -142,7 +142,7 @@ async function main() {
   // Counter exhausted (409) -> the provisional code stays, flagged.
   const exApp = loadApp();
   const ectx = exApp.ctx;
-  ectx.COUNTER_URL = 'https://counter.test';
+  ectx.serverApiBase = 'https://counter.test/api';
   ectx.fetch = async () => ({ ok: false, status: 409, json: async () => ({ error: 'exhausted' }) });
   await ectx.UserCode.requestFromCounter();
   await exApp.flush();

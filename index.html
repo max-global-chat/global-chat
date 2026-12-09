@@ -10021,7 +10021,14 @@ function refreshStatus(){
       'Live via '+connectedBrokerName+' — messages now go to everyone');
     return;
   }
-  var up=nostrConnectedRelayCount(), total=NOSTR_RELAYS.length;
+  var up=nostrConnectedRelayCount(), healthy=nostrHealthyRelayCount(), total=NOSTR_RELAYS.length;
+  /* Scored count (resilience #3): the header count is the number of
+     relays that are actually usable (healthy), not just the number
+     with a live socket — a relay that is connected but keeps
+     dropping (flaky) or answers far too slowly is degraded, not
+     healthy. When nothing has proven healthy yet, fall back to the
+     connected count, so a live socket is never reported as 0. */
+  var shown=(healthy>0 ? healthy : up);
   if(nostrLive && up>0){
     netBlocked=null;   /* live again: forget the old verdict */
     /* Honest relay count: "Live via Nostr" used to mean "at least
@@ -10032,11 +10039,11 @@ function refreshStatus(){
        not have. A relay that keeps dropping after having worked is
        flaky, not dead — name it as such instead of lumping it in
        with the ones that never connected. */
-    if(up<total){
+    if(shown<total){
       var flaky=nostrFlakyRelays();
-      var detail='Live via Nostr — only '+up+' of '+total+' relays connected, so messages on the other relay may arrive late';
-      if(flaky.length) detail='Live via Nostr — only '+up+' of '+total+' relays connected; '+flaky.join(', ')+' keeps dropping, so messages there may arrive late';
-      setConn(true, 'Live via Nostr · '+up+' of '+total+' relays', detail);
+      var detail='Live via Nostr — only '+shown+' of '+total+' relays healthy, so messages on the other relay may arrive late';
+      if(flaky.length) detail='Live via Nostr — only '+shown+' of '+total+' relays healthy; '+flaky.join(', ')+' keeps dropping, so messages there may arrive late';
+      setConn(true, 'Live via Nostr · '+shown+' of '+total+' relays', detail);
     }
     else setConn(true, 'Live via Nostr', NOSTR_LIVE_DETAIL);
     return;
@@ -10051,7 +10058,7 @@ function refreshStatus(){
   if(brokerCycle>0 || nostrLive) probeNetBlocked();
   if(netBlocked===true){
     setConn(false, 'This network is blocking chat connections',
-      'The chat relays are up ('+up+' of '+total+' relays connected), but this network blocks their connections — try another network or Wi-Fi.');
+      'The chat relays are up ('+shown+' of '+total+' relays healthy), but this network blocks their connections — try another network or Wi-Fi.');
     return;
   }
   if(nostrLive){
@@ -10066,7 +10073,9 @@ function refreshStatus(){
 }
 function nostrRelayStateFor(url){
   var st=nostrRelayState[url];
-  if(!st) st=nostrRelayState[url]={connected:false, lastEventAt:0, lastEoseAt:0, lastPublishOkAt:0, failCount:0, everLive:false, flaky:false, subAt:0, lastFailAt:0};
+  if(!st) st=nostrRelayState[url]={connected:false, lastEventAt:0, lastEoseAt:0, lastPublishOkAt:0, failCount:0, everLive:false, flaky:false, subAt:0, lastFailAt:0,
+    /* Scoring (resilience #3, 9 Dec 2026): per-relay publish latency + success/failure, in-memory only — a fresh session re-learns it in seconds. */
+    pubOk:0, pubFail:0, pubFailStreak:0, lastPubMs:null, avgPubMs:null, lastEoseMs:null, backoffStep:0, backoffUntil:0};
   return st;
 }
 /* Flaky vs dead (resilience, 9 Dec 2026): a relay that fails fast
@@ -10097,6 +10106,85 @@ function nostrFlakyRelays(){
     if(st && st.flaky) out.push(url.replace(/^wss:\/\//,''));
   });
   return out;
+}
+/* ---- Per-relay latency scoring + backoff (resilience #3, 9 Dec 2026) ----
+   The probe table (see research_notes/transport-resilience-20261209)
+   shows the relays are not interchangeable: most ACK in 0.4–1.1 s,
+   damus fails fast ~3 of 4 attempts and then succeeds. A fixed
+   retry loop burns attempts on a flaky relay, and an up/down count
+   calls a relay that keeps dropping "connected". So each relay is
+   scored over the session from what this client actually sees:
+     - publish ACK latency (EWMA) + publish success/failure counts
+     - EOSE latency as the REQ fallback when no publish has happened
+   The score is in-memory only and never blocks a send: publishes
+   still fan out to all relays in parallel (first ACK wins, as
+   before); the score only orders the fan-out and paces the RETRY
+   of a relay that missed. States: 'healthy' (connected, delivering,
+   not slow), 'degraded' (flaky, or answering far too slowly),
+   'down' (no live socket), 'unknown' (never seen). */
+var NOSTR_SCORE_SLOW_MS=2500;   /* an average publish ACK slower than this scores degraded: healthy relays ACK in 0.4–1.1 s in the probe table, so 2.5 s is well above normal but below the 5 s ACK bound — and it needs 2+ samples, so one slow first connect does not condemn a relay */
+var NOSTR_BACKOFF_BASE_MS=5000; /* first retry of a flaky relay waits the ACK bound (5 s): the relay just failed, so re-hitting it at once burns an attempt — damus fails fast 3 of 4 tries, then succeeds */
+var NOSTR_BACKOFF_CAP_MS=60000; /* backoff never exceeds a minute: matches the pool reconnect backoff cap (nostrRetryDelay), so a relay down for minutes is re-tried at most once a minute, never abandoned */
+function noteRelayPublishOk(url, ms){
+  var st=nostrRelayStateFor(url);
+  st.pubOk++;
+  st.pubFailStreak=0; st.backoffStep=0;
+  if(typeof ms==='number' && isFinite(ms) && ms>=0){
+    st.lastPubMs=Math.round(ms);
+    st.avgPubMs=(st.avgPubMs==null) ? st.lastPubMs : Math.round(st.avgPubMs*0.7 + st.lastPubMs*0.3);
+  }
+}
+function noteRelayPublishFail(url){
+  var st=nostrRelayStateFor(url);
+  st.pubFail++; st.pubFailStreak++;
+  /* A relay that rejects publishes after having worked is flaky by
+     the same definition as a subscription that dies after having
+     worked (see noteRelaySubFailed): it keeps dropping, not dead. */
+  if(st.everLive && st.pubFailStreak>=2) st.flaky=true;
+}
+function nostrRelayScore(url){
+  var st=nostrRelayState[url];
+  if(!st) return {state:'unknown', ok:0, fail:0, lastMs:null, avgMs:null};
+  var ok=st.pubOk||0, fail=st.pubFail||0;
+  var avgMs=(typeof st.avgPubMs==='number') ? st.avgPubMs : ((typeof st.lastEoseMs==='number') ? st.lastEoseMs : null);
+  var lastMs=(typeof st.lastPubMs==='number') ? st.lastPubMs : null;
+  if(st.flaky) return {state:'degraded', ok:ok, fail:fail, lastMs:lastMs, avgMs:avgMs};
+  if(!nostrPoolConnected(url)) return {state:'down', ok:ok, fail:fail, lastMs:lastMs, avgMs:avgMs};
+  if(avgMs!==null && avgMs>NOSTR_SCORE_SLOW_MS && ok>=2) return {state:'degraded', ok:ok, fail:fail, lastMs:lastMs, avgMs:avgMs};
+  return {state:'healthy', ok:ok, fail:fail, lastMs:lastMs, avgMs:avgMs};
+}
+function nostrHealthyRelayCount(){
+  var n=0;
+  NOSTR_RELAYS.forEach(function(url){ if(nostrRelayScore(url).state==='healthy') n++; });
+  return n;
+}
+/* Order relays best-scored first for a publish fan-out: healthy,
+   then unknown (never seen — no evidence against it), then
+   degraded, then down; within a tier the faster average ACK first
+   (no data sorts last in its tier). The pool still publishes to
+   all of them in parallel — this only makes the fast-path ACK most
+   likely to come from a healthy relay. */
+function nostrRelayOrder(urls){
+  var rank=function(s){ return s==='healthy'?0 : s==='unknown'?1 : s==='degraded'?2 : 3; };
+  return (urls||[]).slice().sort(function(a,b){
+    var sa=nostrRelayScore(a), sb=nostrRelayScore(b);
+    var r=rank(sa.state)-rank(sb.state);
+    if(r!==0) return r;
+    var ma=(sa.avgMs==null?1e9:sa.avgMs), mb=(sb.avgMs==null?1e9:sb.avgMs);
+    return ma-mb;
+  });
+}
+/* Retry delay for one relay (see scheduleNostrPublishRetry): a
+   healthy relay is retried promptly at the base delay, as before;
+   a flaky/degraded relay backs off exponentially from the base,
+   capped at a minute — 5 s, 10 s, 20 s (MAX is 3 attempts, so the
+   cap is a guard for the future, not a value reached today). */
+function nostrPublishBackoffMs(url, attempts){
+  var st=nostrRelayState[url];
+  var degraded=!!st && (st.flaky || nostrRelayScore(url).state==='degraded');
+  if(!degraded) return NOSTR_PUBLISH_RETRY_MS;
+  var d=NOSTR_BACKOFF_BASE_MS*Math.pow(2, attempts||0);
+  return Math.min(NOSTR_BACKOFF_CAP_MS, d);
 }
 function nostrPoolConnected(url){
   /* Authoritative when the pool offers it (nostr-tools 2.7.2
@@ -10411,6 +10499,7 @@ function nostrSubscribeRelay(url){
       onevent: function(ev){ st.lastEventAt=Date.now(); st.connected=true; noteRelayLive(url); handleNostrEvent(ev); },
       oneose: function(){
         st.lastEoseAt=Date.now();
+        if(st.subAt>0) st.lastEoseMs=Date.now()-st.subAt;   /* REQ latency for the score (see nostrRelayScore) */
         /* EOSE also fires when the subscription closes (nostr-tools
            calls it on close too), so only treat it as "ready" when
            the socket is actually up; otherwise drop the attempt and
@@ -10613,8 +10702,9 @@ function nostrPublishEventToRelays(ev, relays){
      relay that never answers its OK (socket open, no OK) simply
      never settles its promise, so its retry is not queued — that
      edge is accepted, the health check is what heals a dead relay. */
-  var urls=(relays||[]).slice();
+  var urls=nostrRelayOrder((relays||[]).slice());   /* best-scored first, so the fast-path ACK most likely comes from a healthy relay (the pool still publishes to all of them in parallel) */
   if(!nostrPool || !urls.length) return Promise.resolve(false);
+  var t0=Date.now();   /* publish latency for the score (see noteRelayPublishOk) */
   var list;
   try{ list=nostrPool.publish(urls, ev); }
   catch(e){ return Promise.resolve(false); }
@@ -10627,8 +10717,9 @@ function nostrPublishEventToRelays(ev, relays){
       Promise.resolve(p).then(function(){
         var st=nostrRelayStateFor(urls[i]);
         st.connected=true; st.lastPublishOkAt=Date.now(); noteRelayLive(urls[i]);
+        noteRelayPublishOk(urls[i], Date.now()-t0);
         finish(true);
-      }, function(){});
+      }, function(){ noteRelayPublishFail(urls[i]); });
     });
     settled.then(function(results){
       var failed=[];
@@ -10658,7 +10749,9 @@ function queueNostrPublishRetry(ev, failedRelays){
   });
 }
 function scheduleNostrPublishRetry(rec){
-  var delay=rec.attempts===0 ? NOSTR_PUBLISH_RETRY_MS : NOSTR_PUBLISH_RETRY_MS*3;
+  var delay=nostrPublishBackoffMs(rec.url, rec.attempts);
+  var st=nostrRelayStateFor(rec.url);
+  st.backoffUntil=Date.now()+delay; st.backoffStep=rec.attempts;   /* observability for the score/header */
   rec.timer=setTimeout(function(){
     rec.timer=null;
     if(!nostrPool){ removeNostrPublishRetry(rec); return; }

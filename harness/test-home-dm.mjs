@@ -689,6 +689,128 @@ async function main() {
     henry.ctx.dmEntryByRoom(henryDmId).name === ivy.ctx.myName && henry.ctx.dmEntryByRoom(henryDmId).code === ivyHelloObj.code,
     JSON.stringify(henry.ctx.dmEntryByRoom(henryDmId)));
 
+  // ------------------------------------------------ DM "Someone" header: ask + answer (Dec 2026)
+  // The one remaining rough edge: a peer never seen by this device
+  // — no hello, profile, presence or message — still showed
+  // "Someone" in the DM header until first contact. switchDM
+  // flushed pending hellos, but a hello sent earlier this session
+  // was never re-sent (24h throttle), and a peer who already had
+  // an entry never answered a hello at all (handleDmHello merged
+  // it and sent nothing back). Now opening a DM with an unresolved
+  // name sends a hello (the nudge), and a hello received for an
+  // existing entry is answered with one (the reply) — both
+  // rate-limited to one hello per peer per minute, so the exchange
+  // ends after one round trip.
+  const sam = makeMember();
+  const tara = makeMember();
+  check('sm0 Sam and Tara boot E2EE', (await bootMember(sam)) === true && (await bootMember(tara)) === true);
+  sam.ctx.nostrPool = {};
+  tara.ctx.nostrPool = {};
+  const samDmId = sam.ctx.dmRoomId(sam.pub, tara.pub);
+  // Both sides open the DM: each creates an entry with no name and
+  // sends a hello. Clear the outboxes so the checks below count
+  // only what the nudge/reply send.
+  sam.ctx.switchDM(tara.pub);
+  await sam.app.flush();
+  tara.ctx.switchDM(sam.pub);
+  await tara.app.flush();
+  check('sm1a0 setup: both sides show "Someone" (entries exist, no names yet)',
+    sam.ctx.groupName === 'Someone' && tara.ctx.groupName === 'Someone' &&
+    !sam.ctx.dmEntryByRoom(samDmId).name && !tara.ctx.dmEntryByRoom(samDmId).name,
+    'sam=' + sam.ctx.groupName + ' tara=' + tara.ctx.groupName);
+  sam.out.length = 0; tara.out.length = 0;
+  // sm1a: a minute later, re-opening the DM with the name still
+  // unresolved sends a fresh hello on both legs — the old build
+  // sends nothing here (legs sent this session, 24h throttle).
+  sam.app.tick(61000); tara.app.tick(61000);
+  sam.ctx.switchDM(tara.pub);
+  await sam.app.flush();
+  const samNudge = hellosOut(sam);
+  check('sm1a re-opening a DM with an unresolved peer sends a fresh hello on both legs',
+    samNudge.length === 2 &&
+    samNudge.some((it) => it.via === 'mqtt' && it.topic === 'dm-inbox/' + tara.pub.slice(0, 24) + '/hello') &&
+    samNudge.some((it) => it.via === 'nostr-ev'),
+    JSON.stringify(samNudge.map((it) => it.via)));
+  // sm1c: Tara already has an entry for Sam, so Sam's hello used to
+  // be merged and never answered. Deliver it — Tara must reply.
+  const samHello = { v: 1, from: sam.pub, fromId: sam.ctx.myId, name: sam.ctx.myName, code: 'SAM1', country: 'gb', room: samDmId, ts: tara.ctx.Date.now() };
+  await tara.ctx.handleNostrEvent(nostrEvFor(tara.ctx, 'dm-inbox-' + tara.pub.slice(0, 24), 'dmhello', samHello, sam.sk));
+  await tara.app.flush();
+  check('sm1c the peer replies to a hello when it already has an entry',
+    hellosOut(tara).length === 2 &&
+    hellosOut(tara).some((it) => it.via === 'mqtt' && it.topic === 'dm-inbox/' + sam.pub.slice(0, 24) + '/hello') &&
+    hellosOut(tara).some((it) => it.via === 'nostr-ev'),
+    JSON.stringify(hellosOut(tara).map((it) => it.via)));
+  check('sm1c2 the replying peer learned the sender’s name from the hello',
+    tara.ctx.dmEntryByRoom(samDmId).name === sam.ctx.myName,
+    JSON.stringify(tara.ctx.dmEntryByRoom(samDmId)));
+  // sm1d: deliver Tara's reply to Sam — his entry and header resolve.
+  const taraMqttHello = hellosOut(tara).find((it) => it.via === 'mqtt');
+  const taraHelloObj = taraMqttHello ? taraMqttHello.obj : null;
+  check('sm1d setup: Tara’s reply hello exists to deliver', !!taraHelloObj);
+  if (taraHelloObj) {
+    await sam.ctx.handleNostrEvent(nostrEvFor(sam.ctx, 'dm-inbox-' + sam.pub.slice(0, 24), 'dmhello', taraHelloObj, tara.sk));
+    await sam.app.flush();
+  }
+  check('sm1d the reply hello resolves the opener’s entry and header (no "Someone")',
+    !!taraHelloObj && sam.ctx.dmEntryByRoom(samDmId).name === tara.ctx.myName && sam.ctx.groupName === tara.ctx.myName,
+    'groupName=' + sam.ctx.groupName + ' entry=' + JSON.stringify(sam.ctx.dmEntryByRoom(samDmId)));
+  // sm1h: the home list shows exactly one row for the DM, with the resolved name.
+  check('sm1h after the reply the home list shows one row for the DM with the peer’s name',
+    sam.ctx.homeChats().filter((c) => c.id === samDmId).length === 1 &&
+    sam.ctx.homeChats().find((c) => c.id === samDmId).name === tara.ctx.myName,
+    JSON.stringify(sam.ctx.homeChats().filter((c) => c.id === samDmId).map((c) => c.name)));
+  // sm1e: the exchange ends after one round trip — Sam's hello went
+  // out a minute ago at most, so Tara's reply triggers no answer
+  // back from him (his window is still fresh).
+  check('sm1e the exchange ends after one round trip — no answer back to the reply',
+    hellosOut(sam).length === 2, 'hellos=' + hellosOut(sam).length);
+  // sm1b: with the name known, re-opening sends no hello at all.
+  sam.out.length = 0;
+  sam.app.tick(61000);
+  sam.ctx.switchDM(tara.pub);
+  await sam.app.flush();
+  check('sm1b re-opening a DM with a known peer name sends no hello',
+    hellosOut(sam).length === 0, JSON.stringify(hellosOut(sam).map((it) => it.via)));
+  // sm1i: re-opening does not duplicate the home row either.
+  check('sm1i re-opening the DM leaves exactly one home row for it',
+    sam.ctx.homeChats().filter((c) => c.id === samDmId).length === 1);
+  // sm1f: a stale hello triggers no reply and leaves the entry untouched.
+  const uma = makeMember();
+  const vic = makeMember();
+  check('sm1f0 Uma and Vic boot E2EE', (await bootMember(uma)) === true && (await bootMember(vic)) === true);
+  uma.ctx.switchDM(vic.pub);
+  await uma.app.flush();
+  uma.out.length = 0;
+  const staleVic = { v: 1, from: vic.pub, fromId: vic.ctx.myId, name: vic.ctx.myName, code: 'VIC1', country: 'fr', room: uma.ctx.dmRoomId(uma.pub, vic.pub), ts: uma.ctx.Date.now() - 25 * 3600 * 1000 };
+  await uma.ctx.handleNostrEvent(nostrEvFor(uma.ctx, 'dm-inbox-' + uma.pub.slice(0, 24), 'dmhello', staleVic, vic.sk));
+  await uma.app.flush();
+  check('sm1f a stale hello triggers no reply and leaves the entry nameless',
+    hellosOut(uma).length === 0 && !uma.ctx.dmEntryByRoom(uma.ctx.dmRoomId(uma.pub, vic.pub)).name,
+    JSON.stringify(hellosOut(uma).map((it) => it.via)));
+  // sm1g: opening a DM with the transports down sends no hello and does not crash.
+  const walt = makeMember();
+  const xena = makeMember();
+  check('sm1g0 Walt and Xena boot E2EE', (await bootMember(walt)) === true && (await bootMember(xena)) === true);
+  takeTransportsDown(walt);
+  const waltOpened = walt.ctx.switchDM(xena.pub);
+  await walt.app.flush();
+  const waltOpenedAgain = walt.ctx.switchDM(xena.pub);
+  await walt.app.flush();
+  check('sm1g opening a DM with the transports down sends no hello and does not crash',
+    waltOpened && waltOpenedAgain && hellosOut(walt).length === 0,
+    JSON.stringify(hellosOut(walt).map((it) => it.via)));
+  // sm1j: wiring — the nudge lives in switchDM, the reply in handleDmHello.
+  const someoneSrc = extractScript();
+  const switchDmAt2 = someoneSrc.indexOf('function switchDM');
+  const leaveDmAt2 = someoneSrc.indexOf('function leaveDM', switchDmAt2);
+  check('sm1j opening a DM calls the unresolved-name nudge',
+    switchDmAt2 >= 0 && leaveDmAt2 > switchDmAt2 && someoneSrc.slice(switchDmAt2, leaveDmAt2).includes('nudgeDmHello('));
+  const helloAt = someoneSrc.indexOf('function handleDmHello');
+  const createGroupAt = someoneSrc.indexOf('function createGroup', helloAt);
+  check('sm1j2 a hello for an existing entry is answered with a reply hello',
+    helloAt >= 0 && createGroupAt > helloAt && someoneSrc.slice(helloAt, createGroupAt).includes('replyDmHello('));
+
   // ------------------------------------------------ DM hello reliability (2 Dec 2026)
   // Live 2 Dec 2026, 16:20–16:24: a DM hello sent exactly once, when
   // the entry was created, was silently dropped — on a fresh #d=

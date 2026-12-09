@@ -269,7 +269,7 @@ async function main() {
   // ------------------------------------------------ f3f QR-code invite
   {
     const t = makeApp();
-    const link = 'https://global-chat.is-a.dev/#g=gc-abcdefghij';
+    const link = 'https://x-group.is-a.dev/#g=gc-abcdefghij';
     const q = typeof t.ctx.qrEncode === 'function' ? t.ctx.qrEncode(link) : null;
     check('f3f an invite link encodes as version 3 (29x29)', !!q && q.version === 3 && q.size === 29 && q.modules.length === 29);
     const finder = (r, c) => q.modules[r][c];
@@ -280,7 +280,7 @@ async function main() {
       !!q && q.modules[6][8] === 1 && q.modules[6][9] === 0);
     check('f3f the dark module sits at row size-8, column 8', !!q && q.modules[q.size - 8][8] === 1);
     check('f3f encoding is deterministic', typeof t.ctx.qrEncode === 'function' && !!q && JSON.stringify(t.ctx.qrEncode(link).modules) === JSON.stringify(q.modules));
-    const dm = typeof t.ctx.qrEncode === 'function' ? t.ctx.qrEncode('https://global-chat.is-a.dev/#d=' + 'a'.repeat(64)) : null;
+    const dm = typeof t.ctx.qrEncode === 'function' ? t.ctx.qrEncode('https://x-group.is-a.dev/#d=' + 'a'.repeat(64)) : null;
     check('f3f a personal chat link (~96 bytes) encodes as version 5 (37x37)', !!dm && dm.version === 5 && dm.size === 37);
     check('f3f a 200-byte text is too long for version 5 and returns null', typeof t.ctx.qrEncode === 'function' && t.ctx.qrEncode('x'.repeat(200)) === null);
     check('f3f an empty text still encodes (version 1)', (() => { if (typeof t.ctx.qrEncode !== 'function') return false; const e = t.ctx.qrEncode(''); return !!e && e.version === 1; })());
@@ -412,7 +412,7 @@ async function main() {
     t.ctx.addMessage({ id: 'f3j-2', type: 'text', text: 'hi back', fromId: t.ctx.myId, name: t.ctx.myName, ts: t.ctx.Date.now() });
     const backup = typeof t.ctx.buildChatBackup === 'function' ? t.ctx.buildChatBackup() : null;
     check('f3j export builds a chat-backup with kind, room and messages',
-      !!backup && backup.app === 'Global Chat' && backup.kind === 'chat-backup' && backup.v === 1 &&
+      !!backup && backup.app === 'X Group' && backup.kind === 'chat-backup' && backup.v === 1 &&
       backup.roomId === t.ctx.currentGroupId && backup.messages.length === 2 &&
       backup.messages.some((m) => m.text === 'hello'));
     const text = typeof t.ctx.chatBackupText === 'function' ? t.ctx.chatBackupText() : null;
@@ -428,9 +428,14 @@ async function main() {
     const bad = typeof t2.ctx.importChatBackupText === 'function' ? t2.ctx.importChatBackupText('not json at all') : { imported: -1, skipped: 0, error: 'missing' };
     check('f3j importing garbage is rejected and changes nothing',
       bad.imported === 0 && !!bad.error && t2.ctx.messages.length === 2);
-    const wrong = typeof t2.ctx.importChatBackupText === 'function' ? t2.ctx.importChatBackupText(JSON.stringify({ app: 'Global Chat', kind: 'identity', v: 1, messages: [] })) : { imported: -1, skipped: 0, error: 'missing' };
+    const wrong = typeof t2.ctx.importChatBackupText === 'function' ? t2.ctx.importChatBackupText(JSON.stringify({ app: 'X Group', kind: 'identity', v: 1, messages: [] })) : { imported: -1, skipped: 0, error: 'missing' };
     check('f3j importing a non-backup (wrong kind) is rejected',
       wrong.imported === 0 && !!wrong.error);
+    // A backup written by the old app (app "Global Chat") still imports.
+    const oldBackup = JSON.stringify({ app: 'Global Chat', kind: 'chat-backup', v: 1, roomId: t.ctx.currentGroupId, messages: [{ id: 'f3j-old-1', type: 'text', text: 'from the old app', fromId: 'other1', name: 'Alice', ts: t2.ctx.Date.now() }] });
+    const resOld = typeof t2.ctx.importChatBackupText === 'function' ? t2.ctx.importChatBackupText(oldBackup) : { imported: -1, skipped: 0, error: 'missing' };
+    check('f3j a backup written by the old app (app "Global Chat") still imports',
+      resOld.imported === 1 && !resOld.error);
     // A blocked sender's message in a backup is skipped on import.
     const t3 = makeApp();
     if (typeof t3.ctx.blockMember === 'function') t3.ctx.blockMember('other1', 'Alice');
@@ -501,7 +506,7 @@ async function main() {
     const t = makeApp();
     t.ctx.renderSettings();
     check('dcl1d (live) About shows the build v9 line',
-      t.ctx.$('settingsAboutInfo').textContent === 'Global Chat — build v9.');
+      t.ctx.$('settingsAboutInfo').textContent === 'X Group — build v9.');
     check('dcl1d (live) Privacy shows one short line, not the honest-limits essay',
       t.ctx.$('settingsE2eeNote').textContent.length > 0 &&
       t.ctx.$('settingsE2eeNote').textContent.length < 60 &&

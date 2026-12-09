@@ -3497,6 +3497,20 @@ function dropDmPending(roomId, id){
    id replaces the receiver's placeholder in place. */
 var dmPendingTimer=null;
 var DM_PENDING_RETRY_MS=30000;
+var DM_PENDING_STALE_MS=180000;   /* offline-DM fix (9 Dec 2026): a DM peer
+   not heard from in 3 minutes (no bundle, presence or message — a peer
+   online anywhere re-publishes their bundle every 60s, so an online
+   peer refreshes well inside this) is treated as possibly offline when
+   a DM is sent to them: the message is marked pending, so the existing
+   resendDmPending machinery re-encrypts it under the CURRENT sender
+   key and re-publishes it (same id — the receiver replaces a locked
+   placeholder in place, or drops the duplicate) when the sender next
+   sits in the DM with the peer known. Without this, a message sent
+   while the peer was offline depended entirely on the sender key it
+   was first encrypted under surviving until the peer's key request —
+   and a reload already burns the 36h grace (see seenBundleKeys) — so
+   it could stay locked forever. The re-send only ever happens while
+   the sender is in the DM room, on that room's own topics. */
 function clearDmPendingTimer(){
   if(dmPendingTimer){ clearInterval(dmPendingTimer); dmPendingTimer=null; }
 }
@@ -9847,9 +9861,35 @@ function nostrFilters(){
      a room re-subscribes it as the current room and fetches it
      properly. */
   var bgRooms=backgroundRoomIds().filter(function(id){ return id!==TOPIC_BASE; });
-  if(bgRooms.length){
+  /* Offline-DM fix (9 Dec 2026): a DM room that is not open used to
+     share ONE filter per channel with every other background room —
+     one limit:100 across all of them — so a DM's stored messages
+     (and its sender-key distributions) could be crowded out of a
+     relay's reply by another background room's traffic, and a DM
+     message sent while the recipient was offline then never
+     backfilled at all. A DM has no other discovery channel, so each
+     of the first 10 DMs now gets its OWN messages filter (limit 100)
+     and its OWN keydist filter (limit 100), exactly like the room
+     open now — the last ~100 per DM, on boot, on reconnect and on
+     open (opening a room re-subscribes it as the current room, whose
+     own 17 filters fetch it properly). DMs past the tenth, and all
+     groups, keep riding the shared filters below — no worse than
+     before. Keybundle/keyreq/profile/meta stay shared: bundles and
+     key requests are re-published/retried by their senders, so the
+     live stream delivers them and the shared backfill only
+     jump-starts them; messages and keydists are never republished,
+     so they are the ones that must never be crowded out. */
+  var bgDmRooms=[], bgGroupRooms=[];
+  bgRooms.forEach(function(id){ if(isDM(id)) bgDmRooms.push(id); else bgGroupRooms.push(id); });
+  var dedicatedDmRooms=bgDmRooms.slice(0, 10);
+  dedicatedDmRooms.forEach(function(id){
+    filters.push({kinds:[1], '#g':[id], '#c':['messages'], limit:100});
+    filters.push({kinds:[1], '#g':[id], '#c':['keydist'], limit:100});
+  });
+  var sharedBgRooms=bgGroupRooms.concat(bgDmRooms.slice(10));
+  if(sharedBgRooms.length){
     ['messages','keybundle','keydist','keyreq','profile','meta'].forEach(function(chan){
-      filters.push({kinds:[1], '#g':bgRooms.slice(), '#c':[chan], limit:(chan==='messages'||chan==='keydist'||chan==='profile')?100:20});
+      filters.push({kinds:[1], '#g':sharedBgRooms.slice(), '#c':[chan], limit:(chan==='messages'||chan==='keydist'||chan==='profile')?100:20});
     });
   }
   /* My DM inbox: a peer who starts a DM with me sends a hello
@@ -9924,9 +9964,22 @@ function nostrHealthCheck(){
   if(!nostrPool) return;
   /* Re-establish only subscriptions known to be closed — a healthy
      relay is left alone, so a million healthy clients do not
-     re-subscribe in lockstep every 30s. */
+     re-subscribe in lockstep every 30s. Offline-DM fix (9 Dec 2026):
+     a socket that dies WITHOUT its onclose firing (a network drop
+     kills it silently) used to leave its sub object in place
+     forever — the health check saw a live sub and did nothing, so
+     the recipient never re-subscribed and never backfilled, even
+     after the network came back. A relay whose socket is actually
+     down (see nostrPoolConnected — the live socket flag, not the
+     stale sub object) is now dropped and re-subscribed too, so the
+     backfill replays on reconnect. A healthy relay is untouched. */
   NOSTR_RELAYS.forEach(function(url){
-    if(!nostrSubs[url]) nostrSubscribeRelay(url);
+    if(!nostrSubs[url]){ nostrSubscribeRelay(url); return; }
+    if(!nostrPoolConnected(url)){
+      try{ var s=nostrSubs[url]; if(s && typeof s.unsub==='function') s.unsub(); }catch(e){}
+      delete nostrSubs[url];
+      nostrSubscribeRelay(url);
+    }
   });
   if(nostrLive) refreshStatus();
 }
@@ -10287,6 +10340,37 @@ var E2EE = (function(){
      membership); a reload clears it, and the boot-time rotation is
      harmless (no DM message is in flight at boot). */
   var seenBundleKeys={};
+  /* Offline-DM fix (9 Dec 2026): this map used to live only in
+     memory, so every reload forgot every member — the first bundle
+     arriving via backfill looked like a brand-new member and
+     scheduled a join rotation, ON TOP of the boot rotation. Two
+     rotations per reload, but only ONE previous key is kept, so a
+     single reload already destroyed the sender key that an offline
+     DM message was encrypted under — the 36h grace never got a
+     chance to cover it, and the message stayed locked forever. The
+     map is now persisted (pubkey -> identityKey, capped at 200, both
+     public key material, same sensitivity as the Nostr pubkey
+     already in localStorage), so after a reload a known member is
+     still known and only a genuinely new member rotates. A new
+     pubkey still rotates; an identity change for a known pubkey
+     still un-trusts (see ingressKeyBundle), exactly as in-session. */
+  var LS_SEEN_BUNDLES='gc_e2ee_seen_bundles_v1';
+  try{
+    var _sb=JSON.parse(localStorage.getItem(LS_SEEN_BUNDLES)||'null');
+    if(_sb && typeof _sb==='object'){
+      var _sk=Object.keys(_sb);
+      for(var _si=0; _si<_sk.length && _si<200; _si++){
+        if(typeof _sb[_sk[_si]]==='string') seenBundleKeys[_sk[_si]]=_sb[_sk[_si]];
+      }
+    }
+  }catch(e){ seenBundleKeys={}; }
+  function persistSeenBundles(){
+    try{
+      var keys=Object.keys(seenBundleKeys);
+      while(keys.length>200){ delete seenBundleKeys[keys.shift()]; keys=Object.keys(seenBundleKeys); }
+      localStorage.setItem(LS_SEEN_BUNDLES, JSON.stringify(seenBundleKeys));
+    }catch(e){}
+  }
   var bundles={}, members={}, pubById={}, idByPub={}, trusted={}, changedIdentity={};
   var pendingRetry={}, failed={};
   var pendingBundles=[], pendingKeyDist=[];
@@ -10700,7 +10784,7 @@ var E2EE = (function(){
           _dmPeer=_de.peerPub;
           _kb=bundles[_dmPeer]||null; _km=members[_dmPeer]||null;
           if(distSent[_dmPeer]!==undefined){ _ds=distSent[_dmPeer]; _hasDs=true; }
-          _pkd=pendingKeyDist.filter(function(d){ return d && d.from===_dmPeer; });
+          _pkd=pendingKeyDist.filter(function(d){ return d && d.data && d.data.from===_dmPeer; });
         }
       }
     }catch(e){}
@@ -10766,6 +10850,7 @@ var E2EE = (function(){
        seenBundleKeys) — before overwriting the map entry. */
     var wasSeen=!!seenBundleKeys[b.nostrPub];
     seenBundleKeys[b.nostrPub]=b.identityKey;
+    try{ persistSeenBundles(); }catch(e){}
     bundles[b.nostrPub]=b;
     members[b.nostrPub]=members[b.nostrPub]||{lastSeen:0};
     members[b.nostrPub].lastSeen=Date.now();
@@ -10788,7 +10873,17 @@ var E2EE = (function(){
         if(_dmBg && _dmBg.classList.contains('open')) renderDmInfo();
       }
     }catch(e){}
-    if(background) return isNew?'new-member':'refresh';
+    /* Offline-DM fix (9 Dec 2026): a bundle arriving for a room that
+       is not open still only records the bundle — no join rotation,
+       no distribution — but it must now DRAIN the keydists queued
+       while that bundle was unknown (see ingressKeyDist): a backfill
+       burst delivers newest-first, so the keydist routinely arrived
+       before its bundle and was dropped, stranding the message it
+       unlocks. The sender key is sender-global, so a queued keydist
+       drained here may also unlock the room open now (drainKeyDist
+       retries that room's stubs for the same sender) — that is a
+       heal, not a leak. */
+    if(background){ try{ drainKeyDist(); }catch(e){} return isNew?'new-member':'refresh'; }
     if(isNew){
       /* A newcomer: rotate (debounced — a backfill burst must not
          rotate once per bundle) so they can never read messages
@@ -10943,16 +11038,21 @@ var E2EE = (function(){
   /* background=true (see ingressKeyDistBackground): a sender-key
      distribution for a room that is not open. The crypto is
      room-agnostic, so it imports exactly like a foreground one —
-     but a distribution whose bundle is unknown is DROPPED, not
-     queued: the bundle arrives on the same background subscription
-     (or on open via backfill), and the sender re-distributes.
-     After a successful import, retry any undecryptable placeholders
+     but a distribution whose bundle is unknown used to be DROPPED,
+     not queued: relays return backfill newest-first, so in a
+     re-subscribe burst the keydist routinely arrives BEFORE the
+     bundle, and the drop stranded the message it unlocks as a
+     permanent placeholder (nothing ever re-requested that keydist).
+     Now it is QUEUED (with the room it belongs to) and drained
+     when the bundle arrives — see ingressKeyBundle's background
+     branch — so backfill order can no longer lose the key. After a
+     successful import, retry any undecryptable placeholders
      already filed in that room. Never drainRetry here: the pending
      retries belong to the room open now. */
   async function ingressKeyDist(data, via, background, roomId){
     if(!data || data.to!==myPub) return 'not-for-me';
-    if(!booted || !W){ if(background) return 'queued'; queueKeyDist(data); return 'queued'; }
-    if(!bundles[data.from]){ if(background) return 'no-bundle'; queueKeyDist(data); return 'no-bundle'; }
+    if(!booted || !W){ queueKeyDist(data, roomId); return 'queued'; }
+    if(!bundles[data.from]){ queueKeyDist(data, roomId); return 'no-bundle'; }
     try{
       var res=await W.decryptMessage(ub64(data.body), data.type,
         new W.WasmProtocolAddress(data.from, 1), myAddr,
@@ -10974,6 +11074,19 @@ var E2EE = (function(){
            still heals them instead of stranding them until the
            next manual "Try again" or reload. */
         try{ retryStoredUndecryptable(data.from); }catch(e){}
+        /* Offline-DM fix (9 Dec 2026): the key is sender-global, so
+           it may also unlock placeholders filed in rooms that are
+           not open — a DM backfilled at boot must decrypt at boot,
+           not sit as a locked stub until the DM is opened. Retry
+           this sender's stored stubs in every background room too
+           (bounded: 20 stubs per room, current room skipped — see
+           retryRoomStubs). Keydists are rare, so the scan is cheap. */
+        try{
+          if(typeof backgroundRoomIds==='function'){
+            var _br=backgroundRoomIds();
+            for(var _bi=0; _bi<_br.length; _bi++){ try{ await retryRoomStubs(_br[_bi]); }catch(e2){} }
+          }
+        }catch(e){}
       }
       return 'ok';
     }catch(e){ return 'decrypt-failed'; }
@@ -10982,10 +11095,14 @@ var E2EE = (function(){
   async function ingressKeyDistBackground(data, roomId){
     return ingressKeyDist(data, 'background', true, roomId);
   }
-  function queueKeyDist(data){ if(pendingKeyDist.length<20) pendingKeyDist.push(data); }
+  /* A sender-key distribution queued while its bundle was unknown
+     (or while E2EE was still booting) — the room it belongs to rides
+     along, so a drained import retries that room's stored stubs too
+     (see ingressKeyDist's background branch). */
+  function queueKeyDist(data, roomId){ if(pendingKeyDist.length<20) pendingKeyDist.push({data:data, roomId:roomId||null}); }
   async function drainKeyDist(){
     var list=pendingKeyDist; pendingKeyDist=[];
-    for(var i=0;i<list.length;i++){ try{ await ingressKeyDist(list[i], 'drain'); }catch(e){} }
+    for(var i=0;i<list.length;i++){ try{ await ingressKeyDist(list[i].data, 'drain', !!list[i].roomId, list[i].roomId||undefined); }catch(e){} }
   }
 
   /* ---------- explicit key requests ----------
@@ -12727,7 +12844,15 @@ function sendMessage(m, opts){
   try{
     if(e2eeOn && isDM(m._room) && typeof E2EE!=='undefined' && E2EE.members){
       var _pe=dmEntryByRoom(m._room);
-      if(_pe && _pe.peerPub && !E2EE.members()[_pe.peerPub]) markDmPending(m._room, m.id);
+      if(_pe && _pe.peerPub){
+        var _mem=E2EE.members()[_pe.peerPub];
+        if(!_mem) markDmPending(m._room, m.id);
+        /* Offline-DM fix (9 Dec 2026): the peer is known, but not
+           heard from in a while — they may have gone offline since,
+           so the message gets the same re-send backstop as an
+           unknown-bundle send (see DM_PENDING_STALE_MS). */
+        else if(typeof _mem.lastSeen!=='number' || Date.now()-_mem.lastSeen>DM_PENDING_STALE_MS) markDmPending(m._room, m.id);
+      }
     }
     /* Round 7: an invite is sent in a flow that switches rooms
        immediately — mark it for the re-send backstop

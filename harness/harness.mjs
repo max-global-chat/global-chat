@@ -670,7 +670,7 @@ export function loadApp(opts = {}) {
      tests exercise the retention rules only when they set a reset
      explicitly. A caller that DOES seed gc_meta_v1 (e.g. with a
      resetAt) keeps full control. */
-  if (!lsStore.has('gc_meta_v1')) lsStore.set('gc_meta_v1', JSON.stringify({ name: 'Global Chat', logo: '', ts: 0, resetAt: 0, resetTs: 0 }));
+  if (!lsStore.has('gc_meta_v1')) lsStore.set('gc_meta_v1', JSON.stringify({ name: 'X Group', logo: '', ts: 0, resetAt: 0, resetTs: 0 }));
   if (opts.seedSessionStorage) for (const [k, v] of Object.entries(opts.seedSessionStorage)) ssStore.set(k, typeof v === 'string' ? v : JSON.stringify(v));
 
   const FakeXHR = makeFakeXHR();
@@ -709,7 +709,7 @@ export function loadApp(opts = {}) {
     RTCPeerConnection: FakeMedia.FakeRTCPeerConnection,
     RTCSessionDescription: class { constructor(d) { Object.assign(this, d || {}); } },
     RTCIceCandidate: class { constructor(c) { Object.assign(this, c || {}); } },
-    location: { href: 'https://global-chat.is-a.dev/', origin: 'https://global-chat.is-a.dev', pathname: '/', hash: '' },
+    location: { href: 'https://x-group.is-a.dev/', origin: 'https://x-group.is-a.dev', pathname: '/', hash: '' },
     URL: { createObjectURL: () => 'blob:fake' + (++blobN), revokeObjectURL() {} },
     XMLHttpRequest: FakeXHR,
     IntersectionObserver: FakeIO,
@@ -797,7 +797,7 @@ export function loadApp(opts = {}) {
      bootSwitch() picks the linked group over the last-used one. */
   if (opts.locationHash !== undefined) {
     sandbox.location.hash = opts.locationHash;
-    sandbox.location.href = 'https://global-chat.is-a.dev/' + opts.locationHash;
+    sandbox.location.href = 'https://x-group.is-a.dev/' + opts.locationHash;
   }
   if (opts.withHistory) {
     const hist = {

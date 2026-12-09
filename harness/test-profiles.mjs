@@ -110,6 +110,15 @@ async function main() {
   check('pfb the profile modal shows the Message button for another member', A.ctx.$('profileMsgBtn').style.display !== 'none');
   A.ctx.closeProfileModal();
   check('pfb the profile modal closes with its Close button', (function(){ A.ctx.openProfileModal('alice-id'); A.ctx.$('profileCloseBtn').dispatch('click'); return !A.ctx.$('profileModalBg').classList.contains('open'); })());
+  check('pfi tapping the profile picture opens it full-screen (name shown), and tapping the viewer closes it', (function(){
+    A.ctx.openProfileModal('alice-id');
+    A.ctx.$('profileAvatar').dispatch('click');
+    var shown = A.ctx.$('dpViewer').style.display === 'flex' && String(A.ctx.$('dpViewerName').textContent || '').indexOf('Alice') !== -1 && A.ctx.$('dpViewerAvatar').innerHTML.length > 0;
+    A.ctx.$('dpViewer').dispatch('click');
+    var closed = A.ctx.$('dpViewer').style.display === 'none';
+    A.ctx.closeProfileModal();
+    return shown && closed;
+  })());
   // A known key shows the fingerprint line in the modal.
   A.ctx.E2EE.noteMemberPub('alice-id', 'aa'.repeat(32));
   A.ctx.openProfileModal('alice-id');

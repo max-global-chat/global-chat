@@ -65,8 +65,16 @@ function evObj(ev) { try { return JSON.parse(ev.content || ''); } catch (e) { re
 // traffic. MQTT publishes are recorded in `out` and delivered only
 // when a test explicitly routes them — an "offline" peer simply
 // receives nothing.
+/* First-chat setup (9 Dec 2026): a fresh member has no name and
+   cannot send until they pick one — so the harness seeds a name
+   here, making every test member an "existing member". The setup
+   sheet itself is covered by test-login. */
+let memberN = 0;
 function makeMember(opts = {}) {
-  const app = loadApp({ withWindowEvents: true, ...opts });
+  memberN++;
+  const seeds = { ...(opts.seedLocalStorage || {}) };
+  if (!seeds.gc_display_name) seeds.gc_display_name = 'DmUser-' + memberN;
+  const app = loadApp({ withWindowEvents: true, ...opts, seedLocalStorage: seeds });
   const ctx = app.ctx;
   ctx.crypto.subtle = webcrypto.subtle;
   ctx.E2EE_WASM = Sig;

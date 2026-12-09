@@ -193,9 +193,8 @@
     gap:10px; padding:calc(10px + env(safe-area-inset-top)) 12px 10px; flex:0 0 auto;
   }
   #homeLogo{
-    width:44px; height:44px; border-radius:50%; background:var(--wa-green-light);
-    color:#fff; font-size:20px; font-weight:700; display:flex; align-items:center;
-    justify-content:center; border:2px solid rgba(255,255,255,.35); flex:0 0 auto;
+    width:44px; height:44px; border-radius:50%; object-fit:cover;
+    border:2px solid rgba(255,255,255,.35); flex:0 0 auto;
   }
   #homeTitleWrap{flex:1 1 auto; min-width:0;}
   #homeTitle{font-size:20px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
@@ -348,6 +347,7 @@
   #installBanner.show{opacity:1; visibility:visible; transform:none;}
   html.kb-open #installBanner{opacity:0; visibility:hidden; transform:translateY(-10px);}
   .ib-icon{width:40px; height:40px; min-height:40px; border-radius:50%; background:var(--wa-green-light); color:#fff; font-size:18px; font-weight:700; display:flex; align-items:center; justify-content:center; flex:0 0 auto;}
+  img.ib-icon{background:none; object-fit:cover;}
   .ib-text{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; line-height:1.3;}
   .ib-text b{font-size:14.5px;}
   .ib-text span{font-size:12.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
@@ -1066,7 +1066,7 @@
   <!-- ===== Install banner (notification-style, not a modal) ===== -->
   <div id="installBannerWrap">
     <div id="installBanner" role="button" tabindex="0" aria-label="Install X Group">
-      <span class="ib-icon">X</span>
+      <img class="ib-icon" src="/icons/icon-192.png" alt="">
       <span class="ib-text"><b>Install X Group</b><span>Add it to your home screen for quick access</span></span>
       <span class="ib-install">Install</span>
       <button id="installBannerClose" type="button" aria-label="Dismiss">×</button>
@@ -1679,7 +1679,7 @@
        the modals, menus, player and toast. -->
   <div id="homeView">
     <div id="homeTop">
-      <span id="homeLogo">X</span>
+      <img id="homeLogo" src="/icons/icon-192.png" alt="X Group">
       <div id="homeTitleWrap">
         <div id="homeTitle"></div><!-- filled by renderHomeHeader: your display name + 4-char code -->
         <div id="homeSub">Chats</div>
@@ -1793,6 +1793,21 @@
           <button id="settingsIdLockBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
         </div>
         <p class="small">If you forget your password, the only recovery is your identity export file.</p>
+        <div class="settings-label2">Server account (optional)</div>
+        <p class="small" id="settingsServerLine">Not signed in.</p>
+        <div id="settingsServerForm" style="display:none; margin-top:8px;">
+          <input type="text" id="settingsServerUser" autocomplete="username" placeholder="Username" aria-label="Server username" style="width:100%; border:1px solid var(--border); border-radius:8px; padding:11px 12px; font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text);">
+          <input type="password" id="settingsServerPass" autocomplete="current-password" placeholder="Password" aria-label="Server password" style="width:100%; margin-top:8px; border:1px solid var(--border); border-radius:8px; padding:11px 12px; font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text);">
+          <div class="row" style="margin-top:8px;">
+            <button id="settingsServerSigninBtn" class="btn primary" type="button">Sign in</button>
+            <button id="settingsServerCreateBtn" class="btn ghost" type="button">Create account</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button id="settingsServerToggleBtn" class="btn ghost" type="button">Server account</button>
+          <button id="settingsServerOutBtn" class="btn ghost" type="button" style="display:none;">Sign out</button>
+        </div>
+        <p class="small" id="settingsServerNote" style="display:none"></p>
         <div class="row">
           <button class="btn ghost" id="settingsIdentityExportBtn" type="button">Export identity (file)</button>
           <button class="btn ghost" id="settingsIdentityCopyBtn" type="button">Copy identity</button>
@@ -2059,7 +2074,15 @@ function mergeTransportList(data){
       brokers.push({name:nm, url:e.url});
     }
     if(!brokers.length) return null;
-    return {relays:relays, brokers:brokers};
+    /* Own server API (tools/server-api): the base URL is
+       deploy-time config, not probed — it rides in the same file
+       so the app can change servers without an app redeploy. A
+       missing or non-https value means "no server" (the leg
+       stays off); the .invalid check in applyTransportList is
+       the kill-switch for disabling it without a redeploy. */
+    var api=null;
+    if(typeof data.api==='string' && /^https:\/\/[A-Za-z0-9.\-:]+(\/\S*)?$/.test(data.api)) api=data.api;
+    return {relays:relays, brokers:brokers, api:api};
   }catch(err){ return null; }
 }
 /* Apply a validated list: mutate NOSTR_RELAYS / BROKERS in place
@@ -2079,6 +2102,15 @@ function applyTransportList(data){
     NOSTR_RELAYS.length=0; m.relays.forEach(function(r){ NOSTR_RELAYS.push(r); });
     BROKERS.length=0; m.brokers.forEach(function(b){ BROKERS.push(b); });
     if(typeof brokerIndex==='number' && brokerIndex>=BROKERS.length) brokerIndex=0;
+    /* Own server API (tools/server-api): a valid https URL
+       enables the server leg; anything else — including a
+       .invalid placeholder, which can never resolve — disables
+       it silently, and the app works exactly as before. */
+    try{
+      var _api=(typeof m.api==='string') ? m.api.replace(/\/+$/,'') : '';
+      serverApiBase=(/^https:\/\/[A-Za-z0-9.\-:]+(\/\S*)?$/.test(_api) && _api.indexOf('.invalid')===-1) ? _api : '';
+    }catch(e){ serverApiBase=''; }
+    try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
     transportListLoaded=true;
     if(typeof nostrPool!=='undefined' && nostrPool){
       NOSTR_RELAYS.forEach(function(url){
@@ -2293,18 +2325,22 @@ var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync even
 var T_VOTE       = TOPIC_BASE + '/votes';       /* poll vote + poll-end sync events (see sendVote) */
 var T_PIN        = TOPIC_BASE + '/pins';        /* pin/unpin sync events (see sendPin) */
 var T_RSVP       = TOPIC_BASE + '/rsvps';       /* event RSVP + event-cancel sync events (see toggleRsvp) */
-/* ---- 4-char user codes: the free atomic counter (see UserCode) ----
-   The code number comes from a tiny Cloudflare Worker (Workers +
-   Durable Objects free tier, 100k requests/day) so two people
-   joining at the same moment cannot claim the same number. The
-   worker code lives in tools/counter-worker/ — deploy it once (its
-   README has the exact steps) and paste the deployed URL here.
-   While this is empty (or the worker is unreachable) the app does
-   NOT block joining: it assigns a provisional code derived from
-   the device key and upgrades it in the background when the
-   counter answers (see UserCode). Nothing but the request itself
-   is ever sent to the counter — no key, no name, no personal data. */
-var COUNTER_URL = 'https://global-chat-codes.max-global-chat.workers.dev';   /* deployed counter worker — paste the deployed worker URL here */
+/* ---- 4-char user codes: the counter on our own server (see UserCode) ----
+   The code number comes from our own server API (POST /api/codes,
+   tools/server-api/) so two people joining at the same moment
+   cannot claim the same number — one atomic counter, one integer
+   of state. It used to be a free Cloudflare Worker; the server
+   endpoint replaced it, so the app depends on nothing outside
+   this project (the worker source stays in tools/counter-worker/
+   as the reference for the encoding). The counter URL is derived
+   from the server API base (transports.json "api", same source as
+   the server leg): when no server is configured the counter is
+   simply unavailable and the app falls back to a provisional code.
+   While the server is unreachable the app does NOT block joining:
+   it assigns a provisional code derived from the device key and
+   upgrades it in the background when the counter answers (see
+   UserCode). Nothing but the request itself is ever sent to the
+   counter — no key, no name, no personal data. */
 var COUNTER_TIMEOUT_MS = 8000;   /* one counter request may take this long before it counts as failed */
 var COUNTER_RETRY_MS = 60000;    /* retry a failed counter request this often (background, never blocking) */
 var PIN_MAX      = 3;    /* WhatsApp: up to 3 pinned messages per chat (a 3-vs-4 conflict exists in the guides; 3 is the documented limit) */
@@ -2635,6 +2671,9 @@ function switchRoom(id, opts){
      staying in the chat view — poll the new room's mailbox, not
      the old one's. */
   try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
+  /* Own server API (tools/server-api): same — poll the new room's
+     server store, not the old one's. */
+  try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
   return true;
 }
 /* Group switch — the public shape boot, the groups dialog,
@@ -4107,6 +4146,9 @@ function setView(v){
   /* Blossom fallback (resilience #5): a chat just opened (or the
      user just went home) — re-evaluate the mailbox poller. */
   try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
+  /* Own server API (tools/server-api): same — re-evaluate the
+     server poller. */
+  try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
 }
 function showHome(){
   /* Thin wrapper over the navigation core: home is one step. */
@@ -6172,6 +6214,9 @@ function renderIdentityCard(){
     lockBtn.textContent=on?'On':'Off';
     lockBtn.setAttribute('aria-pressed', on?'true':'false');
   }
+  /* Own server API (tools/server-api): keep the optional account
+     block in step with the sign-in state. */
+  try{ if(typeof serverRenderAccount==='function') serverRenderAccount(); }catch(e){}
 }
 /* Wire the setup / sign-in forms and the Settings login controls.
    The forms are real <form>s: submit is handled in JS and never
@@ -6224,6 +6269,59 @@ function renderIdentityCard(){
     try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:lock', on?'1':'0'); }catch(e){}
     renderIdentityCard();
     try{ if(typeof showToast==='function') showToast(on?'Identity locked — you’ll sign in next time you open the app.':'Identity lock off.'); }catch(e){}
+  });
+  /* Own server API (tools/server-api): the optional account
+     controls. The account is opt-in — joining, reading and
+     sending never need it. */
+  var st=$('settingsServerToggleBtn');
+  if(st) st.addEventListener('click', function(){
+    var f=$('settingsServerForm');
+    if(!f) return;
+    var open=f.style.display==='none' || !f.style.display;
+    f.style.display=open?'block':'none';
+    if(open){ var u=$('settingsServerUser'); if(u){ try{ u.focus(); }catch(e){} } }
+  });
+  var ssi=$('settingsServerSigninBtn');
+  if(ssi) ssi.addEventListener('click', async function(){
+    var u=$('settingsServerUser'), p=$('settingsServerPass'), note=$('settingsServerNote');
+    function say(msg){ if(note){ note.textContent=msg; note.style.display='block'; } }
+    var un=u?String(u.value||'').trim():'', pw=p?String(p.value||''):'';
+    if(!un || !pw){ say('Type a username and password first.'); return; }
+    say('Signing in…');
+    var r=null;
+    try{ r=await serverLogin(un, pw); }catch(e){ r=null; }
+    if(r && r.ok){
+      if(p) p.value='';
+      var f2=$('settingsServerForm'); if(f2) f2.style.display='none';
+      say('Signed in as '+r.username+'.');
+    }else say(r && r.error==='bad_credentials' ? 'Wrong username or password.'
+      : r && r.error==='no_server' ? 'The server is not reachable right now.'
+      : 'Could not sign in — try again.');
+  });
+  var ssc=$('settingsServerCreateBtn');
+  if(ssc) ssc.addEventListener('click', async function(){
+    var u=$('settingsServerUser'), p=$('settingsServerPass'), note=$('settingsServerNote');
+    function say(msg){ if(note){ note.textContent=msg; note.style.display='block'; } }
+    var un=u?String(u.value||'').trim():'', pw=p?String(p.value||''):'';
+    if(!un || !pw){ say('Type a username and password first.'); return; }
+    say('Creating your account…');
+    var r=null;
+    try{ r=await serverRegister(un, pw); }catch(e){ r=null; }
+    if(r && r.ok){
+      if(p) p.value='';
+      var f2=$('settingsServerForm'); if(f2) f2.style.display='none';
+      say('Account created — signed in as '+r.username+'.');
+    }else say(r && r.error==='username_taken' ? 'That username is already taken.'
+      : r && r.error==='bad_username' ? 'Usernames are 3–32 letters, digits, . _ or -.'
+      : r && r.error==='bad_password' ? 'Passwords need at least 4 characters.'
+      : r && r.error==='no_server' ? 'The server is not reachable right now.'
+      : 'Could not create the account — try again.');
+  });
+  var sso=$('settingsServerOutBtn');
+  if(sso) sso.addEventListener('click', function(){
+    try{ serverLogout(); }catch(e){}
+    var note=$('settingsServerNote');
+    if(note){ note.textContent='Signed out.'; note.style.display='block'; }
   });
 })();
 
@@ -6372,10 +6470,14 @@ var UserCode={
   },
   _attempt:function(triesLeft){
     var self=this;
-    var url=String(COUNTER_URL).replace(/\/+$/,'')+'/next';
-    return fetch(url, {method:'POST'}).then(function(res){
+    /* The counter lives on our own server API now (POST /codes,
+       same base as the server leg). serverFetch returns null when
+       the leg is off or the request times out — that is a failure
+       like any other, and requestFromCounter schedules a retry. */
+    return serverFetch('/codes', {method:'POST'}).then(function(res){
+      if(!res) throw new Error('counter unavailable');
       if(res.status===409){ self._exhausted=true; return false; }   /* namespace exhausted — keep the provisional code */
-      if(!res || !res.ok) throw new Error('counter HTTP '+(res?res.status:'?'));
+      if(!res.ok) throw new Error('counter HTTP '+res.status);
       return res.json();
     }).then(function(body){
       if(body===false) return false;
@@ -6401,7 +6503,15 @@ var UserCode={
        counter now would burn a second sequence for the same device.
        resolveIdentity() re-runs boot() once it is resolved. */
     if(typeof identityPending!=='undefined' && identityPending) return Promise.resolve(false);
-    if(!COUNTER_URL || typeof fetch!=='function' || this._exhausted) return Promise.resolve(false);
+    if(typeof fetch!=='function' || this._exhausted) return Promise.resolve(false);
+    if(!serverApiOn()){
+      /* The transport list has not loaded yet (it starts at parse
+         time and boot waits ≤1.5 s for it) — do not drop the
+         request: retry in the background, by which time the list
+         is in hand. The provisional code shows meanwhile. */
+      this._scheduleRetry();
+      return Promise.resolve(false);
+    }
     var done=false;
     var timeout=new Promise(function(_, rej){ setTimeout(function(){ if(!done) rej(new Error('counter timeout')); }, COUNTER_TIMEOUT_MS); });
     return Promise.race([this._attempt(2), timeout]).then(function(ok){ done=true; return !!ok; }).catch(function(){
@@ -6419,7 +6529,7 @@ var UserCode={
   },
   boot:function(){
     this._ensure();
-    if(this._state.provisional && COUNTER_URL) this.requestFromCounter();
+    if(this._state.provisional) this.requestFromCounter();
   }
 };
 
@@ -9756,7 +9866,8 @@ function dlvRunAttempt(rec){
   var mqttOk=!!(client && client.connected);
   var nostrOk=!!nostrPool;
   var blossomOk=blossomFallbackArmed();
-  if(!mqttOk && !nostrOk && !blossomOk){
+  var serverOk=serverApiOn();
+  if(!mqttOk && !nostrOk && !blossomOk && !serverOk){
     /* No transport at all: park in the outbox (pending, never ✓✓).
        This is NOT a failure — the message goes out when a
        transport returns (flushOutbox). No retry timer is started,
@@ -9786,6 +9897,15 @@ function dlvRunAttempt(rec){
              mailbox blob. When wss is up this leg is never added,
              so the normal path is byte-identical to before. */
           if(blossomOk && isNostrEligible(m)) legs.push(blossomPublishMessage(m));
+          /* Own server API (tools/server-api): the same message
+             goes out as a stored envelope on our server too — an
+             HTTP 2xx counts as a confirmation, like a relay OK,
+             so the tick flips on it. The server stores the
+             envelope for members who come back later; it never
+             decrypts. Unlike the Blossom leg this one runs
+             whenever the API is configured, not only when wss is
+             down — the server is a store, not an outage fallback. */
+          if(serverOk && isNostrEligible(m)) legs.push(serverPublishMessage(m));
           return firstTrue(legs, DLV_ACK_TIMEOUT_MS);
         })();
   }catch(e){ attempt=Promise.resolve(false); }
@@ -10270,7 +10390,14 @@ function refreshStatus(){
   try{
     var _wssLiveNow=(typeof client!=='undefined' && client && client.connected) || (typeof nostrConnectedRelayCount==='function' && nostrConnectedRelayCount()>0);
     if(_wssLiveNow && typeof blossomFallbackLive!=='undefined' && blossomFallbackLive) blossomFallbackLive=false;
+    /* Own server API (tools/server-api): the moment any wss
+       transport is live again, the server is no longer the
+       lifeline — its "live" flag clears here, exactly like the
+       Blossom one. The server poller keeps running either way
+       (it is a store, not an outage fallback). */
+    if(_wssLiveNow && typeof serverLive!=='undefined' && serverLive) serverLive=false;
     if(typeof blossomPollSync==='function') blossomPollSync();
+    if(typeof serverPollSync==='function') serverPollSync();
   }catch(e){}
   if(client && client.connected){
     netBlocked=null;   /* live again: forget the old verdict */
@@ -10318,6 +10445,19 @@ function refreshStatus(){
   if(typeof blossomFallbackLive!=='undefined' && blossomFallbackLive){
     setConn(true, 'Live via Blossom (slow) · '+shown+' of '+total+' relays',
       'Chat connections are blocked — messages go over HTTPS instead and arrive slower; presence and new-member key exchange are paused until the connection returns');
+    return;
+  }
+  /* Own server API (tools/server-api): same idea as the Blossom
+     branch — if a server round trip proved the API works while
+     wss is down, say so instead of "no connection". The flag is
+     only set by a real server success while wss is down (see
+     serverNoteLive) and clears at the top of this function the
+     moment any wss transport is live again. Until it is proven,
+     the wording below stands — an unproven server is not
+     claimed. */
+  if(typeof serverLive!=='undefined' && serverLive){
+    setConn(true, 'Live via server (slow)',
+      'Chat connections are blocked — messages go through our server over HTTPS instead and arrive slower; presence and new-member key exchange are paused until the connection returns');
     return;
   }
   /* Find out WHY before implying the service is down (see probeNetBlocked) —
@@ -10485,7 +10625,7 @@ function nostrConnectedRelayCount(){
 function handleNostrEvent(ev, via){
   if(!ev || ev.kind!==1) return;
   via=(typeof via==='string' && via) ? via : 'nostr';
-  if(via!=='blossom' && !nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
+  if(via!=='blossom' && via!=='server' && !nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
   var chan=null, roomTag=null;
   (ev.tags||[]).forEach(function(t){ if(t && t[0]==='c' && t[1]) chan=t[1]; if(t && t[0]==='g' && t[1]) roomTag=t[1]; });
   var data=safeJson(ev.content||'');
@@ -11403,6 +11543,413 @@ function blossomPollSync(){
     if(openRoom && blossomFallbackWssDown()) blossomPollStart();
     else blossomPollStop();
   }catch(e){}
+}
+
+/* ---- Own server API transport (tools/server-api) ----
+   The app's own backend (Hostinger PHP + MySQL) as an ADDITIONAL
+   transport, alongside Nostr/MQTT/Blossom — not a replacement.
+   The app posts the SAME signed kind-1 event it would publish
+   to a relay; the server stores the envelope bytes as-is and
+   never decrypts, and any member can poll the room's store later.
+   That gives three things the free stack cannot: a store that
+   re-delivers (a message sent while you were offline is there
+   when you come back, even if every relay dropped it), real
+   enforcement for server-routed messages (the 5,000-member cap,
+   admin delete, disappearing messages, view-once), and opt-in
+   accounts that work across devices.
+   The API base URL comes from transports.json (the "api" field),
+   set by applyTransportList; a missing or invalid value disables
+   the whole leg silently and the app works exactly as before.
+   The leg is fail-silent everywhere: a down API is never an
+   error the user sees. Joining, reading and publishing stay
+   login-free — the sender is identified by the device's Nostr
+   pubkey, exactly as on the relays; the account token only
+   authenticates the optional account features.
+   HONEST LIMITS: polling, not realtime (30–60 s); the server
+   enforces the cap/admin/expiry/view-once ONLY for messages
+   that went through it — the Nostr/MQTT paths remain
+   honest-users; the server's admin list is its own (seeded by
+   the room's first publisher) and is separate from the app's
+   in-meta admin list; shared-hosting process limits mean the
+   server is a reliability/accounts layer, not a realtime
+   replacement for wss at 5,000-member scale. */
+var SERVER_FETCH_TIMEOUT_MS=8000;   /* one API request may take at most 8 s (a hung server fails fast, never stalls a send) */
+var SERVER_EVENT_MAX_BYTES=65536;   /* same size gate as the Blossom leg: a message too big for a relay event is too big for a server row */
+var SERVER_POLL_BASE_MS=30000;      /* re-poll after 30 s; resets to this on any new message */
+var SERVER_POLL_MAX_MS=60000;       /* idle backoff cap: an empty poll doubles the wait, to at most 60 s */
+var SERVER_POLL_MAX_MSGS=100;       /* at most 100 envelopes per poll round */
+var LS_SERVER_SEEN='gc_server_seen_v1';       /* {roomTag: last server row id} — the poll cursor, persisted so a reload does not re-pull history */
+var LS_SERVER_TOKEN='gc_server_token_v1';     /* account token (plaintext, this device only — the server stores only its hash) */
+var LS_SERVER_ACCOUNT='gc_server_account_v1'; /* {username} */
+var LS_SERVER_SUB='gc_server_sub_v1';         /* last server push subscription posted (endpoint + keys) */
+var serverApiBase='';    /* set by applyTransportList from transports.json; '' = no server configured */
+var serverLive=false;    /* true once a server round trip has proven the API works while wss is down (drives the header; cleared in refreshStatus when wss recovers) */
+var serverPollTimer=null;        /* pending re-poll timeout, or null */
+var serverPollBusy=false;        /* a poll round is in flight */
+var serverPollDelay=SERVER_POLL_BASE_MS;
+var serverLastSeenCache=null;    /* {roomTag: server row id}, lazy-loaded from LS_SERVER_SEEN */
+var serverVapidPub=null;         /* the server's Web Push public key, cached from GET /api/vapid */
+/* Is the server leg configured? (Configured is not the same as
+   reachable — the leg fails silent when the API does not answer,
+   exactly like a relay that never ACKs.) */
+function serverApiOn(){
+  try{ return typeof serverApiBase==='string' && serverApiBase!==''; }catch(e){ return false; }
+}
+/* fetch with a hard timeout, like blossomFetch: the race settles
+   even if the fetch itself hangs. */
+function serverFetch(path, opts, timeoutMs){
+  opts=opts||{};
+  if(!serverApiOn()) return Promise.resolve(null);
+  var ctrl=null;
+  try{
+    if(typeof AbortController!=='undefined'){ ctrl=new AbortController(); opts.signal=ctrl.signal; }
+  }catch(e){ ctrl=null; }
+  var timer=null;
+  var timeout=new Promise(function(resolve){
+    timer=setTimeout(function(){ try{ if(ctrl) ctrl.abort(); }catch(e){} resolve(null); }, timeoutMs||SERVER_FETCH_TIMEOUT_MS);
+  });
+  var attempt=null;
+  try{ attempt=fetch(serverApiBase+path, opts); }catch(e){ attempt=Promise.resolve(null); }
+  return Promise.race([Promise.resolve(attempt), timeout]).then(function(r){
+    if(timer) clearTimeout(timer);
+    return r;
+  }, function(){ if(timer) clearTimeout(timer); return null; });
+}
+/* The account token, if signed in (opt-in only). */
+function serverToken(){
+  try{ var t=localStorage.getItem(LS_SERVER_TOKEN); return (typeof t==='string' && t) ? t : ''; }catch(e){ return ''; }
+}
+function serverAccountName(){
+  try{
+    var raw=localStorage.getItem(LS_SERVER_ACCOUNT);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o.username==='string' && o.username) return o.username; }
+  }catch(e){}
+  return '';
+}
+function serverAuthHeaders(){
+  var t=serverToken();
+  return t ? {'Authorization':'Bearer '+t} : {};
+}
+/* A server round trip just proved the API works while wss is
+   down: flip the header to the server text and let queued
+   messages try the server too. Only when wss really is down
+   (the same gate as the Blossom fallback) — a server success
+   while wss is live is routine and must not touch the header. */
+function serverNoteLive(){
+  try{
+    if(serverLive) return;
+    if(typeof blossomFallbackWssDown==='function' && !blossomFallbackWssDown()) return;
+    serverLive=true;
+    try{ refreshStatus(); }catch(e){}
+    setTimeout(function(){
+      try{ if(serverLive && typeof flushOutbox==='function') flushOutbox(); }catch(e){}
+    }, 0);
+  }catch(e){}
+}
+/* One POST of a signed message event to the server's store.
+   Returns true only on a verified 2xx with {ok:true} — the
+   caller (a publish leg) counts that as a delivery confirmation,
+   exactly like a relay OK. `extra` carries publish-time fields
+   that are NOT part of the event (a push preview, the view-once
+   flag, the sender's device id). */
+async function serverPublishEvent(ev, extra){
+  if(!serverApiOn() || !ev || !ev.id || !Array.isArray(ev.tags)) return false;
+  var room=null;
+  try{ room=(typeof currentGroupId==='string' && currentGroupId) ? currentGroupId : null; }catch(e){ room=null; }
+  if(!room){
+    for(var i=0;i<ev.tags.length;i++){ if(ev.tags[i] && ev.tags[i][0]==='g' && ev.tags[i][1]){ room=ev.tags[i][1]; break; } }
+  }
+  if(!room) return false;
+  var str=null;
+  try{ str=JSON.stringify(ev); }catch(e){ return false; }
+  if(str.length>SERVER_EVENT_MAX_BYTES) return false;
+  var body={room:room, event:ev};
+  if(extra && typeof extra==='object'){ for(var k in extra){ if(extra.hasOwnProperty(k)) body[k]=extra[k]; } }
+  try{ if(typeof myId==='string' && myId) body.deviceId=myId; }catch(e){}
+  var headers=serverAuthHeaders();
+  headers['Content-Type']='application/json';
+  var resp=null;
+  try{
+    resp=await serverFetch('/messages', {method:'POST', headers:headers, body:JSON.stringify(body)}, SERVER_FETCH_TIMEOUT_MS);
+  }catch(e){ resp=null; }
+  if(!resp || !resp.ok) return false;
+  var j=null;
+  try{ j=await resp.json(); }catch(e){ j=null; }
+  var ok=!!(j && j.ok===true);
+  if(ok) serverNoteLive();
+  return ok;
+}
+/* A short push preview for a message (sender-side only — the
+   server cannot decrypt v2 envelopes, so the E2EE leg sends no
+   preview and the server's push reads "New message"). */
+function serverPreviewFor(m){
+  try{
+    if(!m || typeof m!=='object') return null;
+    if(m.type==='text' && typeof m.text==='string' && m.text.trim()) return m.text.trim().slice(0,80);
+    if(m.type==='photo'||m.type==='image') return m.viewOnce?'View once photo':'Photo';
+    if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce?'View once video':'Video';
+    if(m.type==='voice'||m.type==='audio') return 'Voice message';
+    if(m.type==='file'||m.type==='document') return (typeof m.name==='string' && m.name) ? m.name.slice(0,80) : 'File';
+    if(m.type==='sticker') return 'Sticker';
+    if(m.type==='poll') return 'Poll';
+    if(m.type==='event') return 'Event';
+    return null;
+  }catch(e){ return null; }
+}
+/* The plaintext publish leg: build the same signed event the
+   Nostr path would publish for this message, and post it. */
+function serverPublishMessage(m){
+  var ev=null;
+  try{ ev=buildNostrMessageEvent('messages', m); }catch(e){ ev=null; }
+  if(!ev) return Promise.resolve(false);
+  var extra={};
+  var pv=serverPreviewFor(m);
+  if(pv) extra.preview=pv;
+  if(m && m.viewOnce) extra.viewOnce=true;
+  return serverPublishEvent(ev, extra);
+}
+/* --- server polling (receive) --- */
+function serverLoadLastSeen(){
+  if(serverLastSeenCache) return serverLastSeenCache;
+  var o={};
+  try{ var raw=localStorage.getItem(LS_SERVER_SEEN); if(raw){ var p=JSON.parse(raw); if(p && typeof p==='object') o=p; } }catch(e){}
+  serverLastSeenCache=o;
+  return o;
+}
+function serverLastSeenUp(roomTag){
+  var m=serverLoadLastSeen();
+  var v=m[roomTag];
+  return (typeof v==='number' && isFinite(v) && v>0) ? v : 0;
+}
+function serverSaveLastSeen(roomTag, rowId){
+  try{
+    var m=serverLoadLastSeen();
+    m[roomTag]=rowId;
+    var keys=Object.keys(m);
+    while(keys.length>20){ delete m[keys.shift()]; }
+    localStorage.setItem(LS_SERVER_SEEN, JSON.stringify(m));
+  }catch(e){}
+}
+/* Is this event a message for the open room? The server's room
+   scoping is the authority (it only returns rows stored under
+   the room asked for); the client checks the shape — kind 1,
+   messages channel, a message id, and the v2 envelope shape —
+   exactly like the Blossom validator. The room tag (g) is NOT
+   required to match: message events carry g=TOPIC_BASE even in
+   a DM (routing happens after decryption), so a g check would
+   drop every DM. Junk is dropped before it can reach the store. */
+function serverValidateEvent(ev){
+  if(!ev || typeof ev!=='object' || ev.kind!==1 || !Array.isArray(ev.tags) || typeof ev.content!=='string') return null;
+  var c=null;
+  for(var i=0;i<ev.tags.length;i++){
+    var t=ev.tags[i];
+    if(t && t[0]==='c' && t[1]) c=t[1];
+  }
+  if(c!=='messages') return null;
+  var data=null;
+  try{ data=JSON.parse(ev.content); }catch(e){ return null; }
+  if(!data || typeof data!=='object' || typeof data.id!=='string' || !data.id) return null;
+  if(data.v===2){
+    if(data.enc!==1 || typeof data.skm!=='string' || !data.skm) return null;
+    if(typeof data.from!=='string' || !/^[0-9a-f]{64}$/.test(data.from)) return null;
+  }else{
+    if(typeof data.type!=='string' || !data.type) return null;
+  }
+  return data;
+}
+/* One poll round for the room open now. Fetches new envelopes
+   since the stored row-id cursor and feeds each valid one through
+   handleNostrEvent with via='server' — the exact same ingest as
+   a relay event, so dedup, expiry, the wipe cutoff and E2EE
+   decryption all apply unchanged, and a later wss copy is
+   deduped, not duplicated. A server delivery never trips the
+   Nostr-liveness latch and never flushes the outbox. Returns the
+   number of new messages ingested. Never throws. */
+async function serverPollTick(){
+  var room=null;
+  try{ room=(typeof currentGroupId==='string' && currentGroupId) ? currentGroupId : null; }catch(e){}
+  if(!room || !serverApiOn()) return 0;
+  var since=serverLastSeenUp(room);
+  var url='/messages?room='+encodeURIComponent(room)+'&since='+since+'&limit='+SERVER_POLL_MAX_MSGS;
+  try{
+    var p=(typeof myNostrPub==='function') ? myNostrPub() : '';
+    if(p) url+='&pub='+encodeURIComponent(p);
+  }catch(e){}
+  var resp=null;
+  try{ resp=await serverFetch(url, {}, SERVER_FETCH_TIMEOUT_MS); }catch(e){ resp=null; }
+  if(!resp || !resp.ok) return 0;
+  var j=null;
+  try{ j=await resp.json(); }catch(e){ j=null; }
+  if(!j || !Array.isArray(j.messages)) return 0;
+  /* Any valid round — even an empty one — proves the API is up:
+     if wss is down, that is enough to say "Live via server" in
+     the header (same rule as the Blossom poller). */
+  serverNoteLive();
+  var fresh=0, maxId=since;
+  for(var i=0;i<j.messages.length;i++){
+    var ev=j.messages[i];
+    if(!serverValidateEvent(ev)) continue;
+    fresh++;
+    try{ handleNostrEvent(ev, 'server'); }catch(err){}
+  }
+  if(typeof j.next==='number' && j.next>maxId) maxId=j.next;
+  if(maxId>since) serverSaveLastSeen(room, maxId);
+  serverPollDelay=(fresh>0) ? SERVER_POLL_BASE_MS
+    : Math.min(SERVER_POLL_MAX_MS, serverPollDelay*2);
+  return fresh;
+}
+/* Arm the next poll round after the current backoff delay. */
+function serverPollArm(){
+  if(serverPollTimer!==null) return;
+  serverPollTimer=setTimeout(function(){
+    serverPollTimer=null;
+    serverPollStart();
+  }, serverPollDelay);
+}
+/* Start polling (immediate first round, then the backoff cadence).
+   No-op while a round is in flight, a timer is already pending,
+   or no server is configured. Unlike the Blossom poller this one
+   runs whenever the API is configured — wss live or not — because
+   the server is the store that catches what wss missed. */
+function serverPollStart(){
+  if(serverPollBusy || serverPollTimer!==null) return;
+  if(!serverApiOn()) return;
+  serverPollBusy=true;
+  var done=function(){
+    serverPollBusy=false;
+    try{
+      if(serverApiOn() && typeof currentView!=='undefined' && currentView==='chat') serverPollArm();
+    }catch(e){}
+  };
+  try{
+    var p=serverPollTick();
+    if(p && typeof p.then==='function') p.then(done, done);
+    else done();
+  }catch(e){ done(); }
+}
+/* Stop polling (clears the pending timer; an in-flight round
+   finishes but does not re-arm — its done() re-checks the state
+   first). */
+function serverPollStop(){
+  if(serverPollTimer!==null){ try{ clearTimeout(serverPollTimer); }catch(e){} serverPollTimer=null; }
+}
+/* Keep the poller in step with reality: poll the room open now
+   only while a chat is actually open (not the home list) and a
+   server is configured; stop otherwise. Called from
+   refreshStatus (every connectivity change), setView (every
+   navigation), switchRoom (every room change) and
+   applyTransportList (when the API URL arrives). Cheap and
+   idempotent. */
+function serverPollSync(){
+  try{
+    var openRoom=(typeof currentView!=='undefined' && currentView==='chat') &&
+      (typeof currentGroupId==='string' && !!currentGroupId);
+    if(openRoom && serverApiOn()) serverPollStart();
+    else serverPollStop();
+  }catch(e){}
+}
+/* --- opt-in server accounts (Settings only) --- */
+/* One register/login call shape: the server returns {token,
+   username} on success. A wrong password is a 401 — the client
+   surfaces it as 'bad_credentials' and stores nothing. */
+async function serverAuthCall(path, username, password){
+  if(!serverApiOn()) return {ok:false, error:'no_server'};
+  username=String(username||'').trim();
+  password=String(password||'');
+  if(!/^[A-Za-z0-9._-]{3,32}$/.test(username)) return {ok:false, error:'bad_username'};
+  if(password.length<4) return {ok:false, error:'bad_password'};
+  var body={username:username, password:password};
+  try{ if(typeof myId==='string' && myId) body.deviceId=myId; }catch(e){}
+  try{ var p=(typeof myNostrPub==='function') ? myNostrPub() : ''; if(p) body.pubkey=p; }catch(e){}
+  var resp=null;
+  try{ resp=await serverFetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}, SERVER_FETCH_TIMEOUT_MS); }catch(e){ resp=null; }
+  if(!resp || !resp.ok){
+    var err='failed';
+    try{ var j=await resp.json(); if(j && j.error) err=j.error; }catch(e){}
+    return {ok:false, error:err};
+  }
+  var j2=null;
+  try{ j2=await resp.json(); }catch(e){ j2=null; }
+  if(!j2 || typeof j2.token!=='string' || !j2.token || typeof j2.username!=='string' || !j2.username) return {ok:false, error:'bad_response'};
+  try{
+    localStorage.setItem(LS_SERVER_ACCOUNT, JSON.stringify({username:j2.username}));
+    localStorage.setItem(LS_SERVER_TOKEN, j2.token);
+  }catch(e){}
+  try{ serverRenderAccount(); }catch(e){}
+  return {ok:true, username:j2.username};
+}
+function serverRegister(username, password){ return serverAuthCall('/auth/register', username, password); }
+function serverLogin(username, password){ return serverAuthCall('/auth/login', username, password); }
+function serverLogout(){
+  try{ localStorage.removeItem(LS_SERVER_TOKEN); localStorage.removeItem(LS_SERVER_ACCOUNT); }catch(e){}
+  try{ serverRenderAccount(); }catch(e){}
+}
+/* Refresh the Settings server-account block (called from
+   renderIdentityCard and after every sign-in/out). */
+function serverRenderAccount(){
+  var name=serverAccountName();
+  var line=$('settingsServerLine');
+  if(line) line.textContent = name
+    ? 'Signed in as '+name+' — your server account works on any device.'
+    : 'Not signed in. A server account is optional: it links this device to a username so you can sign in on another device.';
+  var out=$('settingsServerOutBtn');
+  if(out) out.style.display=name?'':'none';
+}
+/* --- server push subscription --- */
+/* Subscribe under the SERVER's VAPID key (GET /api/vapid) and
+   post the subscription to /api/push/subscribe, so the server's
+   cron can wake this device. This is a SECOND subscription
+   alongside the existing group-key one (peer fan-out keeps
+   working as before): the two keys are different, and the
+   browser returns the existing subscription for a key it
+   already has, so the calls below are idempotent — the dedup
+   marker stops the POST from repeating. Fail-silent: no server,
+   no VAPID key, no permission, no subscription — nothing is
+   surfaced. Called from Push.ensureSubscription's success path. */
+async function serverEnsurePushSub(){
+  try{
+    if(!serverApiOn()) return null;
+    if(typeof Notif==='undefined' || !Notif.enabled()) return null;
+    if(!serverVapidPub){
+      var resp=null;
+      try{ resp=await serverFetch('/vapid', {}, SERVER_FETCH_TIMEOUT_MS); }catch(e){ resp=null; }
+      if(!resp || !resp.ok) return null;
+      var j=null;
+      try{ j=await resp.json(); }catch(e){ j=null; }
+      if(!j || typeof j.vapidPublicKey!=='string' || !j.vapidPublicKey) return null;
+      serverVapidPub=j.vapidPublicKey;
+    }
+    if(typeof navigator==='undefined' || !navigator.serviceWorker || !navigator.serviceWorker.ready) return null;
+    var reg=await navigator.serviceWorker.ready;
+    if(!reg || !reg.pushManager) return null;
+    var sub=null;
+    try{ sub=await reg.pushManager.getSubscription(); }catch(e){ sub=null; }
+    var needNew=!sub;
+    if(sub){
+      try{
+        var key=sub.options && sub.options.applicationServerKey;
+        if(b64urlEncode(asBytes(key))!==serverVapidPub) needNew=true;
+      }catch(e){ needNew=true; }
+    }
+    if(needNew){
+      try{ sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64urlDecode(serverVapidPub)}); }catch(e){ return null; }
+    }
+    if(!sub) return null;
+    var js=null;
+    try{ js=sub.toJSON(); }catch(e){ js=null; }
+    if(!js || !js.endpoint || !js.keys || !js.keys.p256dh || !js.keys.auth) return null;
+    var last=null;
+    try{ last=JSON.parse(localStorage.getItem(LS_SERVER_SUB)||'null'); }catch(e){}
+    if(last && last.endpoint===js.endpoint && last.keys && last.keys.p256dh===js.keys.p256dh) return sub;
+    var body={endpoint:js.endpoint, keys:{p256dh:js.keys.p256dh, auth:js.keys.auth}, room:currentGroupId};
+    try{ if(typeof myId==='string' && myId) body.deviceId=myId; }catch(e){}
+    var tok=serverToken();
+    if(tok) body.token=tok;
+    var r2=null;
+    try{ r2=await serverFetch('/push/subscribe', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}, SERVER_FETCH_TIMEOUT_MS); }catch(e){ r2=null; }
+    if(r2 && r2.ok){ try{ localStorage.setItem(LS_SERVER_SUB, JSON.stringify({endpoint:js.endpoint, keys:js.keys})); }catch(e){} }
+    return sub;
+  }catch(e){ return null; }
 }
 
 /* =====================================================================
@@ -12800,6 +13347,18 @@ var E2EE = (function(){
         if(_bev) legs.push(blossomPublishEvent(_bev));
       }
     }catch(e){}
+    /* Own server API (tools/server-api): same as the Blossom leg
+       above — the envelope goes out as a stored envelope on our
+       server, an HTTP 2xx counts as a confirmation. MESSAGES
+       ONLY, like Blossom: key distribution, key requests and the
+       side channels stay wss-only. The envelope is already
+       E2EE-encrypted here, never plaintext. */
+    try{
+      if(chan==='messages' && serverApiOn()){
+        var _sev=buildNostrMessageEvent(chan, env);
+        if(_sev) legs.push(serverPublishEvent(_sev));
+      }
+    }catch(e){}
     if(!legs.length) return false;
     try{ return await firstTrue(legs, DLV_ACK_TIMEOUT_MS); }catch(e){ return false; }
   }
@@ -13899,7 +14458,14 @@ var Push={
       var payload={v:1, id:myId, pub:myPubForSub, sub:{endpoint:js.endpoint, keys:{p256dh:js.keys.p256dh, auth:js.keys.auth}}, vk:vapid.pub, ts:Date.now(), muted:mutedNow};
       var last=null;
       try{ last=JSON.parse(localStorage.getItem(LS_LAST_SUB)||'null'); }catch(e){}
-      if(!force && last && last.endpoint===js.endpoint && last.keys && last.keys.p256dh===js.keys.p256dh && last.muted===mutedNow) return sub;
+      if(!force && last && last.endpoint===js.endpoint && last.keys && last.keys.p256dh===js.keys.p256dh && last.muted===mutedNow){
+        /* Own server API (tools/server-api): the group subscription
+           is unchanged, but the server still needs its own
+           subscription under its own VAPID key — ensure it here
+           too (fire-and-forget, fail-silent). */
+        try{ if(typeof serverEnsurePushSub==='function') serverEnsurePushSub(); }catch(e){}
+        return sub;
+      }
       /* The old code wrote LS_LAST_SUB BEFORE publishing, so a
          subscription published into the void (both transports down)
          was never re-sent — the dedup above blocked every later
@@ -13909,6 +14475,10 @@ var Push={
          publish is retried until it lands. */
       var ok=Push.publishSub(payload, {forceNostr: !!force});
       if(ok){ try{ localStorage.setItem(LS_LAST_SUB, JSON.stringify({endpoint:payload.sub.endpoint, keys:payload.sub.keys, muted:mutedNow})); }catch(e){} }
+      /* Own server API (tools/server-api): the group subscription
+         is out — now make sure the server has its own subscription
+         under its own VAPID key (fire-and-forget, fail-silent). */
+      try{ if(typeof serverEnsurePushSub==='function') serverEnsurePushSub(); }catch(e){}
       return sub;
     }catch(e){ return null; }
   },

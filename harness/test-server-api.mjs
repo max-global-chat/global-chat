@@ -481,6 +481,32 @@ async function main() {
   check('sv5i after leaving the chat the poller stops (no further polls)',
     serverPolls(E).length === 4);
 
+  // ---- (d2) backfill: a new member gets the full stored history ----
+  // A fresh member (cursor 0) opening the group gets the server's
+  // stored history in pages, oldest first — not one page per 30 s
+  // poll tick. Plaintext history is readable at once; E2EE history
+  // decrypts once the sender keys arrive (see the e21 archive).
+  const BF = makeMember();
+  await answerTransports(BF, API);
+  const peerSkBF = generateSecretKey();
+  const page1 = [];
+  for (let i = 0; i < 100; i++) page1.push(nostrEv(BF.ctx, 'messages', { id: 'm_bf_' + i, v: 1, type: 'text', text: 'backfill message ' + i, fromId: 'peer-bf', name: 'BackfillPeer', ts: BF.ctx.Date.now() }, peerSkBF));
+  const page2 = [nostrEv(BF.ctx, 'messages', { id: 'm_bf_100', v: 1, type: 'text', text: 'backfill message 100', fromId: 'peer-bf', name: 'BackfillPeer', ts: BF.ctx.Date.now() }, peerSkBF)];
+  const bfP = BF.ctx.serverBackfill(TOPIC);
+  await drainUntil(BF, () => serverPolls(BF).length > 0);
+  answerServer(BF, serverPolls(BF)[0], 200, { ok: true, messages: page1, next: 100 });
+  await drainUntil(BF, () => serverPolls(BF).length > 1);
+  check('sv5j the backfill pages through the history (second page carries since=100)',
+    serverPolls(BF)[1].url.indexOf('since=100') !== -1);
+  answerServer(BF, serverPolls(BF)[1], 200, { ok: true, messages: page2, next: 101 });
+  const bfTotal = await bfP;
+  check('sv5k the backfill ingests every page (100 + 1) into the chat',
+    bfTotal === 101 && !!msgWithText(BF, 'backfill message 0') && !!msgWithText(BF, 'backfill message 100'));
+  check('sv5l the backfill advances the cursor to the last row id',
+    BF.ctx.serverLastSeenUp(TOPIC) === 101);
+  check('sv5m a second backfill is a no-op once the cursor is past 0',
+    await BF.ctx.serverBackfill(TOPIC) === 0);
+
   // ---- (e) fail-silent: the API down, the API absent ---------------
   const F = makeMember();
   await answerTransports(F, API);

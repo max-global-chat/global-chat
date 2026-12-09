@@ -2187,8 +2187,72 @@ var NOSTR_CHUNK_BIN = 60 * 1024;   /* binary bytes per chunk -> ~80 KB base64, s
    failed upload retries from scratch. Hosted videos are public
    URLs — anyone with the link can watch — but the room itself is
    public anyway, and nothing here is end-to-end encrypted. */
-var BLOSSOM_SERVERS = ['https://blossom.primal.net'];  /* tried in order — currently Primal only (see note above) */
+var BLOSSOM_SERVERS = ['https://blossom.primal.net', 'https://blossom.band', 'https://nostr.download'];  /* tried in order — Primal first (the only one that answered PUT in the 9 Dec 2026 probe; band + download timed out there, but they answer GETs, so they still serve as poll mirrors and as a second/third upload try for the Blossom fallback transport, resilience #5) */
 var BLOSSOM_MAX     = 2 * 1024 * 1024 * 1024;         /* videos over 2 GB are never attempted — direct transfer instead */
+/* ---- Blossom HTTP fallback transport (resilience #5, 9 Dec 2026) ----
+   When every WebSocket transport is down (no MQTT broker, no Nostr
+   relay — the same condition that shows "No chat connection"), the
+   app falls back to plain HTTPS through Blossom, which works
+   wherever the site itself loads. It is a lifeline for MESSAGES
+   only — presence, typing, key distribution and the side channels
+   (reactions/edits/...) stay wss-only. The design:
+   - One mailbox per room: a Nostr keypair derived deterministically
+     from the room id (SHA-256 of a fixed prefix + the room id).
+     Every member of the room derives the SAME key, so every member
+     can upload to it and list it — one list poll per room, not one
+     per speaker. The mailbox key is NOT a secret and NOT an
+     identity (the room id is public, in the invite link): anyone
+     who knows the room can derive it and upload junk. Junk is
+     harmless because a blob only counts if it parses as a valid
+     signed kind-1 Nostr event for this room (right g tag, 'messages'
+     channel, valid JSON content) — message identity comes from the
+     event's own signature (ev.pubkey), never from the mailbox key.
+     The security model is exactly the Nostr one (public room,
+     untrusted names, signed events, E2EE content); the fallback
+     adds no new trust.
+   - Send: the publish legs gain a Blossom leg (see dlvRunAttempt /
+     publishEnvelope) that PUTs the SAME signed kind-1 event the
+     Nostr path would publish — same bytes, same event id — as a
+     blob to the room's mailbox, with a kind-24242 auth event signed
+     by the mailbox key (BUD-01, same shape as the media upload).
+     An HTTP 2xx with a matching sha256 counts as a delivery
+     confirmation, exactly like a relay OK. The event is already
+     E2EE-encrypted (v2 envelope) or plaintext (v1) before it gets
+     here — the fallback never sees, and never creates, plaintext.
+   - Receive: the open room's mailbox is polled (GET /list/<pubkey>
+     with ?since=, BUD-02) on all Blossom servers, merged by
+     sha256. New blobs are fetched, hash-verified, validated and
+     fed through handleNostrEvent with via='blossom' — the exact
+     same ingest as a relay event, so dedup (message id), the
+     30-day expiry, the wipe cutoff and E2EE decryption all apply
+     unchanged, and a message that later arrives over wss too is
+     deduped, not duplicated. Only the room open now is polled;
+     other rooms' fallback messages arrive when opened (and via
+     the Nostr backfill when wss returns).
+   - Cadence: first poll immediately on arming/room-open, then
+     15 s, backing off to 30 s / 60 s when nothing new arrives, and
+     back to 15 s on a new message. Only while wss is down.
+   - Arming: the fallback arms only after a real wss attempt has
+     happened (a full broker cycle, or Nostr was live once — the
+     same gate as the net-block probe), so a slow boot on a good
+     network never sends Blossom traffic. On a network that blocks
+     wss entirely it arms after the first broker cycle (~30–60 s);
+     sends in that window behave as today (queued/retried).
+   - Honest limits: polling, not realtime (15–60 s of latency);
+     Blossom servers can rate-limit or delete blobs and promise no
+     retention; a member who has not yet received the room's sender
+     keys cannot decrypt fallback messages until wss returns (key
+     distribution stays wss-only), so those arrive as undecryptable
+     placeholders and heal on key arrival, like any other; a spam
+     v2 envelope in the mailbox files an undecryptable placeholder,
+     exactly as a spam envelope on a relay would. */
+var BLOSSOM_FALLBACK_POLL_BASE_MS=15000;   /* first re-poll after 15 s; resets to this on any new message */
+var BLOSSOM_FALLBACK_POLL_MAX_MS=60000;    /* idle backoff cap: an empty poll doubles the wait, to at most 60 s */
+var BLOSSOM_FALLBACK_FETCH_TIMEOUT_MS=8000; /* one Blossom request may take at most 8 s (a hung server fails fast, never stalls a send) */
+var BLOSSOM_EVENT_MAX_BYTES=65536;         /* a message event is a few KB at most; anything bigger in the mailbox is junk, never fetched */
+var BLOSSOM_POLL_MAX_BLOBS=50;             /* at most 50 new blobs processed per poll round, oldest first */
+var BLOSSOM_MAILBOX_SINCE_HOURS=6;         /* first poll for a room looks back 6 h (a stored last-seen narrows it after that) */
+var LS_BLOSSOM_SEEN='gc_blossom_seen_v1';  /* {roomTag: unix seconds} — last mailbox blob processed per room, persisted so a reload does not re-pull history */
 var HOSTED_THUMB_LS_MAX = 18000;           /* keep the hosted-video thumbnail small enough to survive the 20 KB localStorage cap */
 var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
 var TOPIC_BASE   = 'max-global-chat-v1';
@@ -2567,6 +2631,10 @@ function switchRoom(id, opts){
      mention picker). Mid-session switches keep announcing. */
   if((typeof client!=='undefined' && client && client.connected) || (typeof nostrLive!=='undefined' && nostrLive)){ try{ sendPresence(); }catch(e){} }
   if(typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
+  /* Blossom fallback (resilience #5): the room just changed while
+     staying in the chat view — poll the new room's mailbox, not
+     the old one's. */
+  try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
   return true;
 }
 /* Group switch — the public shape boot, the groups dialog,
@@ -4036,6 +4104,9 @@ var currentView='home';
 function setView(v){
   currentView=v;
   var app=$('app'); if(app) app.setAttribute('data-view', v);
+  /* Blossom fallback (resilience #5): a chat just opened (or the
+     user just went home) — re-evaluate the mailbox poller. */
+  try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
 }
 function showHome(){
   /* Thin wrapper over the navigation core: home is one step. */
@@ -9684,7 +9755,8 @@ function dlvRunAttempt(rec){
   }
   var mqttOk=!!(client && client.connected);
   var nostrOk=!!nostrPool;
-  if(!mqttOk && !nostrOk){
+  var blossomOk=blossomFallbackArmed();
+  if(!mqttOk && !nostrOk && !blossomOk){
     /* No transport at all: park in the outbox (pending, never ✓✓).
        This is NOT a failure — the message goes out when a
        transport returns (flushOutbox). No retry timer is started,
@@ -9705,6 +9777,15 @@ function dlvRunAttempt(rec){
           var legs=[];
           if(mqttOk) legs.push(publishConfirmed(T_MSG, m));
           if(nostrOk && isNostrEligible(m)) legs.push(nostrPublish('messages', m));
+          /* Blossom HTTP fallback (resilience #5): when every wss
+             transport is down, the same message goes out as a blob
+             to the room's Blossom mailbox instead — the leg counts
+             as a confirmation on an HTTP 2xx, exactly like a relay
+             OK, so the tick flips on it. Same size gate as Nostr:
+             a message too big for a relay event is too big for a
+             mailbox blob. When wss is up this leg is never added,
+             so the normal path is byte-identical to before. */
+          if(blossomOk && isNostrEligible(m)) legs.push(blossomPublishMessage(m));
           return firstTrue(legs, DLV_ACK_TIMEOUT_MS);
         })();
   }catch(e){ attempt=Promise.resolve(false); }
@@ -10180,6 +10261,17 @@ function isNostrEligible(obj){
   try{ return JSON.stringify(obj).length <= NOSTR_MAX; }catch(e){ return false; }
 }
 function refreshStatus(){
+  /* Blossom HTTP fallback (resilience #5): the moment any wss
+     transport is live again, the fallback is off — its "live" flag
+     clears here, and blossomPollSync (below) stops the poller.
+     The sync also runs on every status change, so the poller
+     starts the moment wss goes down and stops the moment it
+     comes back, without waiting for a room switch. */
+  try{
+    var _wssLiveNow=(typeof client!=='undefined' && client && client.connected) || (typeof nostrConnectedRelayCount==='function' && nostrConnectedRelayCount()>0);
+    if(_wssLiveNow && typeof blossomFallbackLive!=='undefined' && blossomFallbackLive) blossomFallbackLive=false;
+    if(typeof blossomPollSync==='function') blossomPollSync();
+  }catch(e){}
   if(client && client.connected){
     netBlocked=null;   /* live again: forget the old verdict */
     setConn(true, 'Live via '+connectedBrokerName,
@@ -10213,8 +10305,22 @@ function refreshStatus(){
     else setConn(true, 'Live via Nostr', NOSTR_LIVE_DETAIL);
     return;
   }
-  /* Nothing live over wss: no broker and no relay. Find out WHY
-     before implying the service is down (see probeNetBlocked) —
+  /* Nothing live over wss: no broker and no relay. But the
+     Blossom fallback may already be carrying messages — if a
+     Blossom round trip proved it works while armed, say so
+     instead of "no connection": the header must never claim the
+     chat is dead while messages are flowing over HTTPS. The flag
+     is only set by a real upload/poll success (see
+     blossomNoteLive) and clears at the top of this function the
+     moment any wss transport is live again. Until it is proven,
+     the existing wording below stands — an unproven fallback is
+     not claimed. */
+  if(typeof blossomFallbackLive!=='undefined' && blossomFallbackLive){
+    setConn(true, 'Live via Blossom (slow) · '+shown+' of '+total+' relays',
+      'Chat connections are blocked — messages go over HTTPS instead and arrive slower; presence and new-member key exchange are paused until the connection returns');
+    return;
+  }
+  /* Find out WHY before implying the service is down (see probeNetBlocked) —
      the relays were verified up while the test browsers showed
      "0 of 7 relays" all day: the hosts answer HTTPS while wss
      fails, i.e. the network blocks the connections. The probe only
@@ -10369,9 +10475,17 @@ function nostrConnectedRelayCount(){
   NOSTR_RELAYS.forEach(function(url){ if(nostrPoolConnected(url)) n++; });
   return n;
 }
-function handleNostrEvent(ev){
+/* via: which transport delivered this event ('nostr' by default;
+   'blossom' for the Blossom HTTP fallback, resilience #5). A
+   fallback event must NEVER set the Nostr-liveness latch below —
+   it arrived over HTTPS, not from a relay — and must not flush
+   the outbox as if a relay had come back. The E2EE ingress calls
+   carry the same via, so a fallback envelope is attributed
+   honestly wherever the source is recorded. */
+function handleNostrEvent(ev, via){
   if(!ev || ev.kind!==1) return;
-  if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
+  via=(typeof via==='string' && via) ? via : 'nostr';
+  if(via!=='blossom' && !nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
   var chan=null, roomTag=null;
   (ev.tags||[]).forEach(function(t){ if(t && t[0]==='c' && t[1]) chan=t[1]; if(t && t[0]==='g' && t[1]) roomTag=t[1]; });
   var data=safeJson(ev.content||'');
@@ -10401,7 +10515,7 @@ function handleNostrEvent(ev){
   if(chan==='messages'){
     /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
        never to the renderer. A v1 (plaintext) message renders as before. */
-    if(data.v===2 && data.enc===1){ E2EE.ingressEnvelope(data, 'nostr'); return; }
+    if(data.v===2 && data.enc===1){ E2EE.ingressEnvelope(data, via); return; }
     /* E2EE: a plaintext message's Nostr event author is its sender's
        pubkey — map the device id to it so rotations know who is who
        even before a heartbeat arrives. */
@@ -10432,15 +10546,15 @@ function handleNostrEvent(ev){
        on every Nostr delivery, so no bundle was ever accepted live
        — both browsers stayed on "No other members' keys seen yet"
        and every message stayed undecryptable (live 1 Dec 2026). */
-    E2EE.ingressKeyBundle(data, 'nostr', ev);
+    E2EE.ingressKeyBundle(data, via, ev);
   }
   else if(chan==='keydist'){
     /* E2EE: a sender-key distribution addressed to me. */
-    E2EE.ingressKeyDist(data, 'nostr');
+    E2EE.ingressKeyDist(data, via);
   }
   else if(chan==='keyreq'){
     /* E2EE: an explicit key request (see E2EE.requestKeys). */
-    E2EE.ingressKeyReq(data, 'nostr');
+    E2EE.ingressKeyReq(data, via);
   }
   else if(chan==='pushsub'){
     /* Web Push: a member's push subscription (see Push.ingressSub). */
@@ -10481,12 +10595,12 @@ function handleNostrEvent(ev){
        country, photo. Never encrypted, never identity. */
     if(typeof Profiles!=='undefined' && Profiles.ingress) Profiles.ingress(data, 'nostr');
   }
-  else if(chan==='reaction'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, 'nostr'); else applyReaction(data); }
-  else if(chan==='edit'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, 'nostr'); else applyEdit(data); }
-  else if(chan==='delete'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, 'nostr'); else applyDelete(data); }
-  else if(chan==='vote'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, 'nostr'); else applyVoteEvent(data); }
-  else if(chan==='pin'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, 'nostr'); else applyPinEvent(data); }
-  else if(chan==='rsvp'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, 'nostr'); else applyRsvpEvent(data); }
+  else if(chan==='reaction'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, via); else applyReaction(data); }
+  else if(chan==='edit'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, via); else applyEdit(data); }
+  else if(chan==='delete'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, via); else applyDelete(data); }
+  else if(chan==='vote'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, via); else applyVoteEvent(data); }
+  else if(chan==='pin'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, via); else applyPinEvent(data); }
+  else if(chan==='rsvp'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, via); else applyRsvpEvent(data); }
 }
 /* One subscription per relay (not one subscribeMany for both):
    nostr-tools dedupes events only WITHIN a single subscribeMany
@@ -10748,11 +10862,19 @@ function nostrConnect(){
     scheduleNostrRetry();
   }
 }
-function nostrPublish(chan, obj){
-  if(!nostrPool || !nostrSk || typeof NostrTools==='undefined') return Promise.resolve(false);
+/* Build the signed kind-1 Nostr event for one publishable object
+   (the same event the relay path publishes) WITHOUT sending it —
+   the Blossom fallback (resilience #5) uploads this exact event
+   as a blob, so a message has one identity on every transport and
+   receivers dedupe it by event/message id. Returns the event, or
+   null when it cannot be built (no key, no Nostr tools, too big).
+   The NIP-40 expiry tag and the event-id record are here, so both
+   paths carry them. */
+function buildNostrMessageEvent(chan, obj){
+  if(!nostrSk || typeof NostrTools==='undefined' || !NostrTools.finalizeEvent) return null;
   var str;
-  try{ str=JSON.stringify(obj); }catch(e){ return Promise.resolve(false); }
-  if(str.length > NOSTR_MAX) return Promise.resolve(false);
+  try{ str=JSON.stringify(obj); }catch(e){ return null; }
+  if(str.length > NOSTR_MAX) return null;
   var ev;
   try{
     var tags=[['g',TOPIC_BASE],['c',chan]];
@@ -10774,7 +10896,13 @@ function nostrPublish(chan, obj){
        message can later be deletion-requested (NIP-09) when it is
        purged as expired — see requestNostrDeletion. */
     if(obj && obj.id && ev && ev.id) recordNostrEventId(obj.id, ev.id);
-  }catch(e){ return Promise.resolve(false); }
+  }catch(e){ return null; }
+  return ev;
+}
+function nostrPublish(chan, obj){
+  if(!nostrPool) return Promise.resolve(false);
+  var ev=buildNostrMessageEvent(chan, obj);
+  if(!ev) return Promise.resolve(false);
   return nostrPublishEventToRelays(ev, NOSTR_RELAYS);
 }
 /* ---- Nostr event ids for later deletion requests (NIP-09) ----
@@ -10932,6 +11060,349 @@ function removeNostrPublishRetry(rec){
   var i=nostrPublishRetries.indexOf(rec);
   if(i>=0) nostrPublishRetries.splice(i,1);
   if(rec.timer){ clearTimeout(rec.timer); rec.timer=null; }
+}
+
+/* ---- Blossom HTTP fallback transport (resilience #5, 9 Dec 2026) ----
+   See the design note at BLOSSOM_FALLBACK_*. The whole fallback is
+   OFF by default: it arms only when every wss transport is down
+   after a real attempt, and it deactivates the moment any wss
+   transport is live again. When wss works, none of this runs. */
+var blossomFallbackLive=false;   /* true once a Blossom round trip has proven the fallback works while armed (drives the header; cleared in refreshStatus when wss recovers) */
+var blossomMailboxKeys={};       /* roomTag -> {sk:Uint8Array, pk:hex} — derived mailbox keys, session-only */
+var blossomSeenSha={};           /* blob sha256 -> 1, session-only (a blob already fetched is never re-fetched this session) */
+var blossomSeenShaOrder=[];      /* insertion order for the cap above */
+var blossomPollTimer=null;       /* pending re-poll timeout, or null */
+var blossomPollBusy=false;       /* a poll round is in flight */
+var blossomPollDelay=BLOSSOM_FALLBACK_POLL_BASE_MS;
+var blossomLastSeenCache=null;   /* {roomTag: unix seconds}, lazy-loaded from LS_BLOSSOM_SEEN */
+/* SHA-256 of bytes (WebCrypto; null when unavailable). The same
+   primitive the login hash uses — no new dependency. */
+async function sha256Bytes(data){
+  try{
+    if(typeof crypto==='undefined' || !crypto.subtle || !crypto.subtle.digest) return null;
+    var d=await crypto.subtle.digest('SHA-256', data);
+    return new Uint8Array(d);
+  }catch(e){ return null; }
+}
+/* Is every WebSocket transport down, after a real attempt? The
+   "real attempt" gate is the same one the net-block probe uses
+   (see refreshStatus): a full broker cycle, or Nostr was live
+   once — so a slow boot on a good network never arms the
+   fallback, and a network that blocks wss entirely arms it after
+   the first broker cycle. */
+function blossomFallbackWssDown(){
+  try{
+    var tried=(typeof brokerCycle!=='undefined' && brokerCycle>0) || (typeof nostrLive!=='undefined' && nostrLive);
+    if(!tried) return false;
+    if(typeof client!=='undefined' && client && client.connected) return false;
+    if(typeof nostrConnectedRelayCount==='function' && nostrConnectedRelayCount()>0) return false;
+    return true;
+  }catch(e){ return false; }
+}
+/* May this client SEND over the fallback right now? The wss-down
+   condition above, plus the tools to sign an event (a Nostr key
+   and NostrTools). Polling needs no signing key, so the poller
+   uses blossomFallbackWssDown() directly. */
+function blossomFallbackArmed(){
+  try{
+    if(!blossomFallbackWssDown()) return false;
+    if(typeof NostrTools==='undefined' || !NostrTools.finalizeEvent || !NostrTools.getPublicKey) return false;
+    if(typeof nostrSk==='undefined' || !nostrSk) return false;
+    return true;
+  }catch(e){ return false; }
+}
+/* The room's mailbox keypair, derived deterministically from the
+   room id (the g tag). Every member derives the same key, so the
+   mailbox is shared; the key is NOT a secret (see the design note
+   at BLOSSOM_FALLBACK_*) — it only authorises Blossom uploads,
+   never message identity. Cached per room for the session. */
+async function blossomMailboxKey(roomTag){
+  if(!roomTag || typeof roomTag!=='string') return null;
+  var hit=blossomMailboxKeys[roomTag];
+  if(hit) return hit;
+  var bytes=null;
+  try{
+    bytes=await sha256Bytes(new TextEncoder().encode('x-group-blossom-mailbox:v1:'+roomTag));
+  }catch(e){ bytes=null; }
+  if(!bytes || bytes.length!==32) return null;
+  var pk=null;
+  try{ pk=NostrTools.getPublicKey(bytes); }catch(e){ return null; }
+  if(!pk || typeof pk!=='string' || !/^[0-9a-f]{64}$/.test(pk)) return null;
+  hit={sk:bytes, pk:pk};
+  blossomMailboxKeys[roomTag]=hit;
+  return hit;
+}
+/* fetch with a hard timeout: the race settles even if the fetch
+   itself hangs (a server that never answers cannot stall a send
+   past the ACK bound). An AbortController is passed when one
+   exists so a real browser also drops the connection. */
+function blossomFetch(url, opts, timeoutMs){
+  opts=opts||{};
+  var ctrl=null;
+  try{
+    if(typeof AbortController!=='undefined'){ ctrl=new AbortController(); opts.signal=ctrl.signal; }
+  }catch(e){ ctrl=null; }
+  var timer=null;
+  var timeout=new Promise(function(resolve){
+    timer=setTimeout(function(){ try{ if(ctrl) ctrl.abort(); }catch(e){} resolve(null); }, timeoutMs||BLOSSOM_FALLBACK_FETCH_TIMEOUT_MS);
+  });
+  var attempt=null;
+  try{ attempt=fetch(url, opts); }catch(e){ attempt=Promise.resolve(null); }
+  return Promise.race([Promise.resolve(attempt), timeout]).then(function(r){
+    if(timer) clearTimeout(timer);
+    return r;
+  }, function(){ if(timer) clearTimeout(timer); return null; });
+}
+/* A Blossom round trip just proved the fallback works while armed:
+   flip the header to the fallback text and let queued messages
+   try the fallback too (they were parked/failed before it armed).
+   Only on the false -> true transition, and deferred a tick so a
+   flush never re-enters the send race that proved it live. */
+function blossomNoteLive(){
+  try{
+    if(blossomFallbackLive) return;
+    blossomFallbackLive=true;
+    try{ refreshStatus(); }catch(e){}
+    setTimeout(function(){
+      try{ if(blossomFallbackLive && typeof flushOutbox==='function') flushOutbox(); }catch(e){}
+    }, 0);
+  }catch(e){}
+}
+/* One PUT of a signed message event to the room's mailbox.
+   Tries the Blossom servers in order; first 2xx with a matching
+   sha256 wins. Returns true only on a verified upload — the
+   caller (a publish leg) counts that as a delivery confirmation,
+   exactly like a relay OK. The blob is the event JSON the Nostr
+   path would publish: same bytes, same event id. */
+async function blossomPublishEvent(ev){
+  if(!ev || !ev.id || !Array.isArray(ev.tags)) return false;
+  var roomTag=null;
+  for(var i=0;i<ev.tags.length;i++){ if(ev.tags[i] && ev.tags[i][0]==='g' && ev.tags[i][1]){ roomTag=ev.tags[i][1]; break; } }
+  if(!roomTag) return false;
+  var key=null;
+  try{ key=await blossomMailboxKey(roomTag); }catch(e){ key=null; }
+  if(!key) return false;
+  var str=null;
+  try{ str=JSON.stringify(ev); }catch(e){ return false; }
+  if(str.length>BLOSSOM_EVENT_MAX_BYTES) return false;
+  var hex=null;
+  try{
+    var hb=await sha256Bytes(new TextEncoder().encode(str));
+    if(!hb) return false;
+    hex=Array.from(hb).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+  }catch(e){ return false; }
+  var auth=null;
+  try{
+    var now=Math.floor(Date.now()/1000);
+    var aev=NostrTools.finalizeEvent({kind:24242, created_at:now,
+      tags:[['t','upload'],['x',hex],['expiration',String(now+300)]], content:''}, key.sk);
+    auth='Nostr '+bufToB64(new TextEncoder().encode(JSON.stringify(aev)).buffer);
+  }catch(e){ return false; }
+  for(var s=0;s<BLOSSOM_SERVERS.length;s++){
+    var server=BLOSSOM_SERVERS[s];
+    var resp=null;
+    try{
+      resp=await blossomFetch(server+'/upload',
+        {method:'PUT', headers:{'Authorization':auth, 'Content-Type':'application/json'}, body:str},
+        BLOSSOM_FALLBACK_FETCH_TIMEOUT_MS);
+    }catch(e){ resp=null; }
+    if(!resp || !resp.ok) continue;
+    var j=null;
+    try{ j=await resp.json(); }catch(e){ j=null; }
+    /* A 2xx without a matching sha256 is not a confirmation — the
+       server may have stored something else. Try the next one. */
+    if(j && typeof j.sha256==='string' && j.sha256===hex){ blossomNoteLive(); return true; }
+  }
+  return false;
+}
+/* The plaintext publish leg: build the same signed event the
+   Nostr path would publish for this message, and upload it. */
+function blossomPublishMessage(m){
+  var ev=null;
+  try{ ev=buildNostrMessageEvent('messages', m); }catch(e){ ev=null; }
+  if(!ev) return Promise.resolve(false);
+  return blossomPublishEvent(ev);
+}
+/* --- mailbox polling (receive) --- */
+function blossomLoadLastSeen(){
+  if(blossomLastSeenCache) return blossomLastSeenCache;
+  var o={};
+  try{ var raw=localStorage.getItem(LS_BLOSSOM_SEEN); if(raw){ var p=JSON.parse(raw); if(p && typeof p==='object') o=p; } }catch(e){}
+  blossomLastSeenCache=o;
+  return o;
+}
+function blossomLastSeenUp(roomTag){
+  var m=blossomLoadLastSeen();
+  var v=m[roomTag];
+  return (typeof v==='number' && isFinite(v) && v>0) ? v : 0;
+}
+function blossomSaveLastSeen(roomTag, unixSec){
+  try{
+    var m=blossomLoadLastSeen();
+    m[roomTag]=unixSec;
+    var keys=Object.keys(m);
+    while(keys.length>20){ delete m[keys.shift()]; }
+    localStorage.setItem(LS_BLOSSOM_SEEN, JSON.stringify(m));
+  }catch(e){}
+}
+function blossomSinceFor(roomTag){
+  var last=blossomLastSeenUp(roomTag);
+  if(last>0) return last;
+  return Math.max(0, Math.floor(Date.now()/1000) - BLOSSOM_MAILBOX_SINCE_HOURS*3600);
+}
+/* Is this blob a message event for this room? Junk in the mailbox
+   (wrong kind, wrong room, wrong channel, unparseable content, no
+   message id) is dropped before it can reach the store — the
+   mailbox key is public, so anyone can upload anything; only a
+   well-formed signed message event for this room counts. Returns
+   the parsed message object, or null. (The event signature itself
+   is NOT verified here, exactly as the Nostr path does not verify
+   message signatures — only key bundles are verified. A forged
+   plaintext message is possible on either transport; E2EE content
+   still cannot be forged without the sender key.) */
+function blossomValidateEvent(ev, roomTag){
+  if(!ev || typeof ev!=='object' || ev.kind!==1 || !Array.isArray(ev.tags) || typeof ev.content!=='string') return null;
+  var g=null, c=null;
+  for(var i=0;i<ev.tags.length;i++){
+    var t=ev.tags[i];
+    if(t && t[0]==='g' && t[1]) g=t[1];
+    if(t && t[0]==='c' && t[1]) c=t[1];
+  }
+  if(g!==roomTag || c!=='messages') return null;
+  var data=null;
+  try{ data=JSON.parse(ev.content); }catch(e){ return null; }
+  if(!data || typeof data!=='object' || typeof data.id!=='string' || !data.id) return null;
+  if(data.v===2){
+    if(data.enc!==1 || typeof data.skm!=='string' || !data.skm) return null;
+    if(typeof data.from!=='string' || !/^[0-9a-f]{64}$/.test(data.from)) return null;
+  }else{
+    if(typeof data.type!=='string' || !data.type) return null;
+  }
+  return data;
+}
+/* Fetch one blob by hash and verify it is the bytes the list
+   advertised (a server serving wrong content for a hash is
+   ignored). Returns the parsed event object, or null. */
+async function blossomFetchEvent(server, sha){
+  var resp=null;
+  try{ resp=await blossomFetch(server+'/'+sha, {}, BLOSSOM_FALLBACK_FETCH_TIMEOUT_MS); }catch(e){ resp=null; }
+  if(!resp || !resp.ok) return null;
+  var text=null;
+  try{ text=await resp.text(); }catch(e){ return null; }
+  if(!text || text.length>BLOSSOM_EVENT_MAX_BYTES) return null;
+  try{
+    var hb=await sha256Bytes(new TextEncoder().encode(text));
+    if(!hb) return null;
+    var hex=Array.from(hb).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+    if(hex!==sha) return null;
+  }catch(e){ return null; }
+  try{ return JSON.parse(text); }catch(e){ return null; }
+}
+/* One poll round for the room open now. Lists the room's mailbox
+   on every Blossom server (merged by sha256 — the blob may live
+   on any of them), fetches new blobs oldest-first, and feeds each
+   valid one through handleNostrEvent with via='blossom' — the
+   exact same ingest as a relay event, so dedup, expiry, the wipe
+   cutoff and E2EE decryption all apply unchanged. Returns the
+   number of new messages ingested. Never throws. */
+async function blossomPollTick(){
+  var roomTag=null;
+  try{ roomTag=(typeof TOPIC_BASE==='string' && TOPIC_BASE) ? TOPIC_BASE : ((typeof currentGroupId==='string' && currentGroupId) ? currentGroupId : null); }catch(e){}
+  if(!roomTag) return 0;
+  if(!blossomFallbackWssDown()) return 0;
+  var key=null;
+  try{ key=await blossomMailboxKey(roomTag); }catch(e){ key=null; }
+  if(!key) return 0;
+  var since=blossomSinceFor(roomTag);
+  var seen={}, entries=[];
+  for(var i=0;i<BLOSSOM_SERVERS.length;i++){
+    var server=BLOSSOM_SERVERS[i];
+    var resp=null;
+    try{
+      resp=await blossomFetch(server+'/list/'+key.pk+'?since='+since, {}, BLOSSOM_FALLBACK_FETCH_TIMEOUT_MS);
+    }catch(e){ resp=null; }
+    if(!resp || !resp.ok) continue;
+    blossomNoteLive();   /* any 200 proves HTTPS to Blossom works */
+    var arr=null;
+    try{ arr=await resp.json(); }catch(e){ arr=null; }
+    if(!Array.isArray(arr)) continue;
+    for(var j=0;j<arr.length;j++){
+      var b=arr[j];
+      if(!b || typeof b.sha256!=='string' || seen[b.sha256]) continue;
+      seen[b.sha256]=1;
+      entries.push({sha:b.sha256, size:(typeof b.size==='number'?b.size:0),
+        uploaded:(typeof b.uploaded==='number'?b.uploaded:0), server:server});
+    }
+  }
+  entries.sort(function(a,b){ return a.uploaded-b.uploaded; });
+  var fresh=0, maxUp=since, lastSeen=blossomLastSeenUp(roomTag);
+  for(var k=0;k<entries.length && fresh<BLOSSOM_POLL_MAX_BLOBS;k++){
+    var e=entries[k];
+    if(e.uploaded>0 && e.uploaded<=lastSeen) continue;   /* processed in an earlier round (the stored value already trails by the 60 s overlap) */
+    if(e.size<=0 || e.size>BLOSSOM_EVENT_MAX_BYTES) continue;
+    if(blossomSeenSha[e.sha]) continue;
+    var ev=null;
+    try{ ev=await blossomFetchEvent(e.server, e.sha); }catch(err){ ev=null; }
+    if(!ev) continue;
+    blossomSeenSha[e.sha]=1;
+    blossomSeenShaOrder.push(e.sha);
+    while(blossomSeenShaOrder.length>500){ var old=blossomSeenShaOrder.shift(); delete blossomSeenSha[old]; }
+    if(!blossomValidateEvent(ev, roomTag)) continue;
+    fresh++;
+    if(e.uploaded>maxUp) maxUp=e.uploaded;
+    try{ handleNostrEvent(ev, 'blossom'); }catch(err){}
+  }
+  /* Trail the high-water mark by 60 s so clock skew between this
+     device and a Blossom server cannot skip a blob; the overlap
+     is re-fetched next round and deduped by message id. */
+  if(maxUp>since) blossomSaveLastSeen(roomTag, maxUp-60);
+  blossomPollDelay=(fresh>0) ? BLOSSOM_FALLBACK_POLL_BASE_MS
+    : Math.min(BLOSSOM_FALLBACK_POLL_MAX_MS, blossomPollDelay*2);
+  return fresh;
+}
+/* Arm the next poll round after the current backoff delay. */
+function blossomPollArm(){
+  if(blossomPollTimer!==null) return;
+  blossomPollTimer=setTimeout(function(){
+    blossomPollTimer=null;
+    blossomPollStart();
+  }, blossomPollDelay);
+}
+/* Start polling (immediate first round, then the backoff cadence).
+   No-op while a round is in flight or a timer is already pending. */
+function blossomPollStart(){
+  if(blossomPollBusy || blossomPollTimer!==null) return;
+  blossomPollBusy=true;
+  var done=function(){
+    blossomPollBusy=false;
+    try{
+      if(blossomFallbackWssDown() && typeof currentView!=='undefined' && currentView==='chat') blossomPollArm();
+    }catch(e){}
+  };
+  try{
+    var p=blossomPollTick();
+    if(p && typeof p.then==='function') p.then(done, done);
+    else done();
+  }catch(e){ done(); }
+}
+/* Stop polling (clears the pending timer; an in-flight round
+   finishes but does not re-arm — its done() re-checks the wss
+   state first). */
+function blossomPollStop(){
+  if(blossomPollTimer!==null){ try{ clearTimeout(blossomPollTimer); }catch(e){} blossomPollTimer=null; }
+}
+/* Keep the poller in step with reality: poll the room open now
+   only while wss is down and a chat is actually open (not the
+   home list); stop otherwise. Called from refreshStatus (every
+   connectivity change), setView (every navigation) and switchRoom
+   (every room change). Cheap and idempotent. */
+function blossomPollSync(){
+  try{
+    var openRoom=(typeof currentView!=='undefined' && currentView==='chat') &&
+      (typeof currentGroupId==='string' && !!currentGroupId);
+    if(openRoom && blossomFallbackWssDown()) blossomPollStart();
+    else blossomPollStop();
+  }catch(e){}
 }
 
 /* =====================================================================
@@ -12314,6 +12785,21 @@ var E2EE = (function(){
     var legs=[];
     try{ legs.push(publishConfirmed(topic, env)); }catch(e){}
     try{ if(nostrPool) legs.push(nostrPublish(chan, env)); }catch(e){}
+    /* Blossom HTTP fallback (resilience #5): when every wss
+       transport is down, the envelope goes out as a blob to the
+       room's Blossom mailbox instead — an HTTP 2xx counts as a
+       confirmation, like a relay OK. MESSAGES ONLY: key
+       distribution, key requests and the side channels stay
+       wss-only (see the fallback note at BLOSSOM_FALLBACK_*), so
+       a non-message channel never grows a Blossom leg. The leg
+       carries the envelope object as built here — already
+       E2EE-encrypted, never plaintext. */
+    try{
+      if(chan==='messages' && blossomFallbackArmed()){
+        var _bev=buildNostrMessageEvent(chan, env);
+        if(_bev) legs.push(blossomPublishEvent(_bev));
+      }
+    }catch(e){}
     if(!legs.length) return false;
     try{ return await firstTrue(legs, DLV_ACK_TIMEOUT_MS); }catch(e){ return false; }
   }

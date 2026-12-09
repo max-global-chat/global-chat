@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "checkedAt": 1796822286135,
+  "relays": [
+    {
+      "url": "wss://nos.lol",
+      "status": "healthy",
+      "latencyMs": 2047,
+      "note": ""
+    },
+    {
+      "url": "wss://relay.primal.net",
+      "status": "healthy",
+      "latencyMs": 1954,
+      "note": ""
+    },
+    {
+      "url": "wss://relay.damus.io",
+      "status": "down",
+      "latencyMs": 1404,
+      "note": "REQ ok, publish failed: ws error"
+    },
+    {
+      "url": "wss://relay.snort.social",
+      "status": "healthy",
+      "latencyMs": 2014,
+      "note": ""
+    },
+    {
+      "url": "wss://relay.nos.social",
+      "status": "healthy",
+      "latencyMs": 1695,
+      "note": ""
+    },
+    {
+      "url": "wss://nostr.mom",
+      "status": "healthy",
+      "latencyMs": 1643,
+      "note": ""
+    },
+    {
+      "url": "wss://offchain.pub",
+      "status": "healthy",
+      "latencyMs": 1478,
+      "note": ""
+    }
+  ],
+  "brokers": [
+    {
+      "url": "wss://broker.emqx.io:8084/mqtt",
+      "name": "EMQX",
+      "status": "healthy",
+      "latencyMs": 246,
+      "note": ""
+    },
+    {
+      "url": "wss://broker.hivemq.com:8884/mqtt",
+      "name": "HiveMQ",
+      "status": "down",
+      "latencyMs": null,
+      "note": "timeout (no round trip in 8000ms)"
+    },
+    {
+      "url": "wss://test.mosquitto.org:8081/mqtt",
+      "name": "Mosquitto",
+      "status": "down",
+      "latencyMs": null,
+      "note": "timeout (no round trip in 8000ms)"
+    },
+    {
+      "url": "wss://mqtt.iotbhai.io",
+      "name": "iotbhai",
+      "status": "healthy",
+      "latencyMs": 101,
+      "note": ""
+    }
+  ]
+}

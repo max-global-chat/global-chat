@@ -1,4 +1,4 @@
-/* Global Chat service worker.
+/* X Group service worker.
    What it does: precache the app SHELL (the single HTML page, manifest
    and icons) so the app opens instantly on repeat visits, even with a
    slow or absent connection. The shell is the only thing cached.
@@ -10,8 +10,8 @@
    Bump CACHE when the shell changes; activate() deletes every older
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
-var OFFLINE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Global Chat — offline</title></head><body style="font-family:sans-serif;text-align:center;padding:40px 20px;color:#111b21"><h1>Global Chat</h1><p>You are offline, and this device has not opened Global Chat before.</p><p>Reconnect and reload — your chats will be there.</p></body></html>';
-var CACHE = 'global-chat-v9';
+var OFFLINE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>X Group — offline</title></head><body style="font-family:sans-serif;text-align:center;padding:40px 20px;color:#111b21"><h1>X Group</h1><p>You are offline, and this device has not opened X Group before.</p><p>Reconnect and reload — your chats will be there.</p></body></html>';
+var CACHE = 'x-group-v9';
 var SHELL = [
   '/',
   '/index.html',
@@ -245,7 +245,7 @@ self.addEventListener('push', function (e) {
       }
       pushCount++;
       setSwBadge(pushCount);
-      var title = (typeof data.t === 'string' && data.t) ? data.t : 'Global Chat';
+      var title = (typeof data.t === 'string' && data.t) ? data.t : 'X Group';
       var body = pushCount > 1
         ? (pushCount + ' new messages · ' + data.from + ': ' + data.preview)
         : (data.from + ': ' + data.preview);

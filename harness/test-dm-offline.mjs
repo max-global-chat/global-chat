@@ -632,6 +632,48 @@ async function giveBobAliceKeys(alice, bob) {
   });
 }
 
+// --- (f7) fresh start (9 Dec 2026): the wipe covers DMs too —
+// stored DM history older than the cutoff is dropped on open, and
+// a pre-cutoff arrival never lands. The shipped constant is
+// neutralised to 0 in the harness (see loadApp), so the check sets
+// ctx.ROOM_RESET_AT explicitly to simulate the new build's constant:
+// on the OLD build resetRoomState still scopes the cutoff to the
+// default group only, so a DM there keeps roomResetAt 0 and the old
+// message survives — that is exactly what the control must show.
+// The stored array is seeded AFTER leaving the DM so saveRoomState
+// cannot clobber it.
+{
+  const alice = makeMember();
+  const bob = makeMember();
+  let dmId;
+  await tcheck('wf-dm1 opening a DM after the fresh start drops pre-cutoff stored history and keeps post-cutoff messages', async () => {
+    if ((await bootMember(alice)) !== true || (await bootMember(bob)) !== true) return false;
+    dmId = await dmSetupOffline(alice, bob);
+    const cut = alice.ctx.Date.now();
+    alice.ctx.ROOM_RESET_AT = cut;   /* the new build's shipped cutoff, as the harness neutralised it */
+    alice.ctx.switchGroup(TOPIC);
+    await alice.app.flush();
+    const old = { type: 'text', v: 1, id: 'wf-dm-old', fromId: 'peer1', name: 'PeerOne', ts: cut - 3600000, text: 'before the fresh start' };
+    const nw = { type: 'text', v: 1, id: 'wf-dm-new', fromId: 'peer1', name: 'PeerOne', ts: cut + 3600000, text: 'after the fresh start' };
+    alice.ctx.localStorage.setItem('gc_msgs_v1:' + dmId, JSON.stringify([old, nw]));
+    alice.ctx.switchDM(bob.pub);
+    await alice.app.flush();
+    await settle(alice);
+    const stored = roomHist(alice, dmId);
+    return !alice.ctx.messages.find((m) => m.id === 'wf-dm-old') &&
+      !!alice.ctx.messages.find((m) => m.id === 'wf-dm-new') &&
+      !stored.find((m) => m.id === 'wf-dm-old') && !!stored.find((m) => m.id === 'wf-dm-new');
+  });
+  await tcheck('wf-dm2 a pre-cutoff DM arriving live is dropped, a post-cutoff one lands', async () => {
+    const cut = alice.ctx.roomResetAt;
+    alice.ctx.addMessage({ type: 'text', v: 1, id: 'wf-dm-live-old', fromId: 'peer1', name: 'PeerOne', ts: cut - 60000, text: 'arrives pre-cutoff' });
+    alice.ctx.addMessage({ type: 'text', v: 1, id: 'wf-dm-live-new', fromId: 'peer1', name: 'PeerOne', ts: cut + 60000, text: 'arrives post-cutoff' });
+    await alice.app.flush();
+    return !alice.ctx.messages.find((m) => m.id === 'wf-dm-live-old') &&
+      !!alice.ctx.messages.find((m) => m.id === 'wf-dm-live-new');
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
 if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
 process.exit(fail ? 1 : 0);

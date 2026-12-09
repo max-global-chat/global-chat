@@ -913,5 +913,25 @@ async function fireSW(sw, type, ev) {
     t.ctx.notifPrefs.enabled === true && t.ctx.$('notifToggleBtn').textContent === 'On');
 }
 
+// --- §8: Permissions section (Settings) ---------------------------
+// The app asks the browser directly for notifications and location,
+// instead of leaving it to chance. Location is asked with a one-shot
+// read that sends nothing — the browser only prompts when a site
+// actually reads the location.
+{
+  const t = makeApp();
+  t.ctx.renderPermSection();
+  check('n8a the Permissions section has both buttons', !!t.ctx.$('permNotifBtn') && !!t.ctx.$('permLocBtn'));
+  t.ctx.$('permLocBtn').click();
+  check('n8b Allow location asks the browser (one-shot read, sends no message) and shows allowed', t.ctx.localStorage.getItem('gc_loc_perm') === 'granted' && String(t.ctx.$('permLocState').textContent || '').includes('allowed') && !t.ctx.messages.some((x) => x.type === 'location'));
+}
+{
+  const t = makeApp({ permission: 'default' });
+  const requestedBefore = FakeNotification.requested;
+  t.ctx.renderPermSection();
+  t.ctx.$('permNotifBtn').click();
+  check('n8c Allow notifications asks the browser for permission', FakeNotification.requested === requestedBefore + 1);
+}
+
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

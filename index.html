@@ -2723,6 +2723,49 @@ function handleBackgroundEvent(roomId, chan, data, ev){
    hello is rebuilt at flush time so its ts is always fresh (a
    hello older than 24h is ignored by the receiver). */
 var helloLegsSent={}; /* peerPub -> {mqtt: ms, nostr: ms} — last confirmed hello send per leg, this session only. In-memory on purpose: the owed set is re-derived at flush time from the DM registry (see dmHelloNeeded), so a reload never loses a hello that was owed. */
+var DM_HELLO_NUDGE_MS=60000; /* One hello per peer per minute, at most:
+   a hello is a request for the peer's profile in return (see
+   replyDmHello / nudgeDmHello). Without a window, two clients
+   that keep answering each other's hellos would ping-pong
+   forever; with it, the exchange ends after one round trip — and
+   a peer whose hello was lost (MQTT is QoS 0, not retained) still
+   gets asked again a minute later. helloLegsSent is the clock: it
+   records the last confirmed hello send per leg on every path
+   (ensureDM, flushPendingHellos, the round-7 code upgrade), so a
+   hello sent any of those ways suppresses a further nudge/reply
+   inside the window. */
+function dmHelloSentRecently(peerPub){
+  var s=helloLegsSent[peerPub]; if(!s) return false;
+  var last=Math.max(s.mqtt||0, s.nostr||0);
+  return last>0 && (Date.now()-last)<DM_HELLO_NUDGE_MS;
+}
+function replyDmHello(peerPub){
+  /* Answer a hello I received with one of my own. A hello is a
+     request for the peer's profile in return — and a peer who
+     already has an entry for me never answers otherwise (see
+     handleDmHello): their hello is merged and nothing goes back,
+     so my header stays "Someone" until they send a message or
+     24h passes. Rate-limited by dmHelloSentRecently, so a hello I
+     sent within the last minute suppresses a further reply. */
+  if(!peerPub || !/^[0-9a-f]{64}$/.test(peerPub)) return;
+  if(dmHelloSentRecently(peerPub)) return;
+  try{ publishDmHello(peerPub); }catch(e){}
+}
+function nudgeDmHello(peerPub){
+  /* On opening a DM whose peer name is still unresolved, ask for
+     it now: a hello sent earlier this session may have been lost,
+     or the peer may already have had an entry and never answered.
+     Only when the name is unresolved — a known name never sends
+     an extra hello — and rate-limited like the reply, so
+     re-opening the same DM does not re-send within the window. */
+  if(!peerPub || !/^[0-9a-f]{64}$/.test(peerPub)) return;
+  try{
+    var nm=dmResetEntry(peerPub).name;
+    if(nm && nm!=='Someone') return;
+  }catch(e){ return; }
+  if(dmHelloSentRecently(peerPub)) return;
+  try{ publishDmHello(peerPub); }catch(e){}
+}
 var helloLegsInFlight={}; /* peerPub -> {nostr: bool} — a Nostr hello publish awaiting its relay ACK. The ACK is async, so without this a flush running right after publishDmHello (e.g. the one in switchDM) would double-send the Nostr leg while the first attempt is still unconfirmed. */
 function buildDmHello(peerPub){
   try{
@@ -2890,6 +2933,14 @@ function handleDmHello(hello, via){
         if(currentGroupId===hello.room){ try{ renderHeader(); }catch(err){} }
         if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
       }
+      /* Reply (Dec 2026): the sender is asking for my profile in
+         return — without this, a peer who already has an entry for
+         me never answers, and my header stays "Someone" until they
+         send a message. Rate-limited (see replyDmHello), so two
+         clients cannot ping-pong: a hello I sent within the last
+         minute suppresses a further reply, and the exchange ends
+         after one round trip. */
+      try{ replyDmHello(hello.from); }catch(err){}
     }catch(err){}
     return;
   }
@@ -3649,6 +3700,11 @@ function switchDM(peerPub){
      while the transports were down, or the last one may be over
      24h old — see flushPendingHellos). */
   try{ flushPendingHellos(); }catch(e){}
+  /* Nudge (Dec 2026): if the peer's name is still unresolved,
+     ask for it now — a hello sent earlier this session may have
+     been lost, or the peer may already have had an entry and
+     never answered (see replyDmHello). Only when unresolved. */
+  try{ nudgeDmHello(peerPub); }catch(e){}
   return switchRoom(id, {kind:'dm', peerPub:peerPub});
 }
 function leaveDM(peerPub){

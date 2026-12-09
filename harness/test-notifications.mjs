@@ -357,7 +357,7 @@ function makeSW(opts = {}) {
     openWindow: async (u) => { clients._opened = u; return {}; },
   };
   const self = {
-    location: { origin: 'https://global-chat.is-a.dev' },
+    location: { origin: 'https://x-group.is-a.dev' },
     registration: { showNotification: (t, o) => { shown.push({ title: t, opts: o }); return Promise.resolve(); } },
     clients,
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
@@ -458,7 +458,7 @@ async function fireSW(sw, type, ev) {
   const sw = makeSW();
   const fire = (type, ev) => { for (const fn of (sw.listeners[type] || [])) fn(ev); };
   let focused = false;
-  sw.clients._list = [{ url: 'https://global-chat.is-a.dev/', focus: async () => { focused = true; } }];
+  sw.clients._list = [{ url: 'https://x-group.is-a.dev/', focus: async () => { focused = true; } }];
   fire('notificationclick', { notification: { close: () => {} }, waitUntil: () => {} });
   await new Promise((r) => setImmediate(r));
   check('n2o Tapping a notification focuses the open app', focused === true && sw.clients._opened === null);
@@ -674,7 +674,7 @@ async function fireSW(sw, type, ev) {
 }
 {
   const sw = makeSW();
-  sw.clients._list = [{ url: 'https://global-chat.is-a.dev/', visibilityState: 'visible', focus: async () => {} }];
+  sw.clients._list = [{ url: 'https://x-group.is-a.dev/', visibilityState: 'visible', focus: async () => {} }];
   await fireSW(sw, 'push', { data: { json: () => ({ g: 'max-global-chat-v1', t: 'X', from: 'Alice', preview: 'hello' }) }, waitUntil: () => {} });
   check('n5i SW skips the push when the user is looking at the chat', sw.shown.length === 0 && !sw.badgeCalls.some((c) => c.type === 'set'));
 }

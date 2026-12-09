@@ -3067,6 +3067,73 @@ async function main() {
     mtctx.groupName === 'Old Name' && mtctx.disappearMs === DAY &&
     !mtctx.messages.find((m) => m.id === 'ex-meta-old'));
 
+  /* (f) fresh start (9 Dec 2026): the wipe cutoff moved to now and
+     covers EVERY room, stored history included — not just the
+     default group, and not just incoming messages. The harness
+     neutralises the shipped ROOM_RESET_AT literal to 0 (see
+     loadApp), so the cutoff here is set explicitly with a seeded
+     meta, exactly like the ex-series. */
+  const WF_CUT = nowEx;   /* the fresh-start cutoff for these checks */
+  const wipeSrc = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const wipeM = wipeSrc.match(/var ROOM_RESET_AT=(\d+)/);
+  check('wf0 the shipped wipe cutoff moved forward past the 1 Dec wipe (1796068800000)',
+    !!wipeM && Number(wipeM[1]) > 1796068800000);
+  /* stored history wiped on load in the default group; meta, registry and identity survive */
+  const wfApp = loadApp({ seedLocalStorage: {
+    gc_meta_v1: JSON.stringify({ name: 'X', logo: 'data:image/png;base64,AAA', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
+    gc_msgs_v1: JSON.stringify([
+      { type: 'text', v: 1, id: 'wf-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 3600000, text: 'before the fresh start' },
+      { type: 'text', v: 1, id: 'wf-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 3600000, text: 'after the fresh start' },
+    ]),
+    gc_groups_v1: JSON.stringify([{ id: 'max-global-chat-v1', name: 'X', logo: '', joinedAt: WF_CUT - DAY }]),
+    gc_uid: 'u_wftest123',
+    gc_display_name: 'WfName',
+    gc_user_code_v1: JSON.stringify({ code: 'WFX1', seq: 123 }),
+  } });
+  const wfctx = wfApp.ctx;
+  await wfApp.flush();
+  check('wf1 boot wipes pre-cutoff stored history in the group and keeps a post-cutoff message',
+    !wfctx.messages.find((m) => m.id === 'wf-old') && !!wfctx.messages.find((m) => m.id === 'wf-new'));
+  check('wf1b the wipe also removes the old message from saved history',
+    !JSON.parse(wfApp.ls('gc_msgs_v1')).find((m) => m.id === 'wf-old'));
+  check('wf1c group meta (name "X", picture), the groups registry and the identity survive the wipe',
+    wfctx.groupName === 'X' && wfctx.groupLogo === 'data:image/png;base64,AAA' &&
+    JSON.parse(wfApp.ls('gc_groups_v1')).some((g) => g.id === 'max-global-chat-v1') &&
+    wfctx.myName === 'WfName' && wfctx.myId === 'u_wftest123' && wfctx.UserCode.code() === 'WFX1');
+  check('wf1d the wipe still posts the centred system notice once',
+    wfctx.messages.filter((m) => m.type === 'notice' && m.text.indexOf('Chat history was cleared') === 0).length === 1);
+  /* incoming: a pre-cutoff arrival is dropped, a post-cutoff one lands */
+  wfctx.addMessage({ type: 'text', v: 1, id: 'wf-live-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 60000, text: 'arrives pre-cutoff' });
+  wfctx.addMessage({ type: 'text', v: 1, id: 'wf-live-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 60000, text: 'arrives post-cutoff' });
+  check('wf2 a pre-cutoff message arriving live is dropped, a post-cutoff one lands',
+    !wfctx.messages.find((m) => m.id === 'wf-live-old') && !!wfctx.messages.find((m) => m.id === 'wf-live-new'));
+  /* the boot sweep purges a room the user never opens (stored array, not the open room) */
+  const wfSweep = loadApp({ seedLocalStorage: {
+    gc_meta_v1: JSON.stringify({ name: 'X', logo: '', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
+    'gc_msgs_v1:gc-sweep123': JSON.stringify([
+      { type: 'text', v: 1, id: 'wf-sweep-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 3600000, text: 'old, never opened' },
+      { type: 'text', v: 1, id: 'wf-sweep-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 3600000, text: 'new, never opened' },
+    ]),
+  } });
+  check('wf3 the boot sweep purges pre-cutoff stored history for a room never opened',
+    (() => { const a = JSON.parse(wfSweep.ls('gc_msgs_v1:gc-sweep123') || '[]'); return !a.find((m) => m.id === 'wf-sweep-old') && !!a.find((m) => m.id === 'wf-sweep-new'); })());
+  /* outbox: pre-cutoff unsent entries are dropped at load and never re-send */
+  const wfOb = loadApp({ seedLocalStorage: {
+    gc_meta_v1: JSON.stringify({ name: 'X', logo: '', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
+    gc_outbox_v1: JSON.stringify([
+      { type: 'text', v: 1, id: 'wf-ob-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 3600000, text: 'unsent before the fresh start', _room: 'max-global-chat-v1' },
+      { type: 'text', v: 1, id: 'wf-ob-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 3600000, text: 'unsent after the fresh start', _room: 'max-global-chat-v1' },
+    ]),
+  } });
+  check('wf4 the outbox drops pre-cutoff unsent entries at load and keeps post-cutoff ones',
+    !wfOb.ctx.outbox.some((o) => o.id === 'wf-ob-old') && wfOb.ctx.outbox.some((o) => o.id === 'wf-ob-new') &&
+    !JSON.parse(wfOb.ls('gc_outbox_v1') || '[]').some((o) => o.id === 'wf-ob-old'));
+  /* no visible trace of the old name or the old test group name */
+  check('wf5 no "Add Test" survives outside code comments',
+    !/Add Test/.test(wipeSrc.replace(/\/\*[\s\S]*?\*\//g, '')));
+  check('wf5b no "Global Chat" survives in the visible page markup (outside <script>)',
+    !/Global Chat/.test(wipeSrc.replace(/<script>[\s\S]*?<\/script>/g, '')));
+
   /* (e) best-effort deletion requests: own expired items only (harness-level, no network) */
   const delApp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const dlctx = delApp.ctx;

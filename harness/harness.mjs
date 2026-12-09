@@ -471,6 +471,10 @@ export function makeFakeFetch() {
       };
     }
     async blob() { return new Blob(this._chunks); }
+    async text() {
+      return this._chunks.map((c) => (typeof c === 'string' ? c : new TextDecoder().decode(c))).join('');
+    }
+    async json() { return JSON.parse(await this.text()); }
   }
   const calls = [];
   async function fakeFetch(url) {

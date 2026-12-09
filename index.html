@@ -1942,7 +1942,8 @@ var IC = {
 var BROKERS = [
   {name:'EMQX',      url:'wss://broker.emqx.io:8084/mqtt'},
   {name:'HiveMQ',    url:'wss://broker.hivemq.com:8884/mqtt'},
-  {name:'Mosquitto', url:'wss://test.mosquitto.org:8081/mqtt'}
+  {name:'Mosquitto', url:'wss://test.mosquitto.org:8081/mqtt'},
+  {name:'iotbhai',   url:'wss://mqtt.iotbhai.io'}
 ];
 /* Stream 4 (launch release): four relays — damus and snort join the
    original two, so one relay being down (or slow) no longer halves
@@ -1973,7 +1974,15 @@ var BROKERS = [
    answered EOSE then dropped the socket before the publish OK.
    MQTT: mqtt.eclipseprojects.io:443/mqtt never completed its
    WebSocket handshake in 30s (and its HTTPS root timed out), so no
-   extra broker was added — the three existing brokers stay. */
+   extra broker was added — the three existing brokers stay.
+   Resilience (9 Dec 2026): a fourth broker, wss://mqtt.iotbhai.io
+   (port 443, no path), verified from the build machine with a full
+   pub/sub round trip in 1.05s — the fastest broker tested — and on
+   the standard 443 port, so it passes networks that block
+   8084/8884/8081. Small community broker, no uptime SLA, its own
+   docs say "testing and learning, not for production"; content is
+   E2EE-encrypted, so it is consistent with the existing design,
+   and if it dies the 3-broker cycle is unchanged. */
 var NOSTR_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.damus.io', 'wss://relay.snort.social', 'wss://relay.nos.social', 'wss://nostr.mom', 'wss://offchain.pub'];
 var NOSTR_MAX = 100000;  /* relays reject events over ~100KB (measured: 100KB accepted, 200KB rejected); media that cannot fit is sent as a file offer instead */
 var CHUNKED_MAX = 2 * 1024 * 1024;  /* files up to 2 MB are fetched in small Nostr chunks when the receiver taps Download — this works even when WebRTC/ICE cannot connect at all (both peers behind proxies/NATs, STUN-only, no TURN), which is exactly what the live tests showed: the offer arrived, but every Download sat on "Waiting for sender…" forever because the WebRTC data channel never opened */
@@ -7590,7 +7599,7 @@ function setConn(live, text, detail){
      composer was removed 30 Nov 2026. `detail` is surfaced in the
      header too (P-6): as a tooltip on the subtitle, and as visible
      text whenever the connection is NOT fully live — which transport
-     is down and why ("Tried all 3 brokers…", "only 1 of 7 relays…"),
+     is down and why ("Tried all 4 brokers…", "only 1 of 7 relays…"),
      so a stuck header never just says "Connecting…" with no reason. */
   $('connDot').className = 'dot' + (live ? ' live' : '');
   $('connText').textContent = text;
@@ -9642,7 +9651,7 @@ function tryNextBroker(reason){
   if(brokerIndex>=BROKERS.length){
     brokerIndex=0; brokerCycle++;
     setConn(false, 'Trying another connection…',
-      'Tried all 3 brokers ('+reason+') — starting again from '+BROKERS[0].name+'…');
+      'Tried all '+BROKERS.length+' brokers ('+reason+') — starting again from '+BROKERS[0].name+'…');
     failoverTimer=setTimeout(function(){ switchingBroker=false; connectToBroker(brokerIndex); }, failoverDelay());
     refreshStatus();   /* if Nostr is live, stay on "Live via Nostr" while MQTT retries */
     return;
@@ -9947,6 +9956,42 @@ var nostrPublishRetries=[];  /* {ev, url, attempts, timer} — publishes a relay
 var NOSTR_PUBLISH_RETRY_MS=5000;
 var NOSTR_PUBLISH_RETRY_MAX=3;
 var NOSTR_PUBLISH_RETRY_CAP=50;
+/* Transport resilience (9 Dec 2026): when NOTHING is reachable over
+   wss — no broker and no relay — the header must not imply the
+   service is down when it is the NETWORK blocking the connections.
+   The relays were verified up from the build machine while the
+   cloud test browsers showed "0 of 7 relays" all day: the hosts
+   answer plain HTTPS (NIP-11) while wss fails, i.e. the browser's
+   egress filters wss hosts. A cheap HTTPS probe to a relay host
+   distinguishes the two: HTTPS answers + wss fails everywhere =
+   this network is blocking chat connections; HTTPS fails too =
+   the service really is unreachable. The probe is throttled (once
+   a minute at most, only while nothing is live), fire-and-forget
+   (it never blocks a send), and fails silently. */
+var netBlocked=null;            /* null=unknown, true=wss blocked by this network, false=HTTPS failed too */
+var netBlockedProbeAt=0;        /* Date.now() of the last probe start — throttled */
+var netBlockedProbePending=false;
+var NET_BLOCKED_PROBE_MS=60000; /* re-probe at most this often while nothing is live */
+var NET_BLOCKED_PROBE_URL='https://nos.lol'; /* NIP-11 info doc: any HTTP answer proves the network reaches the host */
+var NET_BLOCKED_PROBE_TIMEOUT_MS=5000;
+function probeNetBlocked(){
+  if(netBlockedProbePending) return;
+  if(Date.now()-netBlockedProbeAt < NET_BLOCKED_PROBE_MS) return;
+  if(typeof fetch!=='function') return;   /* no fetch here (old browser, or a test without it): cannot tell */
+  netBlockedProbeAt=Date.now(); netBlockedProbePending=true;
+  var done=false, timer=null;
+  function finish(v){
+    if(done) return; done=true; netBlockedProbePending=false;
+    if(timer){ try{ clearTimeout(timer); }catch(e){} timer=null; }
+    if(v===netBlocked) return;
+    netBlocked=v;
+    try{ refreshStatus(); }catch(e){}
+  }
+  try{
+    timer=setTimeout(function(){ finish(false); }, NET_BLOCKED_PROBE_TIMEOUT_MS);
+    fetch(NET_BLOCKED_PROBE_URL).then(function(){ finish(true); }, function(){ finish(false); });
+  }catch(e){ finish(false); }
+}
 /* Scale: the old code re-tried Nostr on a fixed 60s interval for
    every client. After a relay outage, a million clients retrying
    in lockstep would hammer it the moment it came back. Backoff
@@ -9971,28 +10016,87 @@ function isNostrEligible(obj){
 }
 function refreshStatus(){
   if(client && client.connected){
+    netBlocked=null;   /* live again: forget the old verdict */
     setConn(true, 'Live via '+connectedBrokerName,
       'Live via '+connectedBrokerName+' — messages now go to everyone');
     return;
   }
-  if(nostrLive){
+  var up=nostrConnectedRelayCount(), total=NOSTR_RELAYS.length;
+  if(nostrLive && up>0){
+    netBlocked=null;   /* live again: forget the old verdict */
     /* Honest relay count: "Live via Nostr" used to mean "at least
        one relay is delivering", while the other relay could be dead
        and its events invisible (see the fragmentation note in the
        Nostr section header). Show the count when it is not all of
        them, so the header never implies full connectivity it does
-       not have. */
-    var up=nostrConnectedRelayCount(), total=NOSTR_RELAYS.length;
-    if(up<total) setConn(true, 'Live via Nostr · '+up+' of '+total+' relays',
-      'Live via Nostr — only '+up+' of '+total+' relays connected, so messages on the other relay may arrive late');
+       not have. A relay that keeps dropping after having worked is
+       flaky, not dead — name it as such instead of lumping it in
+       with the ones that never connected. */
+    if(up<total){
+      var flaky=nostrFlakyRelays();
+      var detail='Live via Nostr — only '+up+' of '+total+' relays connected, so messages on the other relay may arrive late';
+      if(flaky.length) detail='Live via Nostr — only '+up+' of '+total+' relays connected; '+flaky.join(', ')+' keeps dropping, so messages there may arrive late';
+      setConn(true, 'Live via Nostr · '+up+' of '+total+' relays', detail);
+    }
     else setConn(true, 'Live via Nostr', NOSTR_LIVE_DETAIL);
+    return;
+  }
+  /* Nothing live over wss: no broker and no relay. Find out WHY
+     before implying the service is down (see probeNetBlocked) —
+     the relays were verified up while the test browsers showed
+     "0 of 7 relays" all day: the hosts answer HTTPS while wss
+     fails, i.e. the network blocks the connections. The probe only
+     runs once a real attempt has happened (a full broker cycle, or
+     Nostr was live once) — not at boot before anything was tried. */
+  if(brokerCycle>0 || nostrLive) probeNetBlocked();
+  if(netBlocked===true){
+    setConn(false, 'This network is blocking chat connections',
+      'The chat relays are up ('+up+' of '+total+' relays connected), but this network blocks their connections — try another network or Wi-Fi.');
+    return;
+  }
+  if(nostrLive){
+    /* Was live once, now nothing: say so without the "Live" word —
+       "Live via Nostr · 0 of 7 relays" claimed a live connection
+       that did not exist. */
+    setConn(false, 'No chat connection · '+up+' of '+total+' relays',
+      'No relay is connected right now — messages will send when one comes back');
+    return;
   }
   /* otherwise leave the MQTT failover text alone */
 }
 function nostrRelayStateFor(url){
   var st=nostrRelayState[url];
-  if(!st) st=nostrRelayState[url]={connected:false, lastEventAt:0, lastEoseAt:0, lastPublishOkAt:0};
+  if(!st) st=nostrRelayState[url]={connected:false, lastEventAt:0, lastEoseAt:0, lastPublishOkAt:0, failCount:0, everLive:false, flaky:false, subAt:0, lastFailAt:0};
   return st;
+}
+/* Flaky vs dead (resilience, 9 Dec 2026): a relay that fails fast
+   (its subscription dies without delivering anything) twice in a
+   row AFTER having worked before is flaky — it keeps dropping —
+   not simply dead. A relay that never delivered in this session
+   stays "down": we cannot know it is flaky if it never worked
+   here. One death counts once (a close can surface through both
+   oneose and onclose for the same attempt). Any delivery clears
+   the count. */
+function noteRelaySubFailed(url){
+  var st=nostrRelayStateFor(url);
+  if(st.lastFailAt===st.subAt && st.subAt!==0) return;   /* same attempt already counted */
+  st.lastFailAt=st.subAt;
+  var lived=(st.lastEventAt>st.subAt || st.lastEoseAt>st.subAt || st.lastPublishOkAt>st.subAt);
+  if(lived){ st.everLive=true; st.failCount=0; st.flaky=false; return; }
+  st.failCount++;
+  if(st.failCount>=2 && st.everLive) st.flaky=true;
+}
+function noteRelayLive(url){
+  var st=nostrRelayStateFor(url);
+  st.everLive=true; st.failCount=0; st.flaky=false;
+}
+function nostrFlakyRelays(){
+  var out=[];
+  NOSTR_RELAYS.forEach(function(url){
+    var st=nostrRelayState[url];
+    if(st && st.flaky) out.push(url.replace(/^wss:\/\//,''));
+  });
+  return out;
 }
 function nostrPoolConnected(url){
   /* Authoritative when the pool offers it (nostr-tools 2.7.2
@@ -10275,7 +10379,7 @@ function nostrFilters(){
 }
 function onNostrRelayReady(url){
   var st=nostrRelayStateFor(url);
-  st.connected=true; st.lastEoseAt=Date.now();
+  st.connected=true; st.lastEoseAt=Date.now(); noteRelayLive(url);
   if(!nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
   else refreshStatus();
   /* E2EE: a relay coming back is a transport becoming usable — the
@@ -10304,7 +10408,7 @@ function nostrSubscribeRelay(url){
   var dead=false, sub=null;
   try{
     sub=nostrPool.subscribeMany([url], nostrFilters(), {
-      onevent: function(ev){ st.lastEventAt=Date.now(); st.connected=true; handleNostrEvent(ev); },
+      onevent: function(ev){ st.lastEventAt=Date.now(); st.connected=true; noteRelayLive(url); handleNostrEvent(ev); },
       oneose: function(){
         st.lastEoseAt=Date.now();
         /* EOSE also fires when the subscription closes (nostr-tools
@@ -10312,13 +10416,14 @@ function nostrSubscribeRelay(url){
            the socket is actually up; otherwise drop the attempt and
            let the health check retry it. */
         if(nostrPoolConnected(url)) onNostrRelayReady(url);
-        else { dead=true; delete nostrSubs[url]; }
+        else { dead=true; delete nostrSubs[url]; noteRelaySubFailed(url); }
       },
-      onclose: function(){ dead=true; delete nostrSubs[url]; st.connected=false; if(nostrLive) refreshStatus(); }
+      onclose: function(){ dead=true; delete nostrSubs[url]; st.connected=false; noteRelaySubFailed(url); if(nostrLive) refreshStatus(); }
     });
   }catch(e){ delete nostrSubs[url]; return; }
   if(sub && !dead){
     nostrSubs[url]=sub;
+    st.subAt=Date.now();   /* fast-failure window for this attempt (see noteRelaySubFailed) */
     /* This subscription was built from the current filters, so
        record their signature: a refreshBackgroundSubscriptions
        right after a subscribe (e.g. the one at the end of
@@ -10521,7 +10626,7 @@ function nostrPublishEventToRelays(ev, relays){
     list.forEach(function(p, i){
       Promise.resolve(p).then(function(){
         var st=nostrRelayStateFor(urls[i]);
-        st.connected=true; st.lastPublishOkAt=Date.now();
+        st.connected=true; st.lastPublishOkAt=Date.now(); noteRelayLive(urls[i]);
         finish(true);
       }, function(){});
     });

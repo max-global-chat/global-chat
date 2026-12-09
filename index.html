@@ -2711,6 +2711,13 @@ function switchRoom(id, opts){
   /* Own server API (tools/server-api): same — poll the new room's
      server store, not the old one's. */
   try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
+  /* New-member history: a member opening a group they have never
+     synced from the server gets the room's stored history now
+     (backfill), not one page per poll tick. Fire-and-forget — the
+     backfill runs in the background and the chat stays usable. */
+  if(kind==='group'){
+    try{ if(typeof serverBackfill==='function') serverBackfill(id); }catch(e){}
+  }
   return true;
 }
 /* Group switch — the public shape boot, the groups dialog,
@@ -11631,6 +11638,7 @@ var SERVER_EVENT_MAX_BYTES=65536;   /* same size gate as the Blossom leg: a mess
 var SERVER_POLL_BASE_MS=30000;      /* re-poll after 30 s; resets to this on any new message */
 var SERVER_POLL_MAX_MS=60000;       /* idle backoff cap: an empty poll doubles the wait, to at most 60 s */
 var SERVER_POLL_MAX_MSGS=100;       /* at most 100 envelopes per poll round */
+var SERVER_BACKFILL_MAX=2000;      /* a new member's history backfill: at most 2,000 envelopes per open (the server keeps 30 days; a busy group can hold more, but the regular poll keeps catching up after) */
 var LS_SERVER_SEEN='gc_server_seen_v1';       /* {roomTag: last server row id} — the poll cursor, persisted so a reload does not re-pull history */
 var LS_SERVER_TOKEN='gc_server_token_v1';     /* account token (plaintext, this device only — the server stores only its hash) */
 var LS_SERVER_ACCOUNT='gc_server_account_v1'; /* {username} */
@@ -11809,6 +11817,56 @@ function serverValidateEvent(ev){
     if(typeof data.type!=='string' || !data.type) return null;
   }
   return data;
+}
+/* New-member history (10 Dec 2026): when a member opens a group
+   whose server cursor is still 0 — they have never synced this
+   room from the server, i.e. they just joined or this device is
+   new — fetch the room's stored history in pages, oldest first,
+   instead of waiting for the regular poll to drip it one page per
+   30 s. Same ingest as a relay event (handleNostrEvent with
+   via='server'), so dedup, expiry, the wipe cutoff and E2EE
+   decryption all apply unchanged. Capped at SERVER_BACKFILL_MAX
+   envelopes; the regular poll keeps catching up after that. The
+   server only holds 30 days, so history older than that (from
+   before the server backend went live) is not in this backfill —
+   it depends on relay backfill. Shares the serverPollBusy flag
+   with the regular poll so the two never run concurrently.
+   Returns the number of envelopes ingested. Never throws. */
+async function serverBackfill(room){
+  if(!room || !serverApiOn() || serverPollBusy) return 0;
+  if(serverLastSeenUp(room)>0) return 0;   /* already synced: nothing to backfill */
+  serverPollBusy=true;
+  var total=0;
+  try{
+    var since=0;
+    for(var round=0; round<20 && total<SERVER_BACKFILL_MAX; round++){
+      var url='/messages?room='+encodeURIComponent(room)+'&since='+since+'&limit='+SERVER_POLL_MAX_MSGS;
+      try{
+        var p=(typeof myNostrPub==='function') ? myNostrPub() : '';
+        if(p) url+='&pub='+encodeURIComponent(p);
+      }catch(e){}
+      var resp=null;
+      try{ resp=await serverFetch(url, {}, SERVER_FETCH_TIMEOUT_MS); }catch(e){ resp=null; }
+      if(!resp || !resp.ok) break;
+      var j=null;
+      try{ j=await resp.json(); }catch(e){ j=null; }
+      if(!j || !Array.isArray(j.messages) || j.messages.length===0) break;
+      var maxId=since;
+      for(var i=0;i<j.messages.length;i++){
+        var ev=j.messages[i];
+        if(!serverValidateEvent(ev)) continue;
+        total++;
+        try{ handleNostrEvent(ev, 'server'); }catch(err){}
+      }
+      if(typeof j.next==='number' && j.next>maxId) maxId=j.next;
+      if(maxId>since) serverSaveLastSeen(room, maxId);
+      since=maxId;
+      if(j.messages.length<SERVER_POLL_MAX_MSGS) break;   /* caught up */
+    }
+  }catch(e){}
+  serverPollBusy=false;
+  try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
+  return total;
 }
 /* One poll round for the room open now. Fetches new envelopes
    since the stored row-id cursor and feeds each valid one through
@@ -12130,6 +12188,23 @@ var E2EE = (function(){
      key, which cannot open the older messages. */
   var prevDistId=null, prevDistBytes=null, prevDistTs=0, prevGraceTimer=null;
   var GRACE_MS=36*60*60*1000;   /* 36h: inside the 24–48h grace window */
+  /* New-member history (10 Dec 2026): a new member must be able to
+     read the group's past messages, not just ones sent after they
+     joined. That needs the PAST sender keys, not only the current
+     one and the single grace-period previous key. So retired
+     distributions are kept in a bounded archive — at most one per
+     epoch (daily), at most 30 entries / 30 days, matching the
+     30-day message window — and shared with a new member on join.
+     Deliberate trade-off, chosen by the user for an open group:
+     keeping past keys weakens forward secrecy (a new member can
+     read old messages), which is exactly what "full history" means. */
+  var distArchive=[];   /* [{dist, bytes, ts}] newest last */
+  var DIST_ARCHIVE_MAX=30, DIST_ARCHIVE_MS=30*24*60*60*1000;
+  /* Members who already hold the archived keys (persisted pubkey
+     list). A member absent from it is new since the last rotation
+     and gets the whole archive, not just the current key. */
+  var knownMemberPubs={};
+  try{ var _kmp=JSON.parse(localStorage.getItem('gc_known_member_pubs')||'[]'); if(Array.isArray(_kmp)) _kmp.forEach(function(p){ if(typeof p==='string') knownMemberPubs[p]=1; }); }catch(e){}
   /* Round 7 (3 Dec 2026): every validated bundle ever seen this
      session (pubkey -> identityKey). onRoomSwitch wipes
      bundles/members on every switch, so a re-arriving bundle looks
@@ -12314,6 +12389,9 @@ var E2EE = (function(){
       if(prevDistBytes) await storeSet('prevDist', b64(prevDistBytes));
       await storeSet('prevDistTs', String(prevDistTs));
     }catch(e){}
+    /* New-member history: keep this retired key in the archive too,
+       so a member who joins later can still be sent it. */
+    try{ await archiveDist(dist, bytes, prevDistTs); }catch(e){}
     schedulePrevGrace();
   }
   function schedulePrevGrace(){
@@ -12330,6 +12408,42 @@ var E2EE = (function(){
   function sweepPrevDist(){
     if(prevDistId && prevDistTs && Date.now()-prevDistTs>GRACE_MS) dropPrevDist();
     else schedulePrevGrace();
+  }
+  /* ---------- distribution archive (new-member history) ---------- */
+  function pruneDistArchive(){
+    var cutoff=Date.now()-DIST_ARCHIVE_MS;
+    distArchive=distArchive.filter(function(e){ return e && e.dist && e.ts && e.ts>cutoff; });
+    if(distArchive.length>DIST_ARCHIVE_MAX) distArchive=distArchive.slice(distArchive.length-DIST_ARCHIVE_MAX);
+  }
+  async function persistDistArchive(){
+    try{
+      var arr=distArchive.map(function(e){ return {dist:e.dist, bytes:e.bytes?b64(e.bytes):'', ts:e.ts}; });
+      await storeSet('distArchive', JSON.stringify(arr));
+    }catch(e){}
+  }
+  async function loadDistArchive(){
+    try{
+      var raw=await storeGet('distArchive'); if(!raw) return;
+      var arr=JSON.parse(raw); if(!Array.isArray(arr)) return;
+      distArchive=[];
+      for(var i=0;i<arr.length;i++){
+        var e=arr[i]; if(!e || !e.dist) continue;
+        distArchive.push({dist:e.dist, bytes:e.bytes?ub64(e.bytes):null, ts:(typeof e.ts==='number'&&isFinite(e.ts))?e.ts:0});
+      }
+      pruneDistArchive();
+    }catch(e){ distArchive=[]; }
+  }
+  async function archiveDist(dist, bytes, ts){
+    if(!dist) return;
+    for(var i=0;i<distArchive.length;i++){ if(distArchive[i].dist===dist) return; }   /* already kept */
+    distArchive.push({dist:dist, bytes:bytes||null, ts:(typeof ts==='number'&&isFinite(ts))?ts:Date.now()});
+    pruneDistArchive();
+    await persistDistArchive();
+  }
+  function findArchivedDist(dist){
+    if(!dist) return null;
+    for(var i=0;i<distArchive.length;i++){ if(distArchive[i].dist===dist) return distArchive[i]; }
+    return null;
   }
   async function persistTrusted(){ await storeSet('trusted', JSON.stringify(Object.keys(trusted))); }
   /* ---------- boot ---------- */
@@ -12427,6 +12541,10 @@ var E2EE = (function(){
            needs, and re-deriving them from the record would carry
            an advanced chain key that cannot open older messages. */
         var oldDist=await storeGet('distId');
+        /* New-member history: restore the archived past distributions
+           alongside the previous key, so this device can still
+           answer key requests for old messages after a reload. */
+        try{ await loadDistArchive(); }catch(e){}
         try{
           var _pd=await storeGet('prevDistId'), _pb=await storeGet('prevDist'), _pt=parseInt(await storeGet('prevDistTs')||'0', 10)||0;
           if(_pd){ prevDistId=_pd; prevDistBytes=_pb?ub64(_pb):null; prevDistTs=_pt; await dropPrevDist(); }
@@ -12965,6 +13083,15 @@ var E2EE = (function(){
          (see sendDistributionBytesTo), so they still get that too. */
       if(typeof data.dist==='string' && data.dist && data.dist===prevDistId && prevDistBytes){
         try{ await sendDistributionBytesTo(data.from, prevDistId, prevDistBytes, roomId||null); }catch(e){}
+      }else if(typeof data.dist==='string' && data.dist){
+        /* New-member history: the requested key may be an older
+           archived distribution, not just the previous one. Answer
+           with that archived key so the requester's old message
+           opens; they still get the current key afterwards (a
+           previous-key answer never marks them served). */
+        var _arch=findArchivedDist(data.dist);
+        if(_arch && _arch.bytes){ try{ await sendDistributionBytesTo(data.from, _arch.dist, _arch.bytes, roomId||null); }catch(e){} }
+        else{ try{ await sendDistributionTo(data.from, true, roomId||null); }catch(e){} }
       }else{
         try{ await sendDistributionTo(data.from, true, roomId||null); }catch(e){}
       }
@@ -13014,6 +13141,23 @@ var E2EE = (function(){
       await persistDistId();
       var pubs=memberPubs();
       for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i]); }catch(e){} }
+      /* New-member history: members who are new since the last
+         rotation get the archived past keys too, so the old
+         messages they just backfilled can open. Members who
+         already hold the archive are not re-sent it. */
+      try{
+        for(var j=0;j<pubs.length;j++){
+          var _pub=pubs[j];
+          if(knownMemberPubs[_pub]) continue;
+          for(var k=0;k<distArchive.length;k++){
+            var _a=distArchive[k];
+            if(_a && _a.dist && _a.bytes) { try{ await sendDistributionBytesTo(_pub, _a.dist, _a.bytes, null); }catch(e){} }
+          }
+        }
+        var _known={}; for(var m=0;m<pubs.length;m++){ _known[pubs[m]]=1; }
+        knownMemberPubs=_known;
+        try{ localStorage.setItem('gc_known_member_pubs', JSON.stringify(Object.keys(knownMemberPubs))); }catch(e){}
+      }catch(e){}
       return true;
     }catch(e){
       if(/panicked|panic|RuntimeError/.test(errCode(e))) wasmDead=true;
@@ -13711,6 +13855,11 @@ var E2EE = (function(){
       prevDistTs: function(){ return prevDistTs; },
       sweepPrevDist: sweepPrevDist,
       distSent: function(){ return distSent; },
+      /* New-member history: the archived past distributions (dist ids
+         only, never the key bytes) and the archive helpers. */
+      distArchive: function(){ return distArchive.map(function(e){ return {dist:e.dist, ts:e.ts}; }); },
+      archiveDist: archiveDist, findArchivedDist: findArchivedDist, loadDistArchive: loadDistArchive,
+      rotateSenderKey: rotateSenderKey,
       pendingRetry: function(){ return Object.keys(pendingRetry); },
       pendingBundles: function(){ return pendingBundles.length; },
       pendingKeyDist: function(){ return pendingKeyDist.length; },

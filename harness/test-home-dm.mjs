@@ -1691,10 +1691,10 @@ async function main() {
   check('j3 extractGroupId rejects malformed ids and links',
     jctx.extractGroupId('not-a-real-link') === null &&
     jctx.extractGroupId('gc-abc') === null &&
-    jctx.extractGroupId('https://global-chat.is-a.dev/#g=not-a-real-link') === null &&
+    jctx.extractGroupId('https://x-group.is-a.dev/#g=not-a-real-link') === null &&
     jctx.extractGroupId('') === null);
   check('j4 extractGroupId accepts a real invite link and a bare real id',
-    jctx.extractGroupId('https://global-chat.is-a.dev/#g=gc-abcdefghij') === 'gc-abcdefghij' &&
+    jctx.extractGroupId('https://x-group.is-a.dev/#g=gc-abcdefghij') === 'gc-abcdefghij' &&
     jctx.extractGroupId('gc-abcdefghij') === 'gc-abcdefghij');
   check('j5 joining with a real id works',
     jctx.joinGroupById('gc-abcdefghij') === true && jctx.currentGroupId === 'gc-abcdefghij');
@@ -1879,12 +1879,12 @@ async function main() {
   // DM bubble twice — nothing happened; the URL was plain text.
   const r6bApp = loadApp();
   const r6bCtx = r6bApp.ctx;
-  r6bCtx.addMessage(textMsg(r6bCtx, 'r6b-m1', 'Join the "Add Test" group on Global Chat: https://global-chat.is-a.dev/#g=gc-abc123', 'peer1'));
+  r6bCtx.addMessage(textMsg(r6bCtx, 'r6b-m1', 'Join the "Add Test" group on X Group: https://x-group.is-a.dev/#g=gc-abc123', 'peer1'));
   r6bCtx.renderAll();
   const r6bBub = bubble(r6bCtx, 'r6b-m1');
   const r6bLinks = r6bBub ? r6bBub.querySelectorAll('a') : [];
   check('r6b0 an invite link in a message bubble renders as a link element',
-    r6bLinks.length === 1 && r6bLinks[0].getAttribute('href') === 'https://global-chat.is-a.dev/#g=gc-abc123',
+    r6bLinks.length === 1 && r6bLinks[0].getAttribute('href') === 'https://x-group.is-a.dev/#g=gc-abc123',
     'bubble=' + (r6bBub ? r6bBub.innerHTML.slice(0, 300) : 'NONE'));
   check('r6b1 our own invite link has no target=_blank (it opens in-app, same tab)',
     r6bLinks.length === 1 && r6bLinks[0].getAttribute('target') === null,

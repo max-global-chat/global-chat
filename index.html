@@ -479,7 +479,27 @@
   .msg.in .bubble{background:var(--wa-bubble-in); border-top-left-radius:2px;}
   .msg.out .bubble{background:var(--wa-bubble-out); border-top-right-radius:2px;}
   .sender{font-size:13px; font-weight:700; color:#e67e22; margin-bottom:2px;}
+  /* WhatsApp-style profiles: the sender's name in a group bubble is
+     a button that opens their profile. Reset the button chrome so
+     it looks exactly like the old name text. */
+  button.sender{background:none; border:0; padding:0; cursor:pointer; text-align:left; font:inherit; display:block;}
   .msg.out .sender{color:#128c7e;}
+  /* Profile modal: a large circular DP, name, code + flag, and the
+     public-key fingerprint line (only when the key is known). */
+  #profileAvatar .avatar, #profileAvatar .avatar-img{width:96px; height:96px; font-size:38px;}
+  #profileName{text-align:center; margin:8px 0 0;}
+  #profileCodeLine{text-align:center;}
+  #profileFpLine{text-align:center; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:11px; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  /* Two-line member rows (WhatsApp style): avatar left, name on
+     line 1, code + flag on line 2. The whole row opens the profile. */
+  .member-row[data-profile]{cursor:pointer;}
+  .member-main{flex:1 1 auto; min-width:0; display:flex; flex-direction:column;}
+  .member-main .member-name{font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .member-sub{color:var(--text-dim); font-size:13px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .member-sub .flag{margin-left:0;}
+  /* Home search: the results are grouped under small "Chats" /
+     "People" headers so the two kinds stop looking like one list. */
+  .search-sec{font-size:12px; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:.4px; padding:10px 12px 2px;}
   .admin-badge{display:inline-block; font-size:10px; font-weight:700; color:#075e54; background:#d9fdd3; border:1px solid #b8e6a3; border-radius:8px; padding:1px 6px; margin-left:6px; vertical-align:1px;}
   [data-theme="dark"] .admin-badge{color:#a8e6a1; background:#14342a; border-color:#2a5a3a;}
   /* Country flags (SVG sprite, never emoji — Windows Chrome renders
@@ -494,15 +514,8 @@
   .member-row:last-child{border-bottom:none;}
   /* WhatsApp density for member rows: ~56px rows with 40px avatars. */
   .member-row .avatar, .member-row .avatar-img{width:40px; height:40px; font-size:15px;}
-  .member-row .member-name{flex:1 1 auto; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .member-row .member-code{color:var(--text-dim); font-size:13px; font-weight:400;}
   .member-row .member-you{color:var(--text-dim); font-weight:400; font-size:13px;}
-  /* L-7: one short public-key fingerprint line per member, wrapped
-     onto the row's second line (aligned under the name: avatar
-     40px + gap 10px). Monospace, muted, truncated — the row stays
-     compact. Only rendered when the key is known (see
-     renderMemberList); no line is better than a wrong one. */
-  .member-fp{flex:1 1 calc(100% - 50px); margin-left:50px; font-size:11px; line-height:1.35; color:var(--text-dim); font-family:ui-monospace, Menlo, Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .group-row{display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 0; border-bottom:1px solid var(--border); cursor:pointer;}
   .group-row:last-child{border-bottom:none;}
   .group-row .group-main{flex:1 1 auto; min-width:0;}
@@ -1197,6 +1210,7 @@
         <option value="604800000">7 days</option>
         <option value="7776000000">90 days</option>
       </select>
+      <p class="small" id="disappearNote"></p>
       <div class="row" style="margin-top:8px;">
         <button class="btn primary" id="disappearSaveBtn" type="button">Save timer</button>
       </div>
@@ -1385,47 +1399,21 @@
   </div>
 
   <!-- ===== First-chat identity setup (9 Dec 2026): a member with no
-       username yet picks a username + password when they first try
-       to send. The form is a real <form> with username/new-password
-       autocomplete, so Chrome offers to save the credential exactly
-       like a website account signup. Submitting never reloads the
-       page (handled in JS). -->
+       username yet picks one when they first try to send. The form
+       is a real <form> with username autocomplete. Submitting never
+       reloads the page (handled in JS). -->
   <div class="modal-bg" id="setupSheetBg">
     <div class="modal">
       <h2>Choose your username</h2>
-      <p class="small">Pick a username and a password. Your ID is shown with them, so others can identify you.</p>
+      <p class="small">Pick a username. Your ID is shown with it, so others can identify you.</p>
       <form id="setupForm" action="#" method="post">
         <label for="setupName">Username</label>
-        <input type="text" id="setupName" name="username" autocomplete="username" maxlength="30" required>
-        <label for="setupPass">Create a password</label>
-        <input type="password" id="setupPass" name="new-password" autocomplete="new-password" required>
+        <input type="text" id="setupName" name="username" autocomplete="username" maxlength="5" required>
         <p class="small">Your ID: <b id="setupIdCode"></b></p>
         <p class="small" id="setupError" style="display:none"></p>
         <div class="row">
           <button class="btn primary" type="submit">Save &amp; send</button>
           <button class="btn ghost" type="button" id="setupCancelBtn">Not now</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ===== Identity sign-in (9 Dec 2026): shown on open when the
-       identity lock is on. Joining and reading stay free — this only
-       gates sending as this identity (and exporting it). -->
-  <div class="modal-bg" id="signinBg">
-    <div class="modal">
-      <h2>Sign in</h2>
-      <p class="small">This device’s identity is locked. Sign in to send messages as this identity.</p>
-      <form id="signinForm" action="#" method="post">
-        <label for="signinUser">Username</label>
-        <input type="text" id="signinUser" name="username" autocomplete="username" maxlength="30">
-        <label for="signinPass">Password</label>
-        <input type="password" id="signinPass" name="current-password" autocomplete="current-password" required>
-        <p class="small">Your ID: <b id="signinIdCode"></b></p>
-        <p class="small" id="signinError" style="display:none"></p>
-        <div class="row">
-          <button class="btn primary" type="submit">Sign in</button>
-          <button class="btn ghost" type="button" id="signinBrowseBtn">Browse without signing in</button>
         </div>
       </form>
     </div>
@@ -1497,6 +1485,30 @@
       <div class="row">
         <button class="btn danger" id="dmDeleteBtn" type="button">Delete chat</button>
         <button class="btn ghost" id="dmInfoCloseBtn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ===== Member profile (WhatsApp style) =====
+       Opens from a sender's name in a group bubble, a member row in
+       Group info > Members, or the DM header. Shows the member's
+       photo, name, 4-char code and flag, plus their public-key
+       fingerprint when this device knows their key. The photo,
+       name and code are the member's own to set; the website logo
+       is a different, fixed thing (see the About section). -->
+  <div class="modal-bg" id="profileModalBg">
+    <div class="modal">
+      <div class="center">
+        <span id="profileAvatar"></span>
+      </div>
+      <h2 id="profileName"></h2>
+      <p class="small" id="profileCodeLine"></p>
+      <p class="small" id="profileFpLine" style="display:none"></p>
+      <div class="row">
+        <button class="btn primary" id="profileMsgBtn" type="button">Message</button>
+        <button class="btn ghost" id="profileChatInfoBtn" type="button" style="display:none">Chat info</button>
+        <button class="btn ghost" id="profileCloseBtn" type="button">Close</button>
       </div>
     </div>
   </div>
@@ -1782,20 +1794,6 @@
         <p class="small">Never share this file — anyone with it can send messages as you.</p>
         <div class="settings-label2">Your login</div>
         <p class="small" id="settingsIdLine"></p>
-        <div class="settings-row">
-          <span class="settings-row-text">Password<small id="settingsIdPwState">Not set</small></span>
-          <button id="settingsIdPwBtn" class="btn ghost settings-toggle-btn" type="button">Set password</button>
-        </div>
-        <div class="row" id="settingsIdPwRow" style="display:none; margin-top:8px;">
-          <input type="password" id="settingsIdPwInput" autocomplete="new-password" placeholder="New password" aria-label="New password" style="flex:1; border:1px solid var(--border); border-radius:8px; padding:11px 12px; font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text);">
-          <button id="settingsIdPwSaveBtn" class="btn primary" type="button">Save</button>
-        </div>
-        <p class="small" id="settingsIdPwNote" style="display:none"></p>
-        <div class="settings-row">
-          <span class="settings-row-text">Lock this identity<small>Ask for your password before sending on this device</small></span>
-          <button id="settingsIdLockBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
-        </div>
-        <p class="small">If you forget your password, the only recovery is your identity export file.</p>
         <div class="settings-label2">Server account (optional)</div>
         <p class="small" id="settingsServerLine">Not signed in.</p>
         <div id="settingsServerForm" style="display:none; margin-top:8px;">
@@ -3546,21 +3544,6 @@ function renderMemberList(){
     if(!isDM(currentGroupId) && isAdminById(myId) && m.id!==myId && !isAdminById(m.id)){
       makeAdmin='<button class="member-make-admin" type="button" data-make-admin="'+esc(m.id)+'" data-make-admin-name="'+esc(m.name)+'">Make admin</button>';
     }
-    /* L-7: one short public-key fingerprint line per member, so a
-       member can be pinned to a key out of band (compare it with
-       them outside the app). Only when this device actually knows
-       their key — a member never seen via heartbeat/bundle shows
-       no line rather than a wrong one. This is the Nostr pubkey
-       fingerprint, not a safety number: Group info deliberately
-       lists no per-member safety numbers (4 Dec redesign), and
-       this does not bring them back. */
-    var fp='';
-    try{
-      if(typeof E2EE!=='undefined' && E2EE.pubForId && E2EE.fingerprint){
-        var _pub=E2EE.pubForId(m.id);
-        if(_pub) fp='<span class="member-fp" title="Public-key fingerprint — compare it with this person outside the app to be sure nobody is in the middle">Key '+esc(E2EE.fingerprint(_pub))+'</span>';
-      }
-    }catch(e){}
     /* Stream 3: local block, per device only. A blocked member is
        marked Blocked (their messages are hidden on this device)
        with an Unblock button; anyone else gets a Block button.
@@ -3573,13 +3556,15 @@ function renderMemberList(){
         blockBtn='<button class="member-block-btn" type="button" data-block="'+esc(m.id)+'" data-block-name="'+esc(m.name)+'">Block</button>';
       }
     }
-    html+='<div class="member-row">'+avatarHtml(m.id, m.name, m.photo)+
-      '<span class="member-name">'+esc(m.name)+'</span>'+
-      (m.code?'<span class="member-code">'+esc(m.code)+'</span>':'')+
-      flagHtml(m.country)+
-      (m.id===myId?'<span class="member-you">(you)</span>':'')+
+    /* WhatsApp-style two-line row: avatar left, display name on
+       line 1, code + flag on line 2. The public-key fingerprint
+       used to live on the row; it now lives only in the profile
+       modal, so the row stays clean. Tapping anywhere but the
+       buttons opens the member's profile. */
+    html+='<div class="member-row" data-profile="'+esc(m.id)+'">'+avatarHtml(m.id, m.name, m.photo)+
+      '<span class="member-main"><span class="member-name">'+esc(m.name)+(m.id===myId?' <span class="member-you">(you)</span>':'')+'</span>'+
+      '<span class="member-sub">'+(m.code?esc(m.code):'')+flagHtml(m.country)+'</span></span>'+
       makeAdmin+
-      fp+
       blockBtn+
       '</div>';
   });
@@ -3604,6 +3589,10 @@ $('memberList').addEventListener('click', function(e){
     if(unblockMember(unb.getAttribute('data-unblock'))) showToast('Unblocked — their new messages will show again.');
     return;
   }
+  /* WhatsApp-style profiles: tapping a member row (anywhere but
+     the buttons above) opens their profile. */
+  var pr=e.target && e.target.closest ? e.target.closest('[data-profile]') : null;
+  if(pr){ openProfileModal(pr.getAttribute('data-profile')); return; }
 });
 /* ---- Groups screen ---- */
 function renderGroupsList(){
@@ -4607,6 +4596,11 @@ function renderHomeList(){
     empty.textContent = q ? ('No chats or people match \u201c'+q+'\u201d.') : 'No chats yet \u2014 create a group of your own, or start a 1-to-1 chat with someone you know.';
   }
   var html='';
+  /* While searching, the two kinds of result are grouped under
+     small headers — "Chats" then "People" — so a people result
+     never reads as another chat and the "N chats" count stays
+     chats-only. Without a query the list is just the chats. */
+  if(q && chats.length) html+='<div class="search-sec">Chats</div>';
   chats.forEach(function(c){
     var av = (typeof c.logo==='string' && c.logo.indexOf('data:image/')===0)
       ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
@@ -4625,6 +4619,7 @@ function renderHomeList(){
   /* Known people with no chat row yet (from the search above) —
      same row shape, so a code typed in search opens a 1-to-1 chat
      with one tap. */
+  if(q && people.length) html+='<div class="search-sec">People</div>';
   people.forEach(function(p){
     var av = (typeof p.photo==='string' && p.photo.indexOf('data:image/')===0)
       ? '<img class="chat-avatar" src="'+esc(p.photo)+'" alt="">'
@@ -5076,6 +5071,104 @@ function openDmInfo(){
 function closeDmInfo(){
   if(navOverlay()==='dminfo' && !navRendering){ navBack(); return; }
   var bg=$('dmInfoModalBg'); if(bg) bg.classList.remove('open');
+}
+/* ---------- Member profile (WhatsApp style) ----------
+   profileForId merges, in order: the member directory
+   (memberInfo — presence peers, profile events, then the latest
+   message from this sender), the 1-to-1 entry for this peer, and
+   the caller's fallback fields (usually the message being viewed).
+   A never-seen sender comes back as name "Someone" with no code,
+   no flag and no photo — never a wrong one. */
+function profileForId(id, fallback){
+  var info=memberInfo(id);
+  try{
+    if(typeof dms!=='undefined' && Array.isArray(dms) && typeof E2EE!=='undefined' && E2EE.idForPub){
+      for(var i=0;i<dms.length;i++){
+        if(dms[i] && dms[i].peerPub && E2EE.idForPub(dms[i].peerPub)===id){
+          if(info.name==='Someone' && dms[i].name) info.name=dms[i].name;
+          if(!info.code && dms[i].code) info.code=dms[i].code;
+          if(!info.country && dms[i].country) info.country=dms[i].country;
+          if(!info.photo && dms[i].logo) info.photo=dms[i].logo;
+          break;
+        }
+      }
+    }
+  }catch(e){}
+  if(fallback){
+    if(info.name==='Someone' && fallback.name) info.name=String(fallback.name);
+    if(!info.code && fallback.code) info.code=String(fallback.code);
+    if(!info.country && fallback.country) info.country=cleanCountryCode(fallback.country);
+    if(!info.photo && fallback.photo) info.photo=fallback.photo;
+  }
+  return info;
+}
+var profilePeerPub='';   /* the pubkey of the member the profile modal is showing, for the Message button */
+function openProfileModal(id, fallback){
+  var info=profileForId(id, fallback);
+  var isMe=(id===myId);
+  profilePeerPub='';
+  try{ if(typeof E2EE!=='undefined' && E2EE.pubForId) profilePeerPub=E2EE.pubForId(id)||''; }catch(e){}
+  if(!profilePeerPub && fallback && fallback.peerPub) profilePeerPub=fallback.peerPub;
+  var av=$('profileAvatar');
+  if(av) av.innerHTML=avatarHtml(id, info.name, info.photo);
+  var nm=$('profileName');
+  if(nm) nm.textContent=info.name+(isMe?' (you)':'');
+  var cl=$('profileCodeLine');
+  if(cl){
+    var parts=[];
+    if(info.code) parts.push('ID '+info.code);
+    cl.innerHTML=(parts.length?esc(parts.join('')):'')+flagHtml(info.country);
+    cl.style.display=(info.code || info.country)?'':'none';
+  }
+  var fp=$('profileFpLine');
+  if(fp){
+    var fpText='';
+    try{
+      if(typeof E2EE!=='undefined' && E2EE.pubForId && E2EE.fingerprint){
+        var _pub=E2EE.pubForId(id);
+        if(_pub) fpText='Key '+E2EE.fingerprint(_pub);
+      }
+    }catch(e){}
+    fp.textContent=fpText;
+    fp.style.display=fpText?'':'none';
+    if(fpText) fp.title='Public-key fingerprint — compare it with this person outside the app to be sure nobody is in the middle';
+  }
+  var mb=$('profileMsgBtn');
+  if(mb) mb.style.display=isMe?'none':'';
+  var ci=$('profileChatInfoBtn');
+  if(ci){
+    var hasDm=false;
+    try{ hasDm=!!profilePeerPub && !!dmEntry(profilePeerPub); }catch(e){}
+    ci.style.display=(hasDm && !isMe)?'':'none';
+  }
+  var bg=$('profileModalBg'); if(bg) bg.classList.add('open');
+}
+function closeProfileModal(){
+  var bg=$('profileModalBg'); if(bg) bg.classList.remove('open');
+}
+$('profileCloseBtn').addEventListener('click', closeProfileModal);
+$('profileMsgBtn').addEventListener('click', function(){
+  var pub=profilePeerPub||'';
+  if(!pub){ showToast('Chat link not known yet — they need to be online once with the current app, or share their chat link.'); return; }
+  closeProfileModal();
+  if(switchDM(pub)) showChatView();
+});
+$('profileChatInfoBtn').addEventListener('click', function(){
+  closeProfileModal();
+  openDmInfo();
+});
+/* The DM header opens the peer's profile (WhatsApp style); the
+   group header still opens Group info. The profile modal's
+   "Chat info" button is the way back to the DM info screen. */
+function openHeaderInfo(){
+  if(isDM(currentGroupId)){
+    var e=dmEntryByRoom(currentGroupId);
+    if(!e) return;
+    var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : '';
+    openProfileModal(peerId, {name:e.name, code:e.code, country:e.country, photo:e.logo, peerPub:e.peerPub});
+    return;
+  }
+  openMeta();
 }
 function renderDmInfo(){
   var e=dmEntryByRoom(currentGroupId);
@@ -5694,7 +5787,7 @@ var INLINE_IMAGE_MAX = 800 * 1024;   /* 800 KB after compression */
 var INLINE_FILE_MAX  = 200 * 1024;   /* 200 KB for other files  */
 var P2P_CHUNK    = 16 * 1024;        /* 16 KB WebRTC chunks     */
 var LS_MSGS = 'gc_msgs_v1', LS_NAME = 'gc_display_name', LS_UID = 'gc_uid', LS_META = 'gc_meta_v1', LS_THEME = 'gc_theme';
-var LS_PW_HASH = 'gc_pw_hash', LS_ID_LOCK = 'gc_id_lock';   /* first-chat setup: local password hash + identity-lock flag */
+var LS_PW_HASH = 'gc_pw_hash', LS_ID_LOCK = 'gc_id_lock';   /* legacy keys (9 Dec 2026): a password hash + lock flag stored by an older build. Left in storage, never read by any feature now. */
 
 /* ---------------- helpers ---------------- */
 function $(id){ return document.getElementById(id); }
@@ -5869,10 +5962,11 @@ function resolveIdentity(){
       if(typeof lsSk==='string' && /^[0-9a-f]{64}$/.test(lsSk)) skAdopted=lsSk;
       else if(skOk){ skAdopted=mSk; try{ localStorage.setItem('gc_nostr_sk', mSk); }catch(e){} }
       if(skAdopted && mSk!==skAdopted) mirrorIdbSet('id:nostrSk', skAdopted);
-      /* First-chat setup (9 Dec 2026): the password hash and the lock
-         flag mirror like the rest of the identity, so a partial clear
-         never silently unlocks the device. localStorage wins; the
-         mirror fills only gaps. */
+      /* Legacy (9 Dec 2026): a password hash and lock flag stored by
+         an older build mirror like the rest of the identity, so the
+         stored values are never lost by a partial clear. No feature
+         reads them any more — the password and lock are gone. */
+      var lsPw=null, lsLock=null;
       var lsPw=null, lsLock=null;
       try{ lsPw=localStorage.getItem(LS_PW_HASH); lsLock=localStorage.getItem(LS_ID_LOCK); }catch(e){}
       if((typeof lsPw!=='string' || !/^[0-9a-f]{64}$/.test(lsPw)) && typeof mPw==='string' && /^[0-9a-f]{64}$/.test(mPw)){
@@ -5974,12 +6068,13 @@ function getTakenNames(){
   }
   return taken;
 }
-function ensureUniqueName(base){
+function ensureUniqueName(base, maxLen){
+  maxLen=maxLen||30;
   var taken=getTakenNames();
-  base=String(base||'').trim().slice(0,30) || makeRandomName();
+  base=String(base||'').trim().slice(0,maxLen) || makeRandomName().slice(0,maxLen);
   var cand=base, i=2;
-  while(taken[cand.toLowerCase()] && i<100){ cand=base+'-'+i; i++; }
-  if(taken[cand.toLowerCase()]) cand=makeRandomName();
+  while(taken[cand.toLowerCase()] && i<100){ var suf='-'+i; cand=base.slice(0,maxLen-suf.length)+suf; i++; }
+  if(taken[cand.toLowerCase()]) cand=makeRandomName().slice(0,maxLen);
   return cand;
 }
 function assignDisplayName(){
@@ -5991,7 +6086,7 @@ function assignDisplayName(){
   return name;
 }
 /* First-chat setup (9 Dec 2026): a brand-new member starts with NO
-   username — they pick one (+ a password) when they first try to
+   username — they pick one when they first try to
    send (see the setup sheet). A stored name (localStorage, or the
    mirror restored by resolveIdentity()) is still adopted; only a
    truly-new member stays nameless. Nothing here ever auto-assigns
@@ -6001,14 +6096,19 @@ function assignDisplayName(){
 var myName='';
 try{ var _mn=localStorage.getItem(LS_NAME); if(_mn && _mn.trim()) myName=_mn.trim().slice(0,30); }catch(e){}
 if(!myName && _idbPresent) identityPending=true;
-/* Set a (possibly new) display name; returns what the user ended up with. */
-function setMyName(raw){
-  var wanted=String(raw||'').trim().slice(0,30);
+/* Set a (possibly new) display name; returns what the user ended up with.
+   maxLen caps a NEW name (the setup sheet passes 5; the display-name
+   change in Settings uses the default 30). Names saved before any cap
+   stay exactly as they are; nothing here ever truncates or renames an
+   existing name. */
+function setMyName(raw, maxLen){
+  maxLen=maxLen||30;
+  var wanted=String(raw||'').trim().slice(0,maxLen);
   var finalName, wasTaken=false;
-  if(!wanted){ finalName=makeRandomName(); }
+  if(!wanted){ finalName=makeRandomName().slice(0,maxLen); }
   else{
     var taken=getTakenNames();
-    if(taken[wanted.toLowerCase()]){ wasTaken=true; finalName=ensureUniqueName(wanted); }
+    if(taken[wanted.toLowerCase()]){ wasTaken=true; finalName=ensureUniqueName(wanted, maxLen); }
     else finalName=wanted;
   }
   myName=finalName;
@@ -6020,35 +6120,22 @@ function setMyName(raw){
   return {name:finalName, wasTaken:wasTaken, wanted:wanted};
 }
 
-/* ---------------- first-chat identity setup + identity lock (9 Dec 2026) ----
-   A new member joins with no username and no password. When they
-   first try to send, a setup sheet asks them to choose a username
-   and create a password; their 4-char code (their ID) is shown
-   with them. The sheet is a real <form> with username/new-password
-   autocomplete, so Chrome offers to save the credential exactly
-   like a website account signup.
-   - The username is saved as the display name (localStorage +
-     IndexedDB mirror) and published in the profile/hello, like any
-     rename. The password is stored ONLY as a local SHA-256 hash on
-     this device (salted with the device id) — it is never sent over
-     the network, never in any message, never in the profile/hello.
-     The browser-saved credential is what Chrome stores; the app
-     never reads Chrome's saved credential — the local hash is the
-     check.
-   - The identity lock (Settings, default OFF) asks for the password
-     on next open before the identity can be used to send (or be
-     exported). Joining and reading the group stay free and need no
-     login. If the password is forgotten, the only recovery is the
-     identity export file — there is no reset flow, by design.
-   - Honest limit: with no server, the password cannot log a member
-     in on a DIFFERENT device by itself — the lock protects the
-     identity on THIS device, and the browser-saved credential is
-     for sign-in here. Moving to a new device still uses the
-     identity export file.
+/* ---------------- first-chat identity setup (9 Dec 2026) ----
+   A new member joins with no username. When they first try to
+   send, a setup sheet asks them to choose a username; their 4-char
+   code (their ID) is shown with it. The username is saved as the
+   display name (localStorage + IndexedDB mirror) and published in
+   the profile/hello, like any rename.
+   - There is no password and no lock any more (removed 10 Dec
+     2026): everything is accessible, and nothing asks for a
+     password. A password hash stored by an older build
+     (gc_pw_hash / gc_id_lock in localStorage and the IndexedDB
+     mirror) is left untouched in storage — it is simply never read
+     by any feature now. The optional server account in Settings is
+     a different thing (for moving devices) and stays.
    - Single-ID rule: the setup attaches to the EXISTING device
      identity (code + device id) and never mints a new one. */
-var identityLocked=false;   /* true once the lock has asked for a password this session and it has not been given */
-var pendingSend=null;       /* {m, opts, promise, resolve} — a send gated by the setup sheet or the sign-in screen */
+var pendingSend=null;       /* {m, opts, promise, resolve} — a send gated by the setup sheet */
 function hasAdoptedName(){
   try{ if(typeof myName==='string' && myName.trim()) return true; }catch(e){}
   /* Belt and braces: a name stored in localStorage but not yet in
@@ -6061,37 +6148,20 @@ function hasAdoptedName(){
   return false;
 }
 /* A friendly suggestion for the setup sheet — generated, never
-   stored. The stored name only changes when the user saves it. */
+   stored. The stored name only changes when the user saves it.
+   The setup username is 4–5 characters, so the suggestion is the
+   first 5 characters of a generated name (e.g. "Swift") — short
+   enough to fit the field, and checked against taken names. */
 function suggestDisplayName(){
-  var name=makeRandomName(), taken=getTakenNames(), tries=0;
-  while(taken[name.toLowerCase()] && tries<20){ name=makeRandomName(); tries++; }
+  var name='', taken=getTakenNames(), tries=0;
+  while(tries<20){
+    name=makeRandomName().slice(0,5);
+    if(!taken[name.toLowerCase()]) return name;
+    tries++;
+  }
   return name;
 }
-async function hashPassword(pw){
-  var salt=(typeof myId==='string' && myId) ? myId : '';
-  var data=new TextEncoder().encode(salt+':'+String(pw));
-  var d=await crypto.subtle.digest('SHA-256', data);
-  var b=new Uint8Array(d), hex='';
-  for(var i=0;i<b.length;i++) hex+=('0'+b[i].toString(16)).slice(-2);
-  return hex;
-}
-function pwHashEquals(a, b){
-  if(typeof a!=='string' || typeof b!=='string' || a.length!==b.length) return false;
-  var diff=0;
-  for(var i=0;i<a.length;i++) diff|=a.charCodeAt(i)^b.charCodeAt(i);
-  return diff===0;
-}
-function setPwHash(hex){
-  try{ localStorage.setItem(LS_PW_HASH, hex); }catch(e){}
-  try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:pwhash', hex); }catch(e){}   /* the lock survives a partial clear, like the rest of the identity */
-}
-function readPwHash(){
-  try{ var h=localStorage.getItem(LS_PW_HASH); return (typeof h==='string' && /^[0-9a-f]{64}$/.test(h)) ? h : ''; }catch(e){ return ''; }
-}
-function lockIsOn(){
-  try{ return localStorage.getItem(LS_ID_LOCK)==='1'; }catch(e){ return false; }
-}
-/* Gate a send behind the setup sheet / sign-in screen. The caller
+/* Gate a send behind the setup sheet. The caller
    (sendMessage) returns the promise, which settles with the real
    send's outcome — false if the user cancels. A second send while
    a sheet is already open just waits on the same queued send. */
@@ -6116,7 +6186,6 @@ function restoreComposerText(slot){
 }
 function showSetupSheet(){
   var n=$('setupName'); if(n) n.value=suggestDisplayName();
-  var p=$('setupPass'); if(p) p.value='';
   var c=$('setupIdCode');
   if(c){ var code=''; try{ code=UserCode.code(); }catch(e){} c.textContent=code||''; }
   var e=$('setupError'); if(e){ e.style.display='none'; e.textContent=''; }
@@ -6125,80 +6194,31 @@ function showSetupSheet(){
 }
 function cancelSetupSheet(){
   var bg=$('setupSheetBg'); if(bg) bg.classList.remove('open');
-  var p=$('setupPass'); if(p) p.value='';
   var slot=pendingSend; pendingSend=null;
   if(slot){ restoreComposerText(slot); slot.resolve(false); }
 }
-async function submitSetupForm(e){
+function submitSetupForm(e){
   if(e && e.preventDefault) e.preventDefault();
-  var nameEl=$('setupName'), pwEl=$('setupPass'), err=$('setupError');
-  var name=nameEl?String(nameEl.value||'').trim().slice(0,30):'';
-  var pw=pwEl?String(pwEl.value||''):'';
+  var nameEl=$('setupName'), err=$('setupError');
+  var name=nameEl?String(nameEl.value||'').trim().slice(0,5):'';
   function fail(msg){ if(err){ err.textContent=msg; err.style.display='block'; } }
   if(!name){ fail('Pick a username first.'); return; }
-  if(!pw){ fail('Create a password — any password works.'); return; }
-  var hex=null;
-  try{ hex=await hashPassword(pw); }catch(ex){ hex=null; }
-  if(!hex){ fail('This browser could not save a password here — try again.'); return; }
   var res=null;
-  try{ res=setMyName(name); }catch(ex){ fail('Could not save that username — try another.'); return; }
+  try{ res=setMyName(name, 5); }catch(ex){ fail('Could not save that username — try another.'); return; }
   if(res && res.wasTaken){
     if(nameEl) nameEl.value=res.name;
     fail('“'+res.wanted+'” was already taken, so you are now “'+res.name+'”. Tap Save & send again to keep it.');
     return;
   }
-  setPwHash(hex);
-  if(pwEl) pwEl.value='';
   var bg=$('setupSheetBg'); if(bg) bg.classList.remove('open');
   try{ if(typeof renderHeader==='function') renderHeader(); }catch(ex){}
   try{ if(typeof renderHomeHeader==='function') renderHomeHeader(); }catch(ex){}
   var slot=pendingSend; pendingSend=null;
   if(slot){ var p=null; try{ p=sendMessage(slot.m, slot.opts); }catch(ex){ p=Promise.resolve(false); } slot.resolve(p); }
 }
-function showSignin(){
-  var u=$('signinUser'); if(u) u.value=(typeof myName==='string' && myName) ? myName : '';
-  var p=$('signinPass'); if(p) p.value='';
-  var c=$('signinIdCode');
-  if(c){ var code=''; try{ code=UserCode.code(); }catch(e){} c.textContent=code||''; }
-  var e=$('signinError'); if(e){ e.style.display='none'; e.textContent=''; }
-  var bg=$('signinBg'); if(bg) bg.classList.add('open');
-  if(p){ try{ p.focus(); }catch(ex){} }
-}
-/* "Browse without signing in": reading stays free — the identity
-   simply stays locked, so a gated send is cancelled, not sent. */
-function closeSigninBrowse(){
-  var bg=$('signinBg'); if(bg) bg.classList.remove('open');
-  var p=$('signinPass'); if(p) p.value='';
-  var slot=pendingSend; pendingSend=null;
-  if(slot){ restoreComposerText(slot); slot.resolve(false); }
-}
-async function submitSigninForm(e){
-  if(e && e.preventDefault) e.preventDefault();
-  var pwEl=$('signinPass'), err=$('signinError');
-  var pw=pwEl?String(pwEl.value||''):'';
-  function fail(msg){ if(err){ err.textContent=msg; err.style.display='block'; } if(pwEl) pwEl.value=''; }
-  var stored=readPwHash();
-  if(!stored){ fail('No password is set on this device.'); return; }
-  if(!pw){ fail('Type your password.'); return; }
-  var hex=null;
-  try{ hex=await hashPassword(pw); }catch(ex){ hex=null; }
-  if(!hex || !pwHashEquals(hex, stored)){ fail('Wrong password — try again.'); return; }
-  identityLocked=false;
-  var bg=$('signinBg'); if(bg) bg.classList.remove('open');
-  if(pwEl) pwEl.value='';
-  try{ if(typeof showToast==='function') showToast('Signed in.'); }catch(ex){}
-  var slot=pendingSend; pendingSend=null;
-  if(slot){ var p=null; try{ p=sendMessage(slot.m, slot.opts); }catch(ex){ p=Promise.resolve(false); } slot.resolve(p); }
-}
-/* On open, a locked identity asks for its password before it can be
-   used. Reading is not blocked — the screen offers to browse
-   without signing in. */
-function maybeShowSignin(){
-  if(lockIsOn() && readPwHash()){ identityLocked=true; showSignin(); }
-  else identityLocked=false;
-}
-/* Settings identity card: username + ID + whether a password is set,
-   with the lock toggle. Rendered by renderSettings(). */
+/* Settings identity card: username + ID. Rendered by renderSettings().
+   There is no password and no lock any more — the card is just the
+   identity, and the optional server account below it. */
 function renderIdentityCard(){
   var code=''; try{ code=UserCode.code(); }catch(e){}
   var line=$('settingsIdLine');
@@ -6207,73 +6227,18 @@ function renderIdentityCard(){
       ? 'Username '+myName+' · ID '+code
       : 'No username yet — you’ll be asked when you send your first message.'+(code ? ' Your ID is '+code+'.' : '');
   }
-  var hasPw=!!readPwHash();
-  var pwState=$('settingsIdPwState');
-  if(pwState) pwState.textContent=hasPw ? 'Set on this device' : 'Not set';
-  var pwBtn=$('settingsIdPwBtn');
-  if(pwBtn) pwBtn.textContent=hasPw ? 'Change password' : 'Set password';
-  var lockBtn=$('settingsIdLockBtn');
-  if(lockBtn){
-    var on=lockIsOn();
-    lockBtn.textContent=on?'On':'Off';
-    lockBtn.setAttribute('aria-pressed', on?'true':'false');
-  }
   /* Own server API (tools/server-api): keep the optional account
      block in step with the sign-in state. */
   try{ if(typeof serverRenderAccount==='function') serverRenderAccount(); }catch(e){}
 }
-/* Wire the setup / sign-in forms and the Settings login controls.
-   The forms are real <form>s: submit is handled in JS and never
-   reloads the page, so Chrome offers to save the credential. */
+/* Wire the setup form. The form is a real <form>: submit is handled
+   in JS and never reloads the page. There is no password and no
+   lock any more — the optional server account below is separate. */
 (function(){
   var sf=$('setupForm');
   if(sf) sf.addEventListener('submit', submitSetupForm);
   var sc=$('setupCancelBtn');
   if(sc) sc.addEventListener('click', cancelSetupSheet);
-  var nf=$('signinForm');
-  if(nf) nf.addEventListener('submit', submitSigninForm);
-  var sb=$('signinBrowseBtn');
-  if(sb) sb.addEventListener('click', closeSigninBrowse);
-  var pb=$('settingsIdPwBtn');
-  if(pb) pb.addEventListener('click', function(){
-    if(identityLocked){ showSignin(); return; }
-    var row=$('settingsIdPwRow');
-    if(!row) return;
-    var open=row.style.display==='none' || !row.style.display;
-    row.style.display=open?'flex':'none';
-    if(open){ var inp=$('settingsIdPwInput'); if(inp){ try{ inp.focus(); }catch(e){} } }
-  });
-  var ps=$('settingsIdPwSaveBtn');
-  if(ps) ps.addEventListener('click', async function(){
-    if(identityLocked){ showSignin(); return; }
-    var inp=$('settingsIdPwInput'), note=$('settingsIdPwNote');
-    var pw=inp?String(inp.value||''):'';
-    function say(msg){ if(note){ note.textContent=msg; note.style.display='block'; } }
-    if(!hasAdoptedName()){ say('Choose a username first — send a message and you’ll be asked.'); return; }
-    if(!pw){ say('Type a password first.'); return; }
-    var hex=null;
-    try{ hex=await hashPassword(pw); }catch(e){ hex=null; }
-    if(!hex){ say('This browser could not save a password here — try again.'); return; }
-    setPwHash(hex);
-    if(inp) inp.value='';
-    var row=$('settingsIdPwRow'); if(row) row.style.display='none';
-    say('Password saved on this device.');
-    renderIdentityCard();
-  });
-  var lb=$('settingsIdLockBtn');
-  if(lb) lb.addEventListener('click', function(){
-    if(identityLocked){ showSignin(); return; }
-    if(!readPwHash()){
-      var note=$('settingsIdPwNote');
-      if(note){ note.textContent='Set a password first — then you can lock this identity.'; note.style.display='block'; }
-      return;
-    }
-    var on=!lockIsOn();
-    try{ localStorage.setItem(LS_ID_LOCK, on?'1':'0'); }catch(e){}
-    try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:lock', on?'1':'0'); }catch(e){}
-    renderIdentityCard();
-    try{ if(typeof showToast==='function') showToast(on?'Identity locked — you’ll sign in next time you open the app.':'Identity lock off.'); }catch(e){}
-  });
   /* Own server API (tools/server-api): the optional account
      controls. The account is opt-in — joining, reading and
      sending never need it. */
@@ -6786,12 +6751,8 @@ var Profiles={
    restored-or-minted. */
 if(_idbPresent && !UserCode._load()) identityPending=true;
 if(!identityPending){ UserCode.boot(); detectCountry(); }
-/* The identity lock (first-chat setup, 9 Dec 2026): once the
-   identity has resolved, a locked identity asks for its password
-   before it can be used to send. */
 try{
   var _idp=resolveIdentity();
-  if(_idp && typeof _idp.then==='function') _idp.then(function(){ try{ maybeShowSignin(); }catch(e){} });
 }catch(e){}
 
 /* ---------------- state ---------------- */
@@ -7130,7 +7091,7 @@ function renderGroupCapNote(){
   var n=groupKnownCount(currentGroupId);
   if(n>=GROUP_MEMBER_CAP){ el.style.display='block'; el.textContent='This group is full \u2014 5,000 members. New members cannot join.'; }
   else if(n>=GROUP_ALMOST_FULL_AT){ el.style.display='block'; el.textContent='Almost full \u2014 '+n.toLocaleString()+' of 5,000 members.'; }
-  else if(n>0){ el.style.display='block'; el.textContent=n.toLocaleString()+' member'+(n===1?'':'s'); }
+  else if(n>0){ el.style.display='block'; el.textContent=n.toLocaleString()+' total member'+(n===1?'':'s')+' seen'; }
   else el.style.display='none';
 }
 function canUseAll(){
@@ -8212,7 +8173,14 @@ function buildMessageWrap(m, prevDay){
       if(!_dispCountry && _de.country) _dispCountry=_de.country;
     }
   }
-  if(!mine) html+='<div class="sender">'+esc(_dispName||'Someone')+flagHtml(_dispCountry || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'')+'</div>';
+  if(!mine){
+    var _sName=esc(_dispName||'Someone')+flagHtml(_dispCountry || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'');
+    /* WhatsApp-style profiles: in a group, the sender's name opens
+       their profile. In a 1-to-1 chat the DM header already does
+       that, so the name there stays plain text. */
+    if(isDM(currentGroupId)) html+='<div class="sender">'+_sName+'</div>';
+    else html+='<button type="button" class="sender" data-profile="'+esc(m.fromId)+'">'+_sName+'</button>';
+  }
   /* A reply carries its quote with it (replyTo: {id, sender, snippet}),
      so the quoted preview renders even when the original message has
      not loaded yet — e.g. it is outside the windowed list. Tapping
@@ -8863,12 +8831,26 @@ function wireMessageButtons(wrap, m){
   });
   var hostedDl = wrap.querySelector('[data-hosted-dl]');
   if(hostedDl) hostedDl.addEventListener('click', function(){ downloadHostedVideo(m, wrap, hostedDl); });
+  /* WhatsApp-style profiles: tapping a sender's name in a group
+     bubble opens their profile (the message itself is the fallback
+     for their name/code/flag). A long-press is a message action,
+     not a profile tap. */
+  var profBtn = wrap.querySelector('[data-profile]');
+  if(profBtn) profBtn.addEventListener('click', function(){ if(justLongPressed()) return; openProfileModal(m.fromId, m); });
   /* E2EE: tap-to-retry an undecryptable message — re-runs the
      decrypt (the keys may have arrived since). If the envelope is
      gone (e.g. after a reload), nothing happens; the next backfill
-     re-delivers it. */
+     re-delivers it. A retry that still cannot open the message says
+     so plainly instead of doing nothing visible. */
   var retryEncBtn = wrap.querySelector('[data-retry-enc]');
-  if(retryEncBtn) retryEncBtn.addEventListener('click', function(){ E2EE.retryFailed(m.id); });
+  if(retryEncBtn) retryEncBtn.addEventListener('click', function(){
+    try{ E2EE.retryFailed(m.id); }catch(e){}
+    setTimeout(function(){
+      var still=false;
+      try{ for(var i=0;i<messages.length;i++){ if(messages[i] && messages[i].id===m.id){ still=!!messages[i]._undecryptable; break; } } }catch(e){}
+      if(still) showToast('Still can\u2019t open this message \u2014 its keys never arrived.');
+    }, 1500);
+  });
   /* Stream 2: a failed send offers its retry (see retrySend). */
   var retrySendBtn = wrap.querySelector('[data-retry-send]');
   if(retrySendBtn) retrySendBtn.addEventListener('click', function(){ if(justLongPressed()) return; retrySend(m); });
@@ -14712,11 +14694,10 @@ function sendMessage(m, opts){
      locked identity signs in first. System notices (type 'notice':
      join notes, timer changes, the wipe notice) are not user sends
      and are never gated. A gated send is queued and sent after the
-     setup/sign-in completes; the returned promise settles with the
-     real send's outcome (false if the user cancels). */
+     setup completes; the returned promise settles with the real
+     send's outcome (false if the user cancels). */
   if(m && m.type!=='notice'){
     if(!hasAdoptedName()) return gateSend(m, opts, showSetupSheet);
-    if(identityLocked) return gateSend(m, opts, showSignin);
   }
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
   /* The sender's code + country ride on the message itself (like the
@@ -15968,7 +15949,7 @@ function syncMetaInfoPage(){
   var mb=$('metaMembersBtn');
   if(mb){
     var n=0; try{ n=Object.keys(membersSeenIds(currentGroupId)).length; }catch(e){}
-    mb.textContent='Members'+(n?' ('+n+')':'');
+    mb.textContent='Members'+(n?' ('+n+' online)':'');
   }
 }
 function openMeta(page){
@@ -15987,6 +15968,7 @@ function openMeta(page){
        refuses them too, so a forged save cannot slip one through). */
     sel.disabled = admins.length>0 && !isAdminById(myId);
   }
+  renderDisappearNote();
   var live=groupStatusLive();
   $('statusInput').value = live ? live.text : '';
   renderStatusSection();
@@ -16018,8 +16000,8 @@ function closeMeta(){
   if((o==='groupinfo'||o==='members'||o==='edit') && !navRendering){ navBack(); return; }
   $('metaModalBg').classList.remove('open');
 }
-$('groupLogoBtn').addEventListener('click', openMeta);
-$('groupInfo').addEventListener('click', openMeta);
+$('groupLogoBtn').addEventListener('click', openHeaderInfo);
+$('groupInfo').addEventListener('click', openHeaderInfo);
 $('metaCancelBtn').addEventListener('click', closeMeta);
 /* Group info pages: the entry buttons push their page on top of
    Group info; the ‹ Back buttons and Close unwind one step. */
@@ -16068,6 +16050,14 @@ $('metaSaveBtn').addEventListener('click', function(){
    with its own Save — changing it no longer needs the name/logo
    form. setDisappearTimer publishes the meta AND posts the notice
    for everyone; the note below the button says what happened. */
+/* The timer's "Off" used to read as contradicting the always-on
+   30-day rule. The note under the select says the current setting
+   AND that messages still disappear after 30 days. */
+function renderDisappearNote(){
+  var note=$('disappearNote'); if(!note) return;
+  var cur=disappearMs>0 ? disappearLabel(disappearMs) : 'Off';
+  note.textContent='Disappearing messages: '+cur+' — messages still disappear after 30 days';
+}
 $('disappearSaveBtn').addEventListener('click', function(){
   var sel=$('disappearSelect');
   var note=$('disappearSaveNote');
@@ -16078,6 +16068,7 @@ $('disappearSaveBtn').addEventListener('click', function(){
   else if(setDisappearTimer(v)) msg='Timer saved \u2014 a notice was posted in the chat.';
   else msg='Could not change the timer \u2014 once the room has admins, only admins can change it.';
   if(note){ note.style.display='block'; note.textContent=msg; }
+  renderDisappearNote();
 });
 /* ---------------- group status + chat theme (from Group info) ---------------- */
 $('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('statusInput').value); });
@@ -16764,7 +16755,6 @@ function downloadBackupFile(text, filename){
   }catch(e){ return false; }
 }
 $('settingsIdentityExportBtn').addEventListener('click', function(){
-  if(typeof identityLocked!=='undefined' && identityLocked){ try{ showSignin(); }catch(e){} return; }   /* a locked identity signs in before it can be exported */
   var text=identityExportText();
   if(!text){ showToast('Encryption is still starting — try again in a moment.'); return; }
   try{
@@ -16778,7 +16768,6 @@ $('settingsIdentityExportBtn').addEventListener('click', function(){
   }catch(e){ showToast('Export failed — try Copy instead.'); }
 });
 $('settingsIdentityCopyBtn').addEventListener('click', function(){
-  if(typeof identityLocked!=='undefined' && identityLocked){ try{ showSignin(); }catch(e){} return; }   /* a locked identity signs in before it can be copied */
   var text=identityExportText();
   if(!text){ showToast('Encryption is still starting — try again in a moment.'); return; }
   try{ copyTextToClipboard(text); }catch(e){}
@@ -20173,10 +20162,11 @@ $('micBtn').addEventListener('click', toggleMic);
 var NAV_MODAL_CLOSE={
   metaModalBg: closeMeta, groupsModalBg: closeGroups, newChatModalBg: closeNewChat,
   dmInfoModalBg: closeDmInfo, themeModalBg: closeThemeModal, myNameModalBg: closeMyName,
+  profileModalBg: closeProfileModal,
   inviteModalBg: closeInvite, savedModalBg: closeSavedList, pollModalBg: closePollModal,
   eventModalBg: closeEventModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
   rxnModalBg: closeRxnPanel, installSheetBg: closeInstallSheet,
-  setupSheetBg: cancelSetupSheet, signinBg: closeSigninBrowse
+  setupSheetBg: cancelSetupSheet
 };
 document.querySelectorAll('.modal-bg').forEach(function(bg){
   bg.addEventListener('click', function(e){

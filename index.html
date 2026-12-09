@@ -261,6 +261,11 @@
     font-size:15px; background:var(--modal-bg); color:var(--wa-text); outline:none;
   }
   #homeSearchInput:focus{border-color:var(--wa-green-light);}
+  /* One-line welcome for a brand-new visitor (only while they have
+     just the default group and have not dismissed it) — a single
+     line, no essay. Dismissed once, it never comes back. */
+  .home-welcome{display:flex; align-items:flex-start; gap:8px; margin:8px 12px 0; padding:10px 12px; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; font-size:14px; line-height:1.4; color:var(--wa-text);}
+  .home-welcome span{flex:1 1 auto;}
   #homeList{flex:1 1 auto; overflow-y:auto; padding:4px 0 84px;}
   .chat-row{
     display:flex; align-items:center; gap:12px; width:100%; min-height:64px;
@@ -1706,6 +1711,7 @@
     <div id="homeSearchWrap">
       <input type="text" id="homeSearchInput" placeholder="Search chats, names and codes" autocomplete="off" aria-label="Search chats, names and codes">
     </div>
+    <div id="homeWelcome" class="home-welcome" style="display:none"><span>Free group chat — no account, no phone number. Open a group link to join, or tap ＋ to start your own.</span><button class="hint-x" id="homeWelcomeClose" type="button" aria-label="Dismiss">×</button></div>
     <div id="homeList" role="list" aria-label="Chats"></div>
     <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
     <button id="homeFab" type="button" aria-label="New chat or group">＋</button>
@@ -4596,6 +4602,17 @@ function renderHomeList(){
     /* A search with no match is not "no chats yet" — say so plainly. */
     empty.textContent = q ? ('No chats or people match \u201c'+q+'\u201d.') : 'No chats yet \u2014 create a group of your own, or start a 1-to-1 chat with someone you know.';
   }
+  /* One-line welcome for a brand-new visitor: shown only while they
+     have just the default group (or none) and have not dismissed it.
+     Dismissed once, it never comes back. */
+  try{
+    var hw=$('homeWelcome');
+    if(hw){
+      var dismissed=false; try{ dismissed=localStorage.getItem('gc_welcome_dismissed')==='1'; }catch(e){}
+      var nChats=0; try{ nChats=(typeof groups!=='undefined' && groups) ? groups.length : 0; }catch(e){}
+      hw.style.display = (!q && !dismissed && nChats<=1) ? 'flex' : 'none';
+    }
+  }catch(e){}
   var html='';
   /* While searching, the two kinds of result are grouped under
      small headers — "Chats" then "People" — so a people result
@@ -5306,6 +5323,7 @@ $('homeList').addEventListener('click', function(e){
   }
 });
 $('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });
+$('homeWelcomeClose').addEventListener('click', function(){ try{ localStorage.setItem('gc_welcome_dismissed','1'); }catch(e){} var hw=$('homeWelcome'); if(hw) hw.style.display='none'; });
 /* ---------- FAB menu (home): "New group" / "New chat" ----------
    The two big top buttons are gone — both actions live in this
    small menu above the circular + button. Each option runs the

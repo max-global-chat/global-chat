@@ -680,6 +680,7 @@ async function main() {
   check('t2e the desktop page backdrop is a theme-aware gradient (not a flat black/grey around the app column)', /body\s*\{[^}]*background:linear-gradient\(180deg,\s*var\(--page-bg\)\s*0%,\s*var\(--wa-bg\)\s*100%\)/.test(HTML));
   check('t2f tapping a profile picture opens it full-screen, and Settings has a Permissions section that asks the browser for notifications and location', /id="dpViewer"/.test(HTML) && /openDpViewer/.test(HTML) && /id="permNotifBtn"/.test(HTML) && /id="permLocBtn"/.test(HTML) && /renderPermSection/.test(HTML));
   check('t2g a new member gets the full history: past sender keys are archived and shared on join, and the server history is backfilled on open', /distArchive/.test(HTML) && /function archiveDist/.test(HTML) && /findArchivedDist/.test(HTML) && /function serverBackfill/.test(HTML) && /serverBackfill\(id\)/.test(HTML));
+  check('t2h the share preview points at the live domain (og:url + og:image + twitter:image are global-chat.is-a.dev, not the not-yet-live x-group.is-a.dev)', /og:url" content="https:\/\/global-chat\.is-a\.dev\//.test(HTML) && /og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML) && /twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML));
   ctx.typers = { peer1: { name: 'PeerOne', ts: Date.now() } };
   ctx.renderTyping();
   check('t3 renderTyping shows typer name', ctx.$('typingBar').textContent.includes('PeerOne'));

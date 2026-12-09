@@ -238,6 +238,9 @@
   }
   .settings-sec .small{margin:8px 0 0;}
   .settings-label{font-size:13px; font-weight:700; color:var(--wa-green-light); text-transform:uppercase; letter-spacing:.4px; margin-bottom:4px;}
+  /* The website's own logo: her photo, fixed — not a user profile
+     picture and not changeable from the app. */
+  .about-logo{width:56px; height:56px; border-radius:50%; object-fit:cover; display:block; margin:2px 0 8px;}
   .settings-label2{font-size:13px; font-weight:600; margin:14px 0 6px;}
   .settings-row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0;}
   .settings-row-text{flex:1 1 auto; font-size:15px; min-width:0;}
@@ -1831,6 +1834,7 @@
       </div>
       <div class="settings-sec">
         <div class="settings-label">About</div>
+        <img class="about-logo" src="/icons/icon-192.png" alt="X Group">
         <p class="small" id="settingsAboutInfo"></p>
         <p class="small">Free group chat on the web: no account, no server, no ads.</p>
         <p class="small">Groups hold up to 5,000 members.</p>

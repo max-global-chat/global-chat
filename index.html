@@ -897,11 +897,11 @@
   .modal h2 svg{width:20px; height:20px; vertical-align:-3px;}
   .modal p{font-size:14px; color:var(--text-dim); line-height:1.45; margin-bottom:12px;}
   .modal label{font-size:13px; font-weight:600; color:var(--wa-text); display:block; margin:14px 0 6px;}
-  .modal input[type=text]{
+  .modal input[type=text], .modal input[type=password]{
     width:100%; border:1px solid var(--border); border-radius:8px; padding:11px 12px;
     font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text);
   }
-  .modal input[type=text]:focus{border-color:var(--wa-green-light);}
+  .modal input[type=text]:focus, .modal input[type=password]:focus{border-color:var(--wa-green-light);}
   .modal .row{display:flex; gap:8px; margin-top:18px;}
   .btn{
     flex:1; border:none; border-radius:8px; padding:12px; font-size:15px; font-weight:600; cursor:pointer;
@@ -1313,7 +1313,7 @@
   <div class="modal-bg" id="myNameModalBg">
     <div class="modal">
       <h2>Your display name</h2>
-      <p id="myNameNote">A unique name was assigned to you automatically — no login, no sign-up.</p>
+      <p id="myNameNote">Pick a username — no login, no sign-up.</p>
       <label for="myNameInput">Display name</label>
       <input type="text" id="myNameInput" maxlength="30" placeholder="e.g. HappyFox-4821" autocomplete="off">
       <div class="row">
@@ -1378,6 +1378,53 @@
         <button class="btn primary" id="installSheetCopyBtn">Copy link</button>
         <button class="btn ghost" id="installSheetCloseBtn">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ===== First-chat identity setup (9 Dec 2026): a member with no
+       username yet picks a username + password when they first try
+       to send. The form is a real <form> with username/new-password
+       autocomplete, so Chrome offers to save the credential exactly
+       like a website account signup. Submitting never reloads the
+       page (handled in JS). -->
+  <div class="modal-bg" id="setupSheetBg">
+    <div class="modal">
+      <h2>Choose your username</h2>
+      <p class="small">Pick a username and a password. Your ID is shown with them, so others can identify you.</p>
+      <form id="setupForm" action="#" method="post">
+        <label for="setupName">Username</label>
+        <input type="text" id="setupName" name="username" autocomplete="username" maxlength="30" required>
+        <label for="setupPass">Create a password</label>
+        <input type="password" id="setupPass" name="new-password" autocomplete="new-password" required>
+        <p class="small">Your ID: <b id="setupIdCode"></b></p>
+        <p class="small" id="setupError" style="display:none"></p>
+        <div class="row">
+          <button class="btn primary" type="submit">Save &amp; send</button>
+          <button class="btn ghost" type="button" id="setupCancelBtn">Not now</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== Identity sign-in (9 Dec 2026): shown on open when the
+       identity lock is on. Joining and reading stay free — this only
+       gates sending as this identity (and exporting it). -->
+  <div class="modal-bg" id="signinBg">
+    <div class="modal">
+      <h2>Sign in</h2>
+      <p class="small">This device’s identity is locked. Sign in to send messages as this identity.</p>
+      <form id="signinForm" action="#" method="post">
+        <label for="signinUser">Username</label>
+        <input type="text" id="signinUser" name="username" autocomplete="username" maxlength="30">
+        <label for="signinPass">Password</label>
+        <input type="password" id="signinPass" name="current-password" autocomplete="current-password" required>
+        <p class="small">Your ID: <b id="signinIdCode"></b></p>
+        <p class="small" id="signinError" style="display:none"></p>
+        <div class="row">
+          <button class="btn primary" type="submit">Sign in</button>
+          <button class="btn ghost" type="button" id="signinBrowseBtn">Browse without signing in</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1730,6 +1777,22 @@
       <div class="settings-sec">
         <div class="settings-label">Your identity — move to another device</div>
         <p class="small">Never share this file — anyone with it can send messages as you.</p>
+        <div class="settings-label2">Your login</div>
+        <p class="small" id="settingsIdLine"></p>
+        <div class="settings-row">
+          <span class="settings-row-text">Password<small id="settingsIdPwState">Not set</small></span>
+          <button id="settingsIdPwBtn" class="btn ghost settings-toggle-btn" type="button">Set password</button>
+        </div>
+        <div class="row" id="settingsIdPwRow" style="display:none; margin-top:8px;">
+          <input type="password" id="settingsIdPwInput" autocomplete="new-password" placeholder="New password" aria-label="New password" style="flex:1; border:1px solid var(--border); border-radius:8px; padding:11px 12px; font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text);">
+          <button id="settingsIdPwSaveBtn" class="btn primary" type="button">Save</button>
+        </div>
+        <p class="small" id="settingsIdPwNote" style="display:none"></p>
+        <div class="settings-row">
+          <span class="settings-row-text">Lock this identity<small>Ask for your password before sending on this device</small></span>
+          <button id="settingsIdLockBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
+        </div>
+        <p class="small">If you forget your password, the only recovery is your identity export file.</p>
         <div class="row">
           <button class="btn ghost" id="settingsIdentityExportBtn" type="button">Export identity (file)</button>
           <button class="btn ghost" id="settingsIdentityCopyBtn" type="button">Copy identity</button>
@@ -5346,6 +5409,7 @@ var INLINE_IMAGE_MAX = 800 * 1024;   /* 800 KB after compression */
 var INLINE_FILE_MAX  = 200 * 1024;   /* 200 KB for other files  */
 var P2P_CHUNK    = 16 * 1024;        /* 16 KB WebRTC chunks     */
 var LS_MSGS = 'gc_msgs_v1', LS_NAME = 'gc_display_name', LS_UID = 'gc_uid', LS_META = 'gc_meta_v1', LS_THEME = 'gc_theme';
+var LS_PW_HASH = 'gc_pw_hash', LS_ID_LOCK = 'gc_id_lock';   /* first-chat setup: local password hash + identity-lock flag */
 
 /* ---------------- helpers ---------------- */
 function $(id){ return document.getElementById(id); }
@@ -5471,6 +5535,8 @@ function resolveIdentity(){
       var mPhoto=await mirrorIdbGet('id:photo');
       var mCountry=await mirrorIdbGet('id:country');
       var mSk=await mirrorIdbGet('id:nostrSk');
+      var mPw=await mirrorIdbGet('id:pwhash');
+      var mLock=await mirrorIdbGet('id:lock');
       /* Validate the mirror the same way the localStorage readers do;
          a corrupt mirror entry is treated as absent, never adopted. */
       var uidOk=(typeof mUid==='string' && /^u_[a-z0-9]+$/.test(mUid));
@@ -5518,6 +5584,18 @@ function resolveIdentity(){
       if(typeof lsSk==='string' && /^[0-9a-f]{64}$/.test(lsSk)) skAdopted=lsSk;
       else if(skOk){ skAdopted=mSk; try{ localStorage.setItem('gc_nostr_sk', mSk); }catch(e){} }
       if(skAdopted && mSk!==skAdopted) mirrorIdbSet('id:nostrSk', skAdopted);
+      /* First-chat setup (9 Dec 2026): the password hash and the lock
+         flag mirror like the rest of the identity, so a partial clear
+         never silently unlocks the device. localStorage wins; the
+         mirror fills only gaps. */
+      var lsPw=null, lsLock=null;
+      try{ lsPw=localStorage.getItem(LS_PW_HASH); lsLock=localStorage.getItem(LS_ID_LOCK); }catch(e){}
+      if((typeof lsPw!=='string' || !/^[0-9a-f]{64}$/.test(lsPw)) && typeof mPw==='string' && /^[0-9a-f]{64}$/.test(mPw)){
+        try{ localStorage.setItem(LS_PW_HASH, mPw); }catch(e){}
+      }
+      if(lsLock!=='1' && lsLock!=='0' && (mLock==='1' || mLock==='0')){
+        try{ localStorage.setItem(LS_ID_LOCK, mLock); }catch(e){}
+      }
       /* Mint only what is still missing in BOTH stores — this is the
          only place a fresh identity can now be created when
          IndexedDB exists, and it runs only after the mirror has
@@ -5525,7 +5603,7 @@ function resolveIdentity(){
          synchronous at load, as before.) */
       if(!uidAdopted){ uidAdopted='u_'+uid(); try{ localStorage.setItem(LS_UID, uidAdopted); }catch(e){} mirrorIdbSet('id:uid', uidAdopted); }
       myId=uidAdopted;
-      if(!nameAdopted){ myName=assignDisplayName(); if(myName) mirrorIdbSet('id:name', myName); }
+      if(!nameAdopted){ myName=''; /* first-chat setup (9 Dec 2026): a brand-new member starts with NO username — they pick one when they first try to send. Never auto-assign here. */ }
       else myName=nameAdopted;
       if(photoAdopted) myPhoto=photoAdopted;
       if(countryAdopted){ myCountry=String(countryAdopted.code).toLowerCase(); countrySource=countryAdopted.source||''; countryManual=!!countryAdopted.manual; }
@@ -5578,18 +5656,20 @@ if(!myId){
 }else if(_idbPresent && (!_lsName0 || !_lsName0.trim() || !_lsSk0 || !/^[0-9a-f]{64}$/.test(_lsSk0))){
   identityPending=true;
 }
-/* ---- Unique display names, auto-assigned, no input required ----
-   On first open every user gets a friendly random name like
-   "HappyFox-4821" (adjective + animal + 4 digits), stored in
-   localStorage so it survives reloads. The 4-digit suffix makes a
-   collision unlikely; when the user later picks their own name we
-   check it against the names of members seen online / in messages
-   and, if taken, append a number instead of allowing a duplicate.
+/* ---- Display names: suggested, never auto-assigned ----
+   A brand-new member starts with NO username (first-chat setup,
+   9 Dec 2026) and picks one when they first try to send — the
+   setup sheet prefills a friendly suggestion like "HappyFox-4821"
+   (adjective + animal + 4 digits), which they can keep or change.
+   The suggestion is never stored until they save it. Once a name
+   is adopted it lives in localStorage (+ the IndexedDB mirror) so
+   it survives reloads. When the user picks their own name we check
+   it against the names of members seen online / in messages and,
+   if taken, append a number instead of allowing a duplicate.
    Honest limit: we can only check the members we have actually
    seen (presence peers on MQTT, or on the Nostr fallback when MQTT
    is down, plus senders in history) — the random suffix is what
-   keeps collisions rare in practice. Chatting is never blocked
-   while a name is being chosen. */
+   keeps collisions rare in practice. */
 var NAME_ADJ=['Happy','Brave','Calm','Swift','Bright','Gentle','Lucky','Sunny','Clever','Kind','Bold','Quiet','Jolly','Merry','Noble','Proud','Rapid','Silver','Golden','Cosy','Witty','Zesty','Dreamy','Frosty','Amber','Coral','Ember','Harbor','Ivy','Jade','Luna','Maple','Nova','Onyx','Pearl','Quill','River','Sage','Tulip','Willow'];
 var NAME_ANIMALS=['Fox','Panda','Otter','Koala','Tiger','Eagle','Wolf','Bear','Lion','Dolphin','Falcon','Heron','Badger','Beaver','Cobra','Crane','Dingo','Elk','Finch','Goose','Hawk','Ibis','Jaguar','Kiwi','Lynx','Moose','Newt','Owl','Puma','Quail','Raven','Shark','Toad','Viper','Whale','Zebra','Mole','Seal','Swan','Wren'];
 function makeRandomName(){
@@ -5626,15 +5706,16 @@ function assignDisplayName(){
   try{ localStorage.setItem(LS_NAME, name); }catch(e){}
   return name;
 }
-/* One identity per device: when IndexedDB exists and the name is
-   missing from localStorage, do NOT mint a random name here — the
-   mirror may still hold the stored one, and a minted name would
-   occupy the slot the restore reads. The name stays blank until
-   resolveIdentity() restores or mints it. Without IndexedDB, mint
-   synchronously as before. */
+/* First-chat setup (9 Dec 2026): a brand-new member starts with NO
+   username — they pick one (+ a password) when they first try to
+   send (see the setup sheet). A stored name (localStorage, or the
+   mirror restored by resolveIdentity()) is still adopted; only a
+   truly-new member stays nameless. Nothing here ever auto-assigns
+   a name. When IndexedDB exists and the name is missing from
+   localStorage, the identity stays pending until resolveIdentity()
+   has checked the mirror. */
 var myName='';
 try{ var _mn=localStorage.getItem(LS_NAME); if(_mn && _mn.trim()) myName=_mn.trim().slice(0,30); }catch(e){}
-if(!myName && !_idbPresent) myName=assignDisplayName();
 if(!myName && _idbPresent) identityPending=true;
 /* Set a (possibly new) display name; returns what the user ended up with. */
 function setMyName(raw){
@@ -5654,6 +5735,259 @@ function setMyName(raw){
   sendPresence();
   return {name:finalName, wasTaken:wasTaken, wanted:wanted};
 }
+
+/* ---------------- first-chat identity setup + identity lock (9 Dec 2026) ----
+   A new member joins with no username and no password. When they
+   first try to send, a setup sheet asks them to choose a username
+   and create a password; their 4-char code (their ID) is shown
+   with them. The sheet is a real <form> with username/new-password
+   autocomplete, so Chrome offers to save the credential exactly
+   like a website account signup.
+   - The username is saved as the display name (localStorage +
+     IndexedDB mirror) and published in the profile/hello, like any
+     rename. The password is stored ONLY as a local SHA-256 hash on
+     this device (salted with the device id) — it is never sent over
+     the network, never in any message, never in the profile/hello.
+     The browser-saved credential is what Chrome stores; the app
+     never reads Chrome's saved credential — the local hash is the
+     check.
+   - The identity lock (Settings, default OFF) asks for the password
+     on next open before the identity can be used to send (or be
+     exported). Joining and reading the group stay free and need no
+     login. If the password is forgotten, the only recovery is the
+     identity export file — there is no reset flow, by design.
+   - Honest limit: with no server, the password cannot log a member
+     in on a DIFFERENT device by itself — the lock protects the
+     identity on THIS device, and the browser-saved credential is
+     for sign-in here. Moving to a new device still uses the
+     identity export file.
+   - Single-ID rule: the setup attaches to the EXISTING device
+     identity (code + device id) and never mints a new one. */
+var identityLocked=false;   /* true once the lock has asked for a password this session and it has not been given */
+var pendingSend=null;       /* {m, opts, promise, resolve} — a send gated by the setup sheet or the sign-in screen */
+function hasAdoptedName(){
+  try{ if(typeof myName==='string' && myName.trim()) return true; }catch(e){}
+  /* Belt and braces: a name stored in localStorage but not yet in
+     memory (e.g. right after an import, before the reload) is still
+     adopted — heal the in-memory copy so the gate agrees. */
+  try{
+    var s=localStorage.getItem(LS_NAME);
+    if(s && s.trim()){ myName=s.trim().slice(0,30); return true; }
+  }catch(e){}
+  return false;
+}
+/* A friendly suggestion for the setup sheet — generated, never
+   stored. The stored name only changes when the user saves it. */
+function suggestDisplayName(){
+  var name=makeRandomName(), taken=getTakenNames(), tries=0;
+  while(taken[name.toLowerCase()] && tries<20){ name=makeRandomName(); tries++; }
+  return name;
+}
+async function hashPassword(pw){
+  var salt=(typeof myId==='string' && myId) ? myId : '';
+  var data=new TextEncoder().encode(salt+':'+String(pw));
+  var d=await crypto.subtle.digest('SHA-256', data);
+  var b=new Uint8Array(d), hex='';
+  for(var i=0;i<b.length;i++) hex+=('0'+b[i].toString(16)).slice(-2);
+  return hex;
+}
+function pwHashEquals(a, b){
+  if(typeof a!=='string' || typeof b!=='string' || a.length!==b.length) return false;
+  var diff=0;
+  for(var i=0;i<a.length;i++) diff|=a.charCodeAt(i)^b.charCodeAt(i);
+  return diff===0;
+}
+function setPwHash(hex){
+  try{ localStorage.setItem(LS_PW_HASH, hex); }catch(e){}
+  try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:pwhash', hex); }catch(e){}   /* the lock survives a partial clear, like the rest of the identity */
+}
+function readPwHash(){
+  try{ var h=localStorage.getItem(LS_PW_HASH); return (typeof h==='string' && /^[0-9a-f]{64}$/.test(h)) ? h : ''; }catch(e){ return ''; }
+}
+function lockIsOn(){
+  try{ return localStorage.getItem(LS_ID_LOCK)==='1'; }catch(e){ return false; }
+}
+/* Gate a send behind the setup sheet / sign-in screen. The caller
+   (sendMessage) returns the promise, which settles with the real
+   send's outcome — false if the user cancels. A second send while
+   a sheet is already open just waits on the same queued send. */
+function gateSend(m, opts, showFn){
+  if(pendingSend) return pendingSend.promise;
+  var slot={m:m, opts:opts, resolve:null, promise:null};
+  slot.promise=new Promise(function(res){ slot.resolve=res; });
+  pendingSend=slot;
+  try{ showFn(); }catch(e){}
+  return slot.promise;
+}
+/* A gated text send cleared the composer before it was queued — put
+   the text back when the user cancels, so nothing they typed is lost. */
+function restoreComposerText(slot){
+  try{
+    if(!slot || !slot.m || slot.m.type!=='text' || typeof slot.m.text!=='string' || !slot.m.text) return;
+    var inp=$('msgInput'); if(!inp || inp.value) return;
+    inp.value=slot.m.text;
+    try{ if(typeof saveComposerDraft==='function') saveComposerDraft(); }catch(e){}
+    try{ if(typeof autoGrow==='function') autoGrow(); }catch(e){}
+  }catch(e){}
+}
+function showSetupSheet(){
+  var n=$('setupName'); if(n) n.value=suggestDisplayName();
+  var p=$('setupPass'); if(p) p.value='';
+  var c=$('setupIdCode');
+  if(c){ var code=''; try{ code=UserCode.code(); }catch(e){} c.textContent=code||''; }
+  var e=$('setupError'); if(e){ e.style.display='none'; e.textContent=''; }
+  var bg=$('setupSheetBg'); if(bg) bg.classList.add('open');
+  if(n){ try{ n.focus(); n.select(); }catch(ex){} }
+}
+function cancelSetupSheet(){
+  var bg=$('setupSheetBg'); if(bg) bg.classList.remove('open');
+  var p=$('setupPass'); if(p) p.value='';
+  var slot=pendingSend; pendingSend=null;
+  if(slot){ restoreComposerText(slot); slot.resolve(false); }
+}
+async function submitSetupForm(e){
+  if(e && e.preventDefault) e.preventDefault();
+  var nameEl=$('setupName'), pwEl=$('setupPass'), err=$('setupError');
+  var name=nameEl?String(nameEl.value||'').trim().slice(0,30):'';
+  var pw=pwEl?String(pwEl.value||''):'';
+  function fail(msg){ if(err){ err.textContent=msg; err.style.display='block'; } }
+  if(!name){ fail('Pick a username first.'); return; }
+  if(!pw){ fail('Create a password — any password works.'); return; }
+  var hex=null;
+  try{ hex=await hashPassword(pw); }catch(ex){ hex=null; }
+  if(!hex){ fail('This browser could not save a password here — try again.'); return; }
+  var res=null;
+  try{ res=setMyName(name); }catch(ex){ fail('Could not save that username — try another.'); return; }
+  if(res && res.wasTaken){
+    if(nameEl) nameEl.value=res.name;
+    fail('“'+res.wanted+'” was already taken, so you are now “'+res.name+'”. Tap Save & send again to keep it.');
+    return;
+  }
+  setPwHash(hex);
+  if(pwEl) pwEl.value='';
+  var bg=$('setupSheetBg'); if(bg) bg.classList.remove('open');
+  try{ if(typeof renderHeader==='function') renderHeader(); }catch(ex){}
+  try{ if(typeof renderHomeHeader==='function') renderHomeHeader(); }catch(ex){}
+  var slot=pendingSend; pendingSend=null;
+  if(slot){ var p=null; try{ p=sendMessage(slot.m, slot.opts); }catch(ex){ p=Promise.resolve(false); } slot.resolve(p); }
+}
+function showSignin(){
+  var u=$('signinUser'); if(u) u.value=(typeof myName==='string' && myName) ? myName : '';
+  var p=$('signinPass'); if(p) p.value='';
+  var c=$('signinIdCode');
+  if(c){ var code=''; try{ code=UserCode.code(); }catch(e){} c.textContent=code||''; }
+  var e=$('signinError'); if(e){ e.style.display='none'; e.textContent=''; }
+  var bg=$('signinBg'); if(bg) bg.classList.add('open');
+  if(p){ try{ p.focus(); }catch(ex){} }
+}
+/* "Browse without signing in": reading stays free — the identity
+   simply stays locked, so a gated send is cancelled, not sent. */
+function closeSigninBrowse(){
+  var bg=$('signinBg'); if(bg) bg.classList.remove('open');
+  var p=$('signinPass'); if(p) p.value='';
+  var slot=pendingSend; pendingSend=null;
+  if(slot){ restoreComposerText(slot); slot.resolve(false); }
+}
+async function submitSigninForm(e){
+  if(e && e.preventDefault) e.preventDefault();
+  var pwEl=$('signinPass'), err=$('signinError');
+  var pw=pwEl?String(pwEl.value||''):'';
+  function fail(msg){ if(err){ err.textContent=msg; err.style.display='block'; } if(pwEl) pwEl.value=''; }
+  var stored=readPwHash();
+  if(!stored){ fail('No password is set on this device.'); return; }
+  if(!pw){ fail('Type your password.'); return; }
+  var hex=null;
+  try{ hex=await hashPassword(pw); }catch(ex){ hex=null; }
+  if(!hex || !pwHashEquals(hex, stored)){ fail('Wrong password — try again.'); return; }
+  identityLocked=false;
+  var bg=$('signinBg'); if(bg) bg.classList.remove('open');
+  if(pwEl) pwEl.value='';
+  try{ if(typeof showToast==='function') showToast('Signed in.'); }catch(ex){}
+  var slot=pendingSend; pendingSend=null;
+  if(slot){ var p=null; try{ p=sendMessage(slot.m, slot.opts); }catch(ex){ p=Promise.resolve(false); } slot.resolve(p); }
+}
+/* On open, a locked identity asks for its password before it can be
+   used. Reading is not blocked — the screen offers to browse
+   without signing in. */
+function maybeShowSignin(){
+  if(lockIsOn() && readPwHash()){ identityLocked=true; showSignin(); }
+  else identityLocked=false;
+}
+/* Settings identity card: username + ID + whether a password is set,
+   with the lock toggle. Rendered by renderSettings(). */
+function renderIdentityCard(){
+  var code=''; try{ code=UserCode.code(); }catch(e){}
+  var line=$('settingsIdLine');
+  if(line){
+    line.textContent = hasAdoptedName()
+      ? 'Username '+myName+' · ID '+code
+      : 'No username yet — you’ll be asked when you send your first message.'+(code ? ' Your ID is '+code+'.' : '');
+  }
+  var hasPw=!!readPwHash();
+  var pwState=$('settingsIdPwState');
+  if(pwState) pwState.textContent=hasPw ? 'Set on this device' : 'Not set';
+  var pwBtn=$('settingsIdPwBtn');
+  if(pwBtn) pwBtn.textContent=hasPw ? 'Change password' : 'Set password';
+  var lockBtn=$('settingsIdLockBtn');
+  if(lockBtn){
+    var on=lockIsOn();
+    lockBtn.textContent=on?'On':'Off';
+    lockBtn.setAttribute('aria-pressed', on?'true':'false');
+  }
+}
+/* Wire the setup / sign-in forms and the Settings login controls.
+   The forms are real <form>s: submit is handled in JS and never
+   reloads the page, so Chrome offers to save the credential. */
+(function(){
+  var sf=$('setupForm');
+  if(sf) sf.addEventListener('submit', submitSetupForm);
+  var sc=$('setupCancelBtn');
+  if(sc) sc.addEventListener('click', cancelSetupSheet);
+  var nf=$('signinForm');
+  if(nf) nf.addEventListener('submit', submitSigninForm);
+  var sb=$('signinBrowseBtn');
+  if(sb) sb.addEventListener('click', closeSigninBrowse);
+  var pb=$('settingsIdPwBtn');
+  if(pb) pb.addEventListener('click', function(){
+    if(identityLocked){ showSignin(); return; }
+    var row=$('settingsIdPwRow');
+    if(!row) return;
+    var open=row.style.display==='none' || !row.style.display;
+    row.style.display=open?'flex':'none';
+    if(open){ var inp=$('settingsIdPwInput'); if(inp){ try{ inp.focus(); }catch(e){} } }
+  });
+  var ps=$('settingsIdPwSaveBtn');
+  if(ps) ps.addEventListener('click', async function(){
+    if(identityLocked){ showSignin(); return; }
+    var inp=$('settingsIdPwInput'), note=$('settingsIdPwNote');
+    var pw=inp?String(inp.value||''):'';
+    function say(msg){ if(note){ note.textContent=msg; note.style.display='block'; } }
+    if(!hasAdoptedName()){ say('Choose a username first — send a message and you’ll be asked.'); return; }
+    if(!pw){ say('Type a password first.'); return; }
+    var hex=null;
+    try{ hex=await hashPassword(pw); }catch(e){ hex=null; }
+    if(!hex){ say('This browser could not save a password here — try again.'); return; }
+    setPwHash(hex);
+    if(inp) inp.value='';
+    var row=$('settingsIdPwRow'); if(row) row.style.display='none';
+    say('Password saved on this device.');
+    renderIdentityCard();
+  });
+  var lb=$('settingsIdLockBtn');
+  if(lb) lb.addEventListener('click', function(){
+    if(identityLocked){ showSignin(); return; }
+    if(!readPwHash()){
+      var note=$('settingsIdPwNote');
+      if(note){ note.textContent='Set a password first — then you can lock this identity.'; note.style.display='block'; }
+      return;
+    }
+    var on=!lockIsOn();
+    try{ localStorage.setItem(LS_ID_LOCK, on?'1':'0'); }catch(e){}
+    try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:lock', on?'1':'0'); }catch(e){}
+    renderIdentityCard();
+    try{ if(typeof showToast==='function') showToast(on?'Identity locked — you’ll sign in next time you open the app.':'Identity lock off.'); }catch(e){}
+  });
+})();
 
 /* ---------------- 4-char user codes (see UserCode) ----------------
    Every member gets a unique 4-character code, auto-assigned
@@ -6100,7 +6434,13 @@ var Profiles={
    restored-or-minted. */
 if(_idbPresent && !UserCode._load()) identityPending=true;
 if(!identityPending){ UserCode.boot(); detectCountry(); }
-resolveIdentity();
+/* The identity lock (first-chat setup, 9 Dec 2026): once the
+   identity has resolved, a locked identity asks for its password
+   before it can be used to send. */
+try{
+  var _idp=resolveIdentity();
+  if(_idp && typeof _idp.then==='function') _idp.then(function(){ try{ maybeShowSignin(); }catch(e){} });
+}catch(e){}
 
 /* ---------------- state ---------------- */
 var groupName = 'X Group', groupLogo = '';   /* logo = small data URL or '' */
@@ -12944,6 +13284,17 @@ function shareLocation(){
 }
 $('attachLocBtn').addEventListener('click', function(){ closeAttachMenu(); shareLocation(); });
 function sendMessage(m, opts){
+  /* First-chat identity setup (9 Dec 2026): a member with no adopted
+     username picks one (+ a password) on their FIRST send, and a
+     locked identity signs in first. System notices (type 'notice':
+     join notes, timer changes, the wipe notice) are not user sends
+     and are never gated. A gated send is queued and sent after the
+     setup/sign-in completes; the returned promise settles with the
+     real send's outcome (false if the user cancels). */
+  if(m && m.type!=='notice'){
+    if(!hasAdoptedName()) return gateSend(m, opts, showSetupSheet);
+    if(identityLocked) return gateSend(m, opts, showSignin);
+  }
   m.v=1; m.id=m.id||('m_'+uid()); m.fromId=myId; m.name=myName; m.ts=Date.now();
   /* The sender's code + country ride on the message itself (like the
      name), so every client can render the flag next to the sender
@@ -14675,7 +15026,9 @@ function openMyName(){
      opened it (Group info, the header menu, home), so Back returns
      to that screen instead of the room. */
   if(!navRendering) navGo(navRouteFor('myname'));
-  $('myNameNote').textContent='Your current name is “'+myName+'” — assigned automatically, no login. Pick a new one below if you like.';
+  $('myNameNote').textContent=(typeof myName==='string' && myName)
+    ? 'Your current name is “'+myName+'” — assigned automatically, no login. Pick a new one below if you like.'
+    : 'You don’t have a username yet — pick one below. You’ll also be asked when you send your first message.';
   $('myNameInput').value=myName;
   renderMyProfileModal();   /* photo, code, country */
   $('myNameModalBg').classList.add('open');
@@ -14860,6 +15213,7 @@ function renderSettings(){
       bl.innerHTML=html;
     }
   }
+  try{ renderIdentityCard(); }catch(e){}   /* first-chat setup: username + ID + password state + lock toggle */
 }
 function openSettings(){
   if(!navRendering) navGo(navRouteFor('settings'));
@@ -14987,6 +15341,7 @@ function downloadBackupFile(text, filename){
   }catch(e){ return false; }
 }
 $('settingsIdentityExportBtn').addEventListener('click', function(){
+  if(typeof identityLocked!=='undefined' && identityLocked){ try{ showSignin(); }catch(e){} return; }   /* a locked identity signs in before it can be exported */
   var text=identityExportText();
   if(!text){ showToast('Encryption is still starting — try again in a moment.'); return; }
   try{
@@ -15000,6 +15355,7 @@ $('settingsIdentityExportBtn').addEventListener('click', function(){
   }catch(e){ showToast('Export failed — try Copy instead.'); }
 });
 $('settingsIdentityCopyBtn').addEventListener('click', function(){
+  if(typeof identityLocked!=='undefined' && identityLocked){ try{ showSignin(); }catch(e){} return; }   /* a locked identity signs in before it can be copied */
   var text=identityExportText();
   if(!text){ showToast('Encryption is still starting — try again in a moment.'); return; }
   try{ copyTextToClipboard(text); }catch(e){}
@@ -18396,7 +18752,8 @@ var NAV_MODAL_CLOSE={
   dmInfoModalBg: closeDmInfo, themeModalBg: closeThemeModal, myNameModalBg: closeMyName,
   inviteModalBg: closeInvite, savedModalBg: closeSavedList, pollModalBg: closePollModal,
   eventModalBg: closeEventModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
-  rxnModalBg: closeRxnPanel, installSheetBg: closeInstallSheet
+  rxnModalBg: closeRxnPanel, installSheetBg: closeInstallSheet,
+  setupSheetBg: cancelSetupSheet, signinBg: closeSigninBrowse
 };
 document.querySelectorAll('.modal-bg').forEach(function(bg){
   bg.addEventListener('click', function(e){

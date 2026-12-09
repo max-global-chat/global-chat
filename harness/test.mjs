@@ -4,6 +4,8 @@
 // history, formatting, uploads, theme/typing — run with: node test.mjs
 import { loadApp } from './harness.mjs';
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const HTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -672,6 +674,7 @@ async function main() {
   check('t1 dark theme sets data-theme + Night vision shows On in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'dark' && ctx.$('hdrMenuNightState').textContent === 'On' && ctx.$('hdrMenuNight').classList.contains('active'));
   ctx.applyTheme('light');
   check('t2 light theme sets Night vision Off in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'light' && ctx.$('hdrMenuNightState').textContent === 'Off' && !ctx.$('hdrMenuNight').classList.contains('active'));
+  check('t2b the website has its own fixed logo (her photo) in the home header and in About — a static <img>, not a user profile picture', /<img id="homeLogo" src="\/icons\/icon-192\.png"/.test(HTML) && /<img class="about-logo" src="\/icons\/icon-192\.png"/.test(HTML));
   ctx.typers = { peer1: { name: 'PeerOne', ts: Date.now() } };
   ctx.renderTyping();
   check('t3 renderTyping shows typer name', ctx.$('typingBar').textContent.includes('PeerOne'));

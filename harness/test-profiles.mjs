@@ -193,6 +193,9 @@ async function main() {
   await G.drain();
   const homeHtml = G.ctx.$('homeList').innerHTML;
   check('pfg home search shows a People header above people results', homeHtml.includes('search-sec') && homeHtml.includes('People') && homeHtml.includes('Gina'));
+
+  // ---- (h) Group info has an Invite button that opens the QR modal --
+  check('pfh Group info has an Invite people button that opens the invite modal (QR + link)', tag(/id="metaInviteBtn"[^>]*>Invite people</) && tag(/\$\('metaInviteBtn'\)\.addEventListener\('click', function\(\)\{ openInvite\(\); \}\)/));
 }
 
 main().then(() => {

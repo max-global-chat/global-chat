@@ -61,7 +61,17 @@ function makeMember(opts = {}) {
   const send = async (m) => { const r = ctx.sendMessage(m); app.tick(1100); await app.flush(); await app.flush(); return r; };
   const msgWithText = (t) => (ctx.messages || []).find((m) => m && m.text === t);
   const drain = async () => { await app.flush(); await app.flush(); await app.flush(); };
-  return { app, ctx, out, relay, send, msgWithText, drain };
+  /* Wait for a condition that depends on a real async op. WebCrypto's
+     subtle.digest runs off the fake clock and can outlast a fixed
+     number of flushes under load, which flaked lge/lgf about 1 run
+     in 6. Polls with real yields until the condition holds (or the
+     bound is hit); the caller still ticks the fake clock afterwards
+     for the app's own timers. */
+  const waitFor = async (cond, tries = 60) => {
+    for (let i = 0; i < tries; i++) { if (cond()) return true; await app.flush(); }
+    return cond();
+  };
+  return { app, ctx, out, relay, send, msgWithText, drain, waitFor };
 }
 
 const PW = 'rosebud-99';
@@ -106,6 +116,7 @@ async function main() {
   A.ctx.$('setupName').value = 'ChosenName';
   A.ctx.$('setupPass').value = PW;
   A.ctx.$('setupForm').dispatch('submit', { preventDefault: function() {} });
+  await A.waitFor(() => !!A.app.ls('gc_pw_hash'));   /* the async hash must land before the checks below */
   A.app.tick(1100); await A.drain();
   A.app.tick(1100); await A.drain();   /* the queued send is flushed after the async hash; its publish timer needs a tick after that */
   const storedHash = A.app.ls('gc_pw_hash');
@@ -152,6 +163,7 @@ async function main() {
   E.ctx.$('setupName').value = 'IdPerson';
   E.ctx.$('setupPass').value = PW;
   E.ctx.$('setupForm').dispatch('submit', { preventDefault: function() {} });
+  await E.waitFor(() => !E.ctx.$('setupSheetBg').classList.contains('open'));   /* the sheet closes only after the async hash + save */
   E.app.tick(1100); await E.drain();
   E.app.tick(1100); await E.drain();
   E.ctx.renderSettings();
@@ -181,6 +193,7 @@ async function main() {
   // A wrong password is rejected and the identity stays locked.
   F.ctx.$('signinPass').value = 'wrong-password';
   F.ctx.$('signinForm').dispatch('submit', { preventDefault: function() {} });
+  await F.waitFor(() => (F.ctx.$('signinError').textContent || '').length > 0);   /* the error shows only after the async hash */
   await F.drain();
   check('lgf lock on: a wrong password is rejected', F.ctx.identityLocked === true && F.ctx.$('signinBg').classList.contains('open'));
   check('lgf lock on: a wrong password shows an error', (F.ctx.$('signinError').textContent || '').length > 0);
@@ -188,6 +201,7 @@ async function main() {
   // The right password signs in — and the queued send then goes out.
   F.ctx.$('signinPass').value = 'secret123';
   F.ctx.$('signinForm').dispatch('submit', { preventDefault: function() {} });
+  await F.waitFor(() => F.ctx.identityLocked === false);   /* unlock happens only after the async hash matches */
   F.app.tick(1100); await F.drain();
   F.app.tick(1100); await F.drain();
   check('lgf lock on: the correct password signs in', F.ctx.identityLocked === false && !F.ctx.$('signinBg').classList.contains('open'));
@@ -221,6 +235,7 @@ async function main() {
   I.ctx.$('setupName').value = 'SameId';
   I.ctx.$('setupPass').value = PW;
   I.ctx.$('setupForm').dispatch('submit', { preventDefault: function() {} });
+  await I.waitFor(() => !I.ctx.$('setupSheetBg').classList.contains('open'));   /* the sheet closes only after the async hash + save */
   I.app.tick(1100); await I.drain();
   I.app.tick(1100); await I.drain();
   check('lgh setup keeps the same device id', I.ctx.myId === idI);

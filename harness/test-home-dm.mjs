@@ -32,8 +32,14 @@ function bubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid
 // One member: an app instance with real crypto, a Nostr key, and
 // stubbed transports that record everything it publishes (same shape
 // as test-e2ee.mjs's makeMember).
+/* First-chat setup (9 Dec 2026): a fresh member has no name and
+   cannot send until they pick one — so the harness seeds a name
+   here, making every test member an "existing member". The setup
+   sheet itself is covered by test-login. */
+let memberN = 0;
 function makeMember() {
-  const app = loadApp({ withWindowEvents: true });
+  memberN++;
+  const app = loadApp({ withWindowEvents: true, seedLocalStorage: { gc_display_name: 'DmUser-' + memberN } });
   const ctx = app.ctx;
   ctx.crypto.subtle = webcrypto.subtle;
   ctx.E2EE_WASM = Sig;
@@ -1654,7 +1660,11 @@ async function main() {
     cctx.admins.length === 0 && cctx.claimAdmin() === true && cctx.isAdminById(cctx.myId));
 
   // ------------------------------------------------ add people: invite via DM
-  const addApp = loadApp();
+  /* First-chat setup (9 Dec 2026): the invite flow sends a DM
+     message — a fresh member has no name and cannot send, so the
+     harness seeds one here. The setup sheet itself is covered by
+     test-login. */
+  const addApp = loadApp({ seedLocalStorage: { gc_display_name: 'AddUser' } });
   const pctx = addApp.ctx;
   const gid = pctx.createGroup('Invite Test', '');
   pctx.peers['peer-dev-9'] = { name: 'Invitee', lastSeen: pctx.Date.now(), code: 'INV1', country: 'in', photo: '' };
@@ -1773,7 +1783,11 @@ async function main() {
     'outbox=' + JSON.stringify(obAlice.ctx.outbox.map((m) => m.text)));
 
   // (c) the picker never re-offers a current member after an invite send.
-  const r5cApp = loadApp();
+  /* First-chat setup (9 Dec 2026): the invite flow sends a DM
+     message — a fresh member has no name and cannot send, so the
+     harness seeds one here. The setup sheet itself is covered by
+     test-login. */
+  const r5cApp = loadApp({ seedLocalStorage: { gc_display_name: 'InviteUser' } });
   const r5cctx = r5cApp.ctx;
   const r5cgid = r5cctx.createGroup('Add Test', '');
   const P_ID = 'peer-dev-9', P_PUB = 'dd'.repeat(32), P_SK = generateSecretKey();

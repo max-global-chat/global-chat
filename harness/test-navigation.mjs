@@ -385,7 +385,11 @@ function openChat(ctx) {
 // meta (name/logo/clocks/shared wallpaper).
 const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
 {
-  const app = navApp();
+  /* First-chat setup (9 Dec 2026): a fresh member has no name —
+     the harness seeds one so this test member is an "existing
+     member" whose name + code the Settings profile row can show.
+     The setup sheet itself is covered by test-login. */
+  const app = navApp({ seedLocalStorage: { gc_display_name: 'NavUser' } });
   const ctx = app.ctx;
   check('d1 the home header shows my name + code, not "X Group"',
     ctx.$('homeTitle').textContent.indexOf(ctx.myName) >= 0 &&

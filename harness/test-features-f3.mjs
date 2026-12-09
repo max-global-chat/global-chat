@@ -126,7 +126,9 @@ function makeIdlApp(opts = {}) {
     if (String(url).includes('counter.test')) return { ok: true, status: 200, json: async () => ({ seq: opts.counterSeq ?? 42 }) };
     throw new Error('no route for ' + url);
   };
-  ctx.COUNTER_URL = 'https://counter.test';
+  /* The counter lives on the server API now (POST /codes): the
+     stub answers as that endpoint, under a fake API base. */
+  ctx.serverApiBase = 'https://counter.test/api';
   const published = [];
   ctx.publish = (topic, obj) => { published.push({ topic, obj }); return true; };
   ctx.nostrPublish = (chan, obj) => { published.push({ chan, obj }); return Promise.resolve(true); };

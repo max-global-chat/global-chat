@@ -201,7 +201,10 @@ async function main() {
     htmlSrc.includes('Your country flag is detected from your connection (IP lookup) — we never store your address.'));
 
   // ------------------------------------------------ profile auto-creation
-  const profApp = loadApp();
+  /* First-chat setup (9 Dec 2026): a fresh member has no name —
+     the harness seeds one so this test member is an "existing
+     member". The setup sheet itself is covered by test-login. */
+  const profApp = loadApp({ seedLocalStorage: { gc_display_name: 'ProfUser' } });
   const pctx = profApp.ctx;
   const prof = pctx.Profiles.myProfile();
   check('p1 a profile exists on join with no manual setup',
@@ -217,7 +220,7 @@ async function main() {
   // ------------------------------------------------ multi-group room isolation
   const msgA = textMsg(ctx, 'mA1', 'hello from A', 'peer1');
   const msgB = textMsg(ctx, 'mB1', 'hello from B', 'peer2');
-  const grpApp = loadApp({ seedLocalStorage: { gc_msgs_v1: [msgA], 'gc_msgs_v1:gc-test200001': [msgB] } });
+  const grpApp = loadApp({ seedLocalStorage: { gc_display_name: 'GroupUser', gc_msgs_v1: [msgA], 'gc_msgs_v1:gc-test200001': [msgB] } });
   const gctx = grpApp.ctx;
   check('r1 boot loads only the default room\'s history',
     gctx.messages.length === 1 && gctx.messages[0].id === 'mA1');
@@ -324,7 +327,11 @@ async function main() {
     for (let i = 0; i < picks + 1; i++) { app.tick(2000); await app.flush(); }
     return await p;
   }
-  const amApp = loadApp();
+  /* First-chat setup (9 Dec 2026): the invite flow sends DM
+     messages — a fresh member has no name and cannot send, so the
+     harness seeds one here. The setup sheet itself is covered by
+     test-login. */
+  const amApp = loadApp({ seedLocalStorage: { gc_display_name: 'AddUser' } });
   const actx = amApp.ctx;
   const amGid = actx.createGroup('Add Members Test', '');
   /* Round 4: Amy/Ben are DM-only contacts (never seen in this
@@ -406,7 +413,11 @@ async function main() {
   /* The Send button reads the ticked boxes from the DOM. (Round 4:
      a peer in the room's presence is a member, so the picker no
      longer offers them — the wiring test uses a DM-only peer.) */
-  const uiApp = loadApp();
+  /* First-chat setup (9 Dec 2026): the Send button fires the async
+     invite flow (a DM send) — a fresh member has no name and cannot
+     send, so the harness seeds one here. The setup sheet itself is
+     covered by test-login. */
+  const uiApp = loadApp({ seedLocalStorage: { gc_display_name: 'PickerUser' } });
   const uctx = uiApp.ctx;
   const uiGid = uctx.createGroup('Picker UI Test', '');
   const UI_PUB = 'ee'.repeat(32);
@@ -431,7 +442,11 @@ async function main() {
      though the device had three live DM threads — seenMembers()
      only looks at this room's presence/messages, so DM-only peers
      were invisible. The picker now merges the DM registry. */
-  const dmApp = loadApp();
+  /* First-chat setup (9 Dec 2026): the Send button fires the async
+     invite flow (a DM send) — a fresh member has no name and cannot
+     send, so the harness seeds one here. The setup sheet itself is
+     covered by test-login. */
+  const dmApp = loadApp({ seedLocalStorage: { gc_display_name: 'PickerUser' } });
   const dpctx = dmApp.ctx;
   const dmGid = dpctx.createGroup('DM Picker Test', '');
   const DM_PUB = 'dd'.repeat(32);
@@ -507,7 +522,11 @@ async function main() {
     !yHtml.includes('Yara') && !yHtml.includes('data-pick-pub') && yHtml.includes('No one seen yet'));
   /* An invited person who has since joined (presence + pub
      mapping) is a member now and is not offered a Re-invite. */
-  const memApp4 = loadApp();
+  /* First-chat setup (9 Dec 2026): the Send button fires the async
+     invite flow (a DM send) — a fresh member has no name and cannot
+     send, so the harness seeds one here. The setup sheet itself is
+     covered by test-login. */
+  const memApp4 = loadApp({ seedLocalStorage: { gc_display_name: 'PickerUser' } });
   const zctx = memApp4.ctx;
   const zGid = zctx.createGroup('Invited Then Joined Test', '');
   const Z_PUB = 'd0'.repeat(32);
@@ -613,6 +632,10 @@ async function main() {
   }
   {
     const app = loadApp({ seedLocalStorage: {
+      /* First-chat setup (9 Dec 2026): cap4b sends as an existing
+         member — the harness seeds a name so the send is not gated.
+         The setup sheet itself is covered by test-login. */
+      gc_display_name: 'CapUser',
       gc_groups_v1: JSON.stringify([{ id: FULL_ID, name: 'Full Group', logo: '', joinedAt: 1 }]),
       ['gc_meta_v1:' + FULL_ID]: JSON.stringify({ name: 'Full Group', ts: 100, memberCount: 6000, memberCountTs: 100 }),
     } });

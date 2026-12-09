@@ -8212,9 +8212,13 @@ function buildMessageWrap(m, prevDay){
   }else{
   if(m._undecryptable){
     /* E2EE: the keys for this message have not arrived (yet) — or
-       never will. The bubble says so honestly and offers a retry;
-       no ciphertext, no sender key, no guessing. */
-    html+='<div class="p2p-note">'+IC.lock+' This message is encrypted and could not be opened yet.</div><div><button class="dl-btn" data-retry-enc="'+esc(m.id)+'">Try again</button></div>';
+       never will. The bubble says so honestly. "Try again" is only
+       offered while the keys could still be in flight (a recent
+       message); for an old message the keys are long gone, so a
+       dead retry button would just be a wall of false hope. */
+    var _encRecent = false;
+    try{ _encRecent = (typeof m.ts==='number' && isFinite(m.ts)) ? (Date.now()-m.ts < 24*60*60*1000) : true; }catch(e){ _encRecent=true; }
+    html+='<div class="p2p-note">'+IC.lock+' This message is encrypted and could not be opened yet.</div>'+(_encRecent?'<div><button class="dl-btn" data-retry-enc="'+esc(m.id)+'">Try again</button></div>':'');
   }else{
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
   if(m._sideFailed) html+='<div class="side-failed-note">An update to this message could not be opened \u2014 its encryption keys never arrived.</div>';

@@ -2156,8 +2156,13 @@ function resetRoomState(entry){
   groupMemberCount=0; lastMemberCountTs=0;
   admins=[]; lastAdminsTs=0; lastAdminsBy=''; lastDisappearBy='';
   groupStatus=null; lastStatusTs=0; groupDescription=null; lastDescTs=0; sharedWallpaper='default'; lastWallpaperTs=0;
-  roomResetAt=(currentGroupId===DEFAULT_GROUP_ID ? ROOM_RESET_AT : 0);
-  lastResetTs=(currentGroupId===DEFAULT_GROUP_ID ? ROOM_RESET_AT : 0);
+  /* Fresh start (9 Dec 2026): the wipe cutoff applies to EVERY room,
+     not just the default group — the 1 Dec scoping (DEFAULT_GROUP_ID
+     only) left DMs and other groups unwiped. A saved meta with a NEWER
+     cutoff still wins (see loadSavedMeta); an older saved cutoff never
+     lowers this (a saved 1 Dec cutoff must not un-wipe the fresh start). */
+  roomResetAt=ROOM_RESET_AT;
+  lastResetTs=ROOM_RESET_AT;
   messages=[]; peers={}; peersCapped=false; typers={};
   seenMsgIds={}; seenIdOrder=[];
   renderQueue=[]; if(renderTimer){ clearTimeout(renderTimer); renderTimer=null; }
@@ -2474,14 +2479,17 @@ function refreshBackgroundSubscriptions(){
    (never the in-memory list), dedups by id (both transports
    deliver every message, and a relay re-subscribe replays the
    backfill), inserts in ts order, caps at MAX_HISTORY, and saves.
-   No expiry beyond the 30-day rule (isExpired): the pre-reset
-   cutoff belongs to the room open now, not this room. Returns
-   true when the message was newly stored. */
+   The 30-day rule (isExpired) and the shipped wipe floor
+   (isPreGlobalReset) both apply: a pre-reset message must never be
+   filed for a background room either, or a wiped DM would refill
+   from backfill the moment its peer came online. Returns true when
+   the message was newly stored. */
 function storeMessageInRoom(roomId, m){
   if(!roomId || !m || !m.id) return false;
   if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)) return false;   /* Stream 3: blocked senders are never stored on this device */
   try{
     if(isExpired(m)) return false;
+    if(isPreGlobalReset(m)) return false;
     var key=roomKeyFor('gc_msgs_v1', roomId);
     var arr=[];
     try{ arr=JSON.parse(localStorage.getItem(key)||'[]'); if(!Array.isArray(arr)) arr=[]; }catch(e){ arr=[]; }
@@ -3261,7 +3269,7 @@ function renderGroupsList(){
   var html='';
   groups.forEach(function(g){
     var last=groupLastMessage(g.id);
-    var initial=(g.name||'G').trim().charAt(0).toUpperCase()||'G';
+    var initial=(g.name||'?').trim().charAt(0).toUpperCase()||'?';
     var logoHtml=g.logo?'<img src="'+esc(g.logo)+'" alt="">':esc(initial);
     var ph=phantomGroupState(g.id);
     var phNote= ph==='waiting' ? 'Waiting for group info\u2026' : (ph==='timed-out' ? 'No group found \u2014 tap Leave to remove it.' : '');
@@ -4286,8 +4294,8 @@ function renderHomeList(){
 }
 function renderHomeHeader(){
   /* WhatsApp-like home header: the title is the USER's own profile
-     — display name + 4-char code — never the app name. The green G
-     is the app mark and stays as it is. */
+     — display name + 4-char code — never the app name. The green X
+     is the app mark. */
   var av=$('homeMyAvatar');
   if(av){
     if(typeof myPhoto==='string' && myPhoto) av.innerHTML='<img src="'+esc(myPhoto)+'" alt="My photo">';
@@ -6104,7 +6112,7 @@ var lastNameTs = 0;        /* timestamp of the last group-name change this clien
 var lastLogoTs = 0;        /* timestamp of the last group-logo change this client knows (see applyMeta) */
 var groupMemberCount = 0;  /* members known in this room, carried in the group meta (see the 5,000-member cap) */
 var lastMemberCountTs = 0; /* timestamp of the last member-count change this client knows (see applyMeta) */
-/* ---- 30-day retention + one-time history wipe (1 Dec 2026) ----
+/* ---- 30-day retention + one-time history wipe (1 Dec 2026; fresh start 9 Dec 2026) ----
    ROOM_RESET_AT is the one-time wipe: every message older than it
    is hidden and purged by every client on the new build (see
    isPreReset / purgeExpired). It is a fixed literal, the time of
@@ -6117,8 +6125,10 @@ var lastMemberCountTs = 0; /* timestamp of the last member-count change this cli
    (the constant, or a newer value learned from the meta); it is a
    plain var so tests can set/override it — the harness fake clock
    sits ~5 weeks before this build, so without an override every
-   test message would read as pre-reset. */
-var ROOM_RESET_AT=1796068800000;   /* 2026-11-30 20:00 UTC (1 Dec 2026, ~03:00 +07): the wipe cutoff, fixed at build time */
+   test message would read as pre-reset. The 9 Dec 2026 fresh start
+   bumps the cutoff to now and applies it to EVERY room (see
+   resetRoomState): the 1 Dec wipe covered the default group only. */
+var ROOM_RESET_AT=1796805000000;   /* 2026-12-09 08:30 UTC (9 Dec 2026, 14:00 IST): the fresh-start wipe cutoff, fixed at build time */
 var roomResetAt=ROOM_RESET_AT;     /* effective wipe cutoff (ms since epoch); 0 = no wipe */
 var lastResetTs=ROOM_RESET_AT;     /* timestamp of the last reset change this client knows */
 var admins=[];               /* [{id, name}] — room admin list, synced in the group meta */
@@ -6240,11 +6250,16 @@ try{
     lastDescTs = (typeof savedMeta.descriptionTs==='number' && isFinite(savedMeta.descriptionTs)) ? savedMeta.descriptionTs : (savedMeta.ts || 0);
     if(typeof savedMeta.wallpaper==='string' && WALLPAPERS[savedMeta.wallpaper]) sharedWallpaper=savedMeta.wallpaper;
     lastWallpaperTs = (typeof savedMeta.wallpaperTs==='number' && isFinite(savedMeta.wallpaperTs)) ? savedMeta.wallpaperTs : (savedMeta.ts || 0);
-    /* The wipe cutoff restores from the saved meta when it carries
-       one (a newer reset learned from the room wins over the shipped
-       constant); a saved meta with no reset field keeps the constant.
-       A saved resetAt of 0 means "no wipe" (used by tests). */
-    if(typeof savedMeta.resetAt==='number' && isFinite(savedMeta.resetAt)) roomResetAt=savedMeta.resetAt;
+    /* The wipe cutoff restores from the saved meta ONLY when it is
+       newer than the shipped constant (a newer reset learned from
+       the room wins); a saved meta with no reset field keeps the
+       constant, and an OLDER saved cutoff never lowers it — a saved
+       1 Dec cutoff would otherwise un-wipe the 9 Dec fresh start on
+       every boot, and a saved 0 (DM rooms published resetAt:0 under
+       the old default-group-only scoping) would un-wipe DMs. The
+       harness neutralises the shipped constant to 0 (see loadApp),
+       so a seeded resetAt of 0 there simply never wins over 0. */
+    if(typeof savedMeta.resetAt==='number' && isFinite(savedMeta.resetAt) && savedMeta.resetAt>roomResetAt) roomResetAt=savedMeta.resetAt;
     lastResetTs = (typeof savedMeta.resetTs==='number' && isFinite(savedMeta.resetTs)) ? savedMeta.resetTs : (savedMeta.ts || ROOM_RESET_AT);
     /* E2EE flag: one-way (see applyMeta) — a saved true stays true;
        a saved false/missing value leaves it off. */
@@ -8968,7 +8983,19 @@ function loadOutboxFromStorage(){
   try{
     var a=JSON.parse(localStorage.getItem(LS_OUTBOX)||'[]');
     if(!Array.isArray(a)) return [];
-    return a.filter(function(m){ return m && typeof m.id==='string' && typeof m.type==='string'; }).slice(0, MAX_OUTBOX);
+    var kept=a.filter(function(m){
+      if(!(m && typeof m.id==='string' && typeof m.type==='string')) return false;
+      /* Fresh start (9 Dec 2026): an unsent message older than the
+         wipe cutoff predates the fresh start — it must not re-send
+         after the wipe. Uses the effective cutoff (roomResetAt): 0 in
+         the harness (neutral seed) means nothing is dropped there. */
+      if(roomResetAt){ var t=usableTs(m); if(t!==null && t<roomResetAt) return false; }
+      return true;
+    }).slice(0, MAX_OUTBOX);
+    if(kept.length!==a.length){
+      try{ localStorage.setItem(LS_OUTBOX, JSON.stringify(kept)); }catch(e){}
+    }
+    return kept;
   }catch(e){ return []; }
 }
 function saveOutbox(){ try{ localStorage.setItem(LS_OUTBOX, JSON.stringify(outbox.slice(0, MAX_OUTBOX))); }catch(e){} }
@@ -14157,7 +14184,7 @@ function showMetaPage(page){
 function syncMetaInfoPage(){
   /* The info page shows the current logo/name (read-only) and the
      member count on the entry button. */
-  var initial=(groupName.trim().charAt(0)||'G').toUpperCase();
+  var initial=(groupName.trim().charAt(0)||'?').toUpperCase();
   var img=$('infoLogoImg'), fb=$('infoLogoFallback'), nm=$('infoNameText');
   if(img && fb){
     if(groupLogo){ img.src=groupLogo; img.style.display='block'; fb.style.display='none'; }
@@ -17637,6 +17664,16 @@ function isPreReset(m){
   var t=usableTs(m);
   return t!==null && t<roomResetAt;
 }
+function isPreGlobalReset(m){
+  /* True when a message predates the SHIPPED wipe cutoff, in EVERY
+     room. storeMessageInRoom files for a background room, so it must
+     not use the current room's roomResetAt (a meta-raised cutoff
+     there could over-drop another room's mail); the constant is the
+     same floor everywhere. In the harness the constant is neutralised
+     to 0 (see loadApp), so this is false there. */
+  var t=usableTs(m);
+  return t!==null && t<ROOM_RESET_AT;
+}
 var LS_RESET_NOTICE='gc_reset_notice_v1';
 function showResetNotice(){
   /* The one-time wipe notice: a centred system chip saying the
@@ -17650,6 +17687,32 @@ function showResetNotice(){
   if(shown===String(roomResetAt)) return;
   try{ localStorage.setItem(LS_RESET_NOTICE, String(roomResetAt)); }catch(e){}
   addMessage({type:'notice', id:'reset-notice-'+roomResetAt, fromId:myId, name:myName, ts:roomResetAt, text:'Chat history was cleared — messages now disappear after 30 days'});
+}
+function purgeAllStoredHistory(){
+  /* Fresh start (9 Dec 2026): the wipe covers every room, so stored
+     history for rooms the user never opens must go too — the home
+     list reads these arrays directly (groupLastMessage / roomUnread),
+     and a stale preview or unread badge would otherwise survive the
+     wipe. Runs once at boot, after the effective cutoff is
+     established (bootSwitch → loadSavedMeta). Uses roomResetAt: 0
+     means no wipe (harness neutral seed), so existing tests are
+     unaffected. Only message arrays are touched — never meta,
+     members, identity or settings. */
+  if(!roomResetAt) return;
+  try{
+    var keys=[];
+    for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k) keys.push(k); }
+    keys.forEach(function(key){
+      if(key!=='gc_msgs_v1' && key.indexOf('gc_msgs_v1:')!==0) return;
+      var arr=null;
+      try{ arr=JSON.parse(localStorage.getItem(key)||'[]'); }catch(e){ return; }
+      if(!Array.isArray(arr)) return;
+      var kept=arr.filter(function(m){ return m && m.id && !isPreReset(m); });
+      if(kept.length!==arr.length){
+        try{ localStorage.setItem(key, JSON.stringify(kept)); }catch(e){}
+      }
+    });
+  }catch(e){}
 }
 function purgeExpired(){
   var now=Date.now(), removed=false;
@@ -18355,6 +18418,7 @@ loadMediaState();        /* playback positions remembered for this session */
 loadReactions();         /* reaction chips remembered on this device */
 loadNostrEventIds();     /* own messages' Nostr event ids, so a purge can deletion-request them (NIP-09) */
 purgeExpired();          /* messages whose timer ran out while this tab was closed go now (their reactions/votes/pins go too) */
+purgeAllStoredHistory(); /* fresh start: stored history of rooms never opened goes too, so the home list shows no stale previews */
 showResetNotice();       /* one-time notice for the history wipe, once per device */
 setInterval(purgeExpired, 60000);   /* and every minute while open */
 restorePendingUploads(); /* an upload interrupted by a reload comes back as "pick the file again" */

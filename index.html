@@ -7,15 +7,15 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Global Chat">
+<meta name="apple-mobile-web-app-title" content="X Group">
 <!-- Installable app (PWA): manifest + icons. The site lives at its
-     custom domain https://global-chat.is-a.dev/ (root), so the manifest's
+     custom domain https://x-group.is-a.dev/ (root), so the manifest's
      start_url and scope are root paths ("/...") — see README. -->
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-<title>Global Chat — One Room, Everyone Welcome</title>
-<meta name="description" content="A WhatsApp-like global chat group. No login — open the link and start chatting. Live for everyone.">
+<title>X Group — One Room, Everyone Welcome</title>
+<meta name="description" content="X Group — a WhatsApp-like group chat. No login — open the link and start chatting. Live for everyone.">
 <!-- Share preview (Open Graph / Twitter). NOTE: crawlers (WhatsApp,
      Telegram, etc.) read these STATIC tags only — they do not run the
      page's live sync, so a shared link's preview always shows this
@@ -32,8 +32,8 @@
 <meta property="og:site_name" content="X">
 <meta property="og:title" content="X">
 <meta property="og:description" content="">
-<meta property="og:url" content="https://global-chat.is-a.dev/">
-<meta property="og:image" content="https://global-chat.is-a.dev/og-image.jpg">
+<meta property="og:url" content="https://x-group.is-a.dev/">
+<meta property="og:image" content="https://x-group.is-a.dev/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/jpeg">
@@ -41,7 +41,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="X">
 <meta name="twitter:description" content="">
-<meta name="twitter:image" content="https://global-chat.is-a.dev/og-image.jpg">
+<meta name="twitter:image" content="https://x-group.is-a.dev/og-image.jpg">
 <style>
   :root{
     --wa-green:#075e54; --wa-green-light:#128c7e; --wa-teal:#25d366;
@@ -1034,11 +1034,11 @@
   <header>
     <button class="hdr-btn icon-btn" id="chatBackBtn" title="All chats" aria-label="Back to all chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
     <button id="groupLogoBtn" title="Change group name &amp; logo" aria-label="Group logo — tap to edit name and logo">
-      <span id="groupLogo">G</span>
+      <span id="groupLogo">X</span>
       <img id="groupLogoImg" alt="Group logo">
     </button>
     <button id="groupInfo" title="Change group name &amp; logo">
-      <div id="groupName">Global Chat</div>
+      <div id="groupName">X Group</div>
       <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="connDetail" style="display:none"></span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
       <div id="groupStatus" style="display:none" title="Group status"></div>
       <div id="groupDesc" style="display:none" title="Group description"></div>
@@ -1065,9 +1065,9 @@
 
   <!-- ===== Install banner (notification-style, not a modal) ===== -->
   <div id="installBannerWrap">
-    <div id="installBanner" role="button" tabindex="0" aria-label="Install Global Chat">
-      <span class="ib-icon">G</span>
-      <span class="ib-text"><b>Install Global Chat</b><span>Add it to your home screen for quick access</span></span>
+    <div id="installBanner" role="button" tabindex="0" aria-label="Install X Group">
+      <span class="ib-icon">X</span>
+      <span class="ib-text"><b>Install X Group</b><span>Add it to your home screen for quick access</span></span>
       <span class="ib-install">Install</span>
       <button id="installBannerClose" type="button" aria-label="Dismiss">×</button>
     </div>
@@ -1160,7 +1160,7 @@
       <h2>Group info</h2>
       <div class="center">
         <img class="logo-preview" id="infoLogoImg" style="display:none" alt="Group logo">
-        <div class="logo-fallback" id="infoLogoFallback">G</div>
+        <div class="logo-fallback" id="infoLogoFallback">X</div>
       </div>
       <div class="meta-name-display" id="infoNameText">X</div>
       <div class="row" style="margin-top:12px;">
@@ -1251,7 +1251,7 @@
       <h2>Edit group</h2>
       <div class="center">
         <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
-        <div class="logo-fallback" id="logoPreviewFallback">G</div>
+        <div class="logo-fallback" id="logoPreviewFallback">X</div>
       </div>
       <div class="row" style="margin-top:4px;">
         <button class="btn ghost" id="logoChangeBtn">Change logo</button>
@@ -1259,7 +1259,7 @@
       </div>
       <input type="file" id="logoInput" accept="image/*" hidden>
       <label for="metaNameInput">Group name</label>
-      <input type="text" id="metaNameInput" maxlength="40" placeholder="Global Chat">
+      <input type="text" id="metaNameInput" maxlength="40" placeholder="X Group">
       <div class="row">
         <button class="btn ghost" id="metaCancelBtn">Cancel</button>
         <button class="btn primary" id="metaSaveBtn">Save name &amp; logo</button>
@@ -1372,7 +1372,7 @@
   <!-- ===== Install instructions (shown when no native install prompt is available) ===== -->
   <div class="modal-bg" id="installSheetBg">
     <div class="modal">
-      <h2 id="installSheetTitle">Install Global Chat</h2>
+      <h2 id="installSheetTitle">Install X Group</h2>
       <ol id="installSheetSteps"></ol>
       <div class="row">
         <button class="btn primary" id="installSheetCopyBtn">Copy link</button>
@@ -1632,7 +1632,7 @@
        the modals, menus, player and toast. -->
   <div id="homeView">
     <div id="homeTop">
-      <span id="homeLogo">G</span>
+      <span id="homeLogo">X</span>
       <div id="homeTitleWrap">
         <div id="homeTitle"></div><!-- filled by renderHomeHeader: your display name + 4-char code -->
         <div id="homeSub">Chats</div>
@@ -1729,12 +1729,12 @@
       </div>
       <div class="settings-sec">
         <div class="settings-label">Your identity — move to another device</div>
-        <p class="small"><b>Anyone with this file can send messages as you.</b> Your identity is the key that proves you are you — in every group and 1-to-1 chat. Export it only to move to a device you own, keep the file somewhere safe, and never send it to anyone or post it anywhere. There is no cloud backup: if you lose this file and this device, the identity is gone.</p>
+        <p class="small">Never share this file — anyone with it can send messages as you.</p>
         <div class="row">
           <button class="btn ghost" id="settingsIdentityExportBtn" type="button">Export identity (file)</button>
           <button class="btn ghost" id="settingsIdentityCopyBtn" type="button">Copy identity</button>
         </div>
-        <p class="small">To move to a new device: export the file here, open the app on the new device, and import the file there. The new device then becomes you — same name, code and chats. The old device keeps working as you too until you stop using it, so only do this for a device you own.</p>
+        <p class="small">To move to a new device: export the file here, open the app on the new device, and import the file there. The new device then becomes you — same name and code. Your chats stay on this device: back up each chat separately from its settings. The old device keeps working as you too until you stop using it, so only do this for a device you own.</p>
         <div class="row" style="margin-top:8px;">
           <input type="file" id="settingsIdentityFile" accept=".json,application/json" style="display:none;" aria-label="Choose an identity file to import">
           <button class="btn ghost" id="settingsIdentityPickBtn" type="button">Choose identity file…</button>
@@ -1794,7 +1794,7 @@
 <script>
 'use strict';
 /* =====================================================================
-   Global Chat — one room, no login, live for everyone.
+   X Group — one room, no login, live for everyone.
    FIXED CONFIG (not editable from the UI — by design):
    - TWO live transports, same room (max-global-chat-v1), same message
      JSON. (1) Public MQTT-over-WebSocket brokers carry text, small
@@ -2150,7 +2150,7 @@ function bindRoom(id){
    pending sync queues (those carry a _room tag and flush when the
    user returns to their room — see flushOutbox). */
 function resetRoomState(entry){
-  groupName=(entry && entry.name) ? entry.name : 'Global Chat';
+  groupName=(entry && entry.name) ? entry.name : 'X Group';
   groupLogo=(entry && entry.logo) ? entry.logo : '';
   e2eeOn=false; lastE2eeTs=0; lastMetaTs=0; lastDisappearTs=0; lastNameTs=0; lastLogoTs=0; disappearMs=0;
   groupMemberCount=0; lastMemberCountTs=0;
@@ -2531,7 +2531,7 @@ function maybeNotifyBackground(roomId, m){
   if(!(typeof document!=='undefined' && document.hidden)) return;
   var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
   if(!ts || Date.now()-ts>120000) return;
-  var title='Global Chat';
+  var title='X Group';
   try{
     if(isDM(roomId)){ var e=dmEntryByRoom(roomId); if(e && e.name) title=e.name; }
     else { var g=groupEntry(roomId); if(g && g.name) title=g.name; }
@@ -3070,7 +3070,7 @@ $('phantomRemoveBtn').addEventListener('click', function(){
    site URL (today's behaviour); other groups carry #g=<id>. */
 function inviteLinkFor(id){
   var base='';
-  try{ base=location.origin + location.pathname; }catch(e){ base='https://global-chat.is-a.dev/'; }
+  try{ base=location.origin + location.pathname; }catch(e){ base='https://x-group.is-a.dev/'; }
   if(!id || id===DEFAULT_GROUP_ID) return base;
   return base + '#g=' + encodeURIComponent(id);
 }
@@ -3437,7 +3437,7 @@ function myNostrPub(){
 }
 function dmLinkFor(peerPub){
   var base='';
-  try{ base=location.origin + location.pathname; }catch(e){ base='https://global-chat.is-a.dev/'; }
+  try{ base=location.origin + location.pathname; }catch(e){ base='https://x-group.is-a.dev/'; }
   return base + '#d=' + peerPub;
 }
 function dmPubFromHash(){
@@ -4487,7 +4487,7 @@ function renderAddPeople(){
   if(cp) cp.addEventListener('click', function(){ try{ copyTextToClipboard(link); }catch(e){} showToast('Invite link copied'); });
   var sh=$('apShareBtn');
   if(sh) sh.addEventListener('click', function(){
-    var txt='Join the '+groupName+' group on Global Chat';
+    var txt='Join the '+groupName+' group on X Group';
     try{
       if(navigator.share){ navigator.share({title:txt, text:txt, url:link}); }
       else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(link); showToast('Invite link copied'); }
@@ -4631,7 +4631,7 @@ async function sendGroupInvite(peerId, peerPub, groupId, force){
   }
   if(!switchDM(peerPub)) return false;
   var pubP=null;
-  try{ pubP=sendMessage({type:'text', text:'Join the "'+gname+'" group on Global Chat: '+link}, {invite:true}); }catch(e){ return false; }
+  try{ pubP=sendMessage({type:'text', text:'Join the "'+gname+'" group on X Group: '+link}, {invite:true}); }catch(e){ return false; }
   /* Await the publish while this DM is still current (see the
      header comment) — the room must not change under it. */
   try{ if(pubP && typeof pubP.then==='function') await pubP; }catch(e){}
@@ -6095,7 +6095,7 @@ if(!identityPending){ UserCode.boot(); detectCountry(); }
 resolveIdentity();
 
 /* ---------------- state ---------------- */
-var groupName = 'Global Chat', groupLogo = '';   /* logo = small data URL or '' */
+var groupName = 'X Group', groupLogo = '';   /* logo = small data URL or '' */
 var e2eeOn = false;                  /* room flag: encrypted sending is on (see applyMeta — one-way, never flips back) */
 var lastE2eeTs = 0;                  /* timestamp of the last e2ee-flag change this client knows */
 var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
@@ -7134,7 +7134,7 @@ function renderHeader(){
     }catch(err){}
   }
   $('groupName').textContent = groupName;
-  var initial = (groupName.trim().charAt(0) || 'G').toUpperCase();
+  var initial = (groupName.trim().charAt(0) || 'X').toUpperCase();
   $('groupLogo').textContent = initial;
   $('logoPreviewFallback').textContent = initial;
   if(groupLogo){
@@ -11671,27 +11671,68 @@ var E2EE = (function(){
   /* ---------- identity export / import (L-5 partial, opt-in only) ----------
      A manual, user-initiated move of this device's identity to
      another device (or a backup): the Nostr secret key + the Signal
-     identity keypair (+ prekeys when present). There is no server,
-     no cloud backup, nothing automatic — the user exports a file
-     (or copies the text) from Settings and imports it on the new
-     device, which then reloads and boots as that identity.
-     WARNING: anyone holding this blob owns the identity — it can
-     send messages as you, in every group and DM. The UI says so in
-     plain language next to both buttons (see Settings). Import
-     validates everything BEFORE writing anything, and wipes the old
-     device's sessions, sender keys, distributions and trust store
-     first: a session or sender key belongs to the old identity and
-     can never be used under the new one. Import does NOT reload —
-     the caller reloads after a successful import, so boot hydrates
-     the new identity. */
+     identity keypair (+ prekeys when present) + — since export v2
+     (9 Dec 2026) — the profile: display name, 4-char code with its
+     counter sequence, photo, country and device id, so the new
+     device becomes the same person instead of arriving as a
+     stranger with a fresh random name and a fresh provisional code.
+     There is no server, no cloud backup, nothing automatic — the
+     user exports a file (or copies the text) from Settings and
+     imports it on the new device, which then reloads and boots as
+     that identity. WARNING: anyone holding this blob owns the
+     identity — it can send messages as you, in every group and DM.
+     The UI says so in plain language next to both buttons (see
+     Settings). Import validates everything BEFORE writing anything,
+     and wipes the old device's sessions, sender keys, distributions
+     and trust store first: a session or sender key belongs to the
+     old identity and can never be used under the new one. A v1 file
+     (keys only) still imports; with no profile block the new device
+     keeps its own name and code. Import does NOT reload — the caller
+     reloads after a successful import, so boot hydrates the new
+     identity. */
   function exportIdentity(){
     if(!booted || !identity || !nostrSk) return null;
-    var out={v:1, kind:'global-chat-identity', app:'Global Chat',
+    var out={v:2, kind:'x-group-identity', app:'X Group',
       nostrSk:hex(nostrSk),
       signal:{identity:b64(identity.serialize()), regId:regId}};
     try{
       if(signedPrekey) out.signal.signedPrekey={id:signedPrekey.id, pub:b64(signedPrekey.public_key), sig:b64(signedPrekey.signature), record:b64(signedPrekey.record)};
       if(kyberPrekey) out.signal.kyberPrekey={id:kyberPrekey.id, pub:b64(kyberPrekey.public_key), sig:b64(kyberPrekey.signature), record:b64(kyberPrekey.record)};
+    }catch(e){}
+    /* Export v2: the profile travels with the keys. The code rides
+       with its counter sequence, so the exact code restores and the
+       new device never asks the counter for a new one (UserCode.boot
+       only requests a sequence while the code is provisional). A
+       provisional code exports as-is and still upgrades later. The
+       profile is read from the persisted stores (the same values
+       boot reads), with the in-memory values as fallback. */
+    try{
+      var prof={};
+      var _nm=null;
+      try{ _nm=localStorage.getItem(LS_NAME); }catch(e){}
+      if(typeof _nm!=='string' || !_nm.trim()) _nm=(typeof myName==='string') ? myName : '';
+      if(_nm && _nm.trim()) prof.name=_nm.trim().slice(0,30);
+      var _uid=null;
+      try{ _uid=localStorage.getItem(LS_UID); }catch(e){}
+      if(typeof _uid!=='string' || !_uid) _uid=(typeof myId==='string') ? myId : '';
+      if(_uid) prof.deviceId=_uid;
+      var _ph=null;
+      try{ _ph=localStorage.getItem(LS_PHOTO); }catch(e){}
+      if(typeof _ph!=='string' || !_ph) _ph=(typeof myPhoto==='string') ? myPhoto : '';
+      if(_ph) prof.photo=_ph;
+      try{
+        var _cc=null;
+        try{ _cc=JSON.parse(localStorage.getItem(LS_COUNTRY)||'null'); }catch(e){ _cc=null; }
+        if(_cc && typeof _cc.code==='string' && _cc.code) prof.country={code:String(_cc.code).toLowerCase(), source:(_cc.source||''), manual:!!_cc.manual};
+        else if(typeof myCountry==='string' && myCountry) prof.country={code:myCountry, source:(typeof countrySource==='string'?countrySource:''), manual:!!countryManual};
+      }catch(e){}
+      try{
+        var _cs=null;
+        try{ _cs=JSON.parse(localStorage.getItem(LS_USER_CODE)||'null'); }catch(e){ _cs=null; }
+        if(!_cs && typeof UserCode!=='undefined' && UserCode && UserCode._ensure){ try{ _cs=UserCode._ensure(); }catch(e){ _cs=null; } }
+        if(_cs && typeof _cs.code==='string' && /^[0-9A-Z]{4,5}$/.test(_cs.code) && typeof _cs.seq==='number' && _cs.seq>=1) prof.code={code:_cs.code, seq:_cs.seq, provisional:!!_cs.provisional};
+      }catch(e){}
+      out.profile=prof;
     }catch(e){}
     return out;
   }
@@ -11701,7 +11742,12 @@ var E2EE = (function(){
        Returns true on success, false on any failure. */
     var o=null;
     try{ o=(typeof blob==='string') ? JSON.parse(blob) : blob; }catch(e){ return false; }
-    if(!o || typeof o!=='object' || o.v!==1 || o.kind!=='global-chat-identity') return false;
+    /* Accept v1 'global-chat-identity' (keys only) and v2
+       'x-group-identity' (keys + profile). Anything else is not
+       an identity file. */
+    var _isV1=o.v===1 && o.kind==='global-chat-identity';
+    var _isV2=o.v===2 && o.kind==='x-group-identity';
+    if(!o || typeof o!=='object' || (!_isV1 && !_isV2)) return false;
     if(typeof o.nostrSk!=='string' || !/^[0-9a-f]{64}$/.test(o.nostrSk)) return false;
     if(!o.signal || typeof o.signal!=='object') return false;
     if(typeof o.signal.identity!=='string' || !o.signal.identity) return false;
@@ -11757,6 +11803,41 @@ var E2EE = (function(){
         var bytes=new Uint8Array(o.nostrSk.match(/../g).map(function(x){ return parseInt(x,16); }));
         nostrSk=bytes;
       }catch(e){}
+      /* Export v2: restore the profile too — name, code (+sequence),
+         photo, country, device id — so the new device becomes the
+         same person. Each field is validated and written to
+         localStorage AND the IndexedDB mirror, the same two places
+         boot reads. A v1 file has no profile block, so a v1 import
+         leaves this device's own name/code/photo/country/device id
+         exactly as they are — it never invents a fresh random name. */
+      if(_isV2 && o.profile && typeof o.profile==='object'){
+        var pf=o.profile;
+        try{
+          if(typeof pf.name==='string' && pf.name.trim()){
+            var nm=pf.name.trim().slice(0,30);
+            try{ localStorage.setItem(LS_NAME, nm); }catch(e){}
+            try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:name', nm); }catch(e){}
+          }
+          if(pf.code && typeof pf.code==='object' && typeof pf.code.code==='string' && /^[0-9A-Z]{4,5}$/.test(pf.code.code) && typeof pf.code.seq==='number' && isFinite(pf.code.seq) && pf.code.seq>=1 && pf.code.seq<CODE_MOD){
+            var cs={seq:pf.code.seq, code:pf.code.code, provisional:!!pf.code.provisional};
+            try{ localStorage.setItem(LS_USER_CODE, JSON.stringify(cs)); }catch(e){}
+            try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:code', JSON.stringify(cs)); }catch(e){}
+          }
+          if(typeof pf.photo==='string' && pf.photo.indexOf('data:image/')===0 && pf.photo.length<=30000){
+            try{ localStorage.setItem(LS_PHOTO, pf.photo); }catch(e){}
+            try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:photo', pf.photo); }catch(e){}
+          }
+          if(pf.country && typeof pf.country==='object' && typeof pf.country.code==='string' && /^[a-z]{2}$/i.test(pf.country.code)){
+            var ct={code:String(pf.country.code).toLowerCase(), source:(typeof pf.country.source==='string'?pf.country.source:''), manual:!!pf.country.manual};
+            try{ localStorage.setItem(LS_COUNTRY, JSON.stringify(ct)); }catch(e){}
+            try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:country', JSON.stringify(ct)); }catch(e){}
+          }
+          if(typeof pf.deviceId==='string' && pf.deviceId.indexOf('u_')===0 && pf.deviceId.length>2 && pf.deviceId.length<=64){
+            try{ localStorage.setItem(LS_UID, pf.deviceId); }catch(e){}
+            try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:uid', pf.deviceId); }catch(e){}
+          }
+        }catch(e){}
+      }
       return true;
     }catch(e){ return false; }
   }
@@ -12170,7 +12251,7 @@ var NOTIF_TAG='gc-group';
 var PUSH_TTL=86400;                /* push time-to-live: 1 day */
 var PUSH_MAX_TARGETS=100;          /* fan-out cap per message (most recently seen first) */
 var PUSH_SUB_MAX=50;               /* known subscriptions kept per device */
-var VAPID_SUB='https://global-chat.is-a.dev/';
+var VAPID_SUB='https://x-group.is-a.dev/';
 function b64urlEncode(u8){
   var bin='';
   for(var i=0;i<u8.length;i++) bin+=String.fromCharCode(u8[i]);
@@ -14318,7 +14399,7 @@ function installSheetSteps(){
   try{ ua = (navigator && navigator.userAgent) || ''; }catch(e){}
   var host = getInAppBrowser(ua);
   if(host){
-    return {title:'Install Global Chat', steps:[
+    return {title:'Install X Group', steps:[
       'You are viewing this inside <b>'+host+'</b> — apps cannot be installed from here.',
       'Tap the <b>⋮</b> or <b>···</b> menu at the top of this screen.',
       'Tap <b>Open in browser</b> (or Open in Chrome / Open in Safari).',
@@ -14327,7 +14408,7 @@ function installSheetSteps(){
     ]};
   }
   if(isIosSafari()){
-    return {title:'Install Global Chat', steps:[
+    return {title:'Install X Group', steps:[
       'Tap <b>Share</b> — the square with an arrow pointing up. (If you do not see it, tap <b>⋯ More</b> first.)',
       'Scroll down and tap <b>Add to Home Screen</b>.',
       'Leave <b>Open as Web App</b> switched on, then tap <b>Add</b>.',
@@ -14335,14 +14416,14 @@ function installSheetSteps(){
     ]};
   }
   if(/Android/i.test(ua)){
-    return {title:'Install Global Chat', steps:[
+    return {title:'Install X Group', steps:[
       'Tap the <b>⋮</b> menu (top right).',
       'Tap <b>Add to Home screen</b> — then <b>Install</b> (on some versions this says <b>Install app</b>).',
       'Tap <b>Install</b> to confirm.',
       'If you see an <b>Install</b> button in the address bar, you can tap that instead.'
     ]};
   }
-  return {title:'Install Global Chat', steps:[
+  return {title:'Install X Group', steps:[
     'Click the <b>⋮</b> menu (top right) → <b>Cast, save, and share</b> → <b>Install page as app</b>.',
     'Click <b>Install</b>.',
     'Or click the install icon in the address bar, if you see one.'
@@ -14732,13 +14813,13 @@ function renderSettings(){
   var si=$('settingsStorageInfo');
   if(si) si.textContent=st.messages+' message'+(st.messages===1?'':'s')+' in '+st.rooms+' chat'+(st.rooms===1?'':'s')+' · about '+fmtSettingsBytes(st.bytes)+' stored on this device.';
   var ab=$('settingsAboutInfo');
-  if(ab) ab.textContent='Global Chat — build '+APP_BUILD+'.';
+  if(ab) ab.textContent='X Group — build '+APP_BUILD+'.';
   var il=$('settingsInviteLink');
   if(il) il.textContent=mainGroupInvite().url;
   var br=$('settingsBackupRoom');
   if(br){
     var n=(typeof messages!=='undefined' && Array.isArray(messages)) ? messages.length : 0;
-    br.textContent='Current chat: '+(groupName||'Global Chat')+' — '+n+' message'+(n===1?'':'s')+' on this device.';
+    br.textContent='Current chat: '+(groupName||'X Group')+' — '+n+' message'+(n===1?'':'s')+' on this device.';
   }
   var bl=$('settingsBlockedList');
   if(bl){
@@ -14845,13 +14926,13 @@ function buildChatBackup(){
     for(var k in m){ if(k!=='pending' && k!=='playing' && k!=='playFailed' && k!=='_canplay' && k!=='_stallChecker' && k!=='_playStartedAt' && k!=='_lastProgressAt' && k!=='_room') c[k]=m[k]; }
     clean.push(c);
   });
-  return {app:'Global Chat', kind:'chat-backup', v:1, roomId:currentGroupId, roomName:groupName, exportedAt:Date.now(), messages:clean};
+  return {app:'X Group', kind:'chat-backup', v:1, roomId:currentGroupId, roomName:groupName, exportedAt:Date.now(), messages:clean};
 }
 function chatBackupText(){ try{ return JSON.stringify(buildChatBackup(), null, 2); }catch(e){ return null; } }
 function importChatBackupText(text){
   var parsed=null;
   try{ parsed=JSON.parse(String(text||'')); }catch(e){ return {imported:0, skipped:0, error:'That does not look like a chat backup — nothing was changed.'}; }
-  if(!parsed || parsed.app!=='Global Chat' || parsed.kind!=='chat-backup' || !Array.isArray(parsed.messages)) return {imported:0, skipped:0, error:'That does not look like a chat backup — nothing was changed.'};
+  if(!parsed || (parsed.app!=='X Group' && parsed.app!=='Global Chat') || parsed.kind!=='chat-backup' || !Array.isArray(parsed.messages)) return {imported:0, skipped:0, error:'That does not look like a chat backup — nothing was changed.'};
   var imported=0, skipped=0;
   parsed.messages.forEach(function(m){
     if(!m || typeof m.id!=='string' || !m.id || typeof m.type!=='string' || !m.type){ skipped++; return; }
@@ -14885,7 +14966,7 @@ $('settingsIdentityExportBtn').addEventListener('click', function(){
     var b=new Blob([text], {type:'application/json'});
     var url=URL.createObjectURL(b);
     var a=document.createElement('a');
-    a.href=url; a.download='global-chat-identity.json';
+    a.href=url; a.download='x-group-identity.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 1000);
     showToast('Identity exported — keep this file somewhere safe, and never share it.');
@@ -14925,7 +15006,7 @@ $('settingsIdentityImportBtn').addEventListener('click', async function(){
   if(!text){ if(note) note.textContent='Nothing to import — choose a file or paste an exported identity first.'; return; }
   var ok=false;
   try{ ok=(typeof E2EE!=='undefined' && E2EE.importIdentity) ? await E2EE.importIdentity(text) : false; }catch(e){ ok=false; }
-  if(!ok){ if(note) note.textContent='That does not look like a Global Chat identity — nothing was changed.'; return; }
+  if(!ok){ if(note) note.textContent='That does not look like an X Group identity — nothing was changed.'; return; }
   showToast('Identity imported — reloading as the imported identity.');
   try{ location.reload(); }catch(e){}
 });
@@ -14933,7 +15014,7 @@ $('settingsIdentityImportBtn').addEventListener('click', async function(){
 $('settingsBackupExportBtn').addEventListener('click', function(){
   var text=chatBackupText();
   if(!text){ showToast('Nothing to export yet.'); return; }
-  var name='global-chat-backup-'+String(currentGroupId||'chat').replace(/[^a-z0-9-]/gi, '_')+'.json';
+  var name='x-group-backup-'+String(currentGroupId||'chat').replace(/[^a-z0-9-]/gi, '_')+'.json';
   if(downloadBackupFile(text, name)) showToast('Chat exported — keep this file somewhere safe.');
   else showToast('Export failed — try Copy instead.');
 });
@@ -15306,7 +15387,7 @@ function openInvite(){
   if(!navRendering) navGo(navRouteFor('invite'));
   $('inviteLink').textContent=inviteUrl();
   renderInviteQr(inviteUrl());
-  $('shareText').textContent=(groupName || 'Global Chat')+'\n'+inviteUrl();
+  $('shareText').textContent=(groupName || 'X Group')+'\n'+inviteUrl();
   $('inviteModalBg').classList.add('open');
 }
 function closeInvite(){
@@ -15329,11 +15410,11 @@ function shareChatPayload(){
   if(isDM(currentGroupId)){
     var pub=myNostrPub();
     var url=pub ? dmLinkFor(pub) : inviteUrl();
-    return {title:'Global Chat', text:'Chat with me on Global Chat — open the link, no login needed.', url:url};
+    return {title:'X Group', text:'Chat with me on X Group — open the link, no login needed.', url:url};
   }
   /* Group: just the group name + the link — nothing else. The
      preview card shows the group image, the name and the link. */
-  var nm=groupName || 'Global Chat';
+  var nm=groupName || 'X Group';
   return { title: nm, text: nm, url: inviteUrl() };
 }
 async function shareChatLink(){

@@ -11472,7 +11472,15 @@ var E2EE = (function(){
         if(m.location) obj.location=m.location;
         if(m.description) obj.description=m.description;
         if(m.event) obj.event=m.event;
-        sendEncrypted(obj, T_MSG, 'messages').then(function(ok){ if(ok) dropDmPending(roomId, id); });
+        /* Tick fix (9 Dec 2026): this re-send bypasses dlvSend, so a
+           confirmation here must flip the tick itself — without it
+           the bubble kept its single tick (or a stale "Try again")
+           forever, even after the peer received the message. A
+           transport confirmation (PUBACK / relay OK) is the same
+           standard dlvSend uses, so dlvConfirm is the right call:
+           it also settles any in-flight dlvSend cycle for this id
+           (no duplicate publish) and drops the outbox copy. */
+        sendEncrypted(obj, T_MSG, 'messages').then(function(ok){ if(ok){ dropDmPending(roomId, id); try{ if(typeof dlvConfirm==='function') dlvConfirm(m); }catch(e){} } });
         sent++;
       });
       return sent;

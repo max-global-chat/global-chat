@@ -705,7 +705,17 @@ check('e21k after the grace period the previous slot no longer names the retired
   typeof uma.ctx.E2EE._debug.prevDistId === 'function' && uma.ctx.E2EE._debug.prevDistId() !== dist1);
 
 // --- 22. Identity export / import (L-5 partial, opt-in only) ---------------
-const xena = makeMember();
+// Xena's profile is seeded with known values so the export v2
+// round-trip can assert the exact name, code, photo, country and
+// device id move over (not just "something").
+const XENA_PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const xena = makeMember({ seedLocalStorage: {
+  gc_display_name: 'XenaTest',
+  gc_user_code_v1: JSON.stringify({ seq: 424242, code: 'K7Q2', provisional: false }),
+  gc_photo_v1: XENA_PHOTO,
+  gc_country_v1: JSON.stringify({ code: 'in', source: 'manual', manual: true }),
+  gc_uid: 'u_xenatest99',
+} });
 const yara = makeMember();
 await bootMember(xena); await bootMember(yara);
 // Give Yara a real session + distribution first, so the import's wipe
@@ -716,11 +726,16 @@ await yara.ctx.E2EE.ingressKeyBundle(xenaB.obj, 'mqtt');
 await xena.ctx.E2EE.ingressKeyBundle(yaraB.obj, 'mqtt');
 await xena.app.flush(); await yara.app.flush();
 const xBlob = typeof xena.ctx.E2EE.exportIdentity === 'function' ? xena.ctx.E2EE.exportIdentity() : null;
-check('e22a export returns a versioned blob with this device’s Nostr key + Signal identity',
-  !!xBlob && xBlob.v === 1 && xBlob.kind === 'global-chat-identity' &&
+check('e22a export v2 returns a versioned blob with this device’s Nostr key + Signal identity + profile',
+  !!xBlob && xBlob.v === 2 && xBlob.kind === 'x-group-identity' && xBlob.app === 'X Group' &&
   xBlob.nostrSk === Buffer.from(xena.sk).toString('hex') &&
   typeof xBlob.signal.identity === 'string' && xBlob.signal.identity.length > 10 &&
-  typeof xBlob.signal.regId === 'number');
+  typeof xBlob.signal.regId === 'number' &&
+  !!xBlob.profile && xBlob.profile.name === 'XenaTest' &&
+  !!xBlob.profile.code && xBlob.profile.code.code === 'K7Q2' && xBlob.profile.code.seq === 424242 && xBlob.profile.code.provisional === false &&
+  xBlob.profile.photo === XENA_PHOTO &&
+  !!xBlob.profile.country && xBlob.profile.country.code === 'in' &&
+  xBlob.profile.deviceId === 'u_xenatest99');
 check('e22b import of a valid blob succeeds',
   typeof yara.ctx.E2EE.importIdentity === 'function' && (await yara.ctx.E2EE.importIdentity(JSON.stringify(xBlob))) === true);
 check('e22c the stored Signal identity is now Xena’s',
@@ -729,6 +744,13 @@ check('e22d the stored Nostr key is now Xena’s',
   !!xBlob && yara.app.ls('gc_nostr_sk') === xBlob.nostrSk);
 check('e22e the import wiped the old device’s sessions, sender keys and distribution id',
   !yara.app.ls('gc_e2ee_v1_sessions') && !yara.app.ls('gc_e2ee_v1_senderkeys') && !yara.app.ls('gc_e2ee_v1_distId'));
+check('e22n the import stored Xena’s profile on the new device (name, code + sequence, photo, country, device id)',
+  yara.app.ls('gc_display_name') === 'XenaTest' &&
+  JSON.parse(yara.app.ls('gc_user_code_v1') || '{}').code === 'K7Q2' &&
+  JSON.parse(yara.app.ls('gc_user_code_v1') || '{}').seq === 424242 &&
+  yara.app.ls('gc_photo_v1') === XENA_PHOTO &&
+  JSON.parse(yara.app.ls('gc_country_v1') || '{}').code === 'in' &&
+  yara.app.ls('gc_uid') === 'u_xenatest99');
 // A fresh device booting on the imported keys IS Xena (same pubkey).
 function makeSeededMember(seeds, opts = {}) {
   const app = loadApp({ withWindowEvents: true, seedLocalStorage: seeds, ...opts });
@@ -758,6 +780,33 @@ const yaraSeeds = {
 const yaraNew = makeSeededMember(yaraSeeds);
 check('e22f a fresh boot on the imported keys is Xena (same Nostr pubkey, same Signal identity)',
   (await bootMember(yaraNew)) === true && yaraNew.ctx.E2EE.myPubHex() === xena.pub);
+// A fresh boot on the imported PROFILE is Xena too — same name, code,
+// photo, country, device id — not a stranger with a fresh random name.
+const yaraSeeds2 = {
+  ...yaraSeeds,
+  gc_display_name: yara.app.ls('gc_display_name'),
+  gc_user_code_v1: yara.app.ls('gc_user_code_v1'),
+  gc_photo_v1: yara.app.ls('gc_photo_v1'),
+  gc_country_v1: yara.app.ls('gc_country_v1'),
+  gc_uid: yara.app.ls('gc_uid'),
+};
+const yaraNew2 = makeSeededMember(yaraSeeds2);
+check('e22o a fresh boot on the imported profile is Xena — same name, code, photo, country, device id',
+  (await bootMember(yaraNew2)) === true && yaraNew2.ctx.myName === 'XenaTest' &&
+  yaraNew2.ctx.UserCode.code() === 'K7Q2' && !yaraNew2.ctx.UserCode.isProvisional() &&
+  yaraNew2.ctx.myPhoto === XENA_PHOTO && yaraNew2.ctx.myCountry === 'in' &&
+  yaraNew2.ctx.myId === 'u_xenatest99');
+// Same safety number: Yara-as-Xena with Zoe matches Xena with Zoe
+// (the moved identity key, not a new one).
+const zoe = makeMember();
+await bootMember(zoe);
+const zoeB = takeOut(zoe, TOPIC + '/keybundle')[0];
+await xena.ctx.E2EE.ingressKeyBundle(zoeB.obj, 'mqtt');
+await yaraNew2.ctx.E2EE.ingressKeyBundle(zoeB.obj, 'mqtt');
+await xena.app.flush(); await yaraNew2.app.flush();
+check('e22r after the move, Yara (as Xena) shows the SAME safety number with Zoe as Xena does',
+  xena.ctx.E2EE.safetyNumber(zoe.pub) === yaraNew2.ctx.E2EE.safetyNumber(zoe.pub) &&
+  /^\d{60}$/.test(xena.ctx.E2EE.safetyNumber(zoe.pub) || ''));
 // Invalid imports change nothing.
 check('e22g import rejects a wrong-kind blob and changes nothing',
   !!xBlob && typeof yara.ctx.E2EE.importIdentity === 'function' && (await yara.ctx.E2EE.importIdentity(JSON.stringify({ v: 1, kind: 'not-an-identity', nostrSk: xBlob.nostrSk, signal: xBlob.signal }))) === false &&
@@ -783,12 +832,27 @@ check('e22j export before boot returns null (nothing to export yet)',
   zctx.$('settingsIdentityImportBtn').click();
   await yaraNew.app.flush();
   check('e22l importing garbage through Settings says so and changes nothing',
-    zctx.$('settingsIdentityNote').textContent.indexOf('does not look like a Global Chat identity') >= 0 &&
+    zctx.$('settingsIdentityNote').textContent.indexOf('does not look like an X Group identity') >= 0 &&
     zctx.E2EE.myPubHex() === xena.pub);
   zctx.$('settingsIdentityCopyBtn').click();
   check('e22m the Copy identity button reports the export (toast confirms)',
     zctx.$('toast').textContent.indexOf('Identity copied') === 0);
 }
+
+// --- 22b. A v1 file (keys only) still imports — keys move, this
+// device keeps its own name and code (never a fresh random name).
+const wanda = makeMember();
+await bootMember(wanda);
+const wandaName = wanda.ctx.myName;
+const wandaCode = wanda.ctx.UserCode.code();
+const v1Blob = { v: 1, kind: 'global-chat-identity', app: 'Global Chat', nostrSk: xBlob.nostrSk, signal: xBlob.signal };
+check('e22p a v1 (keys-only) export still imports',
+  typeof wanda.ctx.E2EE.importIdentity === 'function' && (await wanda.ctx.E2EE.importIdentity(JSON.stringify(v1Blob))) === true);
+check('e22q after a v1 import the keys are Xena’s but the device keeps its own name and code',
+  wanda.app.ls('gc_nostr_sk') === xBlob.nostrSk &&
+  wanda.app.ls('gc_e2ee_v1_identity') === xBlob.signal.identity &&
+  wanda.app.ls('gc_display_name') === wandaName &&
+  wanda.ctx.UserCode.code() === wandaCode);
 
 // --- 23. One identity per device: the Signal identity + import mirror (idl)
 // Dave boots with the fake IndexedDB on, so the E2EE store's mirror
@@ -827,6 +891,12 @@ check('idl1g import writes the Nostr key to both stores',
   erinImportOk === true && erin.app.ls('gc_nostr_sk') === xBlob.nostrSk && erin.app.idbDump()['id:nostrSk'] === xBlob.nostrSk);
 check('idl1g import writes the Signal identity to both stores',
   erin.app.ls('gc_e2ee_v1_identity') === xBlob.signal.identity && erin.app.idbDump()['identity'] === xBlob.signal.identity);
+check('idl1h import writes the profile to both stores too',
+  erin.app.ls('gc_display_name') === 'XenaTest' && erin.app.idbDump()['id:name'] === 'XenaTest' &&
+  erin.app.ls('gc_uid') === 'u_xenatest99' && erin.app.idbDump()['id:uid'] === 'u_xenatest99' &&
+  JSON.parse(erin.app.ls('gc_user_code_v1') || '{}').code === 'K7Q2' &&
+  erin.app.idbDump()['id:code'] === erin.app.ls('gc_user_code_v1') &&
+  erin.app.ls('gc_photo_v1') === XENA_PHOTO && erin.app.idbDump()['id:photo'] === XENA_PHOTO);
 
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

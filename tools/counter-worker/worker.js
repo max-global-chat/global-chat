@@ -51,15 +51,17 @@ function codeForSeq(seq) {
 }
 
 // ---------------------------------------------------------------------------
-// CORS — the app lives at https://global-chat.is-a.dev; localhost (any port)
-// is allowed for local testing. Nothing else gets CORS headers.
+// CORS — the app lives at https://x-group.is-a.dev (moved from
+// https://global-chat.is-a.dev on 9 Dec 2026; both are allowed during
+// the transition); localhost (any port) is allowed for local testing.
+// Nothing else gets CORS headers.
 // ---------------------------------------------------------------------------
-const ALLOWED_ORIGIN = 'https://global-chat.is-a.dev';
+const ALLOWED_ORIGINS = ['https://x-group.is-a.dev', 'https://global-chat.is-a.dev'];
 
 function corsHeaders(req) {
   const origin = req.headers.get('Origin') || '';
   const allowed =
-    origin === ALLOWED_ORIGIN || /^http:\/\/localhost:\d+$/.test(origin);
+    ALLOWED_ORIGINS.indexOf(origin) >= 0 || /^http:\/\/localhost:\d+$/.test(origin);
   const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',

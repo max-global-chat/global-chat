@@ -39,7 +39,7 @@ function fakeFile(name = 'big-video.mp4', size = 33) {
 }
 
 async function main() {
-  const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+  const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
   const ctx = app.ctx;
 
   // ------------------------------------------------ fullscreen player
@@ -365,7 +365,7 @@ async function main() {
   check('fs34 two rapid Escapes issue exactly one history.back()', escBackCalls === 1 && gctx.fsClosing === true);
 
   // ---------------------------------------------------------- replies & reactions
-  const xapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+  const xapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
   const xctx = xapp.ctx;
   const xshow = (m) => { xctx.messages.push(m); xctx.renderAll(); return bubble(xctx, m.id); };
   const xbubble = (id) => bubble(xctx, id);
@@ -555,7 +555,7 @@ async function main() {
     !xctx.$('rxnList').textContent.includes('You'));
 
   // ---------------------------------------------------------- mentions
-  const mapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+  const mapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
   const mctx = mapp.ctx;
   const mshow = (m) => { mctx.messages.push(m); mctx.renderAll(); return bubble(mctx, m.id); };
   const mtype = (text) => {
@@ -1939,7 +1939,7 @@ async function main() {
     fwdEv.cancelled === false && evctx.eventAgg(fwdEv.id).total === 0);
 
   // ------------------------------------------------ text formatting, documents, GIFs, stickers
-  const dapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+  const dapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
   const dctx = dapp.ctx;
   const dshow = (m) => show(dctx, m);
   const dbubble = (id) => bubble(dctx, id);
@@ -2384,7 +2384,7 @@ async function main() {
   }
   // dlv2a–dlv2b: a message publish uses MQTT QoS 1 and only ticks ✓✓ on the PUBACK.
   {
-    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
     const ctx = app.ctx;
     const mq = makeFakeMqtt();
     ctx.client = mq;
@@ -2401,7 +2401,7 @@ async function main() {
   // dlv2c–dlv2h: no PUBACK → stays unconfirmed, republishes with
   // backoff, stops after 3 attempts and marks failed with a retry.
   {
-    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
     const ctx = app.ctx;
     const mq = makeFakeMqtt();
     mq.puback = false;   // the broker takes the publish and never answers
@@ -2452,7 +2452,7 @@ async function main() {
   }
   // dlv2h–dlv2j: Nostr OK alone confirms (MQTT down); the OK is tracked per relay.
   {
-    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
     const ctx = app.ctx;
     ctx.client = { connected: false };
     ctx.nostrSk = new Uint8Array(32);
@@ -2472,7 +2472,7 @@ async function main() {
   }
   // dlv2k: both legs failing → unconfirmed, then failed after 3 attempts, bounded.
   {
-    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
     const ctx = app.ctx;
     ctx.client = { connected: false };
     ctx.nostrSk = new Uint8Array(32);
@@ -2496,7 +2496,7 @@ async function main() {
   }
   // dlv2l–dlv2n: duplicate deliveries never double-render; the own echo confirms.
   {
-    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
     const ctx = app.ctx;
     const mq = makeFakeMqtt();
     mq.puback = false;   // no PUBACK: the echo is the only confirmation
@@ -2532,7 +2532,7 @@ async function main() {
   }
   // dlv2o–dlv2p: the offline outbox is unchanged (unsent never ✓✓ after reload; sends on reconnect).
   {
-    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+    const app = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
     const ctx = app.ctx;
     ctx.sendMessage({ type: 'text', text: 'offline still' });
     app.tick(300); await app.flush();
@@ -3135,7 +3135,7 @@ async function main() {
     !/Global Chat/.test(wipeSrc.replace(/<script>[\s\S]*?<\/script>/g, '')));
 
   /* (e) best-effort deletion requests: own expired items only (harness-level, no network) */
-  const delApp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
+  const delApp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true, seedLocalStorage: { gc_display_name: 'V2User' } });
   const dlctx = delApp.ctx;
   dlctx.nostrSk = new Uint8Array(32);
   const dpool = makeFakePool();
@@ -3693,7 +3693,7 @@ async function main() {
   // B-1: the outbox survives a reload, and an unsent message never
   // renders as delivered (✓✓) after one.
   {
-    const app = loadApp();
+    const app = loadApp({ seedLocalStorage: { gc_display_name: 'V2User' } });
     const ctx = app.ctx;
     ctx.sendMessage({ type: 'text', text: 'hello offline' });
     app.tick(300); await app.flush();

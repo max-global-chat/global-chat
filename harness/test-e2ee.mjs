@@ -712,6 +712,56 @@ check('e21j after the grace period the retired key record is gone from storage',
 check('e21k after the grace period the previous slot no longer names the retired key',
   typeof uma.ctx.E2EE._debug.prevDistId === 'function' && uma.ctx.E2EE._debug.prevDistId() !== dist1);
 
+// --- 21b. New-member history: past sender keys are archived ----------
+// A member who joins later must read messages encrypted under keys
+// that rotated away long ago — not just the single grace-period
+// previous key. Uma rotates a SECOND time, so dist1 is twice
+// rotated and no longer the previous key; it must still be in the
+// archive, and a key request naming it must be answered with the
+// archived bytes.
+await uma.ctx.E2EE.rotateSenderKey();
+await uma.app.flush();
+takeOut(uma, TOPIC + '/keydist'); // the second rotation's fan-out is not part of this test
+const dist3 = uma.ctx.E2EE._debug.distId();
+check('e21l the twice-rotated key is no longer the previous key', uma.ctx.E2EE._debug.prevDistId() !== dist1);
+check('e21m the twice-rotated key is still in the distribution archive', uma.ctx.E2EE._debug.distArchive().some((e) => e.dist === dist1));
+check('e21n the archive also holds the once-rotated key', uma.ctx.E2EE._debug.distArchive().some((e) => e.dist === dist2));
+// A brand-new member (Walt) who never received any key gets the
+// dist1 envelope, asks for keys naming dist1, and must be answered
+// with the ARCHIVED dist1 — not the current key.
+const walt = makeMember();
+await bootMember(walt);
+const waltB = takeOut(walt, TOPIC + '/keybundle')[0];
+const umaB2 = takeOut(uma, TOPIC + '/keybundle')[0];
+await walt.ctx.E2EE.ingressKeyBundle(umaB2.obj, 'mqtt');
+await uma.ctx.E2EE.ingressKeyBundle(waltB.obj, 'mqtt');
+await uma.app.flush(); await walt.app.flush();
+walt.app.tick(6000); uma.app.tick(6000);
+await uma.app.flush(); await walt.app.flush();
+takeOut(uma, TOPIC + '/keydist'); takeOut(walt, TOPIC + '/keydist');
+walt.ctx.e2eeOn = true;
+await walt.ctx.E2EE.ingressEnvelope(umaEnv1, 'mqtt');
+await walt.app.flush();
+check('e21o the new member cannot open the old message without any key (retry queued)',
+  walt.ctx.E2EE._debug.pendingRetry().includes('m_uma1'));
+const reqsWalt = takeOut(walt, TOPIC + '/keyreq');
+const reqWalt = reqsWalt.find((r) => r.obj && r.obj.need === uma.pub).obj;
+check('e21p the new member asks for keys naming the old distribution', reqWalt && reqWalt.dist === dist1);
+await uma.ctx.E2EE.ingressKeyReq(reqWalt, 'mqtt');
+await uma.app.flush();
+const umaKdWalt = takeOut(uma, TOPIC + '/keydist');
+check('e21q the sender answers the new member with the ARCHIVED distribution for that dist',
+  umaKdWalt.some((k) => k.obj && k.obj.to === walt.pub && k.obj.dist === dist1));
+for (const k of umaKdWalt) await walt.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await walt.app.flush();
+walt.app.tick(15000); await walt.app.flush();
+check('e21r the new member now reads the old message encrypted under the twice-rotated key',
+  walt.ctx.messages.some((m) => m.id === 'm_uma1' && m.text === 'uma secret under dist1' && !m._undecryptable));
+// Bounded retention: the archive never grows past 30 entries.
+for (let i = 0; i < 35; i++) await uma.ctx.E2EE._debug.archiveDist('00000000-0000-4000-8000-' + String(100000000000 + i), new Uint8Array([1, 2, 3]), uma.ctx.Date.now());
+check('e21s the distribution archive is capped at 30 entries',
+  uma.ctx.E2EE._debug.distArchive().length <= 30);
+
 // --- 22. Identity export / import (L-5 partial, opt-in only) ---------------
 // Xena's profile is seeded with known values so the export v2
 // round-trip can assert the exact name, code, photo, country and

@@ -1429,13 +1429,13 @@ async function main() {
     dmctx.$('disappearBadge').style.display === 'none');
 
   const nowDm = dmctx.Date.now();
-  dmctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: nowDm + 10000, disappear: 7 * DAY }, nowDm + 10000);
+  dmctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: nowDm + 10000, disappear: 7 * DAY }, nowDm + 10000);
   check('dm9 a meta event with a timer syncs the setting room-wide',
     dmctx.disappearMs === 7 * DAY && dmctx.$('disappearBadge').style.display !== 'none');
-  dmctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: nowDm + 5000, disappear: DAY }, nowDm + 5000);
+  dmctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: nowDm + 5000, disappear: DAY }, nowDm + 5000);
   check('dm9b an older meta event does not overwrite a newer timer',
     dmctx.disappearMs === 7 * DAY);
-  dmctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: nowDm + 20000 }, nowDm + 20000);
+  dmctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: nowDm + 20000 }, nowDm + 20000);
   check('dm9c a meta event with no timer field leaves the setting alone',
     dmctx.disappearMs === 7 * DAY);
 
@@ -1446,23 +1446,23 @@ async function main() {
   // the joiner itself then rejected the real timer meta as "older".
   const now11 = dmctx.Date.now();
   dmctx.handleNostrEvent({ kind: 1, tags: [['g', 'max-global-chat-v1'], ['c', 'meta']],
-    content: JSON.stringify({ v: 1, name: 'Global Chat', logo: '', ts: now11 - 2 * DAY, disappear: 0 }),
+    content: JSON.stringify({ v: 1, name: 'X Group', logo: '', ts: now11 - 2 * DAY, disappear: 0 }),
     created_at: Math.floor((now11 + 60000) / 1000) });
   check('dm11 a stale Nostr meta republish with a fresh envelope time does not wipe a live timer',
     dmctx.disappearMs === 7 * DAY && dmctx.$('disappearBadge').style.display !== 'none');
 
-  const seed11 = loadApp({ seedLocalStorage: { gc_meta_v1: JSON.stringify({ name: 'Global Chat', logo: '', ts: now11 - 2 * DAY, disappear: 0 }) } });
+  const seed11 = loadApp({ seedLocalStorage: { gc_meta_v1: JSON.stringify({ name: 'X Group', logo: '', ts: now11 - 2 * DAY, disappear: 0 }) } });
   const b11 = seed11.ctx;
   b11.handleNostrEvent({ kind: 1, tags: [['g', 'max-global-chat-v1'], ['c', 'meta']],
-    content: JSON.stringify({ v: 1, name: 'Global Chat', logo: '', ts: now11 - 2 * DAY, disappear: 0 }),
+    content: JSON.stringify({ v: 1, name: 'X Group', logo: '', ts: now11 - 2 * DAY, disappear: 0 }),
     created_at: Math.floor((now11 + 60000) / 1000) });
   b11.handleNostrEvent({ kind: 1, tags: [['g', 'max-global-chat-v1'], ['c', 'meta']],
-    content: JSON.stringify({ v: 1, name: 'Global Chat', logo: '', ts: now11, disappear: DAY, disappearTs: now11 }),
+    content: JSON.stringify({ v: 1, name: 'X Group', logo: '', ts: now11, disappear: DAY, disappearTs: now11 }),
     created_at: Math.floor(now11 / 1000) });
   check('dm11b a joiner with stale saved meta still applies the live timer after its own republish echoes back',
     b11.disappearMs === DAY && b11.$('disappearBadge').style.display !== 'none');
 
-  dmctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: now11 - 2 * DAY, disappear: 0 }, now11 + 60000);
+  dmctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: now11 - 2 * DAY, disappear: 0 }, now11 + 60000);
   check('dm11c a stale meta delivered with a fresh arrival-time guard does not wipe a live timer',
     dmctx.disappearMs === 7 * DAY);
 
@@ -1479,7 +1479,7 @@ async function main() {
   check('dm11e the timer survives a reload of the setter (saved meta carries disappearTs)',
     reload11.ctx.disappearMs === DAY && reload11.ctx.$('disappearBadge').style.display !== 'none');
 
-  dmctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: now11 + 120000, disappear: DAY, disappearTs: now11 + 120000 }, now11 + 120000);
+  dmctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: now11 + 120000, disappear: DAY, disappearTs: now11 + 120000 }, now11 + 120000);
   check('dm11f a genuinely newer timer change still overwrites the old one',
     dmctx.disappearMs === DAY);
   dmctx.setDisappearTimer(0, { silent: true });   /* reset for the View Once tests below */
@@ -1674,20 +1674,20 @@ async function main() {
 
   // a stale meta publish cannot wipe the admin list (same discipline as the timer fix)
   const staleTs = adctx.lastAdminsTs - 60000;
-  adctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: adNow - 60000, disappear: 0, admins: [], adminsTs: staleTs, adminsBy: 'peer2' }, adNow);
+  adctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: adNow - 60000, disappear: 0, admins: [], adminsTs: staleTs, adminsBy: 'peer2' }, adNow);
   check('ad10 a stale meta publish with an empty admin list does not wipe the live list',
     adctx.admins.length === 1 && adctx.admins[0].id === adctx.myId);
   // ...and a non-admin cannot rewrite the list even with a fresh timestamp
-  adctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: adNow + 60000, disappear: 0, admins: [{ id: 'peer2', name: 'PeerTwo' }], adminsTs: adNow + 60000, adminsBy: 'peer2' }, adNow + 60000);
+  adctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: adNow + 60000, disappear: 0, admins: [{ id: 'peer2', name: 'PeerTwo' }], adminsTs: adNow + 60000, adminsBy: 'peer2' }, adNow + 60000);
   check('ad10b a fresh meta from a non-admin cannot rewrite the admin list',
     adctx.admins.length === 1 && adctx.admins[0].id === adctx.myId);
   // ...but a newer list from a current admin is applied
-  adctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: adNow + 120000, disappear: 0, admins: [{ id: adctx.myId, name: 'Myself-1' }, { id: 'peer2', name: 'PeerTwo' }], adminsTs: adNow + 120000, adminsBy: adctx.myId }, adNow + 120000);
+  adctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: adNow + 120000, disappear: 0, admins: [{ id: adctx.myId, name: 'Myself-1' }, { id: 'peer2', name: 'PeerTwo' }], adminsTs: adNow + 120000, adminsBy: adctx.myId }, adNow + 120000);
   check('ad10c a newer list from a current admin is applied',
     adctx.admins.length === 2 && adctx.isAdminById('peer2') === true);
   // ...and a non-admin cannot wipe a live timer with a fresh meta either
   adctx.setDisappearTimer(DAY, { silent: true });
-  adctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: adNow + 180000, disappear: 0, disappearTs: adNow + 180000, disappearBy: 'peer1', admins: adctx.admins, adminsTs: adNow + 120000, adminsBy: adctx.myId }, adNow + 180000);
+  adctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: adNow + 180000, disappear: 0, disappearTs: adNow + 180000, disappearBy: 'peer1', admins: adctx.admins, adminsTs: adNow + 120000, adminsBy: adctx.myId }, adNow + 180000);
   check('ad10d a timer change stamped by a non-admin is ignored at apply time',
     adctx.disappearMs === DAY);
   adctx.setDisappearTimer(0, { silent: true });
@@ -2599,16 +2599,16 @@ async function main() {
 
   // a stale meta publish cannot wipe the shared wallpaper
   const thNow = th.Date.now();
-  th.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: thNow - 60000, disappear: 0, wallpaper: 'rose', wallpaperTs: th.lastWallpaperTs - 60000 }, thNow - 60000);
+  th.applyMeta({ v: 1, name: 'X Group', logo: '', ts: thNow - 60000, disappear: 0, wallpaper: 'rose', wallpaperTs: th.lastWallpaperTs - 60000 }, thNow - 60000);
   check('th5 a stale meta publish does not wipe the shared wallpaper',
     th.sharedWallpaper === 'sky');
   // ...but a newer one from anyone is applied (any member may change it, like the name)
-  th.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: thNow + 60000, disappear: 0, wallpaper: 'sage', wallpaperTs: thNow + 60000 }, thNow + 60000);
+  th.applyMeta({ v: 1, name: 'X Group', logo: '', ts: thNow + 60000, disappear: 0, wallpaper: 'sage', wallpaperTs: thNow + 60000 }, thNow + 60000);
   check('th6 a newer shared wallpaper from anyone is applied',
     th.sharedWallpaper === 'sage' && th.effectiveWallpaper() === 'sage');
   check('th6b an unknown wallpaper id in a meta is ignored',
     (() => {
-      th.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: thNow + 120000, disappear: 0, wallpaper: 'nope', wallpaperTs: thNow + 120000 }, thNow + 120000);
+      th.applyMeta({ v: 1, name: 'X Group', logo: '', ts: thNow + 120000, disappear: 0, wallpaper: 'nope', wallpaperTs: thNow + 120000 }, thNow + 120000);
       return th.sharedWallpaper === 'sage';
     })());
 
@@ -2634,10 +2634,10 @@ async function main() {
     th2.groupStatus && th2.groupStatus.text === 'Weekend hike on Sunday' &&
     th2.$('groupStatus').style.display === 'block');
   const th2Now = th2.Date.now();
-  th2.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: th2Now - 60000, disappear: 0, status: { text: 'Stale status', by: 'peer1', byName: 'PeerOne', at: th2Now - 60000, ts: th2Now - 60000 }, statusTs: th2.lastStatusTs - 60000 }, th2Now - 60000);
+  th2.applyMeta({ v: 1, name: 'X Group', logo: '', ts: th2Now - 60000, disappear: 0, status: { text: 'Stale status', by: 'peer1', byName: 'PeerOne', at: th2Now - 60000, ts: th2Now - 60000 }, statusTs: th2.lastStatusTs - 60000 }, th2Now - 60000);
   check('th8b a stale status meta does not overwrite the live status',
     th2.groupStatus.text === 'Weekend hike on Sunday');
-  th2.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: th2Now + 60000, disappear: 0, status: { text: 'New plan — beach day', by: 'peer1', byName: 'PeerOne', at: th2Now + 60000, ts: th2Now + 60000 }, statusTs: th2Now + 60000 }, th2Now + 60000);
+  th2.applyMeta({ v: 1, name: 'X Group', logo: '', ts: th2Now + 60000, disappear: 0, status: { text: 'New plan — beach day', by: 'peer1', byName: 'PeerOne', at: th2Now + 60000, ts: th2Now + 60000 }, statusTs: th2Now + 60000 }, th2Now + 60000);
   check('th8c a newer status from anyone is applied',
     th2.groupStatus.text === 'New plan — beach day' && th2.$('groupStatus').textContent.includes('New plan — beach day'));
   check('th8d the status line shows the author and age',
@@ -3017,7 +3017,7 @@ async function main() {
 
   /* (c) the one-time wipe: pre-reset messages hidden and purged, post-reset stay */
   const resetApp = loadApp({ seedLocalStorage: {
-    gc_meta_v1: JSON.stringify({ name: 'Global Chat', logo: '', ts: nowEx - 1800000, resetAt: nowEx - 1800000, resetTs: nowEx - 1800000 }),
+    gc_meta_v1: JSON.stringify({ name: 'X Group', logo: '', ts: nowEx - 1800000, resetAt: nowEx - 1800000, resetTs: nowEx - 1800000 }),
     gc_msgs_v1: JSON.stringify([
       { type: 'text', v: 1, id: 'ex-pre', fromId: 'peer1', name: 'PeerOne', ts: nowEx - 3600000, text: 'before the wipe' },
       { type: 'text', v: 1, id: 'ex-post', fromId: 'peer1', name: 'PeerOne', ts: nowEx - 600000, text: 'after the wipe' },
@@ -3046,12 +3046,12 @@ async function main() {
   const liveApp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const lctx = liveApp.ctx;
   lctx.addMessage({ type: 'text', v: 1, id: 'ex-live-pre', fromId: 'peer1', name: 'PeerOne', ts: nowEx - 3600000, text: 'before the live reset' });
-  lctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: nowEx, resetAt: nowEx, resetTs: nowEx }, nowEx);
+  lctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: nowEx, resetAt: nowEx, resetTs: nowEx }, nowEx);
   check('ex5 a reset arriving in the group meta wipes pre-reset messages live and posts the notice',
     !lctx.messages.find((m) => m.id === 'ex-live-pre') &&
     lctx.messages.some((m) => m.type === 'notice' && m.text.indexOf('Chat history was cleared') === 0));
   const cutoffAfter = lctx.roomResetAt;
-  lctx.applyMeta({ v: 1, name: 'Global Chat', logo: '', ts: nowEx + 60000, resetAt: nowEx - 2 * DAY, resetTs: nowEx + 60000 }, nowEx + 60000);
+  lctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: nowEx + 60000, resetAt: nowEx - 2 * DAY, resetTs: nowEx + 60000 }, nowEx + 60000);
   check('ex5b a stale reset (older cutoff, newer clock) never moves the cutoff backwards',
     lctx.roomResetAt === cutoffAfter);
 
@@ -3081,8 +3081,8 @@ async function main() {
     !!nip40 && nip40.ev.tags.some((t) => t[0] === 'expiration' && t[1] === String(Math.floor((nowEx + 30 * DAY) / 1000))));
   check('ex7b the message publish also records its Nostr event id for a later deletion request',
     typeof dlctx.nostrEventIds['ex-nip40'] === 'string' && dlctx.nostrEventIds['ex-nip40'].length === 64);
-  dlctx.nostrPublish('meta', { v: 1, name: 'Global Chat', logo: '', ts: nowEx });
-  const metaPub = dpool.published.find((p) => p.ev.kind === 1 && JSON.parse(p.ev.content).name === 'Global Chat');
+  dlctx.nostrPublish('meta', { v: 1, name: 'X Group', logo: '', ts: nowEx });
+  const metaPub = dpool.published.find((p) => p.ev.kind === 1 && JSON.parse(p.ev.content).name === 'X Group');
   check('ex7c a meta publish carries no expiration tag (the group meta never expires)',
     !!metaPub && !metaPub.ev.tags.some((t) => t[0] === 'expiration'));
   /* sendMessage stamps the 30-day expiry on the message itself */
@@ -3126,17 +3126,17 @@ async function main() {
   check('pwa-h3 favicon + apple-touch-icon links present, root paths',
     tag(/<link rel="icon" type="image\/png" sizes="32x32" href="\/icons\/favicon-32\.png">/) &&
     tag(/<link rel="apple-touch-icon" sizes="180x180" href="\/icons\/apple-touch-icon-180\.png">/));
-  check('pwa-h4 Apple web-app tags: capable yes, black-translucent bar, title Global Chat',
+  check('pwa-h4 Apple web-app tags: capable yes, black-translucent bar, title X Group',
     tag(/<meta name="apple-mobile-web-app-capable" content="yes">/) &&
     tag(/<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/) &&
-    tag(/<meta name="apple-mobile-web-app-title" content="Global Chat">/));
+    tag(/<meta name="apple-mobile-web-app-title" content="X Group">/));
   check('pwa-h5 OG tags present with the exact title/description and absolute JPG image URL',
     tag(/<meta property="og:type" content="website">/) &&
     tag(/<meta property="og:site_name" content="X">/) &&
     tag(/<meta property="og:title" content="X">/) &&
     tag(/<meta property="og:description" content="">/) &&
-    tag(/<meta property="og:url" content="https:\/\/global-chat\.is-a\.dev\/">/) &&
-    tag(/<meta property="og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/) &&
+    tag(/<meta property="og:url" content="https:\/\/x-group\.is-a\.dev\/">/) &&
+    tag(/<meta property="og:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/) &&
     tag(/<meta property="og:image:width" content="1200">/) &&
     tag(/<meta property="og:image:height" content="630">/) &&
     tag(/<meta property="og:image:type" content="image\/jpeg">/) &&
@@ -3145,13 +3145,13 @@ async function main() {
     tag(/<meta name="twitter:card" content="summary_large_image">/) &&
     tag(/<meta name="twitter:title" content="X">/) &&
     tag(/<meta name="twitter:description" content="">/) &&
-    tag(/<meta name="twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/));
+    tag(/<meta name="twitter:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/));
   check('pwa-h7 no og-image.png reference remains in index.html',
     !HTML.includes('og-image.png'));
   /* manifest file: parses, fields match the spec, every icon src exists */
   const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
   check('pwa-m1 manifest name/short_name/description/start_url/scope/display/orientation/colours',
-    manifest.name === 'Global Chat' && manifest.short_name === 'Global Chat' &&
+    manifest.name === 'X Group' && manifest.short_name === 'X' &&
     manifest.description === 'A public group chat — open it like an app, no account needed.' &&
     manifest.id === '/' && manifest.start_url === '/?source=pwa' && manifest.scope === '/' &&
     manifest.display === 'standalone' && manifest.orientation === 'portrait' &&
@@ -3194,7 +3194,7 @@ async function main() {
   /* service worker source: versioned cache, lifecycle, and the cache rules */
   const swSrc = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   check('pwa-s1 SW has a versioned cache name, skipWaiting + clients.claim, and deletes old caches on activate',
-    swSrc.includes("'global-chat-v9'") && swSrc.includes('skipWaiting') &&
+    swSrc.includes("'x-group-v9'") && swSrc.includes('skipWaiting') &&
     swSrc.includes('clients.claim') && swSrc.includes('caches.delete'));
   check('pwa-s2 SW passes non-GET and cross-origin requests through untouched (live chat data never cached)',
     /e\.request\.method !== 'GET'\) return;/.test(swSrc) &&
@@ -3209,6 +3209,28 @@ async function main() {
     [...swSrc.matchAll(/'(\/[^']*)'/g)].map((m) => m[1])
       .filter((p) => p !== '/' && p !== '/__gc_rooms__')   /* '/__gc_rooms__' is the SW's synthetic Cache-API key for the persisted push room list, not a file */
       .every((p) => { try { fs.statSync(new URL('..' + p, import.meta.url)); return true; } catch (e) { return false; } }));
+  /* Rename (9 Dec 2026): the app is "X Group". The old "Global Chat"
+     name must not appear in any user-visible string; the only
+     'Global Chat' left in index.html is the backwards-compatible
+     chat-backup import check (old backups still import). */
+  check('rename-a document title is "X Group — One Room, Everyone Welcome"',
+    tag(/<title>X Group — One Room, Everyone Welcome<\/title>/));
+  check('rename-b install banner and sheet say "Install X Group"',
+    HTML.includes('<b>Install X Group</b>') && HTML.includes('aria-label="Install X Group"') &&
+    HTML.includes('<h2 id="installSheetTitle">Install X Group</h2>'));
+  check('rename-c manifest name/short_name are "X Group"/"X"',
+    manifest.name === 'X Group' && manifest.short_name === 'X');
+  check('rename-d About is composed as "X Group — build v9."',
+    tag(/ab\.textContent='X Group — build '\+APP_BUILD\+'\.'/) && tag(/var APP_BUILD='v9';/));
+  check('rename-e exactly one "Global Chat" remains in index.html: the old-backup import compat',
+    HTML.split('Global Chat').length === 2 && HTML.includes("parsed.app!=='Global Chat'"));
+  check('rename-f SW cache is the new "x-group-v9" name',
+    swSrc.includes("'x-group-v9'") && !swSrc.includes("'global-chat-v9'"));
+  check('rename-g Settings identity warning is the one line, and the move text is honest (no "same name, code and chats")',
+    HTML.includes('Never share this file — anyone with it can send messages as you.') &&
+    HTML.includes('back up each chat separately') &&
+    !HTML.includes('same name, code and chats') &&
+    !HTML.includes('There is no cloud backup: if you lose this file'));
   /* install-button behaviour, live in the stub DOM — the button is
      ALWAYS visible unless the app is already installed (1 Dec 2026:
      the old design hid it until beforeinstallprompt fired, which
@@ -3296,7 +3318,7 @@ async function main() {
   andApp.ctx.$('installSheetCopyBtn').click();
   await andApp.flush();
   check('pwa-b17 the sheet Copy link button copies the link and shows the copied toast',
-    andApp.clipboardCalls.length === 1 && andApp.clipboardCalls[0] === 'https://global-chat.is-a.dev/' &&
+    andApp.clipboardCalls.length === 1 && andApp.clipboardCalls[0] === 'https://x-group.is-a.dev/' &&
     andApp.ctx.$('toast').style.display !== 'none' && andApp.ctx.$('toast').textContent.includes('Link copied'));
   /* navigator.install() (Web Install API, desktop progressive
      enhancement) is tried first when present */
@@ -3313,29 +3335,29 @@ async function main() {
     navSaApp.ctx.$('installAppBtn').style.display === 'none');
 
   /* ---------- custom domain: root paths + group name "X" (1 Dec 2026) ----
-     The is-a.dev PR merged, so the site serves at https://global-chat.is-a.dev/
+     The is-a.dev PR merged, so the site serves at https://x-group.is-a.dev/
      (root): every /global-chat/ path became a root path, the SW cache bumped
      to global-chat-v3, and the preview/share name is the GROUP name "X"
-     while the app itself stays "Global Chat". There is no <link
+     while the app itself stays "X Group". There is no <link
      rel="canonical"> in index.html, so there was no canonical tag to convert
      — the og:url tag is the canonical share URL. */
   const manifestSrc = fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8');
   check('dom1 manifest start_url/scope/id are root paths',
     manifest.id === '/' && manifest.start_url === '/?source=pwa' && manifest.scope === '/');
-  check('dom2 og:url/og:image/twitter:image point at https://global-chat.is-a.dev/ with no /global-chat/ in them',
-    tag(/<meta property="og:url" content="https:\/\/global-chat\.is-a\.dev\/">/) &&
-    tag(/<meta property="og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/) &&
-    tag(/<meta name="twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/));
-  check('dom3 service worker cache name is global-chat-v9 (and v8 is gone)',
-    swSrc.includes("'global-chat-v9'") && !swSrc.includes("'global-chat-v8'"));
+  check('dom2 og:url/og:image/twitter:image point at https://x-group.is-a.dev/ with no /global-chat/ in them',
+    tag(/<meta property="og:url" content="https:\/\/x-group\.is-a\.dev\/">/) &&
+    tag(/<meta property="og:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/) &&
+    tag(/<meta name="twitter:image" content="https:\/\/x-group\.is-a\.dev\/og-image\.jpg">/));
+  check('dom3 service worker cache name is x-group-v9 (and global-chat-v9 is gone)',
+    swSrc.includes("'x-group-v9'") && !swSrc.includes("'global-chat-v9'"));
   check('dom4 no /global-chat/ path reference remains in index.html, manifest.webmanifest or sw.js',
     !HTML.includes('/global-chat/') && !manifestSrc.includes('/global-chat/') && !swSrc.includes('/global-chat/'));
-  check('dom5 og:title and og:site_name are the group name "X"; the app itself stays "Global Chat"',
+  check('dom5 og:title and og:site_name are the group name "X"; the app itself stays "X Group"',
     tag(/<meta property="og:site_name" content="X">/) &&
     tag(/<meta property="og:title" content="X">/) &&
     tag(/<meta property="og:description" content="">/) &&
-    tag(/<title>Global Chat — One Room, Everyone Welcome<\/title>/) &&
-    manifest.name === 'Global Chat' && manifest.short_name === 'Global Chat');
+    tag(/<title>X Group — One Room, Everyone Welcome<\/title>/) &&
+    manifest.name === 'X Group' && manifest.short_name === 'X');
   /* the share payload title follows the LIVE group name, not document.title */
   const domShareX = loadApp({ withWindowEvents: true, share: 'ok' });
   domShareX.ctx.applyMeta({ v: 1, name: 'X', logo: '', ts: domShareX.ctx.Date.now(), disappear: 0 }, domShareX.ctx.Date.now());
@@ -3352,15 +3374,15 @@ async function main() {
   const domShareDefault = loadApp({ withWindowEvents: true, share: 'ok' });
   domShareDefault.ctx.$('shareHeaderBtn').click();
   await domShareDefault.flush();
-  check('dom6c share title follows the default live name too ("Global Chat" before any meta arrives)',
-    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].title === 'Global Chat');
+  check('dom6c share title follows the default live name too ("X Group" before any meta arrives)',
+    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].title === 'X Group');
   /* the share TEXT is just the live group name too, same rule as the title */
   check('dom6d share text is just the live group name: meta name "X" → text "X"',
     domShareX.shareCalls.length === 1 && domShareX.shareCalls[0].text === 'X');
   check('dom6e share text follows a later rename (not hardcoded to "X")',
     domShareRenamed.shareCalls.length === 1 && domShareRenamed.shareCalls[0].text === 'Renamed Group');
-  check('dom6f share text falls back to "Global Chat" before any meta arrives',
-    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].text === 'Global Chat');
+  check('dom6f share text falls back to "X Group" before any meta arrives',
+    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].text === 'X Group');
   /* the invite modal's share text is just the group name + the link */
   domShareX.ctx.openInvite();
   check('dom6g invite modal share text is the group name + the link: meta name "X"',
@@ -3369,8 +3391,8 @@ async function main() {
   check('dom6h invite modal share text follows a later rename',
     domShareRenamed.ctx.$('shareText').textContent === 'Renamed Group\n' + domShareRenamed.ctx.inviteUrl());
   domShareDefault.ctx.openInvite();
-  check('dom6i invite modal share text falls back to "Global Chat" before any meta arrives',
-    domShareDefault.ctx.$('shareText').textContent === 'Global Chat\n' + domShareDefault.ctx.inviteUrl());
+  check('dom6i invite modal share text falls back to "X Group" before any meta arrives',
+    domShareDefault.ctx.$('shareText').textContent === 'X Group\n' + domShareDefault.ctx.inviteUrl());
 
   // ------------------------------------------------ Share button (header) — 1 Dec 2026
   // The header's Share button is the ONE visible share action: the old
@@ -3392,8 +3414,8 @@ async function main() {
   await shareOkApp.flush();
   check('sh5 share sheet available: navigator.share called once with title/text/url, no clipboard, no toast',
     shareOkApp.shareCalls.length === 1 &&
-    shareOkApp.shareCalls[0].url === 'https://global-chat.is-a.dev/' &&
-    shareOkApp.shareCalls[0].text === 'Global Chat' &&
+    shareOkApp.shareCalls[0].url === 'https://x-group.is-a.dev/' &&
+    shareOkApp.shareCalls[0].text === 'X Group' &&
     shareOkApp.clipboardCalls.length === 0 && shareOkCtx.$('toast').style.display !== 'block');
   const shareAbortApp = loadApp({ withWindowEvents: true, share: 'abort' });
   shareAbortApp.ctx.$('shareHeaderBtn').click();
@@ -3406,7 +3428,7 @@ async function main() {
   await shareErrApp.flush();
   check('sh7 share fails for another reason: falls through to copy-link + "Link copied" toast',
     shareErrApp.shareCalls.length === 1 && shareErrApp.clipboardCalls.length === 1 &&
-    shareErrApp.clipboardCalls[0] === 'https://global-chat.is-a.dev/' &&
+    shareErrApp.clipboardCalls[0] === 'https://x-group.is-a.dev/' &&
     shareErrApp.ctx.$('toast').textContent.includes('Link copied'));
   const noShareApp = loadApp({ withWindowEvents: true });
   noShareApp.ctx.$('shareHeaderBtn').click();
@@ -3418,10 +3440,10 @@ async function main() {
   copyFailApp.ctx.$('shareHeaderBtn').click();
   await copyFailApp.flush();
   check('sh9 copying fails too: toast shows the link itself and the invite modal opens with a selectable input',
-    copyFailApp.ctx.$('toast').textContent.includes('Copy this link: https://global-chat.is-a.dev/') &&
+    copyFailApp.ctx.$('toast').textContent.includes('Copy this link: https://x-group.is-a.dev/') &&
     copyFailApp.ctx.$('inviteModalBg').classList.contains('open') &&
     copyFailApp.ctx.$('shareFallbackInput').style.display !== 'none' &&
-    copyFailApp.ctx.$('shareFallbackInput').value === 'https://global-chat.is-a.dev/');
+    copyFailApp.ctx.$('shareFallbackInput').value === 'https://x-group.is-a.dev/');
   /* the modal's own Share… button uses the same shareChatLink flow */
   const modalShareApp = loadApp({ withWindowEvents: true, share: 'ok' });
   modalShareApp.ctx.$('shareBtn').click();

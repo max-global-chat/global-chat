@@ -423,6 +423,54 @@ async function giveBobAliceKeys(alice, bob) {
     await settle(bob);
     return decryptedCopies(roomHist(bob, dmId), mid2, 'second backstop, entry-time resend').length === 1;
   });
+  await tcheck('dmo1k a re-sent dm-pending message flips the tick to confirmed (double tick) once the re-send is acknowledged', async () => {
+    // Third pending message — this time the transports are DOWN at
+    // send time, so the original send never confirms: the bubble
+    // stays on a single tick (parked in the outbox, no failure).
+    // Without the tick fix the re-send below dropped the pending id
+    // but never flipped the tick, so the sender kept seeing a
+    // single tick (or a stale "Try again") forever even though the
+    // peer received the message.
+    // NOTE: the transports stay down across the re-entry, so the
+    // entry re-send also fails and only the 30s dm-pending timer
+    // re-send (after the transports return) can confirm it — that
+    // is the path under test. Restoring the transports before the
+    // room switch would let the switch's flushOutbox send it via
+    // dlvSend instead, which already flips the tick.
+    alice.app.tick(4 * 60 * 1000);
+    await alice.app.flush();
+    alice.ctx.client.connected = false;
+    alice.ctx.nostrPool = null;
+    const mid3 = await sendDm(alice, 'third backstop, tick must flip');
+    await alice.app.flush();
+    await settle(alice);
+    const echo3 = alice.ctx.messages.find((x) => x && x.id === mid3);
+    if (!echo3 || echo3.pending !== true) return false; // still single-tick before the re-send
+    if (!alice.ctx.dmPendingIds(dmId).includes(mid3)) return false;
+    alice.ctx.switchGroup(TOPIC);
+    await alice.app.flush();
+    alice.ctx.switchDM(bob.pub); // entry re-send cannot fire yet: the
+    await alice.app.flush();     // room change cleared the member set
+    await settle(alice);
+    if (alice.ctx.dmPendingIds(dmId).includes(mid3) !== true) return false; // nothing re-sent yet
+    // Bob's bundle arrives the way backfill-on-open would deliver
+    // it — the DM-peer branch attempts the re-send, which fails
+    // while the transports are still down, so the backstop stays.
+    const bobBundleEv = relay.events.find((ev) => evChan(ev) === 'keybundle' && ev.pubkey === bob.pub);
+    await alice.ctx.E2EE.ingressKeyBundle(bobBundleEv, 'mqtt');
+    await alice.app.flush();
+    await settle(alice);
+    if (alice.ctx.dmPendingIds(dmId).includes(mid3) !== true) return false; // failed re-send keeps the backstop
+    // Transports return; the 30s dm-pending timer re-sends (bundle known).
+    alice.ctx.client.connected = true;
+    alice.ctx.nostrPool = {};
+    alice.app.tick(31000);
+    await alice.app.flush();
+    await settle(alice);
+    const echo3b = alice.ctx.messages.find((x) => x && x.id === mid3);
+    const copies3 = relay.events.filter((ev) => evChan(ev) === 'messages' && ev.pubkey === alice.pub && evObj(ev) && evObj(ev).id === mid3).length;
+    return copies3 === 1 && !alice.ctx.dmPendingIds(dmId).includes(mid3) && echo3b && echo3b.pending === false && echo3b.sendFailed !== true;
+  });
 }
 
 // ===================================================================

@@ -263,7 +263,7 @@ async function main() {
   check('r11 leaving a group returns to the default room and forgets it',
     gctx.leaveGroup(newId) === true && gctx.currentGroupId === 'max-global-chat-v1' && !gctx.readGroups().some((g) => g.id === newId));
   check('r12 joinGroupById rejects a bad id', gctx.joinGroupById('not a valid id!!') === false);
-  check('r13 invite links carry the group id', gctx.inviteLinkFor('gc-abc123').includes('#g=gc-abc123') && !gctx.inviteLinkFor('max-global-chat-v1').includes('#g='));
+  check('r13 invite links carry the group id — every group, including X, has its own distinct #g= link', gctx.inviteLinkFor('gc-abc123').includes('#g=gc-abc123') && gctx.inviteLinkFor('max-global-chat-v1').includes('#g=max-global-chat-v1') && gctx.inviteLinkFor('gc-abc123') !== gctx.inviteLinkFor('max-global-chat-v1'));
 
   // Invite-link boot.
   const invApp = loadApp({ locationHash: '#g=gc-invite1234' });

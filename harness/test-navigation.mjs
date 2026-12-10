@@ -486,6 +486,14 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
       ctx.$('settingsInviteBtn').click();
       return ctx.$('toast').textContent === 'Invite link copied';
     })());
+  check('hr5f Settings > Invite friends shares the CURRENT group, not always X: after creating a new group, its link is the new group\'s own #g= link',
+    (() => {
+      var newId = ctx.createGroup('TestGroup');
+      ctx.renderSettings();
+      return !!newId && newId !== 'max-global-chat-v1' &&
+        ctx.$('settingsInviteLink').textContent === ctx.inviteLinkFor(newId) &&
+        ctx.$('settingsInviteLink').textContent !== ctx.inviteLinkFor('max-global-chat-v1');
+    })());
   check('hr5e the sections are all still present (Help removed by the declutter)',
     (() => {
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

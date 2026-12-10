@@ -1241,15 +1241,6 @@
       </div>
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
-      <label>Permissions — ask the browser for what the app needs</label>
-      <div class="row" style="align-items:center; justify-content:space-between;">
-        <span class="small" style="margin:0; flex:1 1 auto;" id="permNotifState">Notifications: not turned on yet</span>
-        <button class="btn ghost" id="permNotifBtn" type="button">Allow notifications</button>
-      </div>
-      <div class="row" style="align-items:center; justify-content:space-between;">
-        <span class="small" style="margin:0; flex:1 1 auto;" id="permLocState">Location: used only when you share your location in a chat</span>
-        <button class="btn ghost" id="permLocBtn" type="button">Allow location</button>
-      </div>
       <label>Mute this chat — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Muted chats never notify you, but their messages still arrive normally</span>
@@ -1780,6 +1771,17 @@
         <div class="settings-row">
           <span class="settings-row-text">Message notifications<small id="settingsNotifNote"></small></span>
           <button id="settingsNotifBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="true">On</button>
+        </div>
+      </div>
+      <div class="settings-sec">
+        <div class="settings-label">Permissions — ask the browser for what the app needs</div>
+        <div class="settings-row">
+          <span class="settings-row-text"><small id="permNotifState">Notifications: not turned on yet</small></span>
+          <button class="btn ghost" id="permNotifBtn" type="button">Allow notifications</button>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row-text"><small id="permLocState">Location: used only when you share your location in a chat</small></span>
+          <button class="btn ghost" id="permLocBtn" type="button">Allow location</button>
         </div>
       </div>
       <div class="settings-sec">
@@ -16228,7 +16230,6 @@ function openMeta(page){
   renderAddPeople();       /* invite link + invite a seen member by DM */
   renderE2EESection();   /* encryption state line only */
   renderNotifSection();   /* per-device notifications toggle + permission state */
-  renderPermSection();    /* Permissions section: notifications + location */
   renderMemberList();      /* lazy member directory + search (multi-group) */
   renderGroupCapNote();    /* 5,000-member cap: live count / Full / Almost full */
   renderHeader();
@@ -16838,6 +16839,7 @@ function renderSettings(){
       : perm==='unsupported' ? 'Notifications are not supported in this browser.'
       : (notifPrefs.enabled ? 'On for this device' : 'Off for this device');
   }
+  renderPermSection();   /* Permissions section lives in Settings, not Group info */
   var dark=document.documentElement.getAttribute('data-theme')==='dark';
   var db=$('settingsDarkBtn');
   if(db){ db.textContent=dark?'On':'Off'; db.setAttribute('aria-pressed', dark?'true':'false'); }

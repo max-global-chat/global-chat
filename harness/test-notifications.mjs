@@ -926,6 +926,14 @@ async function fireSW(sw, type, ev) {
   check('n8b Allow location asks the browser (one-shot read, sends no message) and shows allowed', t.ctx.localStorage.getItem('gc_loc_perm') === 'granted' && String(t.ctx.$('permLocState').textContent || '').includes('allowed') && !t.ctx.messages.some((x) => x.type === 'location'));
 }
 {
+  const t = makeApp();
+  // Opening Settings renders the Permissions section (it lives in
+  // Settings, not Group info — a live check found it missing from
+  // Settings because it had been placed in Group info).
+  t.ctx.renderSettings();
+  check('n8d opening Settings renders the Permissions section (state label filled in)', String(t.ctx.$('permNotifState').textContent || '').length > 0 && !!t.ctx.$('permNotifBtn') && !!t.ctx.$('permLocBtn'));
+}
+{
   const t = makeApp({ permission: 'default' });
   const requestedBefore = FakeNotification.requested;
   t.ctx.renderPermSection();

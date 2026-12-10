@@ -1712,6 +1712,12 @@ async function main() {
   check('j6 booting with a malformed #g= link lands on home, not a phantom group',
     badBoot.ctx.currentGroupId === 'max-global-chat-v1' && badBoot.ctx.currentView === 'home' &&
     !badBoot.ctx.groups.some((g) => g.id === 'not-a-real-link'));
+  check('j7 the default group X has an explicit #g= link too (not the bare homepage), and it parses back to X',
+    jctx.extractGroupId('https://global-chat.is-a.dev/#g=max-global-chat-v1') === 'max-global-chat-v1' &&
+    jctx.extractGroupId('https://global-chat.is-a.dev/#g=gc-abcdefghij') === 'gc-abcdefghij');
+  const xBoot = loadApp({ locationHash: '#g=max-global-chat-v1' });
+  check('j8 booting with the explicit #g= link for X lands in group X',
+    xBoot.ctx.currentGroupId === 'max-global-chat-v1');
 
   // ------------------------------------------------ flag in chat
   const fApp = loadApp();

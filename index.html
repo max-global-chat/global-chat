@@ -3461,9 +3461,19 @@ $('phantomRemoveBtn').addEventListener('click', function(){
 /* Invite link for a group. The default room shares as the plain
    site URL (today's behaviour); other groups carry #g=<id>. */
 function inviteLinkFor(id){
+  /* Every group gets a visibly distinct link, including the default
+     group X: its link used to be the bare homepage, so it looked
+     identical to the site link (and Settings > Invite friends always
+     shares X) — a new group's link was the only one with #g=. Now
+     X's link is base + '#g=max-global-chat-v1', so no two groups
+     share a link. The link carries ONLY the room id — never the
+     sharer's pubkey, code or name — and a new visitor gets a fresh
+     identity on their own device. The #g= fragment is client-side
+     only, so the share preview (og tags on the base URL) is
+     unaffected, and the plain homepage still opens into X. */
   var base='';
   try{ base=location.origin + location.pathname; }catch(e){ base='https://x-group.is-a.dev/'; }
-  if(!id || id===DEFAULT_GROUP_ID) return base;
+  if(!id) return base;
   return base + '#g=' + encodeURIComponent(id);
 }
 function groupIdFromHash(){

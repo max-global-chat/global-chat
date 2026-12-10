@@ -3385,7 +3385,7 @@ async function main() {
   andApp.ctx.$('installSheetCopyBtn').click();
   await andApp.flush();
   check('pwa-b17 the sheet Copy link button copies the link and shows the copied toast',
-    andApp.clipboardCalls.length === 1 && andApp.clipboardCalls[0] === 'https://x-group.is-a.dev/' &&
+    andApp.clipboardCalls.length === 1 && andApp.clipboardCalls[0] === 'https://x-group.is-a.dev/#g=max-global-chat-v1' &&
     andApp.ctx.$('toast').style.display !== 'none' && andApp.ctx.$('toast').textContent.includes('Link copied'));
   /* navigator.install() (Web Install API, desktop progressive
      enhancement) is tried first when present */
@@ -3481,7 +3481,7 @@ async function main() {
   await shareOkApp.flush();
   check('sh5 share sheet available: navigator.share called once with title/text/url, no clipboard, no toast',
     shareOkApp.shareCalls.length === 1 &&
-    shareOkApp.shareCalls[0].url === 'https://x-group.is-a.dev/' &&
+    shareOkApp.shareCalls[0].url === 'https://x-group.is-a.dev/#g=max-global-chat-v1' &&
     shareOkApp.shareCalls[0].text === 'X Group' &&
     shareOkApp.clipboardCalls.length === 0 && shareOkCtx.$('toast').style.display !== 'block');
   const shareAbortApp = loadApp({ withWindowEvents: true, share: 'abort' });
@@ -3495,7 +3495,7 @@ async function main() {
   await shareErrApp.flush();
   check('sh7 share fails for another reason: falls through to copy-link + "Link copied" toast',
     shareErrApp.shareCalls.length === 1 && shareErrApp.clipboardCalls.length === 1 &&
-    shareErrApp.clipboardCalls[0] === 'https://x-group.is-a.dev/' &&
+    shareErrApp.clipboardCalls[0] === 'https://x-group.is-a.dev/#g=max-global-chat-v1' &&
     shareErrApp.ctx.$('toast').textContent.includes('Link copied'));
   const noShareApp = loadApp({ withWindowEvents: true });
   noShareApp.ctx.$('shareHeaderBtn').click();
@@ -3507,10 +3507,10 @@ async function main() {
   copyFailApp.ctx.$('shareHeaderBtn').click();
   await copyFailApp.flush();
   check('sh9 copying fails too: toast shows the link itself and the invite modal opens with a selectable input',
-    copyFailApp.ctx.$('toast').textContent.includes('Copy this link: https://x-group.is-a.dev/') &&
+    copyFailApp.ctx.$('toast').textContent.includes('Copy this link: https://x-group.is-a.dev/#g=max-global-chat-v1') &&
     copyFailApp.ctx.$('inviteModalBg').classList.contains('open') &&
     copyFailApp.ctx.$('shareFallbackInput').style.display !== 'none' &&
-    copyFailApp.ctx.$('shareFallbackInput').value === 'https://x-group.is-a.dev/');
+    copyFailApp.ctx.$('shareFallbackInput').value === 'https://x-group.is-a.dev/#g=max-global-chat-v1');
   /* the modal's own Share… button uses the same shareChatLink flow */
   const modalShareApp = loadApp({ withWindowEvents: true, share: 'ok' });
   modalShareApp.ctx.$('shareBtn').click();

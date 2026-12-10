@@ -16818,16 +16818,21 @@ function renderSettingsSwatches(){
   });
   row('settingsAccentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'setAccent');
 }
-/* The main group (X) invite, for Settings → Invite friends: the
-   group's live name from the registry, falling back to "X", and the
-   group's link (the root URL — the main group has no #g= suffix). */
+/* Settings → Invite friends shares the CURRENT group's invite — the
+   group the user is in (or last opened) — not always the main group
+   X. It used to always share X's link, so inviting friends from a
+   new group shared X's link, picture and name instead of the new
+   group's. The name comes from the registry, falling back to the
+   current room's name, then "X". */
 function mainGroupInvite(){
+  var id=(typeof currentGroupId==='string' && currentGroupId) ? currentGroupId : DEFAULT_GROUP_ID;
   var gname='X';
   try{
-    var gg=(typeof groups!=='undefined' && groups) ? groups.filter(function(g){ return g.id===DEFAULT_GROUP_ID; })[0] : null;
+    var gg=(typeof groups!=='undefined' && groups) ? groups.filter(function(g){ return g.id===id; })[0] : null;
     if(gg && gg.name) gname=gg.name;
+    else if(typeof groupName==='string' && groupName.trim()) gname=groupName.trim().slice(0,40);
   }catch(e){}
-  return {name:gname, url:inviteLinkFor(DEFAULT_GROUP_ID)};
+  return {name:gname, url:inviteLinkFor(id)};
 }
 function renderSettings(){
   var av=$('settingsAvatar');

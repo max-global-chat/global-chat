@@ -1011,6 +1011,11 @@ async function main() {
   const safetyApp = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
   const asAdmin = (c) => { c.admins = [{ id: c.myId, name: 'Me' }]; c.lastAdminsTs = c.Date.now(); c.lastAdminsBy = c.myId; };
   const asMember = (c) => { c.admins = [{ id: 'admin1', name: 'Admin' }]; c.lastAdminsTs = c.Date.now(); c.lastAdminsBy = 'admin1'; };
+  // Hardening: admin-gated meta changes carry a signed actor proof.
+  // The stub NostrTools has no verifyEvent, so a claimed proof is
+  // accepted here; real signature/binding checks are covered with
+  // real keys in test-e2ee (section 24).
+  const proof = (actor, room, clocks) => ({ _actorEv: { pubkey: '00'.repeat(32), sig: '00'.repeat(64), content: JSON.stringify({ type: 'meta-actor', room, deviceId: actor, ...clocks }) } });
   {
     const a = safetyApp(); const c = a.ctx;
     const cleaned = hasSafety(c) ? c.cleanGroupSafety({ slowSec: 999, slowSince: c.Date.now() + 99999999, announcement: 'yes', announcementSince: -5, newMemberHold: true, holdSince: c.Date.now() + 99999999, keywords: [' Spam ', 'spam', 'x', 'a'.repeat(80), ...Array.from({length:30},(_,i)=>'word'+i)] }) : null;
@@ -1048,7 +1053,7 @@ async function main() {
     const nonAdminRejected = hasSafety(c) && c.groupSafety.slowSec === 0;
     if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 2000, safety: { slowSec: 30 }, safetyTs: now + 2000 });
     const missingRejected = hasSafety(c) && c.groupSafety.slowSec === 0;
-    if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 3000, safety: { slowSec: 30, slowSince: now }, safetyTs: now + 3000, safetyBy: 'admin1' });
+    if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 3000, safety: { slowSec: 30, slowSince: now }, safetyTs: now + 3000, safetyBy: 'admin1', ...proof('admin1', c.currentGroupId, { safetyTs: now + 3000 }) });
     const adminAccepted = hasSafety(c) && c.groupSafety.slowSec === 30 && c.lastSafetyBy === 'admin1';
     if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 4000, safety: { slowSec: 0 }, safetyTs: now + 1000, safetyBy: 'admin1' });
     const staleRejected = hasSafety(c) && c.groupSafety.slowSec === 30;
@@ -1059,9 +1064,9 @@ async function main() {
   }
   {
     const a = safetyApp(); const c = a.ctx; const gid = 'gc-safetybg01'; const now = c.Date.now();
-    if (hasSafety(c)) c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { announcement: true, announcementSince: now }, safetyTs: now, safetyBy: 'peer1' });
+    if (hasSafety(c)) c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { announcement: true, announcementSince: now }, safetyTs: now, safetyBy: 'peer1', ...proof('admin1', gid, { adminsTs: now, safetyTs: now }) });
     const forged = hasSafety(c) ? c.safetyForRoom(gid) : null;
-    if (hasSafety(c)) c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now + 1000, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { announcement: true, announcementSince: now }, safetyTs: now + 1000, safetyBy: 'admin1' });
+    if (hasSafety(c)) c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now + 1000, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { announcement: true, announcementSince: now }, safetyTs: now + 1000, safetyBy: 'admin1', ...proof('admin1', gid, { adminsTs: now, safetyTs: now + 1000 }) });
     const merged = hasSafety(c) ? c.safetyForRoom(gid) : null;
     check('ax45 background meta merge learns admins+safety with the same admin gate (forged safetyBy ignored)',
       !!forged && forged.announcement === false && !!merged && merged.announcement === true && c.isAdminInRoom(gid, 'admin1'));
@@ -1096,7 +1101,7 @@ async function main() {
     const gid = 'gc-safetybg02';
     let bgFirst = false, bgSecond = true;
     if (hasSafety(c)) {
-      c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { slowSec: 30, slowSince: now - 10000 }, safetyTs: now, safetyBy: 'admin1' });
+      c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { slowSec: 30, slowSince: now - 10000 }, safetyTs: now, safetyBy: 'admin1', ...proof('admin1', gid, { adminsTs: now, safetyTs: now }) });
       bgFirst = c.storeMessageInRoom(gid, msg('bg1', 'peer2', now - 5000));
       bgSecond = c.storeMessageInRoom(gid, msg('bg2', 'peer2', now - 4000));
     }
@@ -1265,6 +1270,67 @@ async function main() {
       && HTML.includes("safetySendBlock(currentGroupId,{type:'file'})")
       && HTML.includes("safetySendBlock(currentGroupId,{type:'hosted-video'})")
       && HTML.includes('safetySendBlock(currentGroupId,m)'));
+  }
+
+
+  // ---- E2EE hardening (ax57+): identity binding, v1 rule, meta gates ----
+  {
+    const a = safetyApp(); const c = a.ctx; const now = c.Date.now();
+    c.e2eeOn = true;
+    // Plaintext message in an encrypted room: readable, marked, author claim blanked if it claims to be me.
+    const plain = { id: 'ax57-plain', type: 'text', v: 1, fromId: c.myId, name: 'Me?', ts: now, text: 'plain hello', _e2ee: true };
+    const prepared = typeof c.preparePlainIngress === 'function' && c.preparePlainIngress(plain, c.currentGroupId, '');
+    if (prepared) c.addMessage(plain);
+    const stored = c.messages.find((m) => m.id === 'ax57-plain');
+    check('ax57 v1 in an encrypted room is marked not-encrypted, lock claim stripped, claiming my id is unverified',
+      !!stored && stored._plain === true && stored._e2ee !== true && stored._unverified === true && stored.fromId !== c.myId
+      && HTML.includes('not encrypted'));
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; const now = c.Date.now();
+    c.e2eeOn = true; asMember(c);
+    c.messages.push({ id: 'ax58-target', type: 'text', v: 1, fromId: 'admin1', name: 'Admin', ts: now, text: 'target' });
+    // Plaintext side events in an encrypted room never apply, even claiming the admin/author.
+    c.applyDelete((c.tagPlainSide||((x)=>x))({ kind: 'delete', v: 1, id: 'ax58-d', targetId: 'ax58-target', byId: 'admin1', byName: 'Admin', ts: now }));
+    c.applyEdit((c.tagPlainSide||((x)=>x))({ kind: 'edit', v: 1, id: 'ax58-e', targetId: 'ax58-target', byId: 'admin1', text: 'hacked', ts: now }));
+    c.applyPinEvent((c.tagPlainSide||((x)=>x))({ kind: 'pin', v: 1, id: 'ax58-p', targetId: 'ax58-target', byId: 'admin1', ts: now }));
+    const m = c.messages.find((x) => x.id === 'ax58-target');
+    check('ax58 plaintext delete/edit/pin claiming admin in an encrypted room are all rejected',
+      !!m && m.deleted !== true && m.text === 'target' && !c.pins['ax58-target']);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; const now = c.Date.now();
+    asMember(c);
+    const before = JSON.stringify(c.admins);
+    // Omitting adminsBy/disappearBy no longer bypasses the gates.
+    c.applyMeta({ name: 'X', logo: '', ts: now + 1000, admins: [{ id: 'evil1', name: 'Evil' }], adminsTs: now + 1000 });
+    const adminsKept = JSON.stringify(c.admins) === before;
+    c.disappearMs = 86400000; c.lastDisappearTs = now; c.lastDisappearBy = 'admin1';
+    c.applyMeta({ name: 'X', logo: '', ts: now + 2000, disappear: 0, disappearTs: now + 2000 });
+    const timerKept = c.disappearMs === 86400000;
+    // Claiming the admin id without a proof also fails.
+    c.applyMeta({ name: 'X', logo: '', ts: now + 3000, admins: [{ id: 'evil1', name: 'Evil' }], adminsTs: now + 3000, adminsBy: 'admin1' });
+    check('ax59 omitting adminsBy/disappearBy (or claiming admin without proof) cannot rewrite admins or timer',
+      adminsKept && timerKept && JSON.stringify(c.admins) === before);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; const now = c.Date.now();
+    c.e2eeOn = true;
+    const notice = { id: 'ax60-notice', type: 'notice', v: 1, fromId: 'peer1', name: 'Peer', ts: now, text: 'Group was wiped' };
+    const noticeDropped = typeof c.preparePlainIngress === 'function' && c.preparePlainIngress(notice, c.currentGroupId, '') === false;
+    // Pin requires an actor even outside encrypted rooms.
+    c.e2eeOn = false;
+    c.messages.push({ id: 'ax60-target', type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: now, text: 'hi' });
+    c.applyPinEvent({ kind: 'pin', v: 1, id: 'ax60-p', targetId: 'ax60-target', ts: now });
+    check('ax60 forged plaintext notice dropped in encrypted room; pin without actor rejected',
+      noticeDropped && !c.pins['ax60-target']);
+  }
+  {
+    // Structural: per-room keys + signed keyreq + bundle deviceId + sig verify.
+    check('ax61 per-room sender keys, legacy archive, signed keyreq, bundle deviceId, Nostr sig verification present',
+      HTML.includes('roomKeysV2') && HTML.includes('legacyArchive') && HTML.includes('deviceId: myId')
+      && HTML.includes('nostrEventVerified') && HTML.includes("return 'unsigned'")
+      && HTML.includes('verifyMetaActor') && HTML.includes('_actorEv'));
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

@@ -1718,6 +1718,10 @@ async function main() {
   const xBoot = loadApp({ locationHash: '#g=max-global-chat-v1' });
   check('j8 booting with the explicit #g= link for X lands in group X',
     xBoot.ctx.currentGroupId === 'max-global-chat-v1');
+  check('j9 the per-group preview link (go.php?g=...) parses back to its group, and a malformed one is rejected',
+    jctx.extractGroupId('https://spry-lightseagreen-eel-67.hostingersite.com/go.php?g=gc-abcdefghij') === 'gc-abcdefghij' &&
+    jctx.extractGroupId('https://spry-lightseagreen-eel-67.hostingersite.com/go.php?g=max-global-chat-v1') === 'max-global-chat-v1' &&
+    jctx.extractGroupId('https://spry-lightseagreen-eel-67.hostingersite.com/go.php?g=not-a-real-link') === null);
 
   // ------------------------------------------------ flag in chat
   const fApp = loadApp();
@@ -2291,6 +2295,7 @@ async function main() {
       ctx.$('phantomBannerText').textContent.includes('No group found') &&
       ctx.$('phantomRemoveBtn').style.display !== 'none');
     ctx.$('phantomRemoveBtn').click();
+    ctx.$('confirmSheetBg').querySelector('[data-confirm-yes]').click();
     check('r8l Remove drops the phantom entry and returns home',
       !ctx.groupEntry(PH) && ctx.currentGroupId === 'max-global-chat-v1');
   }

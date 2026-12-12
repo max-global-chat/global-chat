@@ -10,7 +10,24 @@
 // change — carried its stale local name/logo and every client
 // accepted it, wiping a logo set minutes earlier room-wide.
 // Run with: node test-meta-clocks.mjs
-import { loadApp } from './harness.mjs';
+import { loadApp as loadAppRaw } from './harness.mjs';
+/* Phase 1: no default group — open a real group (Alpha); map old
+   un-suffixed room seed keys to its suffixed keys. */
+function loadApp(opts = {}) {
+  const seed = { ...(opts.seedLocalStorage || {}) };
+  for (const base of ['gc_msgs_v1','gc_meta_v1','gc_draft_v1','gc_scroll_v1','gc_reactions_v1','gc_pins_v1','gc_starred_v1']) {
+    if (base in seed && !(base + ':gc-aaaaaaaaaa' in seed)) seed[base + ':gc-aaaaaaaaaa'] = seed[base];
+    delete seed[base];
+  }
+  if (!seed.gc_groups_v1) seed.gc_groups_v1 = JSON.stringify([{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 1 }]);
+  const app = loadAppRaw({ ...opts, seedLocalStorage: seed });
+  if (!opts.locationHash) {
+    app.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha');
+    app.ctx.switchGroup('gc-aaaaaaaaaa');
+    if (opts.withHistory) app.ctx.showChatView();
+  }
+  return app;
+}
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -157,10 +174,10 @@ async function main() {
     ctx.lastLogoTs = 1500;
     ctx.lastMetaTs = 1500;
     ctx.saveMetaLocal();
-    const saved = JSON.parse(app.ls('gc_meta_v1'));
+    const saved = JSON.parse(app.ls('gc_meta_v1:gc-aaaaaaaaaa'));
     check('m17 saveMetaLocal persists nameTs/logoTs',
       saved.nameTs === 1200 && saved.logoTs === 1500);
-    const app2 = loadApp({ seedLocalStorage: { gc_meta_v1: app.ls('gc_meta_v1') } });
+    const app2 = loadApp({ seedLocalStorage: { gc_meta_v1: app.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
     check('m18 the clocks restore at boot from the saved meta',
       app2.ctx.lastNameTs === 1200 && app2.ctx.lastLogoTs === 1500 &&
       app2.ctx.groupName === 'X' && app2.ctx.groupLogo === LOGO_NEW);

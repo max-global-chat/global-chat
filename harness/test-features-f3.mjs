@@ -357,18 +357,18 @@ async function main() {
       type: 'poll', v: 1, id, fromId: 'peer1', name: 'PeerOne', ts: t.ctx.Date.now(),
       question: 'Lunch?', options: ['Pizza', 'Sushi'], allowMultiple: true, hideVoters: false, anonymous: false, endAt: 0,
     }, over);
-    // Via the creator UI: anonymous checkbox on.
+    // Via the creator UI: "Nobody (anonymous)" in the one visibility choice.
     t.ctx.openPollModal();
     t.ctx.$('pollQuestionInput').value = 'Anon?';
     t.ctx.$('pollQuestionInput').dispatch('input', {});
     const inputs = t.ctx.pollOptionInputs();
     inputs[0].value = 'Yes'; inputs[0].dispatch('input', {});
     inputs[1].value = 'No'; inputs[1].dispatch('input', {});
-    t.ctx.$('pollAnonToggle').checked = true;
+    t.ctx.$('pollVoterVisSelect').value = 'nobody';
     t.ctx.$('pollCreateBtn').click();
     const created = t.ctx.messages.find((m) => m.type === 'poll' && m.question === 'Anon?');
-    check('f3h creating a poll with Anonymous voting on marks it anonymous',
-      !!created && created.anonymous === true);
+    check('f3h creating a poll with "Nobody (anonymous)" marks it anonymous (legacy fields mirrored)',
+      !!created && created.anonymous === true && created.voterVis === 'nobody' && created.hideVoters === true);
     // Voting on it: keyed by a token, never by my device id, name never stored.
     const anon = pollMsg('poll-anon', { anonymous: true });
     show(anon);
@@ -507,13 +507,14 @@ async function main() {
       !html.includes('Tick the people to invite') &&
       !html.includes('You can only invite people this device has already seen') &&
       html.includes('No one seen yet — share the invite link instead.'));
-    check('dcl1f the invite line is the one short sentence and still states the 5,000 cap',
-      html.includes('<p class="small">Anyone can join — no login.</p>') &&
+    check('dcl1f the invite sheet states no-login and the 5,000 cap; Settings carries no invite block',
+      html.includes('Share this link with anyone — groups hold up to 5,000 members, and there is <b>no login</b>.') &&
       html.indexOf('no member limit') < 0 &&
-      html.indexOf('up to 5,000 members') >= 0);
+      html.indexOf('up to 5,000 members') >= 0 &&
+      !html.includes('id="settingsInviteSection"'));
     check('dcl1g Settings keeps every control (no dead controls after the declutter)',
-      ['settingsNotifBtn', 'settingsDarkBtn', 'settingsSafetyBtn', 'settingsInviteBtn',
-       'settingsInviteCopyBtn', 'settingsBackupExportBtn', 'settingsIdentityExportBtn']
+      ['settingsNotifBtn', 'settingsDarkBtn', 'settingsSafetyBtn',
+       'settingsBackupExportBtn', 'settingsIdentityExportBtn']
         .every((id) => html.includes('id="' + id + '"')) &&
       html.includes('id="settingsProfileRow"') &&
       html.includes('Tap to change your photo, name or country.'));

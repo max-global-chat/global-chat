@@ -431,5 +431,91 @@ if ($method === 'POST' && $seg(0) === 'cron' && $seg(1) === 'run') {
     xg_json(array('ok' => true, 'cleaned' => $cleaned, 'sent' => $sent, 'failed' => $failed, 'deadSubscriptionsRemoved' => $dead));
 }
 
+/* ------------------------------------------------------------------ */
+/* POST /api/groups/meta — publish a group's live name/logo for the
+   per-group share preview (see go.php). Body: {"room", "name",
+   "logo"} where logo is a data-URL image (or "" to clear it).
+   The name/logo are public (anyone in the group sees them), so no
+   auth — but the room, name and logo are validated and the write
+   is rate-limited per IP and per room. The app calls this whenever
+   the group meta changes; the preview page reads it back. A group
+   with no row here falls back to the X defaults in go.php.     */
+/* ------------------------------------------------------------------ */
+if ($method === 'POST' && $seg(0) === 'groups' && $seg(1) === 'meta' && $seg(2) === null) {
+    $body = xg_input();
+    if (!xg_rate_limit('ip:' . xg_client_ip(), 30, 60)) xg_error(429, 'rate_limited', 'too many requests from this address');
+    $room = $body['room'] ?? null;
+    if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    if (!xg_rate_limit('roommeta:' . $room, 10, 60)) xg_error(429, 'rate_limited', 'too many meta updates for this group');
+    $name = $body['name'] ?? null;
+    if (!is_string($name)) xg_error(400, 'bad_name', 'name is missing');
+    $name = trim($name);
+    if ($name === '' || strlen($name) > 40) xg_error(400, 'bad_name', 'name must be 1-40 characters');
+    $logo = $body['logo'] ?? null;
+    if ($logo === null) $logo = '';
+    if (!is_string($logo)) xg_error(400, 'bad_logo', 'logo must be a string');
+    if ($logo !== '') {
+        if (strlen($logo) > 200 * 1024) xg_error(400, 'bad_logo', 'logo is too large');
+        if (!preg_match('/^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+\/=]+$/', $logo)) xg_error(400, 'bad_logo', 'logo must be a data-URL image');
+    }
+    $pdo = xg_db();
+    $st = $pdo->prepare('INSERT INTO group_meta (room, name, logo, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), logo = VALUES(logo), updated_at = VALUES(updated_at)');
+    $st->execute(array($room, $name, ($logo === '' ? null : $logo), time()));
+    xg_json(array('ok' => true, 'room' => $room));
+}
+
+/* ------------------------------------------------------------------ */
+/* GET /api/groups/meta?room=... — read a group's live name/logo
+   (the preview page's source). 404 when the group has never
+   published its meta.                                                */
+/* ------------------------------------------------------------------ */
+if ($method === 'GET' && $seg(0) === 'groups' && $seg(1) === 'meta' && $seg(2) === null) {
+    $room = $_GET['room'] ?? null;
+    if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    $pdo = xg_db();
+    $st = $pdo->prepare('SELECT room, name, logo, updated_at FROM group_meta WHERE room = ? LIMIT 1');
+    $st->execute(array($room));
+    $row = $st->fetch();
+    if (!$row) xg_error(404, 'not_found', 'no meta for this group yet');
+    xg_json(array('ok' => true, 'room' => $row['room'], 'name' => $row['name'], 'logo' => $row['logo'], 'updated_at' => (int)$row['updated_at']));
+}
+
+/* ------------------------------------------------------------------ */
+/* GET /api/groups/logo?room=... — serve a group's logo image bytes
+   (the og:image URL the preview page uses). The logo is stored as
+   a data URL; this decodes it and serves it with the right
+   content type. 404 when the group has no logo. No JSON wrapper —
+   this is a raw image response.                                     */
+/* ------------------------------------------------------------------ */
+if ($method === 'GET' && $seg(0) === 'groups' && $seg(1) === 'logo' && $seg(2) === null) {
+    $room = $_GET['room'] ?? null;
+    if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    $pdo = xg_db();
+    $st = $pdo->prepare('SELECT logo FROM group_meta WHERE room = ? LIMIT 1');
+    $st->execute(array($room));
+    $row = $st->fetch();
+    $logo = ($row && is_string($row['logo'])) ? $row['logo'] : '';
+    if ($logo === '' || !preg_match('/^data:image\/(jpeg|png|gif|webp);base64,([A-Za-z0-9+\/=]+)$/', $logo, $m)) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'no logo for this group';
+        exit;
+    }
+    $bin = base64_decode($m[2], true);
+    if ($bin === false || $bin === '') {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'no logo for this group';
+        exit;
+    }
+    $mime = 'image/' . $m[1];
+    if ($mime === 'image/jpg') $mime = 'image/jpeg';
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . strlen($bin));
+    header('Cache-Control: public, max-age=3600');
+    echo $bin;
+    exit;
+}
+
 /* No route matched. */
 xg_error(404, 'not_found', 'unknown endpoint');

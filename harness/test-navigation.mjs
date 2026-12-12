@@ -299,6 +299,7 @@ function openChat(ctx) {
     ctx.currentView === 'chat' && ctx.currentGroupId === id);
   ctx.openMeta();
   ctx.$('metaLeaveBtn').click();
+  ctx.$('confirmSheetBg').querySelector('[data-confirm-yes]').click();
   check('n44 leaving from Group info lands on home and forgets the group',
     ctx.currentView === 'home' && !ctx.readGroups().some((g) => g.id === id) &&
     ctx.currentGroupId === 'max-global-chat-v1');
@@ -499,8 +500,8 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
       /* Profile has no label div — it is the profile row button. */
       return src.includes('id="settingsProfileRow"') &&
-        ['Notifications', 'Chats', 'Privacy &amp; security', 'Storage', 'About', 'Invite friends']
-          .every((l) => src.includes('<div class="settings-label">' + l + '</div>'));
+        ['Notifications', 'Chats', 'Privacy &amp; security', 'Storage', 'About']
+          .every((l) => src.includes('<div class="settings-label">' + l + '</div>')) && src.includes('id="settingsInviteTitle"');
     })());
   /* L-5 (partial): Settings gains an opt-in identity export/import
      section. The warning is in the source next to the buttons; the
@@ -603,7 +604,7 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   const ctx = app.ctx;
   ctx.$('homeSettingsBtn').click();
   check('d22 Storage shows the real stored message count (seeded 3)',
-    ctx.$('settingsStorageInfo').textContent.indexOf('3 messages') >= 0);
+    ctx.$('settingsStorageInfo').textContent.indexOf('3 saved messages') >= 0);
   check('d23 Storage shows a real byte size on this device',
     /stored on this device/.test(ctx.$('settingsStorageInfo').textContent));
   check('d24 About shows the build marker (v9)',

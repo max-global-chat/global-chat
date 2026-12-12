@@ -812,13 +812,23 @@ export function loadApp(opts = {}) {
     sandbox.location.href = 'https://x-group.is-a.dev/' + opts.locationHash;
   }
   if (opts.withHistory) {
+    /* Entries carry their URL and traversal updates location.hash,
+       like a real browser — the app reflects the current room in the
+       hash (replaceState), and tests must see that. */
+    const applyUrl = (url) => {
+      if (typeof url !== 'string') return;
+      const i = url.indexOf('#');
+      sandbox.location.hash = i >= 0 ? url.slice(i) : '';
+      sandbox.location.href = 'https://x-group.is-a.dev' + (url.charAt(0) === '/' ? url : '/' + url);
+    };
     const hist = {
-      _stack: [{ state: null }], length: 1, _forward: null,
-      pushState(state) { this._stack.push({ state }); this.length = this._stack.length; this._forward = null; },
-      replaceState(state) { this._stack[this._stack.length - 1] = { state }; },
+      _stack: [{ state: null, url: sandbox.location.href }], length: 1, _forward: null,
+      pushState(state, title, url) { this._stack.push({ state, url }); this.length = this._stack.length; this._forward = null; applyUrl(url); },
+      replaceState(state, title, url) { this._stack[this._stack.length - 1] = { state, url }; applyUrl(url); },
       back() {
         if (this._stack.length > 1) {
           this._forward = this._stack.pop(); this.length = this._stack.length;
+          applyUrl(this._stack[this._stack.length - 1].url);
           if (sandbox.dispatchEvent) sandbox.dispatchEvent({ type: 'popstate', state: this._stack[this._stack.length - 1].state });
         }
       },
@@ -828,6 +838,7 @@ export function loadApp(opts = {}) {
         if (this._forward) {
           const entry = this._forward; this._forward = null;
           this._stack.push(entry); this.length = this._stack.length;
+          applyUrl(entry.url);
           if (sandbox.dispatchEvent) sandbox.dispatchEvent({ type: 'popstate', state: entry.state });
         }
       },

@@ -3798,8 +3798,9 @@ async function main() {
       gc_msgs_v1: JSON.stringify([{ type: 'text', v: 1, id: 'm-anchor', fromId: 'peer1', name: 'PeerOne', ts: 1793000000000, text: 'anchored' }]),
       gc_scroll_v1: JSON.stringify({ anchorId: 'm-anchor', anchorOffset: 0, distanceFromBottom: 500, scrollTop: 120, scrollHeight: 800 }),
     } });
-    check('r1n the saved scroll anchor is restored on entry',
-      app3.ctx.fsSavedScroll && app3.ctx.fsSavedScroll.anchorId === 'm-anchor');
+    app3.ctx.showChatView();
+    check('r1n entering a chat opens at the latest message (no mid-history anchor restore)',
+      app3.ctx.atLatest === true && app3.ctx.currentView === 'chat');
   }
   // P-3: persistent offline state. P-5: iOS hint dismissal is 7 days.
   // P-6: connection detail in the header. C2: no blocking alert().
@@ -3808,8 +3809,11 @@ async function main() {
     const ctx = app.ctx;
     ctx.navigator.onLine = false;
     if (typeof ctx.updateOfflineBanner === 'function') ctx.updateOfflineBanner();
-    check('r1o the offline banner shows while the browser is offline',
-      ctx.$('offlineBanner').style.display !== 'none');
+    check('r1o the offline banner stays off Home (visible room only)',
+      ctx.currentView === 'home' && ctx.$('offlineBanner').style.display === 'none');
+    ctx.showChatView();
+    check('r1o the offline banner shows in the chat while the browser is offline',
+      ctx.$('offlineBanner').style.display !== 'none' && ctx.$('connText').textContent.indexOf('Offline') === 0);
     ctx.navigator.onLine = true;
     if (typeof ctx.updateOfflineBanner === 'function') ctx.updateOfflineBanner();
     check('r1p the offline banner hides when back online',

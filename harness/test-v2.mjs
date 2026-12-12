@@ -3480,7 +3480,8 @@ async function main() {
   check('sh2 viewport meta carries interactive-widget=resizes-content (Chrome Android keyboard fix)',
     HTML.includes('interactive-widget=resizes-content') && !/maximum-scale\s*=\s*1|user-scalable\s*=\s*no/.test(HTML));
   check('sh3 composer input is 16px (iOS does not zoom when the keyboard opens)',
-    HTML.includes('input,textarea,select{font-size:16px;}') && /#msgInput\{[^}]*font-size:16px;/.test(HTML));
+    HTML.includes('input,textarea,select{font-size:16px;}')
+    && /#msgInput\{[^}]*font-size:max\(16px, calc\(16px \* var\(--font-scale\)\)\);/.test(HTML));
   check('sh4 header is an in-flow flex child, never position:fixed/sticky',
     !/header\s*\{[^}]*position\s*:\s*(fixed|sticky)/.test(HTML) &&
     HTML.includes('#app{') && HTML.includes('display:flex; flex-direction:column;'));

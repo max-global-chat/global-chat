@@ -315,6 +315,18 @@
   .home-empty-actions .btn{flex:1 1 140px; padding:14px 16px; font-size:16px; font-weight:700;}
   .removed-group-actions{display:flex; flex-direction:column; gap:8px; margin-top:14px;}
   .removed-group-actions .btn{min-height:48px; width:100%;}
+  /* Invite landing (Join Now): WhatsApp-style invite screen over Home.
+     Theme variables only, so dark mode follows the app. */
+  .invite-landing{text-align:center;}
+  .invite-landing .logo-preview,.invite-landing .logo-fallback{width:84px; height:84px; margin:6px auto 10px; font-size:34px;}
+  .invite-landing h2{margin:4px 0 6px; overflow-wrap:anywhere;}
+  .invite-landing .invite-members{color:var(--text-dim); font-size:13.5px; margin:0 0 8px;}
+  .invite-landing .invite-note{color:var(--text-dim); font-size:14px; line-height:1.5; margin:0 0 16px;}
+  .invite-actions{display:flex; flex-direction:column; gap:8px; margin-top:14px;}
+  .invite-actions .btn{min-height:50px; width:100%;}
+  .invite-actions .btn.primary{font-size:16.5px; font-weight:700;}
+  .invite-id-line{display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap;}
+  .invite-id-line .flag{width:20px; height:15px; border-radius:2px;}
   #homeList{flex:1 1 auto; overflow-y:auto; padding:4px 0 112px;}
   .chat-row{
     display:flex; align-items:center; gap:12px; width:100%; min-height:64px;
@@ -1698,12 +1710,51 @@
     </div>
   </div>
 
+  <!-- ===== Invite landing (Join Now, 12 Dec 2026) =====
+       Arriving via a group invite link for a group this device has
+       NOT joined lands here — group picture/name, Join Now, Not now.
+       No history, keys or presence are fetched before Join; only
+       the group's public meta (name/logo/count/approval) is read.
+       Sibling of the other sheets under #app (ax213: never nest a
+       modal-bg inside another). -->
+  <div class="modal-bg" id="inviteLandingBg">
+    <div class="modal invite-landing">
+      <div id="inviteLandingMain">
+        <img class="logo-preview" id="inviteLandingLogoImg" style="display:none" alt="Group logo">
+        <div class="logo-fallback" id="inviteLandingLogoFallback">G</div>
+        <h2 id="inviteLandingName">Group</h2>
+        <p class="invite-members" id="inviteLandingMembers" style="display:none"></p>
+        <p class="invite-note" id="inviteLandingNote">You're invited to join this group.</p>
+        <div class="invite-actions">
+          <button class="btn primary" id="inviteJoinBtn" type="button">Join Now</button>
+          <button class="btn ghost" id="inviteRetryBtn" type="button" style="display:none">Try again</button>
+          <button class="btn ghost" id="inviteCreateOwnBtn" type="button" style="display:none">Create a group</button>
+          <button class="btn ghost" id="inviteNotNowBtn" type="button">Not now</button>
+        </div>
+      </div>
+      <div id="inviteIdStep" style="display:none">
+        <h2 id="inviteIdTitle">Create your ID</h2>
+        <p class="invite-note" id="inviteIdNote">Pick a username. Your ID is shown with it, so others can identify you.</p>
+        <form id="inviteIdForm" action="#" method="post">
+          <label for="inviteIdName" id="inviteIdNameLabel">Username</label>
+          <input type="text" id="inviteIdName" name="username" autocomplete="username" maxlength="5" required>
+          <p class="small invite-id-line"><span id="inviteIdCodeLine"></span><span id="inviteIdFlag"></span></p>
+          <p class="small" id="inviteIdError" style="display:none"></p>
+          <div class="invite-actions">
+            <button class="btn primary" id="inviteIdJoinBtn" type="submit">Create ID &amp; join</button>
+            <button class="btn ghost" id="inviteIdBackBtn" type="button">Back</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== Invite / Share ===== -->
   <div class="modal-bg" id="inviteModalBg">
     <div class="modal">
       <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Invite people</h2>
       <p id="inviteNoteText">Share this link with anyone — groups hold up to 5,000 members, and there is <b>no login</b>.
-      They just open it and they are straight in the chat — a unique display name is assigned automatically.</p>
+      They open it, tap Join Now, and create their ID — no login, no phone number.</p>
       <div id="inviteExpiryWrap">
         <div class="invite-expiry-row"><label for="inviteExpirySelect">Link expires</label>
           <select id="inviteExpirySelect">
@@ -1790,7 +1841,7 @@
        device has already seen. No contact access. -->
   <div class="modal-bg" id="newChatModalBg">
     <div class="modal">
-      <h2>New chat</h2>
+      <h2 id="ncTitle">New chat</h2>
       <label for="ncGroupName">New group</label>
       <p class="small" style="margin-top:0;">Anyone can create a group — no setup, no permission needed. You become its first admin.</p>
       <input type="text" id="ncGroupName" maxlength="40" placeholder="Group name" autocomplete="off">
@@ -3279,7 +3330,7 @@ badUsername:'Usernames are 3–32 letters, digits, . _ or -.',badPassword:'Passw
 couldNotCreateAccount:'Could not create the account — try again.',signedOut:'Signed out.',serverSignedInLine:'Signed in as {name} — your server account works on any device.',serverNotSignedInLine:'Not signed in. A server account is optional: it links this device to a username so you can sign in on another device.',editedLabel:'Edited',notEncrypted:'not encrypted',unverified:'unverified',couldNotSend:'Could not send',msgMenuHint:'Tap the arrow on a message for reply, react and more.',
 welcomeTitle:'Welcome to X Group',welcomeLine:'Group chats and direct messages in your browser. No account, no phone number, no install.',
 welcomeIdentity:'You’re {name} · {code} — created automatically, no account or phone number.',
-createAGroup:'Create a group',yourChats:'Your chats',emptyChatsLine:'No account. No phone number. Just start.',groupRemoved:'This group was removed.',groupRemovedNote:'Create your own group, or start a chat with someone you know.',goToMyChats:'Go to my chats',welcomeIdentityNoCode:'You’re {name} — created automatically, no account or phone number.',dmSeenNote:'People this device has already seen in a group.',
+createAGroup:'Create a group',yourChats:'Your chats',emptyChatsLine:'No account. No phone number. Just start.',groupRemoved:'This group was removed.',groupRemovedNote:'Create your own group, or start a chat with someone you know.',joinNow:'Join Now',requestToJoin:'Request to join',notNow:'Not now',invitedToJoin:"You're invited to join this group.",inviteLoading:'Loading group…',inviteApprovalNote:'An admin approves new members. You can read and send once approved.',inviteExpiredTitle:'This invite link has expired',inviteExpiredNote:'Ask the person who shared it for a new link, or create your own group.',inviteFullNote:'This group is full — it has 5,000 members. Create your own group instead.',inviteNotFoundTitle:'No group found',inviteNotFoundNote:'This invite may be for a group that does not exist. Check the link, or create your own group.',createYourId:'Create your ID',createIdAndJoin:'Create ID & join',createIdAndRequest:'Create ID & request to join',yourIdCode:'Your ID: {code}',pickUsernameFirst:'Pick a username first.',usernameTakenNote:'“{wanted}” was already taken, so you are now “{name}”. Tap again to keep it.',backBtn:'Back',goToMyChats:'Go to my chats',welcomeIdentityNoCode:'You’re {name} — created automatically, no account or phone number.',dmSeenNote:'People this device has already seen in a group.',
 lockedMessage:'Locked message — sent before this device had the key. It may unlock when the sender is online.',
 tryAgain:'Try again',clearSearch:'Clear search',pinnedSection:'Pinned',membersCount:'{n} members',
 scanToJoin:'Scan to join {name}',scanToChat:'Scan to chat with me',sending:'Sending…',
@@ -3303,7 +3354,7 @@ msgsDisappear30:'Messages disappear 30 days after they are sent.',
 themeNote:'Wallpaper and bubble colour, WhatsApp-style. The group wallpaper is shared — everyone in the room sees it. Your own wallpaper and bubble colour are personal, only on this device.',
 groupWallpaper:'Group wallpaper — everyone sees this',groupWallpaperNote:'Any member can change the group wallpaper, like the group name and logo.',
 groupWallpaperName:'Group wallpaper',done:'Done',
-inviteNote:'Share this link with anyone — groups hold up to 5,000 members, and there is no login. They just open it and they are straight in the chat — a unique display name is assigned automatically.',
+inviteNote:'Share this link with anyone — groups hold up to 5,000 members, and there is no login. They open it, tap Join Now, and create their ID.',
 shareTextLabel:'Share text you can paste anywhere:',
 statusPlaceholder:'e.g. Weekend hike on Sunday',descPlaceholder:'e.g. Rules, links and info for everyone in the group',
 welcomePlaceholder:'Shown once when someone first opens this group',keywordsPlaceholder:'word, another word',
@@ -3448,7 +3499,7 @@ badUsername:'यूज़रनेम 3–32 अक्षर, अंक, . _ य
 couldNotCreateAccount:'अकाउंट नहीं बन सका — फिर कोशिश करें।',signedOut:'साइन आउट हो गया।',serverSignedInLine:'{name} के रूप में साइन इन है — आपका सर्वर अकाउंट किसी भी डिवाइस पर चलता है।',serverNotSignedInLine:'साइन इन नहीं है। सर्वर अकाउंट वैकल्पिक है: यह इस डिवाइस को यूज़रनेम से जोड़ता है ताकि आप दूसरे डिवाइस पर साइन इन कर सकें।',editedLabel:'बदला गया',notEncrypted:'एन्क्रिप्ट नहीं है',unverified:'जाँचा नहीं गया',couldNotSend:'भेजा नहीं जा सका',msgMenuHint:'जवाब, रिएक्शन और बाकी विकल्पों के लिए मैसेज पर तीर दबाएँ।',
 welcomeTitle:'X Group में आपका स्वागत है',welcomeLine:'ब्राउज़र में ग्रुप चैट और डायरेक्ट मैसेज। कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं, इंस्टॉल नहीं।',
 welcomeIdentity:'आप {name} · {code} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',
-createAGroup:'ग्रुप बनाएँ',yourChats:'आपकी चैट',emptyChatsLine:'कोई अकाउंट नहीं। कोई फ़ोन नंबर नहीं। बस शुरू करें।',groupRemoved:'यह ग्रुप हटा दिया गया है।',groupRemovedNote:'अपना ग्रुप बनाएँ, या किसी जान-पहचान वाले से चैट शुरू करें।',goToMyChats:'मेरी चैट पर जाएँ',welcomeIdentityNoCode:'आप {name} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',dmSeenNote:'वे लोग जिन्हें यह डिवाइस किसी ग्रुप में पहले देख चुका है।',
+createAGroup:'ग्रुप बनाएँ',yourChats:'आपकी चैट',emptyChatsLine:'कोई अकाउंट नहीं। कोई फ़ोन नंबर नहीं। बस शुरू करें।',groupRemoved:'यह ग्रुप हटा दिया गया है।',groupRemovedNote:'अपना ग्रुप बनाएँ, या किसी जान-पहचान वाले से चैट शुरू करें।',joinNow:'अभी जुड़ें',requestToJoin:'जुड़ने का अनुरोध करें',notNow:'अभी नहीं',invitedToJoin:'आपको इस ग्रुप में जुड़ने का न्योता है।',inviteLoading:'ग्रुप लोड हो रहा है…',inviteApprovalNote:'एडमिन नए सदस्यों को मंज़ूरी देते हैं। मंज़ूरी मिलने पर आप पढ़ और भेज सकेंगे।',inviteExpiredTitle:'यह न्योता लिंक खत्म हो गया है',inviteExpiredNote:'जिसने भेजा था उससे नया लिंक माँगें, या अपना ग्रुप बनाएँ।',inviteFullNote:'यह ग्रुप भर गया है — इसमें 5,000 सदस्य हैं। इसके बजाय अपना ग्रुप बनाएँ।',inviteNotFoundTitle:'कोई ग्रुप नहीं मिला',inviteNotFoundNote:'यह न्योता किसी ऐसे ग्रुप का हो सकता है जो है ही नहीं। लिंक जाँचें, या अपना ग्रुप बनाएँ।',createYourId:'अपनी ID बनाएँ',createIdAndJoin:'ID बनाएँ और जुड़ें',createIdAndRequest:'ID बनाएँ और जुड़ने का अनुरोध करें',yourIdCode:'आपकी ID: {code}',pickUsernameFirst:'पहले यूज़रनेम चुनें।',usernameTakenNote:'“{wanted}” पहले से लिया हुआ था, इसलिए अब आप “{name}” हैं। रखने के लिए फिर दबाएँ।',backBtn:'पीछे',goToMyChats:'मेरी चैट पर जाएँ',welcomeIdentityNoCode:'आप {name} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',dmSeenNote:'वे लोग जिन्हें यह डिवाइस किसी ग्रुप में पहले देख चुका है।',
 lockedMessage:'लॉक मैसेज — यह उस समय भेजा गया था जब इस डिवाइस के पास चाबी नहीं थी। भेजने वाला ऑनलाइन आए तो खुल सकता है।',
 tryAgain:'फिर कोशिश करें',clearSearch:'खोज साफ़ करें',pinnedSection:'पिन किए',membersCount:'{n} सदस्य',
 scanToJoin:'{name} से जुड़ने के लिए स्कैन करें',scanToChat:'मुझसे चैट करने के लिए स्कैन करें',sending:'भेजा जा रहा है…',
@@ -3472,7 +3523,7 @@ msgsDisappear30:'मैसेज भेजने के 30 दिन बाद �
 themeNote:'वॉलपेपर और बबल का रंग, WhatsApp जैसा। ग्रुप वॉलपेपर साझा है — ग्रुप में सबको दिखता है। आपका अपना वॉलपेपर और बबल रंग सिर्फ़ इस डिवाइस पर है।',
 groupWallpaper:'ग्रुप वॉलपेपर — सबको दिखता है',groupWallpaperNote:'कोई भी सदस्य ग्रुप वॉलपेपर बदल सकता है, ग्रुप नाम और लोगो की तरह।',
 groupWallpaperName:'ग्रुप वॉलपेपर',done:'हो गया',
-inviteNote:'यह लिंक किसी को भी शेयर करें — ग्रुप में 5,000 तक सदस्य हो सकते हैं, और लॉगिन नहीं चाहिए। लिंक खोलते ही वे सीधे चैट में आ जाते हैं — दिखने वाला नाम अपने आप मिल जाता है।',
+inviteNote:'यह लिंक किसी को भी शेयर करें — ग्रुप में 5,000 तक सदस्य हो सकते हैं, और लॉगिन नहीं चाहिए। वे लिंक खोलकर "अभी जुड़ें" दबाएँगे और अपनी ID बनाएँगे।',
 shareTextLabel:'कहीं भी चिपकाने के लिए शेयर टेक्स्ट:',
 statusPlaceholder:'जैसे रविवार को पहाड़ी सैर',descPlaceholder:'जैसे ग्रुप के नियम, लिंक और जानकारी',
 welcomePlaceholder:'जब कोई पहली बार यह ग्रुप खोले, एक बार दिखेगा',keywordsPlaceholder:'शब्द, दूसरा शब्द',
@@ -3723,6 +3774,7 @@ function rerenderForLanguage(){
   try{ if(typeof renderSchedBar==='function') renderSchedBar(); }catch(e){}
   try{ if(typeof renderThreadPanel==='function' && threadRootId) renderThreadPanel(); }catch(e){}
   try{ if(typeof renderSettings==='function') renderSettings(); }catch(e){}
+  try{ if(typeof renderInviteLanding==='function') renderInviteLanding(); }catch(e){}
   try{
     if(typeof syncMetaInfoPage==='function') syncMetaInfoPage();
     if(typeof renderDisappearNote==='function') renderDisappearNote();
@@ -4326,6 +4378,13 @@ function desiredMqttTopics(){
       roomBgTopics(id).forEach(add);
     });
   }catch(e){}
+  /* Invite landing: exactly ONE extra topic — the preview group's
+     meta channel. No messages/keys/presence for a group this
+     device has not joined. */
+  try{
+    var pv=(typeof invitePreviewRoomId==='function') ? invitePreviewRoomId() : '';
+    if(pv && validGroupId(pv) && pv!==currentGroupId && myRoomIds().indexOf(pv)<0) add(pv+'/meta');
+  }catch(e){}
   var inbox=dmInboxTopic();
   if(inbox) add(inbox);
   return out;
@@ -4629,6 +4688,12 @@ function ensureBackgroundDM(roomId, data, ev){
    current-room UI state and is skipped — it backfills on open. */
 function handleBackgroundEvent(roomId, chan, data, ev){
   if(!roomId || !chan || !data) return;
+  /* Invite preview room: meta only, in memory — never filed,
+     merged into saved meta, or answered before Join. */
+  if(typeof invitePreviewRoomId==='function' && roomId===invitePreviewRoomId() && myRoomIds().indexOf(roomId)<0){
+    if(chan==='meta'){ try{ applyInvitePreviewMeta(roomId, data); }catch(e){} }
+    return;
+  }
   if(isRemovedGroupId(roomId) || !validRoomId(roomId)) return;   /* the removed group is never filed, merged or answered */
   /* Waiting for approval in a background room: only meta (which
      can approve me) and join requests flow; nothing is stored. */
@@ -5025,8 +5090,9 @@ function joinGroupByInvite(raw){
   var inv=parseInviteLink(raw);
   if(!inv) return false;
   if(inv.removed){ showRemovedGroup(); return false; }
-  if(inviteExpiredFor(inv)){ showExpiredInvite(); return false; }
-  return joinGroupById(inv.id);
+  /* Members open directly; everyone else gets the Join Now
+     landing (expired/full states live there too). */
+  return openInviteLanding(inv);
 }
 /* Join by id (invite link or pasted link). The name/logo arrive
    with the room's meta; until then the registry shows "Group". */
@@ -5048,6 +5114,269 @@ function joinGroupById(id){
   }
   return switchGroup(id);
 }
+
+/* ---- Invite landing: Join Now (12 Dec 2026) ----
+   Arriving via a group invite link (or pasting one in a join box)
+   for a group this device has NOT joined shows a WhatsApp-style
+   landing — group picture/name, member count when known, a big
+   Join Now button, Not now to Home — instead of dropping straight
+   into the chat (this supersedes the old Nov "no Join Now" for
+   invite arrivals only; the root still opens Home with no group).
+   Before Join, ONLY the group's public meta is read: the server
+   preview meta (name/logo, the same data the share card shows)
+   plus a meta-ONLY transport subscription (one MQTT topic, one
+   Nostr filter) for name/logo/memberCount/approval. No history,
+   keys, presence, profile or join request is fetched or sent,
+   and no registry entry is created — the device is not a member
+   until Join Now (then the normal join runs: subscribe, backfill
+   full history, welcome rules, approval waiting if required).
+   A brand-new device creates its ID on the landing (username +
+   auto code + flag, no password); an established identity skips
+   straight to joining. Honest limits: meta is public to anyone
+   with the link (as the share preview already is); a group whose
+   meta never arrives (transports down, no server preview) shows
+   the no-group state after the timeout with Try again; approval
+   state is read from that public meta, and the real gate is
+   still key-withholding after the request. */
+var inviteLanding=null;   /* {id,exp,state,step,name,logo,memberCount,approveJoin,known,timer} */
+var INVITE_META_TIMEOUT_MS=15000;
+function invitePreviewRoomId(){ return inviteLanding ? inviteLanding.id : ''; }
+function inviteLandingOpen(){ return !!inviteLanding; }
+function applyInvitePreviewMeta(id, data){
+  if(!inviteLanding || inviteLanding.id!==id || !data || typeof data!=='object') return false;
+  var changed=false;
+  try{
+    if(typeof data.name==='string' && data.name.trim()){
+      var nn=(typeof cleanGroupName==='function') ? cleanGroupName(data.name) : data.name.trim().slice(0,40);
+      if(nn && nn!==inviteLanding.name){ inviteLanding.name=nn; changed=true; }
+      if(nn && !inviteLanding.known){ inviteLanding.known=true; changed=true; }
+    }
+    if(typeof data.logo==='string' && data.logo){
+      var lg='';
+      if(typeof validGroupLogo==='function') lg=validGroupLogo(data.logo)||'';
+      if(!lg && /^https:\/\/[^\s"'<>]+$/.test(data.logo) && data.logo.length<=500) lg=data.logo;
+      if(lg && lg!==inviteLanding.logo){ inviteLanding.logo=lg; changed=true; }
+    }
+    if(typeof data.memberCount==='number' && isFinite(data.memberCount)){
+      var mc=Math.max(0, Math.floor(data.memberCount));
+      if(mc>inviteLanding.memberCount){ inviteLanding.memberCount=mc; changed=true; }
+    }
+    if(data.safety && typeof data.safety==='object' && typeof cleanGroupSafety==='function'){
+      var ap=cleanGroupSafety(data.safety).approveJoin===true;
+      if(ap!==inviteLanding.approveJoin){ inviteLanding.approveJoin=ap; changed=true; }
+    }
+  }catch(e){}
+  if(inviteLanding.known && inviteLanding.state==='loading') inviteLanding.state='ready';
+  if(inviteLanding.memberCount>=5000 && inviteLanding.state!=='expired') inviteLanding.state='full';
+  if(changed) renderInviteLanding();
+  return changed;
+}
+function seedInvitePreviewFromSaved(id){
+  try{
+    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1', id))||'null');
+    if(sm && typeof sm==='object') applyInvitePreviewMeta(id, sm);
+  }catch(e){}
+}
+function fetchInviteServerMeta(id){
+  try{
+    if(typeof serverApiOn!=='function' || !serverApiOn() || typeof serverFetch!=='function') return;
+    serverFetch('/groups/meta?room='+encodeURIComponent(id), {method:'GET'}, 8000).then(function(r){
+      if(!r) return null;
+      return r.json().catch(function(){ return null; });
+    }).then(function(d){
+      if(d && d.ok===true) applyInvitePreviewMeta(id, d);
+    }).catch(function(){});
+  }catch(e){}
+}
+function renderInviteLanding(){
+  var bg=$('inviteLandingBg'); if(!bg) return;
+  if(!inviteLanding){ bg.classList.remove('open'); return; }
+  bg.classList.add('open');
+  var st=inviteLanding.state, step=inviteLanding.step||'main';
+  var main=$('inviteLandingMain'), idStep=$('inviteIdStep');
+  if(main) main.style.display=(step==='id')?'none':'';
+  if(idStep) idStep.style.display=(step==='id')?'':'none';
+  var name=inviteLanding.name||'Group';
+  var img=$('inviteLandingLogoImg'), fb=$('inviteLandingLogoFallback');
+  if(img && fb){
+    if(inviteLanding.logo){ img.src=inviteLanding.logo; img.style.display='block'; fb.style.display='none'; }
+    else{ img.style.display='none'; fb.style.display='flex'; fb.textContent=(name.trim().charAt(0)||'?').toUpperCase(); }
+  }
+  var nm=$('inviteLandingName');
+  if(nm) nm.textContent=(st==='notfound') ? L('inviteNotFoundTitle')
+    : (st==='expired' && !inviteLanding.known) ? L('inviteExpiredTitle') : name;
+  var mem=$('inviteLandingMembers');
+  if(mem){
+    if(inviteLanding.memberCount>0 && st!=='notfound'){
+      mem.style.display=''; mem.textContent=L('membersCount',{n:inviteLanding.memberCount.toLocaleString(typeof userLocale==='function'?userLocale():'en')});
+    }else mem.style.display='none';
+  }
+  var note=$('inviteLandingNote');
+  if(note) note.textContent=(st==='loading') ? L('inviteLoading')
+    : (st==='expired') ? L('inviteExpiredNote')
+    : (st==='full') ? L('inviteFullNote')
+    : (st==='notfound') ? L('inviteNotFoundNote')
+    : (inviteLanding.approveJoin) ? L('inviteApprovalNote')
+    : L('invitedToJoin');
+  var join=$('inviteJoinBtn'), retry=$('inviteRetryBtn'), own=$('inviteCreateOwnBtn'), notNow=$('inviteNotNowBtn');
+  if(join){
+    join.style.display=(st==='ready')?'':'none';
+    join.textContent=L(inviteLanding.approveJoin?'requestToJoin':'joinNow');
+  }
+  if(retry){ retry.style.display=(st==='notfound')?'':'none'; retry.textContent=L('tryAgain'); }
+  if(own){ own.style.display=(st==='expired'||st==='full'||st==='notfound')?'':'none'; own.textContent=L('createAGroup'); }
+  if(notNow) notNow.textContent=L('notNow');
+  if(step==='id'){
+    var t=$('inviteIdTitle'); if(t) t.textContent=L('createYourId');
+    var n2=$('inviteIdNote'); if(n2) n2.textContent=L('invitedToJoin');
+    var lab=$('inviteIdNameLabel'); if(lab) lab.textContent='Username';
+    var code=''; try{ code=(typeof UserCode!=='undefined' && UserCode) ? UserCode.code() : ''; }catch(e){}
+    var cl=$('inviteIdCodeLine'); if(cl) cl.textContent=code ? L('yourIdCode',{code:code}) : '';
+    var fl=$('inviteIdFlag');
+    if(fl){ try{ fl.innerHTML=(typeof flagHtml==='function' && typeof myCountry!=='undefined') ? flagHtml(myCountry) : ''; }catch(e){ fl.innerHTML=''; } }
+    var jb=$('inviteIdJoinBtn'); if(jb) jb.textContent=L(inviteLanding.approveJoin?'createIdAndRequest':'createIdAndJoin');
+    var bb=$('inviteIdBackBtn'); if(bb) bb.textContent=L('backBtn');
+  }
+}
+function setInviteHash(){
+  /* Keep the invite in the URL while the landing is open, so a
+     reload lands back here instead of Home. replaceState only —
+     no hashchange, no history spam. */
+  try{
+    if(!inviteLanding || !window.history || !window.history.replaceState) return;
+    var path='/'; try{ path=location.pathname||'/'; }catch(e){}
+    window.history.replaceState(navLastRoute||{v:'home'}, '', path+'#g='+encodeURIComponent(inviteLanding.id)+(inviteLanding.exp?'&exp='+inviteLanding.exp:''));
+  }catch(e){}
+}
+function clearInviteLanding(){
+  if(inviteLanding && inviteLanding.timer){ try{ clearTimeout(inviteLanding.timer); }catch(e){} }
+  inviteLanding=null;
+  var bg=$('inviteLandingBg'); if(bg) bg.classList.remove('open');
+  try{ if(typeof refreshBackgroundSubscriptions==='function') refreshBackgroundSubscriptions(); }catch(e){}
+}
+function closeInviteLanding(goHome){
+  clearInviteLanding();
+  if(goHome){ try{ navReplace({v:'home'}); }catch(e){} }
+}
+function openInviteLanding(inv, opts){
+  opts=opts||{};
+  if(!inv || !inv.id) return false;
+  if(inv.removed){ showRemovedGroup(); return false; }
+  if(!validGroupId(inv.id)) return false;
+  if(hasPriorGroupUse(inv.id)){
+    /* Already a member: open the group directly, no landing. */
+    clearInviteLanding();
+    var opened=joinGroupById(inv.id);
+    if(opened && !opts.boot){ try{ navReplace({v:'chat', r:inv.id}); }catch(e){} }
+    return opened;
+  }
+  if(inviteLanding && inviteLanding.id===inv.id && inviteLanding.step!=='id'){
+    renderInviteLanding(); return true;   /* already showing (hashchange echo) */
+  }
+  clearInviteLanding();
+  inviteLanding={id:inv.id, exp:inv.exp||0, state:'loading', step:'main',
+    name:'', logo:'', memberCount:0, approveJoin:false, known:false, timer:null};
+  if(inviteExpiredFor(inv)) inviteLanding.state='expired';
+  else if(groupIsFull(inv.id)) inviteLanding.state='full';
+  seedInvitePreviewFromSaved(inv.id);
+  if(inviteLanding.state==='loading' && inviteLanding.known) inviteLanding.state='ready';
+  if(inviteLanding.memberCount>=5000 && inviteLanding.state!=='expired') inviteLanding.state='full';
+  if(!opts.boot){
+    /* Landing sits over Home (closing any sheet that was open);
+       the invite hash is restored right after, for reload. */
+    try{ navReplace({v:'home'}); }catch(e){}
+  }
+  renderInviteLanding();
+  setInviteHash();
+  /* Meta only, from here: server preview meta + the meta-only
+     transport subscription (desiredMqttTopics/nostrFilters add
+     exactly one meta channel for the preview room). */
+  fetchInviteServerMeta(inv.id);
+  try{ if(typeof refreshBackgroundSubscriptions==='function') refreshBackgroundSubscriptions(); }catch(e){}
+  if(inviteLanding.state==='loading'){
+    inviteLanding.timer=setTimeout(function(){
+      if(inviteLanding && inviteLanding.id===inv.id && inviteLanding.state==='loading' && !inviteLanding.known){
+        inviteLanding.state='notfound'; renderInviteLanding();
+      }
+    }, INVITE_META_TIMEOUT_MS);
+  }
+  return true;
+}
+function retryInviteLanding(){
+  if(!inviteLanding) return;
+  var inv={id:inviteLanding.id, exp:inviteLanding.exp};
+  inviteLanding.state='loading'; inviteLanding.step='main';
+  renderInviteLanding();
+  fetchInviteServerMeta(inv.id);
+  try{ if(typeof refreshBackgroundSubscriptions==='function') refreshBackgroundSubscriptions(); }catch(e){}
+  if(inviteLanding.timer) clearTimeout(inviteLanding.timer);
+  inviteLanding.timer=setTimeout(function(){
+    if(inviteLanding && inviteLanding.id===inv.id && inviteLanding.state==='loading' && !inviteLanding.known){
+      inviteLanding.state='notfound'; renderInviteLanding();
+    }
+  }, INVITE_META_TIMEOUT_MS);
+}
+function doInviteJoin(){
+  if(!inviteLanding) return false;
+  var id=inviteLanding.id;
+  clearInviteLanding();   /* preview subscription ends; the real join subscribes fully */
+  var ok=joinGroupById(id);
+  if(ok){ try{ navReplace({v:'chat', r:id}); }catch(e){} }
+  return ok;
+}
+function confirmInviteJoin(){
+  if(!inviteLanding || inviteLanding.state!=='ready') return false;
+  if(typeof hasAdoptedName==='function' && hasAdoptedName()) return doInviteJoin();
+  /* Brand-new device: create the ID first (username + auto code
+     + flag, no password), then join. */
+  inviteLanding.step='id';
+  renderInviteLanding();
+  var n=$('inviteIdName');
+  if(n){
+    if(!n.value){ try{ n.value=suggestDisplayName(); }catch(e){} }
+    try{ n.focus(); n.select(); }catch(e){}
+  }
+  return true;
+}
+function submitInviteIdForm(e){
+  if(e && e.preventDefault) e.preventDefault();
+  if(!inviteLanding) return;
+  var nameEl=$('inviteIdName'), err=$('inviteIdError');
+  var name=nameEl?String(nameEl.value||'').trim().slice(0,5):'';
+  function fail(msg){ if(err){ err.textContent=msg; err.style.display='block'; } }
+  if(!name){ fail(L('pickUsernameFirst')); return; }
+  var res=null;
+  try{ res=setMyName(name, 5); }catch(ex){ fail(L('couldNotSignIn')); return; }
+  if(res && res.wasTaken){
+    if(nameEl) nameEl.value=res.name;
+    fail(L('usernameTakenNote',{wanted:res.wanted, name:res.name}));
+    return;
+  }
+  if(err){ err.style.display='none'; err.textContent=''; }
+  /* Directory registration follows the privacy switch (setMyName
+     already nudges it; call again so a just-created ID lists at
+     once when allowed). The first-send prompt will not reappear:
+     hasAdoptedName() is true from here on. */
+  try{ if(typeof maybeDirectorySync==='function') maybeDirectorySync(); }catch(ex){}
+  try{ if(typeof renderHeader==='function') renderHeader(); }catch(ex){}
+  try{ if(typeof renderHomeHeader==='function') renderHomeHeader(); }catch(ex){}
+  doInviteJoin();
+}
+(function(){
+  var jb=$('inviteJoinBtn'); if(jb) jb.addEventListener('click', function(){ confirmInviteJoin(); });
+  var nn=$('inviteNotNowBtn'); if(nn) nn.addEventListener('click', function(){ closeInviteLanding(true); });
+  var rt=$('inviteRetryBtn'); if(rt) rt.addEventListener('click', function(){ retryInviteLanding(); });
+  var own=$('inviteCreateOwnBtn'); if(own) own.addEventListener('click', function(){
+    closeInviteLanding(false);
+    try{ openNewChat('group'); }catch(e){}
+    var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
+  });
+  var f=$('inviteIdForm'); if(f) f.addEventListener('submit', submitInviteIdForm);
+  var bk=$('inviteIdBackBtn'); if(bk) bk.addEventListener('click', function(){
+    if(inviteLanding){ inviteLanding.step='main'; renderInviteLanding(); }
+  });
+})();
+
 /* Extract a group id from a pasted invite link (…#g=<id>) or a bare
    id. Returns null for anything that cannot be a real group id —
    the Join box must never open a phantom group for a malformed
@@ -5235,24 +5564,23 @@ function groupLastMessage(id){
    was deleted by the migration, so it lands on Home. Called at
    the top of the boot section. */
 var bootRemovedGroup=false;
+var bootInviteLanding=false;
 function bootSwitch(){
   var hashInvite=inviteFromHash();
   if(hashInvite && hashInvite.removed){ bootRemovedGroup=true; return; }
   var hashId=hashInvite?hashInvite.id:null;
   if(hashId){
-    if(inviteExpiredFor(hashInvite)){
-      setTimeout(function(){ try{ showExpiredInvite(); }catch(e){} },0);
-    }else if(!hasPriorGroupUse(hashId) && groupIsFull(hashId)){
-      /* A full group via deep link: refuse before creating the
-         entry — the app opens Home instead. */
-      try{ showToast('This group is full — it has 5,000 members.'); }catch(e){}
-    }else{
-      var hashPrior=hasPriorGroupUse(hashId);
-      ensureGroup(hashId);
-      if(!hashPrior){ var he=groupEntry(hashId); if(he && !he.joinCheck){ he.joinCheck=true; saveGroups(); } }
+    if(hasPriorGroupUse(hashId)){
+      /* Already a member: open directly, no landing. */
       switchGroup(hashId, {boot:true});
       return;
     }
+    /* Invite arrival, not a member: Join Now landing over Home.
+       Nothing joins, subscribes (beyond meta) or backfills until
+       the button is tapped. Expired/full states render there. */
+    bootInviteLanding=true;
+    openInviteLanding(hashInvite, {boot:true});
+    return;
   }
   /* A personal chat link (#d=<pubkey>) opens straight into that
      1-to-1 chat — the DM room is derived from the two keys, so no
@@ -5426,20 +5754,12 @@ $('joinGroupBtn').addEventListener('click', function(){
     if(note){ note.style.display='block'; note.textContent=L('groupRemoved'); }
     return;
   }
-  if(inv && inviteExpiredFor(inv)){
-    if(note){ note.style.display='block'; note.textContent='This invite link has expired'; }
-    return;
-  }
-  if(id && !hasPriorGroupUse(id) && groupIsFull(id)){
-    if(note){ note.style.display='block'; note.textContent='This group is full — it has 5,000 members.'; }
-    return;
-  }
-  if(!id || !joinGroupById(id)){
+  if(!id){
     if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id.'; }
     return;
   }
   $('joinGroupLink').value='';
-  navReplace({v:'chat', r:id});
+  openInviteLanding(inv);   /* member: opens; else Join Now landing (expired/full there) */
 });
 $('groupsList').addEventListener('click', function(e){
   var t=e.target;
@@ -6333,7 +6653,7 @@ if(window.addEventListener){
       var inv=inviteFromHash();
       if(inv && inv.removed){ showRemovedGroup(); return; }
       var gid=inv?inv.id:groupIdFromHash();
-      if(gid && (gid!==currentGroupId || currentView!=='chat') && joinGroupByInvite(location.hash)) showChatView();
+      if(gid && (gid!==currentGroupId || currentView!=='chat' || !hasPriorGroupUse(gid))) joinGroupByInvite(location.hash);
     }catch(e){}
   });
 }
@@ -6357,6 +6677,8 @@ function navOnEscape(e){
   if(pc && pc.classList.contains('open')){ closePinCapModal(); return; }
   var ab=$('anonModalBg');
   if(ab && ab.classList.contains('open')){ closeAnonModal(); return; }
+  var il=$('inviteLandingBg');
+  if(il && il.classList.contains('open')){ closeInviteLanding(true); return; }
   if(fsOpen){ fsCloseViaBack(); return; }
   /* Transient popups close first, without touching history. */
   if($('msgMenu') && $('msgMenu').classList.contains('open')){ closeMsgMenu(); return; }
@@ -7010,7 +7332,10 @@ function renderHomeHeader(){
 }
 
 /* ---------- New-chat modal (from the home page) ---------- */
-function openNewChat(){
+var newChatMode='chat';
+function openNewChat(mode){
+  if(mode==='group' || mode==='chat') newChatMode=mode;
+  var title=$('ncTitle'); if(title) title.textContent=L(newChatMode==='group'?'newGroup':'newChat');
   if(!navRendering) navGo({v:'home', o:'newchat'});
   renderFindById('nc','dm');
   renderNcDmList('');
@@ -8020,21 +8345,21 @@ function dismissHomeWelcome(){ try{ localStorage.setItem('gc_welcome_dismissed',
 $('homeWelcomeClose').addEventListener('click', dismissHomeWelcome);
 $('homeWelcomeCreate').addEventListener('click', function(){
   dismissHomeWelcome();
-  openNewChat();
+  openNewChat('group');
   var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
 });
 $('homeWelcomeNewChat').addEventListener('click', function(){
   dismissHomeWelcome();
   openNewChat();
 });
-$('homeEmptyNewChat').addEventListener('click', function(){ openNewChat(); });
+$('homeEmptyNewChat').addEventListener('click', function(){ openNewChat('chat'); });
 $('homeEmptyNewGroup').addEventListener('click', function(){
-  openNewChat();
+  openNewChat('group');
   var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
 });
 $('removedCreateBtn').addEventListener('click', function(){
   closeRemovedGroup();
-  openNewChat();
+  openNewChat('group');
   var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
 });
 $('removedNewChatBtn').addEventListener('click', function(){
@@ -8064,11 +8389,11 @@ $('homeFab').addEventListener('click', function(e){
 });
 $('homeFabNewGroupBtn').addEventListener('click', function(){
   closeHomeFabMenu();
-  openNewChat(); var g=$('ncGroupName'); if(g) g.focus();
+  openNewChat('group'); var g=$('ncGroupName'); if(g) g.focus();
 });
 $('homeFabNewChatBtn').addEventListener('click', function(){
   closeHomeFabMenu();
-  openNewChat();
+  openNewChat('chat');
 });
 if(typeof document!=='undefined' && document.addEventListener){
   document.addEventListener('click', function(e){
@@ -8100,23 +8425,11 @@ $('ncJoinBtn').addEventListener('click', function(){
     if(note){ note.style.display='block'; note.textContent=L('groupRemoved'); }
     return;
   }
-  if(inv && inviteExpiredFor(inv)){
-    if(note){ note.style.display='block'; note.textContent='This invite link has expired'; }
-    return;
-  }
   if(!id){
     if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id — paste the full link you were sent, or a group id like gc-xxxxxxxxxx.'; }
     return;
   }
-  if(!hasPriorGroupUse(id) && groupIsFull(id)){
-    if(note){ note.style.display='block'; note.textContent='This group is full — it has 5,000 members.'; }
-    return;
-  }
-  if(!joinGroupById(id)){
-    if(note){ note.style.display='block'; note.textContent='Could not join that group — check the link and try again.'; }
-    return;
-  }
-  navReplace({v:'chat', r:id});   /* the new-chat entry becomes the joined group */
+  openInviteLanding(inv);   /* member: opens; else Join Now landing (expired/full there) */
 });
 $('ncDmSearch').addEventListener('input', function(){ renderNcDmList(this.value); });
 $('ncDmList').addEventListener('click', function(e){
@@ -14947,7 +15260,9 @@ function connectToBroker(index){
            DM-format room is let through to handleBackgroundEvent,
            whose ensureBackgroundDM validates the room id against
            the sender before creating any entry. */
-        if(myRoomIds().indexOf(_room)>=0 || (_chan==='messages' && isDMFormat(_room))){
+        if(_chan==='meta' && typeof invitePreviewRoomId==='function' && _room===invitePreviewRoomId()){
+          try{ applyInvitePreviewMeta(_room, data); }catch(e){}
+        }else if(myRoomIds().indexOf(_room)>=0 || (_chan==='messages' && isDMFormat(_room))){
           try{ handleBackgroundEvent(_room, _chan, data, null); }catch(e){}
         }
       }
@@ -15488,7 +15803,9 @@ function handleNostrEvent(ev, via){
        ensureBackgroundDM validates the room id against the sender's
        pubkey before creating any entry, so a spoofed id creates
        nothing. */
-    if(myRoomIds().indexOf(roomTag)>=0 || (chan==='messages' && isDMFormat(roomTag))){ try{ handleBackgroundEvent(roomTag, chan, data, ev); }catch(e){} }
+    if(chan==='meta' && typeof invitePreviewRoomId==='function' && roomTag===invitePreviewRoomId()){
+      try{ applyInvitePreviewMeta(roomTag, data); }catch(e){}
+    }else if(myRoomIds().indexOf(roomTag)>=0 || (chan==='messages' && isDMFormat(roomTag))){ try{ handleBackgroundEvent(roomTag, chan, data, ev); }catch(e){} }
     return;
   }
   if(chan!=='meta' && chan!=='joinreq' && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
@@ -15728,6 +16045,13 @@ function nostrFilters(){
      here (see publishDmHello / handleDmHello) — without it, a
      first-time DM can never arrive, because I am not subscribed
      to a DM room I have no entry for. */
+  /* Invite landing: one meta-only filter for the preview group. */
+  try{
+    var pv2=(typeof invitePreviewRoomId==='function') ? invitePreviewRoomId() : '';
+    if(pv2 && validGroupId(pv2) && pv2!==TOPIC_BASE && backgroundRoomIds().indexOf(pv2)<0){
+      filters.push({kinds:[1], '#g':[pv2], '#c':['meta'], limit:5});
+    }
+  }catch(e){}
   var inboxTag=dmInboxTag();
   if(inboxTag) filters.push({kinds:[1], '#g':[inboxTag], '#c':['dmhello'], limit:20});
   return filters;
@@ -27369,7 +27693,8 @@ var NAV_MODAL_CLOSE={
   inviteModalBg: closeInvite, savedModalBg: closeSavedList, pollModalBg: closePollModal,
   eventModalBg: closeEventModal, checklistModalBg: closeChecklistModal, anonModalBg: closeAnonModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
   rxnModalBg: closeRxnPanel, installSheetBg: closeInstallSheet,
-  setupSheetBg: cancelSetupSheet
+  setupSheetBg: cancelSetupSheet,
+  inviteLandingBg: function(){ closeInviteLanding(true); }
 };
 document.querySelectorAll('.modal-bg').forEach(function(bg){
   bg.addEventListener('click', function(e){
@@ -27419,6 +27744,7 @@ var _bootDeep=!!((_bootHashId && validGroupId(_bootHashId) && currentGroupId===_
 var _bootPlace=readLastPlace();
 navReplace({v:'home'});
 if(typeof bootRemovedGroup!=='undefined' && bootRemovedGroup) showRemovedGroup();
+else if(typeof bootInviteLanding!=='undefined' && bootInviteLanding && inviteLandingOpen()){ renderInviteLanding(); setInviteHash(); }
 else if(_bootDeep) showChatView();
 else{
   /* Reload keeps your place in a REAL room: a plain load restores

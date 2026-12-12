@@ -98,8 +98,8 @@ async function main() {
   await A.drain();
   check('lga fresh member has no adopted name (myName is empty)', A.ctx.myName === '');
   check('lga fresh member is still identified by a code + device id', typeof A.ctx.UserCode.code() === 'string' && A.ctx.UserCode.code().length >= 4 && typeof A.ctx.myId === 'string' && A.ctx.myId.indexOf('u_') === 0);
-  check('lga fresh member home title shows the Someone + code fallback', String(A.ctx.$('homeTitle').textContent || '').indexOf('Someone') === 0);
-  check('lga fresh member home title carries their code', String(A.ctx.$('homeTitle').textContent || '').indexOf(A.ctx.UserCode.code()) !== -1);
+  check('lga fresh member home profile chip shows the Someone fallback', String(A.ctx.$('homeProfileName').textContent || '').indexOf('Someone') === 0);
+  check('lga fresh member home profile chip carries their code', String(A.ctx.$('homeProfileCode').textContent || '').indexOf(A.ctx.UserCode.code()) !== -1);
 
   // ---- (b) a first send opens the setup sheet and sends NOTHING ---
   const codeA = A.ctx.UserCode.code(), idA = A.ctx.myId;

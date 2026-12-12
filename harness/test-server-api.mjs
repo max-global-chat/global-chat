@@ -230,10 +230,11 @@ async function main() {
     tag(/if\(chan==='messages' && serverApiOn\(\)\)\{\s*var _sev=buildNostrMessageEvent\(chan, env\);/) &&
     tag(/if\(via!=='blossom' && via!=='server' && !nostrLive\)/) &&
     tag(/if\(typeof serverPollSync==='function'\) serverPollSync\(\);/));
-  check('sv0c the server base comes from transports.json (merge passes api through, apply validates it)',
+  check('sv0c the server base comes from transports.json (merge passes api through; applyApiBaseOnly validates it even when the list is stale, .invalid kill-switch)',
     tag(/if\(typeof data\.api==='string' && \/\^https:\\\/\\\/\[A-Za-z0-9\.\\-:]+/) &&
-    tag(/serverApiBase=\(\/\^https:\\\/\\\/\[A-Za-z0-9\.\\-:]+/) &&
-    tag(/_api\.indexOf\('\.invalid'\)===-1/) &&
+    tag(/function applyApiBaseOnly\(data\)/) &&
+    tag(/if\(!m\)\{ applyApiBaseOnly\(data\); return false; \}/) &&
+    tag(/data\.api\.indexOf\('\.invalid'\)!==-1/) &&
     tag(/if\(typeof serverPollSync==='function'\) serverPollSync\(\);/));
   check('sv0d the header gains a server-live branch and clears it on wss recovery',
     tag(/if\(typeof serverLive!=='undefined' && serverLive\)\{/) &&

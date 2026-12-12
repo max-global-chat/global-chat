@@ -3850,6 +3850,109 @@ async function main() {
     check('ax212 directory: provisional code / unready profile registers nothing',
       res === false && fetches === 0 && c.UserCode.isProvisional() === true);
   }
+  {
+    /* ax213 (live 12 Dec, redesign): + -> New group / New chat only
+       closed the menu; the sheet appeared once then never again,
+       and the removed screen's Create a group opened nothing.
+       Root cause was MARKUP, invisible to the stub DOM (it
+       auto-creates elements, never parses the static HTML):
+       addPeopleModalBg was missing its closing </div></div>, so
+       setupSheetBg and newChatModalBg were nested INSIDE it.
+       .modal-bg is display:none unless .open, so adding .open to
+       the child sheet still rendered nothing while the parent
+       stayed closed — and the first-send username sheet was
+       trapped the same way. No modal sheet may ever be nested
+       inside another; parse the real markup and prove it. */
+    const markup = HTML.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+    const VOID_TAGS = new Set(['meta', 'link', 'input', 'img', 'br', 'hr', 'source', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'use']);
+    const stack = []; const nested = []; const parents = {};
+    const tagRe = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+    let tm;
+    while ((tm = tagRe.exec(markup)) !== null) {
+      const closing = !!tm[1], tag = tm[2].toLowerCase(), attrs = tm[3] || '', selfClose = !!tm[4];
+      if (closing) {
+        for (let i = stack.length - 1; i >= 0; i--) { if (stack[i].tag === tag) { stack.length = i; break; } }
+        continue;
+      }
+      const idm = attrs.match(/\bid="([^"]+)"/);
+      const clm = attrs.match(/\bclass="([^"]*)"/);
+      const el = { tag, id: idm ? idm[1] : '', cls: clm ? clm[1] : '' };
+      if (el.cls.split(/\s+/).includes('modal-bg')) {
+        const anc = stack.filter((x) => x.cls.split(/\s+/).includes('modal-bg'));
+        if (anc.length) nested.push(el.id + ' inside ' + anc[anc.length - 1].id);
+        parents[el.id] = stack.length ? (stack[stack.length - 1].id || stack[stack.length - 1].tag) : '';
+      }
+      if (!VOID_TAGS.has(tag) && !selfClose) stack.push(el);
+    }
+    check('ax213 sheet markup: no modal-bg nested inside another (newChat/setup/addPeople are siblings under #app)',
+      nested.length === 0
+      && parents.newChatModalBg === 'app' && parents.setupSheetBg === 'app' && parents.addPeopleModalBg === 'app');
+    if (nested.length) console.log('  ax213 nested sheets:', nested.join(', '));
+  }
+  {
+    /* ax214: the + menu flows must open EVERY time, not once —
+       repeated open/close cycles from Home (currentGroupId=''),
+       plus the removed screen's Create a group. */
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'FabUser' } });
+    const c = a.ctx;
+    let cyclesOk = c.currentGroupId === '' && c.currentView === 'home';
+    for (let i = 0; i < 3 && cyclesOk; i++) {
+      c.$('homeFab').click();
+      const menuOpen = c.$('homeFabMenu').classList.contains('open');
+      c.$(i % 2 ? 'homeFabNewGroupBtn' : 'homeFabNewChatBtn').click();
+      const sheetOpen = c.$('newChatModalBg').classList.contains('open')
+        && !c.$('homeFabMenu').classList.contains('open')
+        && c.navOverlay() === 'newchat';
+      c.$('newChatCloseBtn').click();
+      a.tick(200); await a.flush();
+      const sheetClosed = !c.$('newChatModalBg').classList.contains('open') && c.navOverlay() === null;
+      cyclesOk = menuOpen && sheetOpen && sheetClosed;
+    }
+    c.showRemovedGroup();
+    const removedShown = c.$('removedGroupBg').classList.contains('open');
+    c.$('removedCreateBtn').click();
+    const removedOpensSheet = removedShown
+      && !c.$('removedGroupBg').classList.contains('open')
+      && c.$('newChatModalBg').classList.contains('open');
+    c.$('newChatCloseBtn').click();
+    a.tick(200); await a.flush();
+    check('ax214 + menu New chat/New group sheet opens and closes repeatedly from Home; removed-screen Create a group opens it too',
+      cyclesOk && removedOpensSheet && !c.$('newChatModalBg').classList.contains('open'));
+  }
+  {
+    /* ax215: create-from-Home end to end with no room bound
+       (currentGroupId=''): name step -> add-people step -> Skip
+       lands in the group IN FRONT (chat view), the group is in
+       the Home list under its real name, and a message sends. */
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'CreatorUser' } });
+    const c = a.ctx;
+    const fromHome = c.currentGroupId === '' && c.currentView === 'home';
+    c.$('homeFab').click();
+    c.$('homeFabNewGroupBtn').click();
+    const sheetOpen = c.$('newChatModalBg').classList.contains('open');
+    c.$('ncGroupName').value = 'Home Made Group';
+    c.$('ncCreateGroupBtn').click();
+    const gid = c.currentGroupId;
+    const stepShown = c.$('addPeopleModalBg').classList.contains('open')
+      && !c.$('newChatModalBg').classList.contains('open')
+      && c.validGroupId(gid) && c.isAdmin()
+      && c.currentView === 'chat' && c.$('app').getAttribute('data-view') === 'chat';
+    c.$('addPeopleSkipBtn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    const landed = !c.$('addPeopleModalBg').classList.contains('open')
+      && c.currentGroupId === gid && c.currentView === 'chat'
+      && c.$('app').getAttribute('data-view') === 'chat'
+      && c.groupName === 'Home Made Group';
+    c.$('msgInput').value = 'hello from home-made group';
+    c.sendText();
+    await new Promise((r) => setTimeout(r, 50));
+    const sent = c.messages.some((m) => m.text === 'hello from home-made group' && !m.sendFailed);
+    c.navGo({ v: 'home' });
+    const inList = c.homeChats().some((x) => x.id === gid && x.name === 'Home Made Group')
+      && (c.$('homeList').innerHTML || '').includes('Home Made Group');
+    check('ax215 create group from Home (no room bound): sheet, add-people, lands in front, sends, listed on Home by name',
+      fromHome && sheetOpen && stepShown && landed && sent && inList);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

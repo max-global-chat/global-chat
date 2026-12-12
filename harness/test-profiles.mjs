@@ -196,6 +196,11 @@ async function main() {
   // ---- (g) home search groups results under Chats / People --------
   const G = makeMember();
   await G.drain();
+  /* No default group: Gina must be seen IN a real group for home
+     search to know her (a message added with no room bound records
+     no member). Open one first; the assertion is unchanged. */
+  G.ctx.switchGroup('gc-testroom01');
+  await G.drain();
   G.ctx.addMessage(textMsg(G.ctx, 'g1', 'hi', 'gina-id', { name: 'Gina', code: 'GINA', country: 'IT' }));
   G.ctx.$('homeSearchInput').value = 'gina';
   G.ctx.renderHomeList();

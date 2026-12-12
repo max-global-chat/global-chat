@@ -1331,6 +1331,9 @@ async function main() {
       HTML.includes('roomKeysV2') && HTML.includes('legacyArchive') && HTML.includes('deviceId: myId')
       && HTML.includes('nostrEventVerified') && HTML.includes("return 'unsigned'")
       && HTML.includes('verifyMetaActor') && HTML.includes('_actorEv'));
+    check('ax62 new group encrypted from birth (createGroup sets e2eeOn before publishMeta; first message never plaintext) + DM menu says Chat info',
+      /function createGroup\(name, logo\)\{[\s\S]*?e2eeOn=true; lastE2eeTs=Date\.now\(\);[\s\S]*?publishMeta\(true\)/.test(HTML)
+      && HTML.includes("? 'Chat info' : 'Group info'"));
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

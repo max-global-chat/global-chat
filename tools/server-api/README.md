@@ -3,214 +3,388 @@
 The app's own backend, on the user's Hostinger shared hosting
 (PHP 8.3 + MySQL, no persistent processes). It is an **additional
 transport** for the chat app — not a replacement for Nostr, MQTT
-or Blossom. The app stays on GitHub Pages; the API lives at
+or Blossom. The app stays on GitHub Pages at
+`https://global-chat.is-a.dev` (**the domain is final** — owner
+decision 12 Dec 2026; never change it); the API lives at
 `https://spry-lightseagreen-eel-67.hostingersite.com/api` and the
 app reads that URL from `transports.json` (the `api` field), so
-the address can change later without an app redeploy.
+the API address can change later without an app redeploy.
+
+Hardening round 12 Dec 2026 (audit #5/#6/#7/#8/#14): signature
+verification on publish, oldest-first backfill pagination,
+signed group-preview writes, generic push payloads with a
+single server VAPID identity, per-recipient view-once,
+SSRF-guarded link unfurl, per-endpoint rate limits.
 
 ## What it is for
 
 1. **A store that re-delivers.** The app posts the same signed
-   kind-1 event it would publish to a relay; the server stores
-   the envelope and any member can poll it later. A message sent
-   while you were offline is there when you come back — even if
-   every relay dropped it.
+   kind-1 event it would publish to a relay; the server verifies
+   the signature, stores the envelope, and any member can poll
+   it later. A message sent while you were offline is there
+   when you come back — even if every relay dropped it.
 2. **Real enforcement, for server-routed messages.** The
    5,000-member cap, admin delete-for-everyone, disappearing
    messages and view-once are enforced here by the server
    instead of trusted to every client.
 3. **Accounts that work across devices.** An opt-in server
    account (username + password) links a device identity to a
-   username, so the same person can sign in on another device.
-   Joining, reading and publishing stay login-free.
-4. **Closed-app push from our server.** The server holds its own
-   VAPID keypair and sends pushes for new messages (via a cron
-   job), instead of each sender fanning out pushes peer-to-peer.
+   username. Joining, reading and publishing stay login-free.
+   (Honest: an account restores nothing by itself — identity
+   export is what moves an ID between devices.)
+4. **Closed-app push from our server.** One server VAPID
+   keypair; generic payloads (group name + "New message", never
+   a plaintext preview); sent by the every-minute cron.
+5. **Per-group share previews** (`go.php` + group_meta) and
+   **privacy-first link previews** (`POST /api/unfurl`).
 
 ## What it is NOT
 
 - Not realtime. Shared hosting cannot run a persistent
-  WebSocket relay. The server leg is HTTPS polling (30–60 s),
-  a reliability and accounts layer — not a realtime replacement
-  for wss at 5,000-member scale.
-- Not a replacement for the free stack. If the API is down or
-  unreachable, the app works exactly as today (Nostr/MQTT/
-  Blossom) and the server leg fails silent.
+  WebSocket relay. The server leg is HTTPS polling — a
+  reliability layer, not a realtime replacement for wss at
+  5,000-member scale.
+- Not a replacement for the free stack. If the API is down,
+  the app works as before (Nostr/MQTT/Blossom) and the server
+  leg fails silent.
 - Not a decryptor. The server never sees keys and never
-  decrypts: a v2 envelope stays ciphertext here exactly as on a
-  relay. Plaintext (v1) messages are stored as the relays store
-  them — visible to the server, like any relay.
-- Not total enforcement. The cap, admin delete, disappearing
-  messages and view-once are enforced ONLY for messages that go
-  through the server. The Nostr/MQTT paths remain honest-users:
-  a modified client can still publish there. The server's admin
-  list is its own (seeded by the room's first publisher) and is
-  separate from the app's in-meta admin list — the two can drift.
+  decrypts: a v2 envelope stays ciphertext here exactly as on
+  a relay. Plaintext (v1) messages are visible to the server,
+  like any relay.
+- Not total enforcement. Cap/admin/disappearing/view-once are
+  enforced ONLY for server-routed messages; Nostr/MQTT remain
+  honest-users. The server admin list is its own and can drift
+  from the app's in-meta admin list. Sybil identities are
+  cheap — signature verification stops forgery, not fake
+  members.
 
 ## Deploy (hosting panel only — no shell)
 
-1. **Create the site** (already done):
-   `https://spry-lightseagreen-eel-67.hostingersite.com`,
-   SSL on, files in `public_html`.
-2. **Create the database** — hPanel > Databases > MySQL:
-   create a database and a user for it (e.g. `xgroup`), note
-   the host (usually `localhost`), name, user and password.
-3. **Import the schema** — phpMyAdmin > select the database >
-   Import > `tools/server-api/schema.sql`.
-4. **Upload the files** — File Manager > `public_html/api/`:
-   `api.php`, `lib.php`, `webpush.php`, `.htaccess`.
-5. **Create the config** — in `public_html/api/`, copy
-   `config.php.example` to `config.php` and fill in the database
-   credentials and a long random `cron_secret`. `config.php`
-   is NEVER committed to the repo and never uploaded from it.
-6. **VAPID keys (for push)** — run `gen-vapid.php` once via a
-   one-off Hostinger cron job
-   (`php /home/<user>/domains/spry-lightseagreen-eel-67.hostingersite.com/public_html/api/gen-vapid.php`,
-   output mailed to you), paste the printed public key and PEM
-   private key into `config.php`, then DELETE `gen-vapid.php`
-   from the server. Leave both empty to run without push.
-7. **Cron job** — hPanel > Cron Jobs, every minute:
-   `curl -s -X POST -H "X-Cron-Secret: <your cron_secret>" https://spry-lightseagreen-eel-67.hostingersite.com/api/cron/run`
-   (or `wget -qO- --post-data='' --header="X-Cron-Secret: <secret>" <url>`).
-   This deletes expired rows and sends queued pushes.
-8. **Verify** — `curl https://spry-lightseagreen-eel-67.hostingersite.com/api/health`
-   must answer `{"ok":true,"version":1,...}`. Then
-   `curl https://spry-lightseagreen-eel-67.hostingersite.com/api/vapid`
-   should show the public key once it is configured.
-9. **Point the app at it** — `transports.json` already carries
-   `"api": "https://spry-lightseagreen-eel-67.hostingersite.com/api"`.
-   The app reads it at boot; a missing or invalid `api` value
-   disables the server leg silently. The probe script
-   (`tools/probe-transports/probe.mjs`) preserves the `api`
-   field when it rewrites `transports.json`.
+### First install
 
-## The code counter (moves the 4-char codes off Cloudflare)
+1. Site + SSL in `public_html` (already done).
+2. hPanel > Databases > MySQL: create database + user.
+3. phpMyAdmin > Import `schema.sql`, then `schema-groups.sql`,
+   then `schema-codes.sql` (counter; seed per "The code
+   counter" below), then `schema-unfurl.sql`.
+   (Fresh `schema.sql`/`schema-groups.sql` already contain the
+   hardening shape — do NOT also import `schema-hardening.sql`
+   on a fresh install.)
+4. File Manager > `public_html/api/`: upload `api.php`,
+   `lib.php`, `webpush.php`, `schnorr.php`, `unfurl.php`,
+   `.htaccess`. Upload `go.php` to `public_html/` (site root).
+5. Create `public_html/api/config.php` from
+   `config.php.example` (DB credentials, long random
+   `cron_secret`, VAPID keys, optional `site_base`).
+   `config.php` is NEVER committed and never overwritten by an
+   upload from the repo.
+6. VAPID: run `gen-vapid.php` once (one-off cron), paste keys
+   into `config.php`, DELETE `gen-vapid.php` from the server.
+7. Cron every minute:
+   `curl -s -X POST -H "X-Cron-Secret: <secret>" https://spry-lightseagreen-eel-67.hostingersite.com/api/cron/run`
+8. `public_html/thumbs/` — link-preview thumbnails live here.
+   `unfurl.php` creates it (with a script-blocking `.htaccess`)
+   if the web server may write to `public_html/`; if not,
+   create it in File Manager and make it writable.
+9. PHP extensions (hPanel > PHP Configuration): **GMP or
+   bcmath** (signature verification — GMP preferred), **GD**
+   (logo/thumbnail re-encoding), **cURL** (push + unfurl),
+   **DOM/libxml** (unfurl parsing), **mbstring**, **openssl**.
+10. Verify: `GET /api/health` →
+    `{"ok":true,"version":1,"sigVerify":true,"unfurl":true,"gd":true,...}`.
+    Any `false` names the missing extension/module.
+    `GET /api/vapid` shows the push public key when configured.
 
-Every member's 4-character code comes from one atomic counter.
-It used to be a free Cloudflare Worker + Durable Object; it now
-lives here, so the app depends on nothing outside this server.
+### Hardening update on the live server (12 Dec 2026 round)
 
-- **Endpoint:** `POST /api/codes` (body ignored, anonymous).
-  Returns `{"ok":true,"seq":N}`; the app turns the seq into the
-  code with the same permutation the worker used (seq 1 →
-  "1NTP"). 409 `exhausted` when the 36^4 namespace is used up;
-  10 requests/minute per IP. Rude codes are burned server-side
-  (same blocklist as the worker and the app).
-- **Atomicity:** one row in `counter_state`, one statement
-  (`UPDATE ... SET seq = LAST_INSERT_ID(seq + 1)`) — two
-  simultaneous callers can never receive the same seq.
-- **Deploy (after the base API is up):**
-  1. phpMyAdmin > select the database > Import >
-     `tools/server-api/schema-codes.sql` (creates the table).
-  2. Read the worker's current sequence — this BURNS one code,
-     so do it once, right before seeding:
-     `curl -s -X POST https://global-chat-codes.max-global-chat.workers.dev/next`
-     → `{"seq": N}`.
-  3. Seed the counter in phpMyAdmin's SQL tab (replace N with
-     the number from step 2, + 1000):
-     `INSERT IGNORE INTO counter_state (id, seq) VALUES (1, N);`
-     The + 1000 is the safety margin: members on the old app
-     still ask the worker until the new app is deployed, so the
-     server must start above any seq the worker can hand out in
-     that window (1,000 codes is 0.06% of the namespace). If the
-     worker does not answer at step 2, use the highest seq among
-     the members' known codes (the app's `codeToSeq` inverts any
-     code) + 1000 instead.
-  4. Deploy the app (the counter URL is gone from it; it uses
-     the server API base). Verify live: two rapid
-     `curl -s -X POST .../api/codes` must return two different
-     seqs, and a fresh member must get a real (non-provisional)
-     code.
-- **After the switch** the worker is idle. Leave it running
-  (it costs nothing and old app versions still ask it) — delete
-  it only once no old build is in use. The worker source stays
-  in `tools/counter-worker/` as the reference for the encoding.
+The code feature-detects the new schema, so order is flexible;
+this order is cleanest:
+
+1. phpMyAdmin > Import `schema-hardening.sql` (run once; a
+   re-import errors on duplicate column/keys — harmless).
+2. phpMyAdmin > Import `schema-unfurl.sql` (idempotent).
+3. Upload to `public_html/api/`: `api.php`, `lib.php`,
+   `webpush.php`, `schnorr.php`, `unfurl.php`, `.htaccess`.
+   Upload `go.php` to `public_html/`. **Do not touch
+   `config.php`.**
+4. Confirm `public_html/thumbs/` exists/writable (or let
+   unfurl create it); optionally add `'site_base'` to
+   `config.php` (see `config.php.example`).
+5. Enable GMP/bcmath + GD + cURL + DOM in hPanel if health
+   flags say they are missing.
+6. Verify `/api/health` flags all true; publish/poll a test
+   message in a throwaway group; check a group invite preview
+   (`go.php?g=<room>`); `POST /api/unfurl` a public URL;
+   confirm the cron answers `{"ok":true,...}` (a second
+   overlapping run answers `"skipped":"locked"`).
 
 ## Endpoints
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | /api/health | Liveness: `{ok:true, version:1}` |
-| GET | /api/vapid | The server's Web Push public key (or null) |
-| POST | /api/codes | Allocate the next code sequence → `{ok, seq}`. 409 `exhausted`; anonymous, 10/min per IP |
-| POST | /api/messages | Publish an envelope `{room, event, preview?, viewOnce?, deviceId?, token?}` → `{ok, id, storedAt}`. 403 `room_full` at 5,000 distinct senders |
-| GET | /api/messages?room&since&limit&pub | Poll envelopes, oldest-first, ≤100. `since` is a server row id (`next` cursor); `since=0` returns the most recent 100 |
+| GET | /api/health | `{ok, version, time, sigVerify, unfurl, gd}` capability flags |
+| GET | /api/vapid | Server Web Push public key (or null) |
+| POST | /api/codes | Next code sequence → `{ok, seq}`. 409 `exhausted`; 10/min/IP |
+| POST | /api/messages | Publish signed envelope (contract below) |
+| GET | /api/messages | Poll/backfill (contract below) |
 | DELETE | /api/messages | Admin-only delete-for-everyone `{token, room, messageId}` |
 | POST | /api/rooms/admins | Admin add/remove `{token, room, username, action}` |
-| POST | /api/auth/register | Optional account `{username, password, pubkey?, deviceId?}` → `{token, username}` |
-| POST | /api/auth/login | Same shape; wrong password is 401 |
-| GET | /api/auth/me | Who is this token (header or `?token=`) |
-| POST | /api/push/subscribe | Store a Web Push subscription `{endpoint, keys, room, deviceId?, token?}` |
-| POST | /api/cron/run | Cron only (secret): expire cleanup + send queued pushes |
+| POST | /api/auth/register | Optional account → `{token, username}` |
+| POST | /api/auth/login | Same shape; wrong password 401 |
+| GET | /api/auth/me | Who is this token |
+| POST | /api/push/subscribe | Store subscription `{endpoint, keys, room, deviceId?, token?}` |
+| POST | /api/groups/meta | Publish group name/logo — signed proof required (below) |
+| GET | /api/groups/meta?room | Read group name/logo (public). 404 when unpublished |
+| GET | /api/groups/logo?room | Logo image bytes (magic-checked, nosniff) |
+| POST | /api/unfurl | Link preview `{url}` → `{ok,title,description,image}` or `{ok:false}` |
+| POST | /api/cron/run | Cron only (secret): cleanup + push |
+
+Room ids are exact formats only: `max-global-chat-v1`,
+`gc-` + 10 lowercase base-36 chars, or DM rooms
+`dm-<24hex>-<24hex>`. Anything else is a 400 everywhere.
+
+### Publish contract — POST /api/messages
+
+Body: `{room, event, preview?, viewOnce?, deviceId?, token?}`
+where `event` is the signed Nostr kind-1 envelope.
+
+- The event id is recomputed and the BIP340 Schnorr signature
+  verified (`schnorr.php`; needs GMP or bcmath). Forged or
+  tampered events are 400 `bad_signature`. Only if no bigint
+  extension exists at all does publish degrade to shape-only
+  (logged; `/health` shows `sigVerify:false`) — enable the
+  extension rather than accepting that.
+- `room` must equal the event's signed `g` tag, and a v2
+  envelope's `room`/`from` must agree with the event. No
+  cross-room replay.
+- `preview` is ignored and never stored. `viewOnce` in the
+  body is ignored: view-once is derived from the SIGNED v1
+  content only (E2EE view-once cannot be seen by the server
+  and stays governed by the app's own rules).
+- Size caps: event ≤100 KB encoded (the app sends ≤65,536),
+  `created_at` within 35 days back / 10 minutes forward.
+- Duplicate publish of the same event is idempotent:
+  `200 {ok, id, duplicate:true}`, no second push job. A
+  different event reusing a message id is
+  `409 message_id_conflict`.
+- New sender in a room with 5,000 distinct senders:
+  `403 room_full` ("This group is full"). Existing members
+  are never locked out.
+- Success: `201 {ok:true, id, storedAt}`.
+- Rate limits (per-endpoint keys): 240/min/IP, 120/min/pubkey,
+  3,000/min/room.
+
+### Poll / backfill contract — GET /api/messages
+
+Cursors are server row ids; pages are ≤100 rows, oldest-first
+on the wire; expired rows are never returned.
+
+- Forward: `?room=R&since=<rowId>&limit=100&pub=<myPubkey>`
+  returns rows `id > since` ascending. **`since=0` is the
+  OLDEST page** (the backfill fix — it used to return the
+  newest page, permanently skipping older history for new
+  members). Response: `{ok, messages, next, prev, hasMore,
+  hasMoreBefore}`; feed `next` back as `since`.
+- Backward: `?room=R&before=<rowId>&limit=100` returns the
+  page immediately older than `before` (`id < before`),
+  ascending. Feed `prev` back as `before`; `hasMoreBefore`
+  says whether older rows remain. Legacy form:
+  `before >= 1000000000` is read as a unix-seconds
+  `event_created_at` cursor (pre-hardening clients).
+- View-once rows are delivered **per recipient**: each
+  `pub` receives a view-once envelope at most once
+  (`view_once_deliveries`), and the row survives for other
+  recipients until expiry. A poll with no valid `pub`, or
+  from the sender, never consumes one. Before
+  `schema-hardening.sql` is imported, legacy
+  deliver-once-then-delete applies.
+- Rate limits: 180/min per IP+room, 900/min per IP.
+- Honest limit: polling is unauthenticated (the deployed
+  client sends no signed read proof, and requiring one would
+  break it). Knowing a room id lets anyone fetch its
+  envelopes — E2EE ciphertext for v2, readable for v1, same
+  as a relay. Rate limits bound scraping; they are not
+  access control. `pub` is a claimed identity, so view-once
+  consumption is best-effort against pubkey rotation.
+
+### Group preview contract — POST /api/groups/meta
+
+Body: `{room, name, logo, proof}`. `logo` is a data-URL
+jpeg/png/gif/webp (≤200 KB) or `""` to clear; it is
+magic-byte checked and re-encoded (max 1200 px, metadata
+stripped) when GD is available. DM rooms are refused.
+
+`proof` is a signed Nostr kind-1 event binding the write:
+
+```json
+{
+  "kind": 1,
+  "created_at": "<unix seconds, within 5 min of server>",
+  "tags": [["g", "<room>"], ["c", "groupmeta"]],
+  "content": "{\"type\":\"group-meta\",\"room\":\"<room>\",\"name\":\"<name>\",\"logoHash\":\"<sha256 hex of the exact logo string sent>\"}",
+  "pubkey": "...", "id": "...", "sig": "..."
+}
+```
+
+`name` in the proof is the trimmed name as sent. The server
+verifies id + signature (fails closed with 503 if it cannot
+verify at all) and requires the signer to be a known member
+where determinable: they have published a server-routed
+message in the room, or are the recorded previous publisher.
+Bootstrap: a room with no server messages and no recorded
+publisher may be claimed by its first signed writer. A member
+who has only used relay transports may need one
+server-routed message first. Rate limits: 30/min/IP,
+10/min/room, 30/min/signer. GET meta/logo stay public
+(rate-limited 300/min/IP); the logo endpoint serves
+magic-checked bytes with `nosniff` + sandbox CSP.
+
+`go.php?g=<room>[&exp=<ms>]` serves per-group og tags
+(group image full-bleed, name, link — no app logo) and
+redirects to `https://global-chat.is-a.dev/#g=<room>`.
+The logo URL is built from config `site_base` or a validated
+`*.hostingersite.com` host, never a raw Host header; DM
+rooms redirect home; responses carry nosniff/CSP/referrer
+headers and no inline script.
+
+### Push contract
+
+- Single server VAPID identity (`GET /api/vapid`); any
+  group-meta VAPID key is ignored server-side.
+- Subscriptions keyed `(endpoint, room)` after the hardening
+  import: one device follows many groups. The subscribe
+  endpoint shape is unchanged.
+- Endpoints allowlisted to real push services (FCM, Mozilla
+  autopush, WNS `*.notify.windows.com`, Apple
+  `web.push.apple.com` / `*.push.apple.com`), https only, no
+  userinfo/IP literals; key shapes validated. The cron
+  re-checks the allowlist before sending (SSRF guard) and
+  deletes dead endpoints (404/410) in full.
+- Payload is generic: title = group name (app name for DMs),
+  body "New message". No plaintext preview, no sender name.
+  Consequence: closed-app keyword/mention matching cannot
+  work from the server leg — privacy wins; the app still
+  alerts on open.
+- One push job per message (unique key + idempotent
+  publish); cron lock (`GET_LOCK`) prevents double-sends
+  from overlapping runs; ≤100 jobs, ≤500 sends, ~50 s per
+  run; the sender's own device is skipped.
+
+### Link unfurl contract — POST /api/unfurl
+
+Body `{url}` → `{ok:true, title, description, image}` where
+`image` is a re-hosted thumbnail URL or null, or
+`{ok:false, error:"unfurl_failed"}` (429 when rate-limited:
+30/min/IP).
+
+Server-side fetch so recipients' browsers never touch the
+linked site. Guards (`unfurl.php`, DOMDocument, no
+dependencies): http/https only; no userinfo; default ports
+only; invite links (`#g=`/`#d=`, app domains, `go.php`) and
+credential/token query params refused; host resolved and
+**every** IP must be public (private/reserved/CGNAT/
+documentation/multicast blocked, IPv4 + IPv6); DNS pinning
+via cURL `CURLOPT_RESOLVE` defeats rebinding while TLS
+verification stays on; redirects re-validated per hop, max
+3; 5 s timeout; 512 KB HTML cap; HTML content-type only;
+no cookies/auth headers forwarded; User-Agent identifies
+XGroup. `og:`/`twitter:`/`<title>` metadata parsed; the
+`og:image` is fetched under the same guards, magic-checked,
+resized to ≤800 px JPEG (GD; no GD → `image:null`, never a
+hotlink) and stored under `public_html/thumbs/` with a
+random name. Results cached by URL hash 7 days (failures
+1 hour) in `unfurl_cache`; cron prunes expired rows/files.
+
+## The code counter (4-char codes)
+
+`POST /api/codes` returns `{ok:true, seq}` from one atomic
+counter row (`counter_state`); the app maps seq → code
+(seq 1 → "1NTP"). 409 `exhausted` at the 36^4 limit;
+10/min/IP; rude codes burned server-side. The seed is a
+deploy-time value, never auto-created at 0 (seq 1 is taken);
+a missing row is 500 `counter_unavailable`, never a wrong
+code. It replaced the Cloudflare Worker counter; leave the
+worker running for old builds. Seeding procedure for a fresh
+server: import `schema-codes.sql`, read the worker's seq
+once (burns one code), insert `seq + 1000` as the safety
+margin — full steps in git history of this file; the live
+server is already seeded and must NOT be re-seeded.
+
+## Rate limits (all per-endpoint keys)
+
+| Endpoint | Limits |
+|---|---|
+| POST /messages | 240/min/IP, 120/min/pubkey, 3,000/min/room |
+| GET /messages | 180/min/IP+room, 900/min/IP |
+| POST /groups/meta | 30/min/IP, 10/min/room, 30/min/signer |
+| GET /groups/meta, /groups/logo | 300/min/IP |
+| POST /push/subscribe | 30/min/IP, 30/min/endpoint |
+| POST /unfurl | 30/min/IP |
+| POST /codes, auth | 10/min/IP each (separate keys) |
+
+Keys are namespaced per endpoint, so publish traffic can no
+longer exhaust the code/auth budgets from the same address
+(the old shared `ip:` key did exactly that).
 
 ## Limits (honest)
 
-- Polling, not realtime: the server leg polls every 30 s (60 s
-  idle). A message that only went to the server can take up to
-  a minute to appear on a device whose wss is live.
-- Shared-hosting process limits (120 max processes, 60 PHP
-  workers on this plan): the API is a reliability/accounts
-  layer. At 5,000-member scale it stores and re-delivers; it
-  does not replace live wss delivery.
-- The member cap counts distinct senders of server-routed
-  messages in the last 30 days. A member who only ever used
-  wss does not count until they publish through the server.
-- The server's admin list is separate from the app's in-meta
-  admin list. The first publisher of a room becomes its first
-  server admin; admins manage the rest via /api/rooms/admins.
-- A view-once row is delivered once — to the first poller other
-  than its sender — then deleted. If the recipient never polls
-  (e.g. they only use wss), the wss copy is governed by the
-  app's own view-once rules instead.
-- Push previews for encrypted messages are sender-supplied
-  (the server cannot decrypt). When the sender sends none, the
-  push reads "New message". Peer fan-out push (the existing
-  group-VAPID path) stays as well; the service worker collapses
-  both under one notification tag.
-- Rate limits: 60 publishes/minute per IP, 120/minute per
-  sender pubkey, 10 auth attempts/minute per IP, 10 code
-  allocations/minute per IP.
-- The API's CORS allows only `https://global-chat.is-a.dev`
-  and `https://x-group.is-a.dev`.
-- The counter seed is a deploy-time value, not code: the
-  `counter_state` row is created by `schema-codes.sql` and
-  seeded by hand (see "The code counter"). The endpoint never
-  auto-creates the row at 0 — seq 1 ("1NTP") is already taken,
-  and auto-seeding would hand out a duplicate. A missing row
-  is a 500 `counter_unavailable`, never a wrong code.
+- Polling, not realtime; shared-hosting process limits apply.
+  A reliability/accounts layer, not wss replacement.
+- Member cap counts distinct senders of server-routed
+  messages (30-day window). Wss-only members don't count
+  until they publish through the server. Sybil keypairs are
+  cheap; the cap is not Sybil-proof.
+- Server admin list ≠ app admin list; they can drift.
+- View-once: per-recipient best-effort (claimed `pub`);
+  E2EE view-once is app-governed; wss copies are app-governed.
+- Read polling is unauthenticated (see poll contract).
+- Push is generic by design; keyword/mention closed-app
+  alerts don't fire from the server leg. Push delivery needs
+  a real phone to prove; test browsers can't.
+- Preview writes need the signed proof: app builds that
+  predate it get 403 and the preview simply stays stale until
+  a current build publishes. Chat is unaffected.
+- Storage: 30-day expiry + per-room trim above 200,000
+  envelopes (oldest shed, ≤10,000/room/cron run).
+- CORS allows only `https://global-chat.is-a.dev` and
+  `https://x-group.is-a.dev` (the latter kept harmlessly;
+  the app domain is global-chat.is-a.dev, final).
+- Metadata (room, sender pubkey, timing, sizes) is visible
+  to the server, as to any relay.
 
 ## Files
 
 - `api.php` — router + all endpoints.
 - `lib.php` — config, PDO, CORS, rate limits, tokens, envelope
-  validation, the code-counter encoding + atomic allocation.
-  Prepared statements everywhere.
-- `webpush.php` — VAPID (ES256 JWT) + RFC 8291 aes128gcm push
-  encryption, openssl only. No Composer.
-- `schema.sql` — MySQL schema (import in phpMyAdmin).
-- `schema-codes.sql` — the counter table (import in phpMyAdmin
-  after `schema.sql`; the seed is a separate SQL-tab step).
+  validation, image magic/normalisation, push-endpoint
+  allowlist, schema feature-detection, code counter.
+- `schnorr.php` — BIP340 Schnorr verification + Nostr event-id
+  recomputation (GMP, bcmath fallback). No dependencies.
+- `unfurl.php` — SSRF-guarded link preview fetch/parse/cache/
+  thumbnail. DOMDocument + cURL + GD. No dependencies.
+- `webpush.php` — VAPID (ES256 JWT) + RFC 8291 aes128gcm,
+  openssl only.
+- `go.php` — per-group share preview page (site root).
+- `schema.sql` — fresh-install schema (hardening shape included).
+- `schema-groups.sql` — group_meta (fresh installs).
+- `schema-codes.sql` — counter table (seed separately; live
+  server already seeded).
+- `schema-hardening.sql` — migration for the live DB (run once).
+- `schema-unfurl.sql` — unfurl cache (idempotent).
 - `config.php.example` — copy to `config.php` on the server.
 - `gen-vapid.php` — one-off keypair generator; delete after use.
-- `.htaccess` — routes /api/* to api.php; blocks the internals.
+- `.htaccess` — routes /api/* to api.php; blocks internals.
 
 ## Testing notes
 
-- The app side is harness-tested (`harness/test-server-api.mjs`):
-  publish/poll/dedup, fail-silent, the transports.json `api`
-  field, the register/login token flow, and no regression in the
-  earlier suites. The counter is harness-tested too
-  (`harness/test-counter.mjs`): the PHP encoding is run against
-  the app's encoding for the same seqs (including every rude
-  code's seq), the app upgrades a provisional code from
-  `POST /codes`, and no Cloudflare worker URL remains anywhere
-  in the app.
-- The PHP is syntax-checked with `php -l` on the build machine
-  (php-cli is installed there). After upload, verify with
-  `GET /api/health` first; a 500 there means `config.php` or the
-  database is wrong — check the Hostinger error log. The first
-  live push (a real subscription, a real message, the cron run)
-  is the real test of the push path. The counter has no live
-  MySQL test on the build machine — verify it live with two
-  rapid `POST /api/codes` (two different seqs) right after
-  seeding.
+- Harness: `harness/test-server-api.mjs` covers the app side
+  plus static checks of this hardening round (pagination SQL,
+  proof binding, allowlists, generic payload, SSRF guards,
+  schema keys, README contracts).
+- No PHP binary on the build machine for this round: PHP was
+  reviewed carefully and the Schnorr math validated via a
+  Python port against nostr-tools-signed events. On the
+  server, `php -l` each uploaded file if shell is available,
+  then verify `/api/health` flags and run the live checks in
+  the deploy section. First real push to a real phone remains
+  the true push test.

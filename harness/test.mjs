@@ -677,8 +677,8 @@ async function main() {
   ctx.applyTheme('light');
   check('t2 light theme sets Night vision Off in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'light' && ctx.$('hdrMenuNightState').textContent === 'Off' && !ctx.$('hdrMenuNight').classList.contains('active'));
   check('t2b the website has its own fixed logo (her photo) in the home header and in About — a static <img>, not a user profile picture', /<img id="homeLogo" src="\/icons\/icon-192\.png"/.test(HTML) && /<img class="about-logo" src="\/icons\/icon-192\.png"/.test(HTML));
-  check('t2c a one-line welcome explains the site to a brand-new visitor and can be dismissed once, forever', /id="homeWelcome"[^>]*><span>Free group chat — no account, no phone number/.test(HTML) && /gc_welcome_dismissed/.test(HTML) && /homeWelcomeClose/.test(HTML));
-  check('t2d an undecryptable message offers Try again only while recent; an old one (keys long gone) shows just the note, no dead button', (() => { const now = ctx.Date.now(); const recent = show(ctx, { type: 'text', v: 1, id: 'enc-recent', fromId: 'peer1', name: 'PeerOne', ts: now, text: '', _undecryptable: true }); const old = show(ctx, { type: 'text', v: 1, id: 'enc-old', fromId: 'peer1', name: 'PeerOne', ts: now - 48*60*60*1000, text: '', _undecryptable: true }); return recent && !!recent.querySelector('[data-retry-enc]') && old && !old.querySelector('[data-retry-enc]') && old.textContent.includes('could not be opened yet'); })());
+  check('t2c a first-run welcome card explains the site to a brand-new visitor and can be dismissed once, forever', HTML.includes('id="homeWelcomeTitle"') && HTML.includes('Welcome to X Group') && HTML.includes('id="homeWelcomeOpenX"') && HTML.includes('id="homeWelcomeCreate"') && /gc_welcome_dismissed/.test(HTML) && /homeWelcomeClose/.test(HTML));
+  check('t2d an undecryptable message offers Try again only while recent; an old one (keys long gone) shows just the note, no dead button', (() => { const now = ctx.Date.now(); const recent = show(ctx, { type: 'text', v: 1, id: 'enc-recent', fromId: 'peer1', name: 'PeerOne', ts: now, text: '', _undecryptable: true }); const old = show(ctx, { type: 'text', v: 1, id: 'enc-old', fromId: 'peer1', name: 'PeerOne', ts: now - 48*60*60*1000, text: '', _undecryptable: true }); return recent && !!recent.querySelector('[data-retry-enc]') && old && !old.querySelector('[data-retry-enc]') && old.textContent.includes('Locked message — sent before this device had the key'); })());
   check('t2e the desktop page backdrop is a theme-aware gradient (not a flat black/grey around the app column)', /body\s*\{[^}]*background:linear-gradient\(180deg,\s*var\(--page-bg\)\s*0%,\s*var\(--wa-bg\)\s*100%\)/.test(HTML));
   check('t2f tapping a profile picture opens it full-screen, and Settings has a Permissions section that asks the browser for notifications and location', /id="dpViewer"/.test(HTML) && /openDpViewer/.test(HTML) && !/id="permNotifBtn"/.test(HTML) && /id="permLocBtn"/.test(HTML) && /renderPermSection/.test(HTML) && /settings-sec/.test(HTML.slice(HTML.indexOf('Permissions — ask the browser'))) && HTML.indexOf('id="permLocBtn"') > HTML.indexOf('id="settingsNotifBtn"'));
   check('t2i the Permissions section lives in Settings (rendered by renderSettings), not in Group info', /function renderSettings\(\)\{[\s\S]{0,2000}renderPermSection\(\)/.test(HTML) && !/renderNotifSection\(\);[\s\S]{0,120}renderPermSection\(\)/.test(HTML));
@@ -725,7 +725,7 @@ async function main() {
   check('ax1 XSS: img dims coerced, bad data MIME and non-https hosted url stripped at ingress', (()=>{ const m=ctx.sanitizeMessage({type:'image',id:'ax1',fromId:'p',name:'P',ts:ctx.Date.now(),data:'data:text/html;base64,AAAA',imgW:'1" onerror="x',imgH:99999}); const h=ctx.sanitizeMessage({type:'hosted-video',id:'ax1b',fromId:'p',name:'P',ts:ctx.Date.now(),url:'javascript:alert(1)'}); return m.data===''&&!m.imgW&&m.imgH===10000&&h.url===''&&ctx.imgDimsAttrs({imgW:'x',imgH:5})===''; })());
   check('ax1b PDF preview checks %PDF magic and forces application/pdf', HTML.includes("head!=='%PDF-'")&&HTML.includes("new Blob([raw],{type:'application/pdf'})"));
   check('ax2 meta future clocks clamped, logo validated, bidi stripped from name', (()=>{ const a=loadApp(); const c=a.ctx; c.applyMeta({name:'Evil\u202eName',logo:'https://evil.example/x.png',nameTs:c.Date.now()+10*365*86400000,logoTs:c.Date.now()+10*365*86400000,ts:c.Date.now()},c.Date.now()); return c.groupName==='EvilName'&&c.groupLogo===''&&c.lastNameTs<=c.Date.now()+5*60*1000+1000; })());
-  check('ax3 DM invite never leaks dm room; previewLinkFor empty for DM; Settings label names group', ctx.previewLinkFor('dm-abc')===''&&!ctx.inviteLinkFor('dm-abc').includes('dm-abc')&&/Invite friends to /.test(HTML)&&HTML.includes('id="settingsInviteTitle"'));
+  check('ax3 DM invite never leaks dm room; previewLinkFor empty for DM; no invite block in Settings (group invite lives in the group)', ctx.previewLinkFor('dm-abc')===''&&!ctx.inviteLinkFor('dm-abc').includes('dm-abc')&&!HTML.includes('id="settingsInviteTitle"')&&HTML.includes('id="inviteExpirySelect"'));
   check('ax4 view-once hosted video decrypts first and only marks viewed after load', HTML.includes('E2EE.ensureDecryptedUrl(m).then')&&HTML.includes('closedItem._loaded'));
   check('ax5 forward copies media/file keys and offers destination picker', (()=>{ const src=ctx.forwardMessage.toString(); return src.includes('mediaKey')&&src.includes('fileKey')&&typeof ctx.openForwardPicker==='function'; })());
   check('ax6 first-send gate queues in order (second message not dropped)', (()=>{ const a=loadApp(); const c=a.ctx; c.sendMessage({type:'text',text:'first gated'}); c.sendMessage({type:'text',text:'second gated'}); return c.pendingSendQueue.length===2; })());
@@ -1204,7 +1204,7 @@ async function main() {
       && expLink.includes('&exp=') && parsed && parsed.id === 'gc-aaaaaaaaaa' && parsed.exp > now
       && c.extractGroupId(expLink) === 'gc-aaaaaaaaaa'
       && preview.includes('/go.php?g=gc-aaaaaaaaaa&exp=')
-      && HTML.includes('id="inviteExpirySelect"') && HTML.includes('id="settingsInviteExpirySelect"')
+      && HTML.includes('id="inviteExpirySelect"') && !HTML.includes('id="settingsInviteExpirySelect"')
       && HTML.includes('Expiry is checked by the app; an old link without expiry still works.'));
   }
   {
@@ -2688,6 +2688,265 @@ async function main() {
   }
   check('ax134 translate wait capped (25s race, honest unavailable instead of hanging)',
     HTML.includes('Promise.race') && HTML.includes('25000'));
+
+  /* ---- Fresh-user audit fix round (12 Dec 2026), ax135+ ---- */
+  {
+    const a = app3d(); const c = a.ctx;
+    const b = show(c, textMsg(c, 'ax135m', 'hello there'));
+    const chev = b && b.querySelector('[data-msg-menu="ax135m"]');
+    let opened = false;
+    if (chev) { chev.click(); opened = c.$('msgMenu').classList.contains('open') && c.msgMenuMsg && c.msgMenuMsg.id === 'ax135m'; }
+    check('ax135 every bubble has a visible chevron button that opens the message menu',
+      !!chev && chev.getAttribute('aria-label') === 'Message options' && opened &&
+      /\.msg-menu-btn\{[^}]*position:absolute/.test(HTML) && !/\.msg-menu-btn\{[^}]*opacity:0/.test(HTML));
+    check('ax136 right-click and long-press still open the same menu (handlers retained)',
+      HTML.includes("addEventListener('contextmenu'") && HTML.includes('openMsgMenu(m,'));
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'HintUser' } });
+    const c = a.ctx;
+    c.showChatView(); a.tick(700);
+    const first = c.$('toast').textContent;
+    c.$('toast').textContent = '';
+    if (typeof c.maybeShowMsgMenuHint === 'function') c.maybeShowMsgMenuHint();
+    a.tick(700);
+    check('ax137 one-time hint toast on first chat open, never again',
+      first === 'Tap the arrow on a message for reply, react and more.' &&
+      a.ls('gc_msg_hint_seen') === '1' && c.$('toast').textContent === '');
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.renderHomeList();
+    const card = c.$('homeWelcome');
+    const shown = card.style.display !== 'none' &&
+      c.$('homeWelcomeTitle').textContent.includes('Welcome to X Group') &&
+      c.$('homeWelcomeIdentity').textContent.includes('TestUser') &&
+      c.$('homeWelcomeIdentity').textContent.includes('no account or phone number');
+    c.$('homeWelcomeClose').click(); c.renderHomeList();
+    check('ax138 first-run welcome card: what it is, auto identity, dismiss once forever',
+      shown && a.ls('gc_welcome_dismissed') === '1' && c.$('homeWelcome').style.display === 'none');
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'WelcomeUser' } });
+    const c = a.ctx;
+    c.renderHomeList();
+    c.$('homeWelcomeOpenX').click();
+    check('ax139 welcome "Open group X" opens X and dismisses the card for good',
+      c.currentView === 'chat' && c.currentGroupId === 'max-global-chat-v1' && a.ls('gc_welcome_dismissed') === '1');
+    const a2 = app3d(); const c2 = a2.ctx;
+    c2.renderHomeList();
+    c2.$('homeWelcomeCreate').click();
+    check('ax140 welcome "Create a group" opens the new-group sheet and dismisses',
+      c2.$('newChatModalBg').classList.contains('open') && a2.ls('gc_welcome_dismissed') === '1');
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const b = show(c, { type: 'text', v: 1, id: 'ax141m', fromId: 'peer1', name: 'PeerOne', ts: c.Date.now(), text: '', _undecryptable: true });
+    check('ax141 locked placeholder explains itself and keeps Try again',
+      !!b && b.textContent.includes('Locked message — sent before this device had the key. It may unlock when the sender is online.') &&
+      !!b.querySelector('[data-retry-enc]') && b.textContent.includes('Try again'));
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: {
+      gc_display_name: 'PlaceUser',
+      gc_last_place_v1: JSON.stringify({ v: 'chat', r: 'max-global-chat-v1', p: '' }),
+    } });
+    const c = a.ctx;
+    const restored = c.currentView === 'chat' && c.currentGroupId === 'max-global-chat-v1' &&
+      c.location.hash === '#g=max-global-chat-v1';
+    c.history.back();
+    check('ax142 reload restores the last-open room, hash reflects it, Back goes Home',
+      restored && c.currentView === 'home' && c.location.hash === '');
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=gc-aaaaaaaaaa', seedLocalStorage: {
+      gc_display_name: 'DeepUser',
+      gc_last_place_v1: JSON.stringify({ v: 'chat', r: 'max-global-chat-v1', p: '' }),
+    } });
+    const c = a.ctx;
+    const deep = c.currentView === 'chat' && c.currentGroupId === 'gc-aaaaaaaaaa' && c.location.hash === '#g=gc-aaaaaaaaaa';
+    c.history.back();
+    check('ax143 a deep link wins over the saved place; Back from it goes Home',
+      deep && c.currentView === 'home' && c.location.hash === '');
+    const a2 = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'FirstUser' } });
+    check('ax144 first-ever load (no saved place, no hash) lands on Home',
+      a2.ctx.currentView === 'home' && a2.ctx.location.hash === '');
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'PhantomUser' } });
+    const c = a.ctx;
+    const gid = c.createGroup('Mine');
+    c.switchGroup(gid); c.showChatView();
+    const mineOk = c.phantomGroupState(gid) === 'known' && c.$('phantomBanner').style.display === 'none';
+    c.joinGroupById('gc-phantom999'); c.showChatView();
+    const waiting = c.phantomGroupState('gc-phantom999') === 'waiting' &&
+      c.$('phantomBanner').style.display !== 'none';
+    c.history.back(); c.history.back();
+    check('ax145 locally created group never shows "Waiting"; a genuine phantom does, only in its chat',
+      mineOk && waiting && c.currentView === 'home' && c.$('phantomBanner').style.display === 'none');
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'OffUser' } });
+    const c = a.ctx;
+    c.showChatView();
+    c.navigator.onLine = false;
+    c.setConn(true, 'Live via EMQX', '');
+    const agree = c.$('offlineBanner').style.display !== 'none' &&
+      c.$('connText').textContent.indexOf('Offline') === 0;
+    c.navigator.onLine = true;
+    c.updateOfflineBanner();
+    check('ax146 header and banner never disagree: offline device cannot claim Connected',
+      agree && c.$('offlineBanner').style.display === 'none');
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'HeadUser' } });
+    const c = a.ctx;
+    c.showChatView(); c.renderHeader();
+    const titleOk = c.$('groupInfo').title === 'Group info' && c.$('groupLogoBtn').title === 'Group info';
+    c.$('groupInfo').click();
+    check('ax147 header tap opens Group info (not edit name/logo), title/aria say so',
+      titleOk && c.$('metaModalBg').classList.contains('open') &&
+      !c.$('metaEditPage').classList.contains('active'));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.openInvite();
+    check('ax148 link surfaces: no personal link in new-group sheet, no invite in Settings, personal link in Profile, QR captioned',
+      !HTML.includes('id="ncMyDmLink"') && !HTML.includes('id="settingsInviteSection"') &&
+      HTML.includes('id="myDmLink"') &&
+      c.$('inviteQrCaption').textContent === 'Scan to join X');
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.renderSettings();
+    const btn = c.$('settingsNotifBtn');
+    const before = btn.getAttribute('aria-checked');
+    const shape = btn.getAttribute('role') === 'switch' &&
+      btn.innerHTML.includes('switch-track') && btn.innerHTML.includes('switch-knob') &&
+      (before === 'true' || before === 'false') &&
+      btn.getAttribute('aria-pressed') === before &&
+      btn.textContent === (before === 'true' ? 'On' : 'Off');
+    btn.click();
+    check('ax149 toggles are real switches (track+knob, aria-checked/pressed, label agrees)',
+      shape && btn.getAttribute('aria-checked') !== before &&
+      btn.textContent === (btn.getAttribute('aria-checked') === 'true' ? 'On' : 'Off') &&
+      !/tap .On./.test(c.L('notifNotYet')));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    for (let i = 0; i < 80; i++) show(c, textMsg(c, 'ax150-' + i, 'm' + i));
+    c.windowEnd = 40; c.atLatest = false;
+    if (typeof c.positionChatOnOpen === 'function') c.positionChatOnOpen();
+    const latest = c.atLatest === true && c.windowEnd === c.messages.length;
+    c.catchupCard = { roomId: c.currentGroupId, since: 0, total: 9, lines: [], firstId: 'ax150-0' };
+    if (typeof c.positionChatOnOpen === 'function') c.positionChatOnOpen();
+    const anchored = c.atLatest === false;
+    c.catchupCard = null;
+    check('ax150 chat opens at the latest message; a catch-up card anchors instead',
+      latest && anchored);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.groupMemberCount = 42;
+    c.renderMembers();
+    check('ax151 header shows members seen when known ("N online · M members")',
+      /online · 42 members$/.test(c.$('memberCount').textContent));
+    show(c, { type: 'text', v: 1, id: 'ax151y', fromId: 'peer1', name: 'PeerOne', ts: Date.now() - 86400000, text: 'yesterday msg' });
+    show(c, { type: 'text', v: 1, id: 'ax151t', fromId: 'peer1', name: 'PeerOne', ts: Date.now(), text: 'today msg' });
+    const chips = c.$('messages').querySelectorAll('.day-chip').map((e) => e.textContent);
+    check('ax152 date dividers in order (Yesterday before Today)',
+      chips.indexOf('Yesterday') >= 0 && chips.indexOf('Today') > chips.indexOf('Yesterday'));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const at = new c.Date(2026, 11, 12, 15, 0, 0).getTime();
+    const labels = typeof c.whenOptionLabel === 'function'
+      ? [c.whenOptionLabel('1h', at), c.whenOptionLabel('tonight', at), c.whenOptionLabel('tomorrow', at)] : [];
+    check('ax153 schedule options show the exact computed date/time',
+      labels.length === 3 && /0?4:00/.test(labels[0]) && /0?8:00/.test(labels[1]) && /0?9:00/.test(labels[2]) &&
+      HTML.includes('data-sched-when="tonight"') && HTML.includes('renderWhenOptions()'));
+    check('ax154 scheduled bar sits in flow above the composer (no overlay)',
+      HTML.indexOf('id="schedBar"') > 0 && HTML.indexOf('id="schedBar"') < HTML.indexOf('id="composer"') &&
+      !/#schedBar\{[^}]*position:(absolute|fixed)/.test(HTML));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const mk = (vis) => {
+      c.openPollModal();
+      c.$('pollQuestionInput').value = 'Q ' + vis;
+      c.$('pollQuestionInput').dispatch('input', {});
+      const inputs = c.pollOptionInputs();
+      inputs[0].value = 'Yes'; inputs[0].dispatch('input', {});
+      inputs[1].value = 'No'; inputs[1].dispatch('input', {});
+      c.$('pollVoterVisSelect').value = vis;
+      c.$('pollCreateBtn').click();
+      return c.messages.find((m) => m.type === 'poll' && m.question === 'Q ' + vis);
+    };
+    const everyone = mk('everyone'), onlyme = mk('onlyme'), nobody = mk('nobody');
+    const legacyHidden = { type: 'poll', id: 'ax155lh', fromId: c.myId, hideVoters: true, anonymous: false };
+    const legacyAnon = { type: 'poll', id: 'ax155la', fromId: 'peer1', hideVoters: false, anonymous: true };
+    const bad = c.sanitizeMessage({ type: 'poll', id: 'ax155bad', fromId: 'peer1', ts: 1, question: 'x', options: ['a', 'b'], voterVis: 'everybody' });
+    check('ax155 poll "Who can see who voted" maps to fields; old polls keep their meaning',
+      !!everyone && everyone.voterVis === 'everyone' && !everyone.hideVoters && !everyone.anonymous &&
+      !!onlyme && onlyme.voterVis === 'onlyme' && onlyme.hideVoters === true && !onlyme.anonymous &&
+      !!nobody && nobody.voterVis === 'nobody' && nobody.anonymous === true &&
+      typeof c.pollCanViewVotes === 'function' &&
+      c.pollCanViewVotes(onlyme) === true &&
+      c.pollCanViewVotes({ ...onlyme, fromId: 'peer1' }) === false &&
+      c.pollCanViewVotes(legacyHidden) === false &&
+      c.pollVoterVis(legacyAnon) === 'nobody' &&
+      (!bad || bad.voterVis === undefined));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const inp = c.$('homeSearchInput');
+    inp.value = 'ram'; inp.dispatch('input', {});
+    const clearShown = c.$('homeSearchClear').style.display !== 'none' &&
+      c.$('homeSearchHint').style.display !== 'none' &&
+      c.$('homeSearchHint').textContent.length <= 40;
+    c.$('homeSearchClear').click();
+    const cleared = inp.value === '' && c.$('homeSearchClear').style.display === 'none';
+    check('ax156 search has a visible clear button; hint short and only while searching',
+      clearShown && cleared && !HTML.includes('id="homeMyAvatar"'));
+    check('ax157 pinned chats get a Pinned label; FAB padding; sheets scroll; checklist width',
+      HTML.includes('pinned-sec') && /#homeList\{[^}]*padding:[^}]*112px/.test(HTML) &&
+      /\.modal\{[^}]*max-height:92dvh/.test(HTML) && HTML.includes('overscroll-behavior:contain') &&
+      /\.check-card\{[^}]*max-width:100%/.test(HTML));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.setLanguage('hi');
+    const loc = typeof c.userLocale === 'function' ? c.userLocale() : '';
+    const when = c.homeTime(c.Date.now() - 3 * 86400000);
+    c.setLanguage('en');
+    check('ax158 dates use the user locale (Hindi UI → hi-IN, dd/mm/yyyy)',
+      loc === 'hi-IN' && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(when));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.renderSettings();
+    const wallText = c.$('settingsWallSwatches').textContent;
+    const b = show(c, { type: 'text', v: 1, id: 'ax159m', fromId: c.myId, name: c.myName, ts: c.Date.now(), text: 'mine', _e2ee: true });
+    const b2 = show(c, { type: 'text', v: 1, id: 'ax159p', fromId: c.myId, name: c.myName, ts: c.Date.now(), text: 'sending', pending: true });
+    check('ax159 composer tooltips, wallpaper labels, lock/clock explanations',
+      !!c.$('emojiBtn').title && !!c.$('attachBtn').title && !!c.$('cameraBtn').title && !!c.$('micBtn').title &&
+      wallText.includes('Default') && wallText.includes('Sand') &&
+      !!b && b.innerHTML.includes('title="End-to-end encrypted"') &&
+      !!b2 && b2.innerHTML.includes('title="Sending…"'));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const en = Object.keys(c.STRINGS.en), hi = Object.keys(c.STRINGS.hi);
+    const parity = en.every((k) => typeof c.STRINGS.hi[k] === 'string' && c.STRINGS.hi[k].length > 0) &&
+      hi.every((k) => typeof c.STRINGS.en[k] === 'string');
+    c.setLanguage('hi');
+    c.renderSettings();
+    const hindiSettings = /[\u0900-\u097F]/.test(c.$('settingsNotifBtn').textContent + c.$('settingsDarkBtn').textContent);
+    const schedHi = typeof c.whenOptionLabel === 'function' ? c.whenOptionLabel('tonight', c.Date.now()) : '';
+    c.setLanguage('en');
+    check('ax160 Hindi completeness: every English key has Hindi, Settings renders Hindi',
+      parity && hindiSettings && /[\u0900-\u097F]/.test(schedHi));
+  }
 
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

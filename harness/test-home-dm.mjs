@@ -1252,8 +1252,8 @@ async function main() {
   grBob.app.tick(10); await grBob.app.flush();
   const grFirstEnv = takeOut(grBob, grDmId + '/messages').pop().obj;
   const grFirstId = grFirstEnv.id, grFirstDist = grFirstEnv.dist;
-  check('gr1a the first message is encrypted under the pre-rotation key',
-    grFirstDist === grDist0 && !!grFirstDist, 'dist0=' + grDist0 + ' firstDist=' + grFirstDist);
+  check('gr1a the first DM message uses the DM room\'s own key (per-room keys: not the group key)',
+    !!grFirstDist && grFirstDist !== grDist0, 'dist0=' + grDist0 + ' firstDist=' + grFirstDist);
   /* Round 5: the peer's bundle now survives the DM switch (see
      E2EE.onRoomSwitch), so the first message's distribution goes out
      WITH it — the peer is not "unknown" at send time any more, and
@@ -1265,8 +1265,8 @@ async function main() {
     'keydists=' + JSON.stringify(grBob.out.filter((it) => it.topic === grDmId + '/keydist').map((it) => ({ to: (it.obj.to || '').slice(0, 8), dist: it.obj.dist }))));
   // The rotation fires (~5s after the bundle): the key is destroyed.
   grBob.app.tick(5000); await grBob.app.flush();
-  check('gr1c the join rotation changed the sender key between message 1 and message 2',
-    grBob.ctx.E2EE._debug.distId() !== grFirstDist && !!grBob.ctx.E2EE._debug.distId(),
+  check('gr1c the group join rotation does NOT destroy the DM key (per-room rotation)',
+    grBob.ctx.E2EE._debug.distId() === grFirstDist && grBob.ctx.E2EE._debug.distId(TOPIC) !== grDist0,
     'firstDist=' + grFirstDist + ' now=' + grBob.ctx.E2EE._debug.distId());
   // Alice receives Bob's hello + the first message, then opens the DM.
   const grHello = { v: 1, from: grBob.pub, fromId: grBob.ctx.myId, name: grBob.ctx.myName, code: 'BOB1', country: 'in', room: grDmId, ts: grAlice.ctx.Date.now() };
@@ -2039,8 +2039,8 @@ async function main() {
   await r7aAlice.ctx.E2EE.ingressKeyBundle(r7aCarolBundleEv, 'mqtt');
   await r7aAlice.app.flush();
   r7aAlice.app.tick(5000); await r7aAlice.app.flush();
-  check('r7a3 a re-arriving KNOWN bundle does not rotate the sender key (the invite’s key survives the switch-back)',
-    !!r7aInviteEnv && r7aAlice.ctx.E2EE._debug.distId() === r7aInviteEnv.obj.dist && r7aInviteEnv.obj.dist === r7aDistBase,
+  check('r7a3 a re-arriving KNOWN bundle does not rotate the sender key (the invite’s DM key survives the switch-back)',
+    !!r7aInviteEnv && r7aAlice.ctx.E2EE._debug.distId(r7aDmId) === r7aInviteEnv.obj.dist && r7aAlice.ctx.E2EE._debug.distId() === r7aDistBase,
     'inviteDist=' + (r7aInviteEnv && r7aInviteEnv.obj.dist) + ' now=' + r7aAlice.ctx.E2EE._debug.distId() + ' base=' + r7aDistBase);
   // The invite envelope reaches Bob WITHOUT any keydist (the live
   // loss: envelope arrived, distribution did not) — a placeholder.
@@ -2066,8 +2066,11 @@ async function main() {
   await r7aAlice.ctx.handleNostrEvent(nostrEvFor(r7aAlice.ctx, r7aDmId, 'keybundle', r7aBobBundle, r7aBob.sk));
   await r7aAlice.app.flush();
   r7aAlice.out.length = 0;
-  await r7aAlice.ctx.handleNostrEvent(nostrEvFor(r7aAlice.ctx, r7aDmId, 'keyreq',
-    { type: 'keyreq', from: r7aBob.pub, need: r7aAlice.pub, ts: r7aAlice.ctx.Date.now() }, r7aBob.sk));
+  // Hardening: the keyreq is a signed event naming the DM room + dist.
+  r7aBob.ctx.E2EE.requestKeys(r7aAlice.pub, r7aInviteEnv && r7aInviteEnv.obj.dist, r7aDmId);
+  await r7aBob.app.flush();
+  const r7bReqEv = takeOut(r7aBob, r7aDmId + '/keyreq').pop().obj;
+  await r7aAlice.ctx.handleNostrEvent(nostrEvFor(r7aAlice.ctx, r7aDmId, 'keyreq', r7bReqEv, r7aBob.sk));
   await r7aAlice.app.flush();
   const r7bAnswerKd = r7aAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7aDmId + '/keydist' && it.obj && it.obj.to === r7aBob.pub);
   const r7bAnswerBundle = r7aAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7aDmId + '/keybundle');
@@ -2130,13 +2133,13 @@ async function main() {
   // Deliver the re-send to Bob (Alice's bundle + keydist first, so
   // he can open it) and it must read.
   const r7bAliceBundleEv = r7bAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7bDmId + '/keybundle');
-  const r7bKd = r7bAlice.out.find((it) => it.via === 'mqtt' && it.topic === r7bDmId + '/keydist' && it.obj && it.obj.to === r7bBob.pub);
+  const r7bKd = r7bAlice.out.filter((it) => it.via === 'mqtt' && it.topic === r7bDmId + '/keydist' && it.obj && it.obj.to === r7bBob.pub);
   if (r7bAliceBundleEv) {
     await r7bBob.ctx.handleNostrEvent(nostrEvFor(r7bBob.ctx, r7bDmId, 'keybundle', JSON.parse(r7bAliceBundleEv.obj.content), r7bAlice.sk));
     await r7bBob.app.flush();
   }
-  if (r7bKd) {
-    await r7bBob.ctx.handleNostrEvent(nostrEvFor(r7bBob.ctx, r7bDmId, 'keydist', r7bKd.obj, r7bAlice.sk));
+  for (const kd of r7bKd) {
+    await r7bBob.ctx.handleNostrEvent(nostrEvFor(r7bBob.ctx, r7bDmId, 'keydist', kd.obj, r7bAlice.sk));
     await r7bBob.app.flush();
   }
   if (r7bResent) {

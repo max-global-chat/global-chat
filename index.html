@@ -772,6 +772,50 @@
     border-radius:12px; padding:3px 8px; font-size:13px; cursor:pointer; min-height:28px;
   }
   .rxn-chip.mine{border-color:var(--wa-green-light); background:var(--only-bg);}
+  /* ---------- Threads / translate / anonymous Q&A (round 3d) ---------- */
+  .thread-chip,.thread-marker{
+    display:inline-flex; align-items:center; gap:5px; margin-top:5px;
+    border:1px solid var(--border); background:var(--chip-bg); color:var(--wa-green-light);
+    border-radius:12px; padding:3px 9px; font-size:12.5px; font-weight:600; cursor:pointer; min-height:28px;
+  }
+  .thread-marker{color:var(--text-dim); font-weight:500;}
+  .thread-chip svg,.thread-marker svg{width:14px; height:14px; flex:0 0 auto;}
+  .thread-chip:focus-visible,.thread-marker:focus-visible,.translate-toggle:focus-visible{outline:2px solid var(--wa-green-light); outline-offset:2px;}
+  #threadPanel{
+    position:absolute; inset:0; z-index:25; display:none; flex-direction:column;
+    background:var(--surface); color:var(--wa-text);
+  }
+  #threadPanel.open{display:flex;}
+  .thread-head{
+    flex:0 0 auto; display:flex; align-items:center; gap:10px;
+    background:var(--wa-header); color:#fff; padding:10px 12px;
+  }
+  .thread-head h2{font-size:17px; margin:0; flex:1 1 auto;}
+  .thread-back{
+    border:none; background:none; color:#fff; font-size:15px; font-weight:600;
+    cursor:pointer; min-height:44px; padding:8px 6px; border-radius:8px;
+  }
+  #threadBody{flex:1 1 auto; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px;}
+  .thread-root{border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:2px;}
+  .thread-empty,.thread-note{color:var(--text-dim); font-size:14px; text-align:center; padding:14px 8px;}
+  .thread-composer{
+    flex:0 0 auto; display:flex; align-items:flex-end; gap:8px;
+    background:var(--composer-bg); border-top:1px solid var(--border); padding:8px 10px;
+  }
+  #threadInput{
+    flex:1 1 auto; border:1px solid var(--border); border-radius:20px; padding:10px 14px;
+    font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text);
+    max-height:120px; resize:none; font-family:inherit;
+  }
+  #threadInput:focus{border-color:var(--wa-green-light);}
+  .translation-box{margin-top:6px; border-top:1px dashed var(--border); padding-top:6px;}
+  .translation-text{white-space:pre-wrap; overflow-wrap:anywhere;}
+  .translation-note{font-size:11.5px; color:var(--text-dim); margin-top:3px;}
+  .translate-toggle{
+    border:none; background:none; color:var(--wa-green-light); font-size:12.5px; font-weight:600;
+    cursor:pointer; padding:4px 2px; min-height:28px;
+  }
+  .anon-badge{font-size:11px; color:var(--text-dim); font-weight:600;}
   #rxnPicker{
     max-height:min(50vh,320px); overflow-y:auto; flex-wrap:wrap; max-width:92vw;
     position:absolute; z-index:30; display:none; background:var(--modal-bg);
@@ -873,12 +917,12 @@
     font-family:inherit; line-height:1.35; background:transparent; padding:2px 0; color:var(--wa-text);
   }
   #msgInput::placeholder{color:var(--wa-muted);}
-  #sendBtn{
+  #sendBtn,#threadSendBtn{
     width:48px; height:48px; min-width:48px; border-radius:50%; border:none; background:#00a884;
     color:#fff; font-size:20px; cursor:pointer; flex:0 0 auto; box-shadow:0 1px 3px rgba(0,0,0,.25);
   }
   #sendBtn:disabled{background:#a8c5b5; cursor:default;}
-  #sendBtn svg{width:22px; height:22px; display:block;}
+  #sendBtn svg,#threadSendBtn svg{width:22px; height:22px; display:block;}
   /* ---------- Emoji panel ---------- */
   #emojiPanel{
     display:none; flex:0 0 auto; background:var(--surface); border-top:1px solid var(--border);
@@ -1306,6 +1350,7 @@
     <button id="attachPollBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Create a poll</button>
     <button id="attachChecklistBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4"/><path d="m3 14 2 2 4-4"/><path d="M13 6h8"/><path d="M13 14h8"/><path d="M13 22h8"/></svg> Checklist</button>
     <button id="attachEventBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Create an event</button>
+    <button id="attachAnonBtn" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Ask anonymously</button>
     <button id="attachLocBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Share location</button>
   </div>
 
@@ -1386,6 +1431,9 @@
             <button class="btn ghost safety-toggle" id="safetyAnnouncementBtn" type="button" aria-pressed="false">Off</button></div>
           <div class="safety-row"><span class="small">New members: text only for 24 hours</span>
             <button class="btn ghost safety-toggle" id="safetyNewMemberBtn" type="button" aria-pressed="false">Off</button></div>
+          <div class="safety-row"><span class="small">Anonymous questions</span>
+            <button class="btn ghost safety-toggle" id="safetyAnonBtn" type="button" aria-pressed="false">Off</button></div>
+          <p class="small">Anonymous to members. Not hidden from the network.</p>
           <label for="safetyKeywordsInput">Hidden words</label>
           <input type="text" id="safetyKeywordsInput" maxlength="840" placeholder="word, another word" autocomplete="off">
           <div class="row" style="margin-top:8px;"><button class="btn primary" id="safetyKeywordsSaveBtn" type="button">Save hidden words</button></div>
@@ -1724,6 +1772,8 @@
   <!-- ===== Message actions (long-press / right-click) ===== -->
   <div id="msgMenu" role="menu">
     <button id="msgMenuReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Reply</button>
+    <button id="msgMenuThread" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> <span class="menu-label">Thread</span></button>
+    <button id="msgMenuTranslate" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> <span class="menu-label">Translate</span></button>
     <button id="msgMenuRemind" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> <span class="menu-label">Remind me</span></button>
     <button id="msgMenuReact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> React</button>
     <button id="msgMenuForward" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg> Forward</button>
@@ -1851,6 +1901,34 @@
       <div class="row">
         <button class="btn ghost" id="pollCancelBtn">Cancel</button>
         <button class="btn primary" id="pollCreateBtn">Create poll</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Reply thread (round 3d) ===== -->
+  <div id="threadPanel" role="dialog" aria-label="Thread">
+    <div class="thread-head">
+      <button class="thread-back" id="threadBackBtn" type="button">‹ Back</button>
+      <h2 id="threadTitle">Thread</h2>
+    </div>
+    <div id="threadBody"></div>
+    <div class="thread-composer">
+      <textarea id="threadInput" rows="1" placeholder="Reply in thread" autocomplete="off" aria-label="Reply in thread"></textarea>
+      <button id="threadSendBtn" type="button" title="Send thread reply" aria-label="Send thread reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+    </div>
+  </div>
+
+  <!-- ===== Ask anonymously (round 3d) ===== -->
+  <div class="modal-bg" id="anonModalBg">
+    <div class="modal">
+      <h2 id="anonModalTitle">Ask anonymously</h2>
+      <p class="small" id="anonModalNote">Anonymous to members. Not hidden from the network.</p>
+      <label for="anonInput" id="anonInputLabel">Your question</label>
+      <textarea id="anonInput" rows="3" maxlength="4000" placeholder="Your question" autocomplete="off" style="width:100%;"></textarea>
+      <p class="small" id="anonError" style="display:none;color:var(--danger);margin-top:12px;"></p>
+      <div class="row">
+        <button class="btn ghost" id="anonCancelBtn" type="button">Cancel</button>
+        <button class="btn primary" id="anonSendBtn" type="button">Ask</button>
       </div>
     </div>
   </div>
@@ -2898,7 +2976,17 @@ checklistNeedTitle:'Add a title for the checklist.',checklistNeedItem:'Add at le
 removeItem:'Remove item {n}',messageNotLoaded:'That message is not loaded on this device any more.',
 scheduleTitle:'Schedule message',scheduleNote:'Sends when the app is next open.',tonight:'Tonight',tomorrowMorning:'Tomorrow morning',schedule:'Schedule',
 remindNote:'Reminds you when the app is next open.',cancelReminder:'Cancel reminder',todayAt:'today {time}',tomorrowAt:'tomorrow {time}',
-deleteMessageTitle:'Delete message?',deleteForEveryone:'Delete for everyone',deleteForMe:'Delete for me',nothingHere:'Nothing here yet.',e2eeStopped:'Encryption stopped working — please reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.',e2eeStartingRoom:'Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.',e2eeStartingAuto:'Encryption is starting… it switches on automatically for the whole room once it is ready.',e2eeReadyAuto:'Encryption is ready on this device. It switches on automatically for the whole room.',event:'Event',file:'File',poll:'Poll',message:'Message',view:'View',finishEditing:'Finish editing first.',joinGroupText:'Join the {name} group on X Group',locationUnavailableToast:'Location is not available on this device.',locationAllowedToast:'Location allowed — you can share it from the attach menu.',locationDeniedToast:'Location was not allowed — you can still chat without it.',messageTooLong:'Message is too long — shorten it to {n} characters.',notifUnsupportedFull:'Notifications are not supported in this browser.',notifBlockedFull:'Notifications are blocked for this site — turn them on in your browser’s site settings to get them.',notifNotYetFull:'Notifications are not turned on yet — turn them on here.',pickFutureTime:'Pick a time in the future.',reminder:'Reminder',reminderBody:'Reminder: {body}',reminderCancelled:'Reminder cancelled.',reminderSet:'Reminder set for {when}.',scheduledCancelled:'Scheduled message cancelled.',scheduledFor:'Scheduled for {when} — sends when the app is next open.',stickerLabel:'Sticker: {name}',tapHiddenFirst:'Tap the hidden message to view it first.',thisGroup:'this group',thisPerson:'this person',tooManyReminders:'Too many reminders — cancel one first.',tooManyScheduled:'Too many scheduled messages — cancel one first.',typeFirstSchedule:'Type a message first, then schedule it.',aboutFree:'Free group chat on the web: no account needed, no ads.',aboutCap:'Groups hold up to 5,000 members.'
+deleteMessageTitle:'Delete message?',deleteForEveryone:'Delete for everyone',deleteForMe:'Delete for me',nothingHere:'Nothing here yet.',e2eeStopped:'Encryption stopped working — please reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.',e2eeStartingRoom:'Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.',e2eeStartingAuto:'Encryption is starting… it switches on automatically for the whole room once it is ready.',e2eeReadyAuto:'Encryption is ready on this device. It switches on automatically for the whole room.',event:'Event',file:'File',poll:'Poll',message:'Message',view:'View',finishEditing:'Finish editing first.',joinGroupText:'Join the {name} group on X Group',locationUnavailableToast:'Location is not available on this device.',locationAllowedToast:'Location allowed — you can share it from the attach menu.',locationDeniedToast:'Location was not allowed — you can still chat without it.',messageTooLong:'Message is too long — shorten it to {n} characters.',notifUnsupportedFull:'Notifications are not supported in this browser.',notifBlockedFull:'Notifications are blocked for this site — turn them on in your browser’s site settings to get them.',notifNotYetFull:'Notifications are not turned on yet — turn them on here.',pickFutureTime:'Pick a time in the future.',reminder:'Reminder',reminderBody:'Reminder: {body}',reminderCancelled:'Reminder cancelled.',reminderSet:'Reminder set for {when}.',scheduledCancelled:'Scheduled message cancelled.',scheduledFor:'Scheduled for {when} — sends when the app is next open.',stickerLabel:'Sticker: {name}',tapHiddenFirst:'Tap the hidden message to view it first.',thisGroup:'this group',thisPerson:'this person',tooManyReminders:'Too many reminders — cancel one first.',tooManyScheduled:'Too many scheduled messages — cancel one first.',typeFirstSchedule:'Type a message first, then schedule it.',aboutFree:'Free group chat on the web: no account needed, no ads.',aboutCap:'Groups hold up to 5,000 members.',
+thread:'Thread',threadRepliesOne:'{n} reply',threadRepliesMany:'{n} replies',inThread:'in thread',
+threadTitle:'Thread',threadPlaceholder:'Reply in thread',threadSend:'Send thread reply',threadBack:'Back to chat',
+threadEmpty:'No replies yet — start the thread below.',threadOriginalDeleted:'Original message deleted',
+threadRootMissing:'Original message is not on this device.',
+translate:'Translate',translatedOnDevice:'Translated on this device',showOriginal:'Show original',showTranslation:'Show translation',
+translateUnavailable:'Translation is not available in this browser yet.',translating:'Translating…',
+anonymous:'Anonymous',askAnonymously:'Ask anonymously',anonQuestions:'Anonymous questions',
+anonNote:'Anonymous to members. Not hidden from the network.',anonAskTitle:'Ask anonymously',
+anonAskPlaceholder:'Your question',anonAskSend:'Ask',anonOnlyGroup:'Anonymous questions are only in groups.',
+anonOffNow:'Anonymous questions are off in this group now.'
 },
 hi:{
 language:'भाषा',languageNote:'सिर्फ़ इस डिवाइस पर',chats:'चैट',chatOne:'{n} चैट',chatMany:'{n} चैट',
@@ -2999,7 +3087,17 @@ checklistNeedTitle:'चेकलिस्ट का शीर्षक लिख
 removeItem:'आइटम {n} हटाएँ',messageNotLoaded:'वह मैसेज अब इस डिवाइस पर लोड नहीं है।',
 scheduleTitle:'मैसेज बाद में भेजें',scheduleNote:'ऐप अगली बार खुलने पर भेजा जाएगा।',tonight:'आज रात',tomorrowMorning:'कल सुबह',schedule:'बाद में भेजें',
 remindNote:'ऐप अगली बार खुलने पर याद दिलाएगा।',cancelReminder:'रिमाइंडर रद्द करें',todayAt:'आज {time}',tomorrowAt:'कल {time}',
-deleteMessageTitle:'मैसेज मिटाएँ?',deleteForEveryone:'सबके लिए मिटाएँ',deleteForMe:'मेरे लिए मिटाएँ',nothingHere:'अभी यहाँ कुछ नहीं है।',e2eeStopped:'एन्क्रिप्शन काम करना बंद कर गया — ऐप फिर से लोड करें। मैसेज एन्क्रिप्ट ही रहेंगे; कुछ भी खुला नहीं भेजा गया।',e2eeStartingRoom:'एन्क्रिप्शन शुरू हो रहा है… तैयार होते ही आपके मैसेज एन्क्रिप्ट होंगे।',e2eeStartingAuto:'एन्क्रिप्शन शुरू हो रहा है… यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',e2eeReadyAuto:'इस डिवाइस पर एन्क्रिप्शन तैयार है। यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',event:'इवेंट',file:'फ़ाइल',poll:'पोल',message:'मैसेज',view:'देखें',finishEditing:'पहले बदलाव पूरा करें।',joinGroupText:'X Group पर {name} ग्रुप से जुड़ें',locationUnavailableToast:'इस डिवाइस पर लोकेशन उपलब्ध नहीं है।',locationAllowedToast:'लोकेशन की इजाज़त मिल गई — अटैच मेन्यू से साझा कर सकते हैं।',locationDeniedToast:'लोकेशन की इजाज़त नहीं मिली — बिना इसके भी चैट कर सकते हैं।',messageTooLong:'मैसेज बहुत लंबा है — {n} अक्षरों तक छोटा करें।',notifUnsupportedFull:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',notifBlockedFull:'इस साइट के नोटिफ़िकेशन बंद हैं — ब्राउज़र की साइट सेटिंग से चालू करें।',notifNotYetFull:'नोटिफ़िकेशन अभी चालू नहीं हैं — यहाँ से चालू करें।',pickFutureTime:'आगे का समय चुनें।',reminder:'रिमाइंडर',reminderBody:'रिमाइंडर: {body}',reminderCancelled:'रिमाइंडर रद्द हो गया।',reminderSet:'{when} के लिए रिमाइंडर लग गया।',scheduledCancelled:'बाद वाला मैसेज रद्द हो गया।',scheduledFor:'{when} के लिए तय हो गया — ऐप अगली बार खुलने पर भेजा जाएगा।',stickerLabel:'स्टिकर: {name}',tapHiddenFirst:'पहले छिपे मैसेज को दबाकर देखें।',thisGroup:'यह ग्रुप',thisPerson:'यह व्यक्ति',tooManyReminders:'बहुत ज़्यादा रिमाइंडर हैं — पहले एक रद्द करें।',tooManyScheduled:'बहुत ज़्यादा बाद वाले मैसेज हैं — पहले एक रद्द करें।',typeFirstSchedule:'पहले मैसेज लिखें, फिर बाद के लिए तय करें।',aboutFree:'वेब पर मुफ़्त ग्रुप चैट: कोई अकाउंट नहीं, कोई विज्ञापन नहीं।',aboutCap:'ग्रुप में 5,000 तक सदस्य हो सकते हैं।'
+deleteMessageTitle:'मैसेज मिटाएँ?',deleteForEveryone:'सबके लिए मिटाएँ',deleteForMe:'मेरे लिए मिटाएँ',nothingHere:'अभी यहाँ कुछ नहीं है।',e2eeStopped:'एन्क्रिप्शन काम करना बंद कर गया — ऐप फिर से लोड करें। मैसेज एन्क्रिप्ट ही रहेंगे; कुछ भी खुला नहीं भेजा गया।',e2eeStartingRoom:'एन्क्रिप्शन शुरू हो रहा है… तैयार होते ही आपके मैसेज एन्क्रिप्ट होंगे।',e2eeStartingAuto:'एन्क्रिप्शन शुरू हो रहा है… यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',e2eeReadyAuto:'इस डिवाइस पर एन्क्रिप्शन तैयार है। यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',event:'इवेंट',file:'फ़ाइल',poll:'पोल',message:'मैसेज',view:'देखें',finishEditing:'पहले बदलाव पूरा करें।',joinGroupText:'X Group पर {name} ग्रुप से जुड़ें',locationUnavailableToast:'इस डिवाइस पर लोकेशन उपलब्ध नहीं है।',locationAllowedToast:'लोकेशन की इजाज़त मिल गई — अटैच मेन्यू से साझा कर सकते हैं।',locationDeniedToast:'लोकेशन की इजाज़त नहीं मिली — बिना इसके भी चैट कर सकते हैं।',messageTooLong:'मैसेज बहुत लंबा है — {n} अक्षरों तक छोटा करें।',notifUnsupportedFull:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',notifBlockedFull:'इस साइट के नोटिफ़िकेशन बंद हैं — ब्राउज़र की साइट सेटिंग से चालू करें।',notifNotYetFull:'नोटिफ़िकेशन अभी चालू नहीं हैं — यहाँ से चालू करें।',pickFutureTime:'आगे का समय चुनें।',reminder:'रिमाइंडर',reminderBody:'रिमाइंडर: {body}',reminderCancelled:'रिमाइंडर रद्द हो गया।',reminderSet:'{when} के लिए रिमाइंडर लग गया।',scheduledCancelled:'बाद वाला मैसेज रद्द हो गया।',scheduledFor:'{when} के लिए तय हो गया — ऐप अगली बार खुलने पर भेजा जाएगा।',stickerLabel:'स्टिकर: {name}',tapHiddenFirst:'पहले छिपे मैसेज को दबाकर देखें।',thisGroup:'यह ग्रुप',thisPerson:'यह व्यक्ति',tooManyReminders:'बहुत ज़्यादा रिमाइंडर हैं — पहले एक रद्द करें।',tooManyScheduled:'बहुत ज़्यादा बाद वाले मैसेज हैं — पहले एक रद्द करें।',typeFirstSchedule:'पहले मैसेज लिखें, फिर बाद के लिए तय करें।',aboutFree:'वेब पर मुफ़्त ग्रुप चैट: कोई अकाउंट नहीं, कोई विज्ञापन नहीं।',aboutCap:'ग्रुप में 5,000 तक सदस्य हो सकते हैं।',
+thread:'थ्रेड',threadRepliesOne:'{n} जवाब',threadRepliesMany:'{n} जवाब',inThread:'थ्रेड में',
+threadTitle:'थ्रेड',threadPlaceholder:'थ्रेड में जवाब लिखें',threadSend:'थ्रेड जवाब भेजें',threadBack:'चैट पर वापस',
+threadEmpty:'अभी कोई जवाब नहीं है — नीचे थ्रेड शुरू करें।',threadOriginalDeleted:'असली मैसेज मिटा दिया गया',
+threadRootMissing:'असली मैसेज इस डिवाइस पर नहीं है।',
+translate:'अनुवाद करें',translatedOnDevice:'इस डिवाइस पर अनुवाद हुआ',showOriginal:'असली दिखाएँ',showTranslation:'अनुवाद दिखाएँ',
+translateUnavailable:'इस ब्राउज़र में अनुवाद अभी उपलब्ध नहीं है।',translating:'अनुवाद हो रहा है…',
+anonymous:'गुमनाम',askAnonymously:'गुमनाम पूछें',anonQuestions:'गुमनाम सवाल',
+anonNote:'सदस्यों के लिए गुमनाम। नेटवर्क से छिपा नहीं है।',anonAskTitle:'गुमनाम पूछें',
+anonAskPlaceholder:'आपका सवाल',anonAskSend:'पूछें',anonOnlyGroup:'गुमनाम सवाल सिर्फ़ ग्रुप में होते हैं।',
+anonOffNow:'इस ग्रुप में गुमनाम सवाल अभी बंद हैं।'
 }};
 function cleanLang(v){ return v==='hi' ? 'hi' : (v==='en' ? 'en' : ''); }
 function defaultLangFor(navLang){ return /^hi(?:[-_]|$)/i.test(String(navLang||'')) ? 'hi' : 'en'; }
@@ -3041,8 +3139,8 @@ function applyStaticI18n(){
     hdrMenuInfo:(typeof isDM==='function' && typeof currentGroupId!=='undefined' && isDM(currentGroupId))?'chatInfo':'groupInfo',
     hdrMenuInvite:'invitePeople',hdrMenuGroups:'allChats',hdrMenuSearch:'search',hdrMenuNight:'darkMode',hdrMenuName:'myDisplayName',hdrMenuInstall:'installApp',
     attachFileBtn:'attachFile',attachDocBtn:'sendDocument',attachViewOnceBtn:'viewOncePhotoVideo',attachPollBtn:'createPoll',
-    attachChecklistBtn:'checklist',attachEventBtn:'createEvent',attachLocBtn:'shareLocation',
-    msgMenuReply:'reply',msgMenuReact:'react',msgMenuForward:'forward',msgMenuEdit:'edit',msgMenuDelete:'delete',
+    attachChecklistBtn:'checklist',attachEventBtn:'createEvent',attachLocBtn:'shareLocation',attachAnonBtn:'askAnonymously',
+    msgMenuReply:'reply',msgMenuReact:'react',msgMenuForward:'forward',msgMenuEdit:'edit',msgMenuDelete:'delete',msgMenuThread:'thread',msgMenuTranslate:'translate',
     homeFabNewGroupBtn:'newGroup',homeFabNewChatBtn:'newChat',metaEditBtn:'editNameLogo',metaInviteBtn:'invitePeople',
     statusSetBtn:'setStatus',statusClearBtn:'clear',descSetBtn:'setDescription',descClearBtn:'clear',welcomeSetBtn:'setWelcome',welcomeClearBtn:'clear',
     safetyKeywordsSaveBtn:'saveHiddenWords',disappearSaveBtn:'saveTimer',myNameBtn:'changeMyDisplayName',metaPinnedBtn:'pinnedMessages',
@@ -3108,7 +3206,7 @@ function applyStaticI18n(){
     'Anyone can join — no login.':'inviteAnyone','Link expires':'linkExpires','Expiry is checked by the app; an old link without expiry still works.':'expiryNote',
     'Tap to change your photo, name or country.':'profileTap','Only on this device':'onlyDevice','Group info':'groupInfo','Members':'members',
     'Group status':'groupStatus','Group description':'groupDescription','Welcome message':'welcomeMessage','Group admins':'groupAdmins',
-    'Group safety':'groupSafety','Slow mode':'slowMode','Only admins can send':'onlyAdminsSend','New members: text only for 24 hours':'newMembersTextOnly',
+    'Group safety':'groupSafety','Slow mode':'slowMode','Only admins can send':'onlyAdminsSend','New members: text only for 24 hours':'newMembersTextOnly','Anonymous questions':'anonQuestions','Anonymous to members. Not hidden from the network.':'anonNote',
     'Hidden words':'hiddenWords','Add people':'addPeople','Only people this device has already seen. Anyone with the invite link can join directly.':'addPeopleNote',
     'Disappearing messages':'disappearingMessages','End-to-end encryption':'e2ee','Notifications — only on this device':'notificationsDevice',
     'Get notified when someone writes in the group':'getNotified','Mute this chat — only on this device':'muteChatDevice',
@@ -3165,6 +3263,7 @@ function rerenderForLanguage(){
   try{ if(typeof renderAll==='function') renderAll(); }catch(e){}
   try{ if(typeof renderSafetyComposer==='function') renderSafetyComposer(); }catch(e){}
   try{ if(typeof renderSchedBar==='function') renderSchedBar(); }catch(e){}
+  try{ if(typeof renderThreadPanel==='function' && threadRootId) renderThreadPanel(); }catch(e){}
   try{ if(typeof renderSettings==='function') renderSettings(); }catch(e){}
   try{
     if(typeof syncMetaInfoPage==='function') syncMetaInfoPage();
@@ -3806,7 +3905,7 @@ function maybeNotifyBackground(roomId, m){
     else { var g=groupEntry(roomId); if(g && g.name) title=g.name; }
   }catch(err){}
   Badge.inc();
-  notifLastFrom=(m.name||'Someone'); notifLastPreview=notifPreview(m,roomId);
+  notifLastFrom=senderDisplayName(roomId,m); notifLastPreview=notifPreview(m,roomId);
   if(decision.keyword) Notif.show(title, 'Keyword alert: '+notifLastFrom+': '+notifLastPreview, 'gc-keyword-alert');
   else { notifCount++; Notif.show(title, notifBody()); }
 }
@@ -5490,6 +5589,7 @@ function navRender(route){
     if(o==='saved') openSavedList(route.t==='starred'?'starred':'pinned'); else closeSavedList();
     if(o==='poll') openPollModal(); else closePollModal();
     if(o==='checklist') openChecklistModal(); else closeChecklistModal();
+    if(o==='thread') openThread(route.d); else closeThread();
     if(o==='event') openEventModal(route.d?findMessage(route.d):null); else closeEventModal();
     if(o==='vote') openVotePanel(route.d, route.t); else closeVotePanel();
     if(o==='rsvp') openRsvpPanel(route.d, route.t); else closeRsvpPanel();
@@ -5507,6 +5607,10 @@ function navRender(route){
       closeFsPlayer();
     }
     navLastRoute=route;
+    /* Leaving a thread lands back on its root message in the chat. */
+    if(prev.o==='thread' && o!=='thread' && route.v==='chat' && prev.d){
+      try{ jumpToMessage(prev.d); }catch(e){}
+    }
   }finally{
     navRendering=false;
   }
@@ -5589,6 +5693,8 @@ function navOnEscape(e){
   if(del && del.classList.contains('open')){ closeDeleteModal(); return; }
   var pc=$('pinCapModalBg');
   if(pc && pc.classList.contains('open')){ closePinCapModal(); return; }
+  var ab=$('anonModalBg');
+  if(ab && ab.classList.contains('open')){ closeAnonModal(); return; }
   if(fsOpen){ fsCloseViaBack(); return; }
   /* Transient popups close first, without touching history. */
   if($('msgMenu') && $('msgMenu').classList.contains('open')){ closeMsgMenu(); return; }
@@ -5993,7 +6099,7 @@ function searchStoredMessages(parsed, chats){
       for(var b=0;b<parsed.before.length;b++){ if(!ts || ts>=parsed.before[b]) return; }
       for(var a=0;a<parsed.after.length;a++){ if(!ts || ts<parsed.after[a]) return; }
       for(var h=0;h<parsed.has.length;h++){ if(!searchMessageHas(m, parsed.has[h])) return; }
-      var sender=String(m.name||'Someone');
+      var sender=senderDisplayName(chat.id,m);
       var msgExtra=extraPlain.slice();
       for(var f=0;f<parsed.from.length;f++){
         var want=parsed.from[f];
@@ -7452,7 +7558,7 @@ function sanitizeMessage(m){
  if(!m.type) m=Object.assign({},m,{type:'text'});
  var types=['text','image','video','audio','file','file-offer','hosted-video','hosted-video-pending','sticker','poll','event','checklist','location','notice'];
  if(types.indexOf(m.type)<0) return null;
- var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
+ var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','threadOf','anonQ','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
  keep.forEach(function(k){ if(k in m)o[k]=m[k]; });
  o.id=cleanCtl(o.id,128); o.fromId=cleanCtl(o.fromId,128); o.name=cleanCtl(o.name,60)||'Someone'; o.code=cleanCtl(o.code,8); o.country=/^[A-Za-z]{2}$/.test(o.country||'')?String(o.country).toUpperCase():'';
  o.ts=(typeof o.ts==='number'&&isFinite(o.ts))?boundedNum(o.ts,0,4102444800000,Date.now()):undefined; if(o.expiresAt!=null)o.expiresAt=boundedNum(o.expiresAt,0,Date.now()+400*86400000,0);
@@ -7473,6 +7579,15 @@ function sanitizeMessage(m){
  o.location=cleanCtl(o.location,200); o.description=cleanCtl(o.description,500); o.when=boundedNum(o.when,0,Date.now()+10*365*86400000,0); o.endAt=boundedNum(o.endAt,0,Date.now()+10*365*86400000,0);
  o.lat=boundedNum(o.lat,-90,90,0); o.lng=boundedNum(o.lng,-180,180,0); o.accuracy=boundedNum(o.accuracy,0,100000,0);
  if(o.replyTo&&typeof o.replyTo==='object')o.replyTo={id:cleanCtl(o.replyTo.id,128),sender:cleanCtl(o.replyTo.sender,60),snippet:cleanCtl(o.replyTo.snippet,240)}; else delete o.replyTo;
+ /* Round 3d: threadOf names the thread root (a plain message id);
+    a message cannot be its own thread root. anonQ marks an
+    anonymous question — text only; whether it is HONOURED (name
+    hidden) is decided at display time against the group's anon
+    windows (see anonHonoured), never by the flag alone. */
+ o.threadOf=(typeof o.threadOf==='string' && o.threadOf && o.threadOf!==o.id)?cleanCtl(o.threadOf,128):'';
+ if(!o.threadOf) delete o.threadOf;
+ o.anonQ=(o.anonQ===true && m.type==='text');
+ if(!o.anonQ) delete o.anonQ;
  if(o.forwardOf&&typeof o.forwardOf==='object')o.forwardOf={id:cleanCtl(o.forwardOf.id,128),fromName:cleanCtl(o.forwardOf.fromName,60),count:Math.round(boundedNum(o.forwardOf.count,1,1000000,1))}; else delete o.forwardOf;
  /* Local upload state survives ingress (whitelisted + bounded):
     stripping it left the stored pending bubble with no state, so
@@ -8742,7 +8857,29 @@ var lastDisappearBy='';      /* device id that set the current disappearing time
 var SAFETY_SLOW_OPTIONS=[0,10,30,60,300];
 var SAFETY_KEYWORD_MAX=20, SAFETY_KEYWORD_LEN=40;
 var NEW_MEMBER_HOLD_MS=24*60*60*1000;
-function defaultGroupSafety(){ return {slowSec:0, slowSince:0, announcement:false, announcementSince:0, newMemberHold:false, holdSince:0, keywords:[]}; }
+function defaultGroupSafety(){ return {slowSec:0, slowSince:0, announcement:false, announcementSince:0, newMemberHold:false, holdSince:0, keywords:[], anonQ:false, anonWindows:[]}; }
+/* Anonymous-question windows: [since, until] pairs (until 0 = still
+   on), capped at the last 10. A question's anon flag is honoured
+   only when its send time falls inside a window an admin actually
+   opened — turning the feature off never un-anonymises questions
+   asked while it was on, and a forged flag from a time it was off
+   (or before it ever existed) never hides a name. */
+var ANON_WINDOWS_MAX=10;
+function cleanAnonWindows(list){
+  var out=[];
+  if(!Array.isArray(list)) return out;
+  for(var i=0;i<list.length;i++){
+    var w=list[i];
+    if(!Array.isArray(w) || w.length<2) continue;
+    var since=cleanSafetySince(w[0]);
+    var until=(w[1]===0)?0:cleanSafetySince(w[1]);
+    if(!since) continue;
+    if(until && until<since) continue;
+    out.push([since,until]);
+  }
+  out.sort(function(a,b){ return a[0]-b[0]; });
+  return out.slice(-ANON_WINDOWS_MAX);
+}
 var groupSafety=defaultGroupSafety();
 var lastSafetyTs=0, lastSafetyBy='';
 var safetyCountdownTimer=null;
@@ -9148,6 +9285,8 @@ function cleanGroupSafety(v){
   out.newMemberHold=v.newMemberHold===true;
   out.holdSince=out.newMemberHold?cleanSafetySince(v.holdSince):0;
   out.keywords=cleanSafetyKeywords(v.keywords);
+  out.anonQ=v.anonQ===true;
+  out.anonWindows=cleanAnonWindows(v.anonWindows);
   return out;
 }
 function safetyForRoom(roomId){
@@ -9421,6 +9560,15 @@ function setGroupSafety(patch){
     next.holdSince=next.newMemberHold?now:0;
     if(next.newMemberHold) grandfatherSafetyMembers(currentGroupId,next);
   }
+  if(next.anonQ!==groupSafety.anonQ){
+    var wins=cleanAnonWindows(groupSafety.anonWindows);
+    if(next.anonQ){
+      if(!wins.length || wins[wins.length-1][1]!==0) wins.push([now,0]);
+    }else if(wins.length && wins[wins.length-1][1]===0){
+      wins[wins.length-1]=[wins[wins.length-1][0],now];
+    }
+    next.anonWindows=wins;
+  }
   next=cleanGroupSafety(next);
   if(JSON.stringify(next)===JSON.stringify(cleanGroupSafety(groupSafety))) return false;
   groupSafety=next;
@@ -9436,6 +9584,7 @@ function safetyStateLines(safety){
   if(safety.announcement) lines.push(L('onlyAdminsSendHere'));
   if(safety.slowSec) lines.push(L('slowModeLine',{label:safety.slowSec>=60?L(safety.slowSec===60?'minuteOne':'minuteMany',{n:safety.slowSec/60}):L(safety.slowSec===1?'secondOne':'secondMany',{n:safety.slowSec})}));
   if(safety.newMemberHold) lines.push(L('newMemberHold'));
+  if(safety.anonQ) lines.push(L('anonQuestions')+'. '+L('anonNote'));
   if(safety.keywords.length) lines.push(L(safety.keywords.length===1?'hiddenWordsLineOne':'hiddenWordsLineMany',{n:safety.keywords.length}));
   return lines;
 }
@@ -9457,6 +9606,8 @@ function renderSafetySection(){
   if(ann){ ann.textContent=onOffLabel(groupSafety.announcement); ann.setAttribute('aria-pressed',groupSafety.announcement?'true':'false'); }
   var hold=$('safetyNewMemberBtn');
   if(hold){ hold.textContent=onOffLabel(groupSafety.newMemberHold); hold.setAttribute('aria-pressed',groupSafety.newMemberHold?'true':'false'); }
+  var anonBtn=$('safetyAnonBtn');
+  if(anonBtn){ anonBtn.textContent=onOffLabel(groupSafety.anonQ); anonBtn.setAttribute('aria-pressed',groupSafety.anonQ?'true':'false'); }
   var kw=$('safetyKeywordsInput');
   if(kw && document.activeElement!==kw) kw.value=(groupSafety.keywords||[]).join(', ');
 }
@@ -10793,6 +10944,7 @@ function addMessage(m, opts){
       applyPendingPins(messages[i]);
       applyPendingRsvps(messages[i]);
       applyPendingChecklists(messages[i]);
+      try{ refreshThreadUi(messages[i]); }catch(e){}
       return;
     }
   }
@@ -10820,6 +10972,7 @@ function addMessage(m, opts){
   applyPendingRsvps(m);
   applyPendingChecklists(m);
   saveHistory();
+  try{ refreshThreadUi(m); }catch(e){}
   /* Home unread counts: a message arriving while its room is open
      is read on arrival (see noteMessageSeen) — the home row never
      shows a badge for a chat the user is looking at. */
@@ -10926,7 +11079,11 @@ function buildMessageWrap(m, prevDay){
       if(!_dispCountry && _de.country) _dispCountry=_de.country;
     }
   }
-  if(!mine){
+  if(!mine && anonHonoured(currentGroupId,m)){
+    /* Anonymous question: no name, flag, code, avatar or profile
+       link — identity stays bound internally for delete/block. */
+    html+='<div class="sender">'+esc(L('anonymous'))+' <span class="anon-badge">'+esc(L('anonQuestions'))+'</span></div>';
+  }else if(!mine){
     var _sName=esc(_dispName||'Someone')+flagHtml(_dispCountry || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">'+esc(L('admin'))+'</span>':'');
     /* WhatsApp-style profiles: in a group, the sender's name opens
        their profile. In a 1-to-1 chat the DM header already does
@@ -10962,11 +11119,12 @@ function buildMessageWrap(m, prevDay){
      failed visibly, reusing the failed-side-event marking and the
      existing short "Try again" label — no new UI copy. */
   if(mine && m.sendFailed) html+='<div class="side-failed-note">'+esc(m.sendFailReason||'Could not send.')+' <button class="dl-btn" data-retry-send="'+esc(m.id)+'">Try again</button></div>';
+  if(mine && anonHonoured(currentGroupId,m)) html+='<div class="fwd-label">'+esc(L('anonymous'))+'</div>';
   if(m.forwardOf) html+=forwardHtml(m);   /* a forwarded copy labels itself and names its original sender */
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.viewOnce && m.type!=='hosted-video-pending'){ html+=viewOnceHtml(m); }   /* placeholder / Opened / Expired — never the raw media, never a Download button. A pending upload is not a View Once yet: it shows its own upload UI below. */
   else if(m.type==='text'){
-    html+='<span>'+formatHtml(m.text)+'</span>';
+    html+='<span>'+formatHtml(m.text)+'</span>'+translationHtml(m);
   }else if(m.type==='image'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.image+' Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else if(dataSaverHides(m)) html+=mediaLoadHtml(m,'photo');
@@ -11136,6 +11294,7 @@ function buildMessageWrap(m, prevDay){
      from the reactions map — never from DOM state alone — so a
      re-render can never lose them. A deleted message keeps none. */
   if(!m.deleted && !keywordHiddenFor(currentGroupId,m)) html+=reactionChipsHtml(m);
+  if(!keywordHiddenFor(currentGroupId,m)) html+=threadChipHtml(m);
   wrap.innerHTML=html;
   frag.appendChild(wrap);
   wireMessageButtons(wrap, m);
@@ -11500,6 +11659,22 @@ function wireMessageButtons(wrap, m){
     if(justLongPressed()) return;
     revealKeywordMessage(currentGroupId,m.id);
     renderAll();
+  });
+  var tOpen=wrap.querySelectorAll('[data-thread-open]');
+  for(var toi=0; toi<tOpen.length; toi++){
+    (function(btn){
+      btn.addEventListener('click', function(){
+        if(justLongPressed()) return;
+        openThread(btn.getAttribute('data-thread-open'));
+      });
+    })(tOpen[toi]);
+  }
+  var trTog=wrap.querySelector('[data-translate-toggle]');
+  if(trTog) trTog.addEventListener('click', function(){
+    if(justLongPressed()) return;
+    translationShown[m.id]=translationShown[m.id]===false;
+    updateMessageRow(m.id);
+    if(threadRootId) renderThreadPanel();
   });
   var q=wrap.querySelector('.quote');
   if(q) q.addEventListener('click', function(){ if(m.replyTo) jumpToMessage(m.replyTo.id); });
@@ -17493,7 +17668,7 @@ var Notif={
     var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
     if(!ts || Date.now()-ts>120000) return;           /* stale / backfilled history never notifies */
     Badge.inc();
-    notifLastFrom=(m.name||'Someone');
+    notifLastFrom=senderDisplayName(currentGroupId,m);
     notifLastPreview=notifPreview(m);
     if(decision.keyword) Notif.show(groupName, 'Keyword alert: '+notifLastFrom+': '+notifLastPreview, 'gc-keyword-alert');
     else { notifCount++; Notif.show(groupName, notifBody()); }
@@ -17968,7 +18143,7 @@ var Push={
       }
       if(!list.length) return;
       if(typeof fetch!=='function') return;
-      var payload={g:TOPIC_BASE, t:groupName, from:(m && m.name)||'Someone', fromId:(m && m.fromId)||'', preview:notifPreview(m)};
+      var payload={g:TOPIC_BASE, t:groupName, from:(m?senderDisplayName(currentGroupId,m):'Someone'), fromId:(m && m.fromId)||'', preview:notifPreview(m)};
       /* Most recently seen first, across both stores, capped at
          100 targets per message; the same endpoint reached twice
          (once per store) is POSTed to once. */
@@ -19810,6 +19985,10 @@ $('safetyNewMemberBtn').addEventListener('click', function(){
   safetySaveNote(setGroupSafety({newMemberHold:!groupSafety.newMemberHold})?L('saved'):L('safetyAdminOnly'));
   renderSafetySection();
 });
+$('safetyAnonBtn').addEventListener('click', function(){
+  safetySaveNote(setGroupSafety({anonQ:!groupSafety.anonQ})?L('saved'):L('safetyAdminOnly'));
+  renderSafetySection();
+});
 $('safetyKeywordsSaveBtn').addEventListener('click', function(){
   var raw=$('safetyKeywordsInput').value||'';
   var words=cleanSafetyKeywords(raw.split(/[,\n]/));
@@ -21210,6 +21389,15 @@ $('copyLinkBtn').addEventListener('click', async function(){
    could forge a reaction in someone else's name — nothing in a
    static page can prevent that. The UI only ever shows what arrived. */
 var replyTarget=null;   /* {id, sender, snippet} of the message being replied to, or null */
+/* Round 3d state (declared here, before any bubble can render):
+   the open thread's root id, the on-device translation cache and
+   which translations are currently shown. */
+var threadRootId=null;
+var _threadRendering=false;
+var LS_TRANSLATIONS='gc_translations_v1';
+var translationCache=null;
+var translationShown={};
+var translationBusy={};
 var longPressFiredAt=0;
 function justLongPressed(){ return Date.now()-longPressFiredAt<700; }
 function replySnippet(m){
@@ -21228,13 +21416,16 @@ function replySnippet(m){
   return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
 }
 function quoteHtml(rt){
-  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||L('someone'))+'</div><div class="quote-text">'+formatHtml(rt.snippet||'')+'</div></div>';
+  var sender=rt.sender||L('someone');
+  var orig=rt.id?findMessage(rt.id):null;
+  if(orig && anonHonoured(currentGroupId,orig)) sender=L('anonymous');
+  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(sender)+'</div><div class="quote-text">'+formatHtml(rt.snippet||'')+'</div></div>';
 }
 function startReply(m){
   if(!m || !m.id) return;
   if(keywordHiddenFor(currentGroupId,m)){ showToast(L('tapHiddenFirst')); return; }
   cancelEdit();   /* reply mode and edit mode never mix */
-  replyTarget={id:m.id, sender:m.name||L('someone'), snippet:replySnippet(m)};
+  replyTarget={id:m.id, sender:senderDisplayName(currentGroupId,m), snippet:replySnippet(m)};
   renderReplyBar();
   try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
 }
@@ -21453,6 +21644,16 @@ function openMsgMenu(m, x, y){
   }
   /* Remind me: any readable message (not a pending upload or an
      undecryptable stub — there is nothing to remind about). */
+  var th=$('msgMenuThread');
+  if(th){
+    th.style.display=(pinnable && !m._undecryptable)?'':'none';
+    var thl=th.querySelector('.menu-label'); if(thl) thl.textContent=L('thread');
+  }
+  var tr=$('msgMenuTranslate');
+  if(tr){
+    tr.style.display=canTranslateMessage(m)?'':'none';
+    var trl=tr.querySelector('.menu-label'); if(trl) trl.textContent=L('translate');
+  }
   var rm=$('msgMenuRemind');
   if(rm){
     rm.style.display=(pinnable && !m._undecryptable)?'':'none';
@@ -21464,6 +21665,8 @@ function openMsgMenu(m, x, y){
 }
 function closeMsgMenu(){ var menu=$('msgMenu'); if(menu) menu.classList.remove('open'); msgMenuMsg=null; }
 $('msgMenuReply').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) startReply(m); });
+$('msgMenuThread').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openThread(m.threadOf||m.id); });
+$('msgMenuTranslate').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) translateMessage(m); });
 $('msgMenuForward').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openForwardPicker(m); });
 $('msgMenuEdit').addEventListener('click', function(){
   var m=msgMenuMsg; closeMsgMenu(); if(!m) return;
@@ -21556,7 +21759,7 @@ function forwardMessage(m, destRoomId){
      originated with them), so the label still names the right person. */
   var base=m.forwardOf;
   var fwd=base ? {id:base.id, fromName:base.fromName||'Someone', count:(base.count||1)+1}
-               : {id:m.id, fromName:m.name||'Someone', count:1};
+               : {id:m.id, fromName:senderDisplayName(currentGroupId,m), count:1};
   var nm={forwardOf:fwd};
   if(m.type==='text'){ nm.type='text'; nm.text=m.text||''; }
   else if(m.type==='image'){ nm.type='image'; nm.data=m.data; nm.text=m.text||''; }
@@ -21901,9 +22104,11 @@ function applyEdit(e){
   if(m.edited && m.text===e.text) return;
   m.text=String(e.text).slice(0,MAX_TEXT_LEN);
   m.edited=true; m.editedTs=e.ts;
+  dropTranslation(m.id);   /* round 3d: cached translation is stale now */
   messages.forEach(function(x){ if(x.replyTo&&x.replyTo.id===m.id){x.replyTo.snippet='This message was deleted'; updateMessageRow(x.id);} });
   saveHistory();
   updateMessageRow(m.id);
+  try{ refreshThreadUi(m); }catch(e){}
 }
 function storePendingEdit(e){
   var ks=Object.keys(pendingEdits);
@@ -22027,10 +22232,13 @@ function applyDelete(d){
       var c=$('fsCounter'); if(c) c.textContent=(ni+1)+' of '+fsItems.length;
     }
   }
+  dropTranslation(m.id);
   saveHistory();
   updateMessageRow(m.id);
+  try{ refreshThreadUi(m); }catch(e){}
 }
 function deleteLocally(id){
+  var _gone=findMessage(id);
   for(var i=0;i<messages.length;i++){
     if(messages[i].id===id){
       messages.splice(i,1);
@@ -22048,8 +22256,10 @@ function deleteLocally(id){
   if(pendingDeletes[id]){ delete pendingDeletes[id]; savePendingDeletes(); }
   if(checklistState[id]){ delete checklistState[id]; saveChecklistState(); }
   if(pendingChecklists[id]){ delete pendingChecklists[id]; savePendingChecklists(); }
+  dropTranslation(id);
   saveHistory();
   renderAll();
+  try{ if(_gone) refreshThreadUi(_gone); }catch(e){}
 }
 function publishDelete(d){
   publishEvent(T_DELETE, 'delete', d, function(){ queuePendingDeleteOut(d); });
@@ -22499,6 +22709,8 @@ $('pollCancelBtn').addEventListener('click', closePollModal);
 /* ---- attach menu (file / document / poll / event) ---- */
 function openAttachMenu(x, y){
   var menu=$('attachMenu'); if(!menu) return;
+  var anonBtn=$('attachAnonBtn');
+  if(anonBtn) anonBtn.style.display=anonQuestionsOn()?'':'none';
   positionPopup(menu, x, y);
   menu.classList.add('open');
 }
@@ -22902,6 +23114,290 @@ $('checklistTitleInput').addEventListener('input', updateChecklistCreateBtn);
 $('checklistCreateBtn').addEventListener('click', createChecklist);
 $('checklistCancelBtn').addEventListener('click', closeChecklistModal);
 $('attachChecklistBtn').addEventListener('click', function(){ openChecklistModal(); });
+
+/* ---------------- Threads, translate, anonymous Q&A (round 3d) ----------------
+   THREADS: a thread reply is a NORMAL message carrying
+   threadOf=<root id>. It appears in BOTH the main chat (with an
+   "in thread" marker) and the thread panel — no hidden messages,
+   no second sync path: E2EE, actor binding, safety gates,
+   keyword-hide, search, catch-up and mentions all apply exactly as
+   for any message, because it is one. The root carries a reply
+   count chip; the panel is a nav overlay (o:'thread'), so Back /
+   Escape return to the chat at the root message. Deleting the root
+   keeps the replies; the panel shows the deleted placeholder.
+   TRANSLATE: opt-in per message, on-device only via the browser's
+   built-in Translator API (window.Translator, or the older
+   translation.createTranslator). Nothing is sent to any server —
+   there is deliberately NO web-translation fallback. Results cache
+   per message on this device; editing the message drops its cache.
+   ANONYMOUS Q&A: an admin enables it per group (groupSafety.anonQ,
+   same meta clock + actor proof as the rest of group safety). A
+   question is a normal text message with anonQ:true; identity stays
+   bound internally (fromId/_authorPub untouched) so delete-own,
+   admin-delete, blocking and keyword/slow-mode rules all still
+   work. The name is hidden only when the send time falls inside an
+   admin-opened window (anonHonoured) — a forged flag never hides a
+   name, and switching the feature off never un-anonymises a
+   question asked while it was on. Honest limit, stated in Group
+   info: anonymous to members, not hidden from the network. */
+function anonHonoured(roomId, m){
+  if(!m || m.anonQ!==true || !roomId || isDM(roomId)) return false;
+  var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
+  if(!ts) return false;
+  var wins=safetyForRoom(roomId).anonWindows||[];
+  for(var i=0;i<wins.length;i++){
+    if(ts>=wins[i][0] && (!wins[i][1] || ts<=wins[i][1])) return true;
+  }
+  return false;
+}
+function senderDisplayName(roomId, m){
+  if(anonHonoured(roomId, m)) return L('anonymous');
+  return (m && m.name) || L('someone');
+}
+function threadReplies(rootId){
+  if(!rootId) return [];
+  return (messages||[]).filter(function(x){
+    return x && x.threadOf===rootId && !keywordHiddenFor(currentGroupId,x);
+  });
+}
+function threadCount(rootId){ return threadReplies(rootId).length; }
+var THREAD_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
+function threadChipHtml(m){
+  if(_threadRendering || !m || m.deleted || m.type==='notice' || m._undecryptable) return '';
+  var html='';
+  var n=threadCount(m.id);
+  if(n>0){
+    html+='<div><button type="button" class="thread-chip" data-thread-open="'+esc(m.id)+'">'
+      +THREAD_ICON+esc(L(n===1?'threadRepliesOne':'threadRepliesMany',{n:n}))+'</button></div>';
+  }
+  if(m.threadOf){
+    html+='<div><button type="button" class="thread-marker" data-thread-open="'+esc(m.threadOf)+'">'
+      +THREAD_ICON+esc(L('inThread'))+'</button></div>';
+  }
+  return html;
+}
+function openThread(rootId){
+  if(!rootId) return;
+  if(!navRendering) navGo(navRouteFor('thread',{d:rootId}));
+  threadRootId=rootId;
+  renderThreadPanel();
+  var p=$('threadPanel'); if(p) p.classList.add('open');
+  var inp=$('threadInput');
+  if(inp){ inp.placeholder=L('threadPlaceholder'); inp.setAttribute('aria-label',L('threadPlaceholder')); }
+  var sb=$('threadSendBtn');
+  if(sb){ sb.title=L('threadSend'); sb.setAttribute('aria-label',L('threadSend')); }
+  var bb=$('threadBackBtn'); if(bb) bb.textContent='‹ '+L('back').replace(/^‹\s*/,'');
+}
+function closeThread(){
+  if(navOverlay()==='thread' && !navRendering){ navBack(); return; }
+  var p=$('threadPanel'); if(p) p.classList.remove('open');
+  threadRootId=null;
+}
+function renderThreadPanel(){
+  var body=$('threadBody'); if(!body || !threadRootId) return;
+  var title=$('threadTitle'); if(title) title.textContent=L('threadTitle');
+  body.innerHTML='';
+  _threadRendering=true;
+  try{
+    var root=findMessage(threadRootId);
+    var rootBox=document.createElement('div'); rootBox.className='thread-root';
+    if(root){
+      if(root.deleted){
+        var note=document.createElement('div'); note.className='thread-note';
+        note.textContent=L('threadOriginalDeleted');
+        rootBox.appendChild(note);
+      }else{
+        rootBox.appendChild(buildMessageWrap(root, null).frag);
+      }
+    }else{
+      var missing=document.createElement('div'); missing.className='thread-note';
+      missing.textContent=L('threadRootMissing');
+      rootBox.appendChild(missing);
+    }
+    body.appendChild(rootBox);
+    var replies=threadReplies(threadRootId);
+    if(!replies.length){
+      var empty=document.createElement('div'); empty.className='thread-empty';
+      empty.textContent=L('threadEmpty');
+      body.appendChild(empty);
+    }else{
+      replies.forEach(function(r){ body.appendChild(buildMessageWrap(r, null).frag); });
+    }
+  }finally{ _threadRendering=false; }
+  body.scrollTop=body.scrollHeight;
+}
+function refreshThreadUi(changed){
+  /* A message landed/changed: keep the root's count chip and an
+     open panel honest without a full re-render. */
+  if(!changed) return;
+  if(changed.threadOf) updateMessageRow(changed.threadOf);
+  if(threadRootId && (changed.threadOf===threadRootId || changed.id===threadRootId)) renderThreadPanel();
+}
+function sendThreadReply(){
+  var inp=$('threadInput'); if(!inp || !threadRootId) return;
+  var t=inp.value.trim(); if(!t) return;
+  if(t.length>MAX_TEXT_LEN){ showToast(L('messageTooLong',{n:MAX_TEXT_LEN})); return; }
+  var block=safetySendBlock(currentGroupId,{type:'text',text:t});
+  if(block){ showToast(block); renderSafetyComposer(); return; }
+  inp.value='';
+  sendMessage({type:'text', text:t, threadOf:threadRootId}, {noReply:true});
+  renderThreadPanel();
+}
+/* ---- tap-to-translate (on-device only) ---- */
+function messageLangOf(m){
+  var text=String((m && m.text) || '');
+  var deva=(text.match(/[\u0900-\u097F]/g)||[]).length;
+  var latin=(text.match(/[A-Za-z]/g)||[]).length;
+  if(deva>0 && deva>=latin) return 'hi';
+  if(latin>0 && latin>deva) return 'en';
+  return '';
+}
+function canTranslateMessage(m){
+  if(!m || m.type!=='text' || m.deleted || m._undecryptable || m.viewOnce) return false;
+  if(keywordHiddenFor(currentGroupId,m)) return false;
+  if(!String(m.text||'').trim()) return false;
+  var lang=messageLangOf(m);
+  return !!lang && lang!==appLang;
+}
+function loadTranslationCache(){
+  if(translationCache) return translationCache;
+  translationCache={};
+  try{
+    var o=JSON.parse(localStorage.getItem(LS_TRANSLATIONS)||'null');
+    if(o && typeof o==='object' && !Array.isArray(o)) translationCache=o;
+  }catch(e){}
+  return translationCache;
+}
+function saveTranslationCache(){
+  try{ localStorage.setItem(LS_TRANSLATIONS, JSON.stringify(loadTranslationCache())); }catch(e){}
+}
+function cachedTranslation(m){
+  if(!m) return null;
+  var e=loadTranslationCache()[m.id];
+  if(!e || e.lang!==appLang || typeof e.text!=='string' || !e.text) return null;
+  if(e.src!==String(m.text||'')) return null;   /* edited since: stale */
+  return e;
+}
+function dropTranslation(id){
+  var c=loadTranslationCache();
+  if(c[id]){ delete c[id]; saveTranslationCache(); }
+  delete translationShown[id];
+}
+function translationHtml(m){
+  if(!m || m.type!=='text' || m.deleted) return '';
+  if(translationBusy[m.id]){
+    return '<div class="translation-box"><div class="translation-note">'+esc(L('translating'))+'</div></div>';
+  }
+  var e=cachedTranslation(m);
+  if(!e) return '';
+  if(translationShown[m.id]===false){
+    return '<div class="translation-box"><button type="button" class="translate-toggle" data-translate-toggle="'+esc(m.id)+'">'
+      +esc(L('showTranslation'))+'</button></div>';
+  }
+  return '<div class="translation-box"><div class="translation-text">'+formatHtml(e.text)+'</div>'
+    +'<div class="translation-note">'+esc(L('translatedOnDevice'))+'</div>'
+    +'<button type="button" class="translate-toggle" data-translate-toggle="'+esc(m.id)+'">'
+    +esc(L('showOriginal'))+'</button></div>';
+}
+async function onDeviceTranslate(text, src, tgt){
+  /* Chrome's built-in Translator API first, then the older
+     translation.createTranslator shape. Both run on-device; a
+     downloadable language pack is fetched by the browser itself
+     after this explicit tap. No web endpoint is ever called. */
+  try{
+    if(typeof Translator!=='undefined' && Translator && typeof Translator.create==='function'){
+      if(typeof Translator.availability==='function'){
+        var av=await Translator.availability({sourceLanguage:src, targetLanguage:tgt});
+        if(av==='unavailable') return null;
+      }
+      var tr=await Translator.create({sourceLanguage:src, targetLanguage:tgt});
+      var out=await tr.translate(text);
+      try{ if(tr.destroy) tr.destroy(); }catch(e){}
+      return (typeof out==='string' && out.trim()) ? out : null;
+    }
+  }catch(e){ return null; }
+  try{
+    if(typeof translation!=='undefined' && translation && typeof translation.createTranslator==='function'){
+      var tr2=await translation.createTranslator({sourceLanguage:src, targetLanguage:tgt});
+      var out2=await tr2.translate(text);
+      try{ if(tr2.destroy) tr2.destroy(); }catch(e){}
+      return (typeof out2==='string' && out2.trim()) ? out2 : null;
+    }
+  }catch(e){ return null; }
+  return null;
+}
+async function translateMessage(m){
+  if(!m || !canTranslateMessage(m)) return false;
+  if(cachedTranslation(m)){ translationShown[m.id]=true; updateMessageRow(m.id); return true; }
+  if(translationBusy[m.id]) return false;
+  translationBusy[m.id]=true;
+  updateMessageRow(m.id);
+  var out=null;
+  try{ out=await onDeviceTranslate(String(m.text||''), messageLangOf(m), appLang); }catch(e){ out=null; }
+  delete translationBusy[m.id];
+  if(!out){
+    updateMessageRow(m.id);
+    showToast(L('translateUnavailable'));
+    return false;
+  }
+  var c=loadTranslationCache();
+  c[m.id]={lang:appLang, src:String(m.text||''), text:out, ts:Date.now()};
+  var keys=Object.keys(c);
+  if(keys.length>200){
+    keys.sort(function(a,b){ return ((c[a]&&c[a].ts)||0)-((c[b]&&c[b].ts)||0); });
+    keys.slice(0, keys.length-200).forEach(function(k){ delete c[k]; });
+  }
+  saveTranslationCache();
+  translationShown[m.id]=true;
+  updateMessageRow(m.id);
+  if(threadRootId) renderThreadPanel();
+  return true;
+}
+/* ---- anonymous questions ---- */
+function anonQuestionsOn(roomId){
+  roomId=roomId||currentGroupId;
+  return !isDM(roomId) && safetyForRoom(roomId).anonQ===true;
+}
+function openAnonModal(){
+  closeAttachMenu();
+  if(isDM(currentGroupId)){ showToast(L('anonOnlyGroup')); return; }
+  if(!anonQuestionsOn()){ showToast(L('anonOffNow')); return; }
+  var t=$('anonModalTitle'); if(t) t.textContent=L('anonAskTitle');
+  var n=$('anonModalNote'); if(n) n.textContent=L('anonNote');
+  var lab=$('anonInputLabel'); if(lab) lab.textContent=L('anonAskPlaceholder');
+  var inp=$('anonInput');
+  if(inp){ inp.value=''; inp.placeholder=L('anonAskPlaceholder'); }
+  var err=$('anonError'); if(err) err.style.display='none';
+  var cb=$('anonCancelBtn'); if(cb) cb.textContent=L('cancel');
+  var sb=$('anonSendBtn'); if(sb) sb.textContent=L('anonAskSend');
+  $('anonModalBg').classList.add('open');
+  try{ if(inp) inp.focus(); }catch(e){}
+}
+function closeAnonModal(){ var bg=$('anonModalBg'); if(bg) bg.classList.remove('open'); }
+function sendAnonQuestion(){
+  var inp=$('anonInput'); if(!inp) return;
+  var t=inp.value.trim(); if(!t) return;
+  if(t.length>MAX_TEXT_LEN){ showToast(L('messageTooLong',{n:MAX_TEXT_LEN})); return; }
+  if(!anonQuestionsOn()){ showToast(L('anonOffNow')); closeAnonModal(); return; }
+  var block=safetySendBlock(currentGroupId,{type:'text',text:t});
+  if(block){
+    var err=$('anonError');
+    if(err){ err.textContent=block; err.style.display='block'; }
+    renderSafetyComposer();
+    return;
+  }
+  closeAnonModal();
+  sendMessage({type:'text', text:t, anonQ:true}, {noReply:true});
+}
+$('attachAnonBtn').addEventListener('click', function(){ openAnonModal(); });
+$('anonCancelBtn').addEventListener('click', closeAnonModal);
+$('anonSendBtn').addEventListener('click', sendAnonQuestion);
+$('threadBackBtn').addEventListener('click', closeThread);
+$('threadSendBtn').addEventListener('click', sendThreadReply);
+$('threadInput').addEventListener('keydown', function(e){
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendThreadReply(); }
+});
+
 
 
 /* ---------------- events ----------------
@@ -24720,7 +25216,7 @@ var NAV_MODAL_CLOSE={
   dmInfoModalBg: closeDmInfo, themeModalBg: closeThemeModal, myNameModalBg: closeMyName,
   profileModalBg: closeProfileModal,
   inviteModalBg: closeInvite, savedModalBg: closeSavedList, pollModalBg: closePollModal,
-  eventModalBg: closeEventModal, checklistModalBg: closeChecklistModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
+  eventModalBg: closeEventModal, checklistModalBg: closeChecklistModal, anonModalBg: closeAnonModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
   rxnModalBg: closeRxnPanel, installSheetBg: closeInstallSheet,
   setupSheetBg: cancelSetupSheet
 };

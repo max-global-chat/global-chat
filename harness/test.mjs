@@ -419,21 +419,21 @@ async function main() {
   const hctx = histApp.ctx;
   for (let i = 0; i < 150; i++) hctx.messages.push(textMsg(hctx, 'h' + i, 'x'));
   hctx.saveHistory();
-  const saved = JSON.parse(histApp.ls('gc_msgs_v1'));
+  const saved = JSON.parse(histApp.ls('gc_msgs_v1:')); /* phase 1: no room bound at boot — scratch key */
   check('h1 saveHistory caps at 100', saved.length === 100);
   hctx.messages.push({ type: 'image', v: 1, id: 'big1', fromId: 'peer1', name: 'P', ts: hctx.Date.now(), data: 'x'.repeat(30000) });
   hctx.saveHistory();
-  const saved2 = JSON.parse(histApp.ls('gc_msgs_v1'));
+  const saved2 = JSON.parse(histApp.ls('gc_msgs_v1:'));
   const bigSaved = saved2.find((m) => m.id === 'big1');
   check('h2 saveHistory strips big data URLs, marks mediaDropped', bigSaved && bigSaved.data === '' && bigSaved.mediaDropped === true);
   hctx.messages.push({ type: 'hosted-video-pending', v: 1, id: 'pend9', fromId: hctx.myId, name: 'Me', ts: hctx.Date.now(), fileName: 'v.mp4', fileSize: 1, uploadState: 'uploading', uploadPct: 0 });
   hctx.saveHistory();
-  const saved3 = JSON.parse(histApp.ls('gc_msgs_v1'));
+  const saved3 = JSON.parse(histApp.ls('gc_msgs_v1:'));
   check('h3 saveHistory skips pending uploads', !saved3.some((m) => m.id === 'pend9'));
   const transient = hostedMsg(hctx, 'tr1', { playing: true, playFailed: true });
   hctx.messages.push(transient);
   hctx.saveHistory();
-  const saved4 = JSON.parse(histApp.ls('gc_msgs_v1'));
+  const saved4 = JSON.parse(histApp.ls('gc_msgs_v1:'));
   const trSaved = saved4.find((m) => m.id === 'tr1');
   check('h4 saveHistory strips transient playback flags', trSaved && !('playing' in trSaved) && !('playFailed' in trSaved));
   const n0 = hctx.messages.length;
@@ -515,7 +515,7 @@ async function main() {
   // boot — the pre-fix build had appended it at the end of the saved array
   // (late backfill, plain push) and nothing ever re-sorted it. Seed the
   // stubs in exactly that old-build order and check the boot sort repairs it.
-  const bootApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([
+  const bootApp = loadApp({ seedLocalStorage: { 'gc_msgs_v1:': JSON.stringify([
     omsg('o-b1', O0 + 1100), omsg('o-b2', O0 + 1200), omsg('o-b3', O0 + 1300), omsg('o-b4', O0 + 1700), omsg('o-b5', O0 + 1757),
     { type: 'image', v: 1, id: 'o-mxphoto', fromId: 'Mx', name: 'Mx', ts: O0 + 1045, data: '', mediaDropped: true },
   ]) } });
@@ -528,7 +528,7 @@ async function main() {
     JSON.stringify(['o-mxphoto', 'o-b1', 'o-b2', 'o-b3', 'o-b4', 'o-b5']));
   // ...and saveHistory then writes the repaired order back, so the fix sticks
   bootCtx.addMessage(omsg('o-b6', O0 + 1800));
-  const bootSaved = JSON.parse(bootApp.ls('gc_msgs_v1'));
+  const bootSaved = JSON.parse(bootApp.ls('gc_msgs_v1:'));
   check('o7b saveHistory writes the boot-repaired order (photo first, newest last)',
     JSON.stringify(bootSaved.map((m) => m.id)) ===
     JSON.stringify(['o-mxphoto', 'o-b1', 'o-b2', 'o-b3', 'o-b4', 'o-b5', 'o-b6']));
@@ -538,11 +538,12 @@ async function main() {
   // render. Via Nostr it now takes the relay event's created_at as its ts.
   const napp = loadApp();
   const nctx = napp.ctx;
+  nctx.ensureGroup('gc-aaaaaaaaaa'); nctx.switchGroup('gc-aaaaaaaaaa'); /* phase 1: no default room — open a real group */
   nctx.addMessage(omsg('o-n1', 1795901000000));
   nctx.addMessage(omsg('o-n2', 1795902000000));
   nctx.handleNostrEvent({
     kind: 1,
-    tags: [['g', 'max-global-chat-v1'], ['c', 'messages']],
+    tags: [['g', 'gc-aaaaaaaaaa'], ['c', 'messages']],
     content: JSON.stringify({ type: 'text', v: 1, id: 'hist-2', fromId: 'peerX', name: 'Someone', text: 'history test msg 2' }),
     created_at: 1795901070,
   });
@@ -556,7 +557,7 @@ async function main() {
   // Seeded out of order on purpose, so the checks discriminate: on the
   // pre-fix code the boot order stays as seeded and the re-insert never
   // happens, so o9a/o9b both fail there.
-  const tsApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([
+  const tsApp = loadApp({ seedLocalStorage: { 'gc_msgs_v1:': JSON.stringify([
     omsg('o-t3', O0 + 3000),
     omsg('o-t1', O0 + 1000),
     { type: 'text', v: 1, id: 'o-t2', fromId: 'peer1', name: 'PeerOne', text: 'no-ts stub' },
@@ -568,7 +569,7 @@ async function main() {
   check('o9b stub with no ts is re-inserted at its true spot when the full event arrives with a ts',
     JSON.stringify(tsCtx.messages.map((m) => m.id)) === JSON.stringify(['o-t1', 'o-t2', 'o-t3']) &&
     tsCtx.messages.filter((m) => m.id === 'o-t2').length === 1);
-  const tsSaved = JSON.parse(tsApp.ls('gc_msgs_v1'));
+  const tsSaved = JSON.parse(tsApp.ls('gc_msgs_v1:'));
   check('o9c the learned ts is persisted (stub no longer ts-less in saved history)',
     tsSaved.find((m) => m.id === 'o-t2').ts === O0 + 2000);
 
@@ -576,7 +577,7 @@ async function main() {
   // too, instead of being replaced in place at the wrong position.
   // Seeded out of order on purpose, so o10b discriminates: on the
   // pre-fix code the in-place replace keeps the seeded order.
-  const mvApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([
+  const mvApp = loadApp({ seedLocalStorage: { 'gc_msgs_v1:': JSON.stringify([
     omsg('o-v3', O0 + 3000),
     omsg('o-v1', O0 + 1000),
     { type: 'image', v: 1, id: 'o-v2', fromId: 'peer1', name: 'P', ts: O0 + 5000, data: '', mediaDropped: true },
@@ -677,13 +678,13 @@ async function main() {
   ctx.applyTheme('light');
   check('t2 light theme sets Night vision Off in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'light' && ctx.$('hdrMenuNightState').textContent === 'Off' && !ctx.$('hdrMenuNight').classList.contains('active'));
   check('t2b the website has its own fixed logo (her photo) in the home header and in About — a static <img>, not a user profile picture', /<img id="homeLogo" src="\/icons\/icon-192\.png"/.test(HTML) && /<img class="about-logo" src="\/icons\/icon-192\.png"/.test(HTML));
-  check('t2c a first-run welcome card explains the site to a brand-new visitor and can be dismissed once, forever', HTML.includes('id="homeWelcomeTitle"') && HTML.includes('Welcome to X Group') && HTML.includes('id="homeWelcomeOpenX"') && HTML.includes('id="homeWelcomeCreate"') && /gc_welcome_dismissed/.test(HTML) && /homeWelcomeClose/.test(HTML));
+  check('t2c a first-run welcome card explains the site to a brand-new visitor and can be dismissed once, forever', HTML.includes('id="homeWelcomeTitle"') && HTML.includes('Welcome to X Group') && !HTML.includes('homeWelcomeOpenX') && HTML.includes('id="homeWelcomeCreate"') && HTML.includes('id="homeWelcomeNewChat"') /* phase 1: no Open group X */ && /gc_welcome_dismissed/.test(HTML) && /homeWelcomeClose/.test(HTML));
   check('t2d an undecryptable message offers Try again only while recent; an old one (keys long gone) shows just the note, no dead button', (() => { const now = ctx.Date.now(); const recent = show(ctx, { type: 'text', v: 1, id: 'enc-recent', fromId: 'peer1', name: 'PeerOne', ts: now, text: '', _undecryptable: true }); const old = show(ctx, { type: 'text', v: 1, id: 'enc-old', fromId: 'peer1', name: 'PeerOne', ts: now - 48*60*60*1000, text: '', _undecryptable: true }); return recent && !!recent.querySelector('[data-retry-enc]') && old && !old.querySelector('[data-retry-enc]') && old.textContent.includes('Locked message — sent before this device had the key'); })());
   check('t2e the desktop page backdrop is a theme-aware gradient (not a flat black/grey around the app column)', /body\s*\{[^}]*background:linear-gradient\(180deg,\s*var\(--page-bg\)\s*0%,\s*var\(--wa-bg\)\s*100%\)/.test(HTML));
   check('t2f tapping a profile picture opens it full-screen, and Settings has a Permissions section that asks the browser for notifications and location', /id="dpViewer"/.test(HTML) && /openDpViewer/.test(HTML) && !/id="permNotifBtn"/.test(HTML) && /id="permLocBtn"/.test(HTML) && /renderPermSection/.test(HTML) && /settings-sec/.test(HTML.slice(HTML.indexOf('Permissions — ask the browser'))) && HTML.indexOf('id="permLocBtn"') > HTML.indexOf('id="settingsNotifBtn"'));
   check('t2i the Permissions section lives in Settings (rendered by renderSettings), not in Group info', /function renderSettings\(\)\{[\s\S]{0,2000}renderPermSection\(\)/.test(HTML) && !/renderNotifSection\(\);[\s\S]{0,120}renderPermSection\(\)/.test(HTML));
-  check('t2j every group has its own distinct invite link: inviteLinkFor always appends #g=<room id>, even for the default group X (no bare-homepage special case), and the link carries only the room id — never the sharer identity', (function(){ var m=HTML.match(/function inviteLinkFor\(id, expiresAt\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /if\(!id\) return base;/.test(b) && /return base \+ '#g=' \+ encodeURIComponent\(id\)/.test(b) && !/id===DEFAULT_GROUP_ID/.test(b) && !/myId|UserCode/.test(b) && /isDM\(id\)/.test(b); })());
-  check('t2k Settings > Invite friends shares the last-opened group\'s invite, not always X (even from Home): mainGroupInvite reads currentGroupId with no settingsFromHome forcing, falling back to the default group only for DM/none, link is inviteLinkFor(that id)', (function(){ var m=HTML.match(/function mainGroupInvite\(\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /currentGroupId/.test(b) && /inviteLinkFor\(id\)/.test(b) && !/settingsFromHome/.test(b) && !/inviteLinkFor\(DEFAULT_GROUP_ID\)/.test(b); })());
+  check('t2j every real group has its own distinct invite link: inviteLinkFor appends #g=<room id> for a real group, the removed group/no id shares the plain site root, and the link carries only the room id — never the sharer identity', (function(){ var m=HTML.match(/function inviteLinkFor\(id, expiresAt\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /isRemovedGroupId\(id\)/.test(b) && /return base \+ '#g=' \+ encodeURIComponent\(id\)/.test(b) && !/DEFAULT_GROUP_ID/.test(b) && !/myId|UserCode/.test(b) && /isDM\(id\)/.test(b); })()); /* phase 1: no default group to invite to */
+  check('t2k Settings invite shares the last-opened real group (even from Home), hidden (null) when none: mainGroupInvite reads currentGroupId/lastOpened with no settingsFromHome forcing and no default-group fallback, link is inviteLinkFor(that id)', (function(){ var m=HTML.match(/function mainGroupInvite\(\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /currentGroupId/.test(b) && /lastOpened/.test(b) && /return null/.test(b) && /inviteLinkFor\(id\)/.test(b) && !/settingsFromHome/.test(b) && !/DEFAULT_GROUP_ID/.test(b); })()); /* phase 1 */
   check('t2l per-group share preview: inviteLinkFor returns the preview page (go.php) for a non-default group when a server is configured and keeps the plain app link for X and as fallback; the preview helpers exist and publishMeta publishes the group name/logo to the server', /function previewLinkFor\(id, expiresAt\)\{/.test(HTML) && /function serverSiteRoot\(\)\{/.test(HTML) && /function serverPublishGroupMeta\(\)\{/.test(HTML) && /previewLinkFor\(id,exp\)/.test(HTML) && /serverPublishGroupMeta\(\)/.test(HTML) && /\/go\.php\?g=/.test(HTML));
   check('t2g a new member gets the full history: past sender keys are archived and shared on join, and the server history is backfilled on open', /distArchive/.test(HTML) && /function archiveDist/.test(HTML) && /findArchivedDist/.test(HTML) && /function serverBackfill/.test(HTML) && /serverBackfill\(id\)/.test(HTML));
   check('t2h the share preview points at the live domain (og:url + og:image + twitter:image are global-chat.is-a.dev, not the not-yet-live x-group.is-a.dev)', /og:url" content="https:\/\/global-chat\.is-a\.dev\//.test(HTML) && /og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML) && /twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML));
@@ -718,7 +719,7 @@ async function main() {
   floodApp.tick(300);
   check('m4 flood of 50 shows the flood banner', fctx.$('floodBanner').style.display === 'block' && fctx.$('floodBanner').textContent.includes('50'));
 
-  const seedApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([textMsg(ctx, 's1', 'saved one'), textMsg(ctx, 's2', 'saved two')]) } });
+  const seedApp = loadApp({ seedLocalStorage: { 'gc_msgs_v1:': JSON.stringify([textMsg(ctx, 's1', 'saved one'), textMsg(ctx, 's2', 'saved two')]) } });
   check('m5 boot loads saved history from localStorage', seedApp.ctx.messages.length === 2);
 
   // ---- audit fixes (12 Dec 2026) ----
@@ -746,7 +747,7 @@ async function main() {
   check('ax20 boot safety: every element id referenced in JS exists in markup or is created in JS (a removed Settings button with a leftover unguarded listener killed boot live on 12 Dec — stub DOM masked it)', (function(){ var markup=HTML.replace(/<script[\s\S]*?<\/script>/g,''); var defined={}; var dm; var dre=/id="([^"]+)"/g; while((dm=dre.exec(markup))!==null) defined[dm[1]]=1; var scripts=''; var sm; var sre=/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g; while((sm=sre.exec(HTML))!==null) scripts+=sm[1]; var created={}; var cm; var cre=/id=\\?"([A-Za-z0-9_-]+)\\?"/g; while((cm=cre.exec(scripts))!==null) created[cm[1]]=1; var cre2=/\.id\s*=\s*'([A-Za-z0-9_-]+)'/g; while((cm=cre2.exec(scripts))!==null) created[cm[1]]=1; var refs={}; var rm; var rre=/\$\('([A-Za-z0-9_-]+)'\)/g; while((rm=rre.exec(scripts))!==null) refs[rm[1]]=1; var rre2=/getElementById\('([A-Za-z0-9_-]+)'\)/g; while((rm=rre2.exec(scripts))!==null) refs[rm[1]]=1; var missing=Object.keys(refs).filter(function(id){ return !defined[id] && !created[id]; }); if(missing.length) console.log('  ax20 missing ids:', missing.join(',')); return missing.length===0; })());
 
   // ---- polish round (12 Dec 2026 live-verify findings) ----
-  check('ax21 Settings invite targets last-opened group from Home (not forced to X); DM/no-group fall back to X; plain link while preview gate off', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.currentGroupId='gc-verifyfix1'; c.groupName='VerifyFix'; c.settingsFromHome=true; const inv=c.mainGroupInvite(); const okGroup=inv.id==='gc-verifyfix1'&&inv.label==='Invite friends to VerifyFix'&&inv.url.includes('#g=gc-verifyfix1')&&!inv.url.includes('go.php'); c.currentGroupId='dm-abc'; const dmFallback=c.mainGroupInvite().id===c.DEFAULT_GROUP_ID; c.currentGroupId=''; const noneFallback=c.mainGroupInvite().id===c.DEFAULT_GROUP_ID; return okGroup&&dmFallback&&noneFallback; })());
+  check('ax21 Settings invite targets last-opened real group from Home; DM still invites to that group, no group opened returns null (hidden); plain link while preview gate off', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.ensureGroup('gc-verifyfix1','VerifyFix'); c.switchGroup('gc-verifyfix1'); /* actually open it: lastOpened is what Settings invite reads */ c.groupName='VerifyFix'; c.settingsFromHome=true; const inv=c.mainGroupInvite(); const okGroup=inv.id==='gc-verifyfix1'&&inv.label==='Invite friends to VerifyFix'&&inv.url.includes('#g=gc-verifyfix1')&&!inv.url.includes('go.php'); c.currentGroupId='dm-abc'; const dmStillGroup=c.mainGroupInvite().id==='gc-verifyfix1'; const a2=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const noneNull=a2.ctx.mainGroupInvite()===null; return okGroup&&dmStillGroup&&noneNull; })()); /* phase 1: no X fallback */
   {
     const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
     const m=pendingUpload(c,'ax22up',fakeFile('stall.mp4',82));
@@ -791,7 +792,7 @@ async function main() {
     check('ax24 pending upload restored on room entry after reload (pick-file bubble, not silently lost)', !before&&!!restored&&restored.uploadState==='needs-file'&&!!bubble(c,'ax24up').querySelector('[data-repick-upload]'));
   }
   check('ax25 empty room card contained, no "No messages yet." overlap text, DM share label kept', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.messages.length=0; c.renderAll(); const html=c.$('messages').innerHTML; return html.includes('empty-room-card')&&html.includes('Share invite')&&html.includes('Send first message')&&!html.includes('No messages yet.')&&/\.empty-room-card\{[^}]*max-width:340px[^}]*border-radius:16px/.test(HTML)&&/\.empty-room-actions\{[^}]*flex-wrap:wrap/.test(HTML)&&HTML.includes("'Share my chat link'"); })());
-  check('ax26 muted home row shows sized visible mute icon with aria-label', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.setRoomMuted(c.DEFAULT_GROUP_ID,true); c.renderHomeList(); const html=c.$('homeList').innerHTML; return html.includes('class="chat-mute"')&&html.includes('aria-label="Muted"')&&/\.chat-row \.chat-mute svg\{width:16px; height:16px/.test(HTML); })());
+  check('ax26 muted home row shows sized visible mute icon with aria-label', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.ensureGroup('gc-aaaaaaaaaa','Alpha'); c.setRoomMuted('gc-aaaaaaaaaa',true); /* phase 1: mute a real group row */ c.renderHomeList(); const html=c.$('homeList').innerHTML; return html.includes('class="chat-mute"')&&html.includes('aria-label="Muted"')&&/\.chat-row \.chat-mute svg\{width:16px; height:16px/.test(HTML); })());
   check('ax27 header tooltip + About plain language, no broker/relay jargon, consistent status', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.setConn(true,'Live via iotbhai','Live via iotbhai — messages now go to everyone'); const tip1=c.$('groupSub').title; c.renderSettings(); const about1=c.$('settingsAboutInfo').textContent; c.setConn(false,'Reconnecting','Couldn’t reach EMQX (connection closed) — trying HiveMQ (HiveMQ 2/4)…'); const tip2=c.$('groupSub').title; c.renderSettings(); const about2=c.$('settingsAboutInfo').textContent; const jargon=/iotbhai|EMQX|HiveMQ|Mosquitto|Nostr|relays|MQTT|Blossom/i; return c.$('connText').textContent==='Reconnecting…'&&tip1==='Connected — messages go to everyone'&&tip2==='Reconnecting…'&&about1.includes('Connection: Connected.')&&about2.includes('Connection: Reconnecting….')&&!jargon.test(tip1+tip2+about1+about2)&&HTML.includes('no account needed, no ads')&&HTML.includes('Groups hold up to 5,000 members.'); })());
 
   /* ---- ax28+: catch-up card, schedule/remind, home organisation ---- */
@@ -807,6 +808,7 @@ async function main() {
       {id:'cu5',type:'text',fromId:'peer1',name:'Peer',ts:since+5000,text:'five'},
       {id:'cu6',type:'text',fromId:c.myId,name:'TestUser',ts:since+6000,text:'mine @TestUser'},
     ];
+    c.ensureGroup('gc-aaaaaaaaaa','Alpha'); c.switchGroup('gc-aaaaaaaaaa'); /* phase 1: open a real group */
     const card=c.computeCatchup(c.currentGroupId, msgs, since, {cu0:{byId:'peer1',ts:since+500}});
     const labels=card?card.lines.map((l)=>l.label).join('|'):'';
     const small=c.computeCatchup(c.currentGroupId, msgs.slice(4,6), since, {});
@@ -822,9 +824,10 @@ async function main() {
     const now0=1793000000000;
     const seedMsgs=Array.from({length:6},(_,i)=>({id:'cb'+i,type:'text',v:1,fromId:'peer1',name:'Peer',ts:now0-1000+i,text:'m'+i}));
     const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser',
-      gc_lastread_v1:JSON.stringify({'max-global-chat-v1':now0-3600000}),
-      gc_msgs_v1:JSON.stringify(seedMsgs)}});
-    const c=a.ctx;
+      gc_groups_v1:JSON.stringify([{id:'gc-aaaaaaaaaa',name:'Alpha',logo:'',joinedAt:1}]),
+      gc_lastread_v1:JSON.stringify({'gc-aaaaaaaaaa':now0-3600000}),
+      'gc_msgs_v1:gc-aaaaaaaaaa':JSON.stringify(seedMsgs)}}); /* phase 1: real group, not removed X */
+    const c=a.ctx; c.switchGroup('gc-aaaaaaaaaa');
     c.messages.length=0; seedMsgs.forEach((m)=>c.messages.push({...m}));
     const card=c.captureCatchup(c.currentGroupId);
     c.renderAll();
@@ -846,6 +849,7 @@ async function main() {
   })());
   {
     const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    c.ensureGroup('gc-aaaaaaaaaa','Alpha'); c.switchGroup('gc-aaaaaaaaaa'); /* phase 1 */
     const item=c.scheduleMessage('later hello', c.Date.now()+3600000, c.currentGroupId);
     const persisted=(a.ls('gc_scheduled_v1')||'').includes('later hello');
     c.renderSchedBar();
@@ -858,6 +862,7 @@ async function main() {
   }
   {
     const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    c.ensureGroup('gc-aaaaaaaaaa','Alpha'); c.switchGroup('gc-aaaaaaaaaa'); /* phase 1 */
     c.scheduleMessage('due now please', c.Date.now()+1000, c.currentGroupId);
     a.tick(21000); await a.flush();
     const sent=c.messages.some((m)=>m.type==='text'&&m.text==='due now please'&&m.fromId===c.myId);
@@ -883,7 +888,7 @@ async function main() {
     a.tick(21000); await a.flush();
     const stored=JSON.parse(a.ls('gc_msgs_v1:'+gid)||'[]');
     check('ax34 due scheduled message for another room sends from Home and binds back',
-      stored.some((m)=>m.text==='for other room')&&c.currentGroupId==='max-global-chat-v1'&&c.scheduledMsgs.length===0);
+      stored.some((m)=>m.text==='for other room')&&c.currentGroupId===''&&c.scheduledMsgs.length===0); /* phase 1: binds back to Home/no room, X seed dropped by migration */
   }
   {
     const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
@@ -1010,7 +1015,7 @@ async function main() {
 
   // ---- improvement round 2: admin safety toolkit (ax42+) ----
   const hasSafety = (c) => typeof c.cleanGroupSafety === 'function' && typeof c.setGroupSafety === 'function';
-  const safetyApp = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
+  const safetyApp = () => { const a = loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } }); a.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); a.ctx.switchGroup('gc-aaaaaaaaaa'); return a; }; /* phase 1: no default group */
   const asAdmin = (c) => { c.admins = [{ id: c.myId, name: 'Me' }]; c.lastAdminsTs = c.Date.now(); c.lastAdminsBy = c.myId; };
   const asMember = (c) => { c.admins = [{ id: 'admin1', name: 'Admin' }]; c.lastAdminsTs = c.Date.now(); c.lastAdminsBy = 'admin1'; };
   // Hardening: admin-gated meta changes carry a signed actor proof.
@@ -1038,7 +1043,7 @@ async function main() {
     asAdmin(c);
     const ok = hasSafety(c) && c.setGroupSafety({ slowSec: 30, keywords: ['spam'] }) === true;
     const meta = out.filter((x) => x.topic === c.T_META).pop();
-    const saved = JSON.parse(a.ls('gc_meta_v1') || '{}');
+    const saved = JSON.parse(a.ls('gc_meta_v1:gc-aaaaaaaaaa') || '{}'); /* phase 1: real group key */
     out.length = 0; c.republishMeta();
     const re = out.filter((x) => x.topic === c.T_META).pop();
     check('ax43 safety setter is admin-only (no-admin and non-admin refused); publish/republish/save carry safety+safetyTs+safetyBy',
@@ -1217,7 +1222,7 @@ async function main() {
       modal = !!bg && bg.textContent.includes('This invite link has expired');
       c.ensureGroup(gid);
       existingOk = c.joinGroupByInvite('https://global-chat.is-a.dev/#g=' + gid + '&exp=' + (now - 1000)) === true
-        && c.inviteExpiredFor({ id: c.DEFAULT_GROUP_ID, exp: now - 1000 }) === true; /* X registry entry alone is not prior use */
+        && c.inviteExpiredFor({ id: c.REMOVED_GROUP_ID, exp: now - 1000 }) === true; /* phase 1: removed group is never prior use */
     }
     check('ax53 expired invite does not join or create an entry, shows plain expired state, existing member never locked out',
       hasSafety(c) && refused && noEntry && modal && existingOk);
@@ -1343,7 +1348,7 @@ async function main() {
   // storage manager + data saver ----
   const hasR3 = (c) => typeof c.cleanAlertWords === 'function' && typeof c.notificationDecision === 'function'
     && typeof c.setGroupWelcome === 'function' && typeof c.setDataSaver === 'function';
-  const r3App = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
+  const r3App = () => { const a = loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } }); a.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); a.ctx.switchGroup('gc-aaaaaaaaaa'); return a; }; /* phase 1 */
   const audioMsg = (c, id, fromId = 'peer1', over = {}) => ({
     type: 'audio', v: 1, id, fromId, name: fromId === c.myId ? c.myName : 'PeerOne',
     ts: c.Date.now(), data: 'data:audio/webm;base64,AAAA', fileName: 'voice-note.webm', fileSize: 1234, duration: 60, ...over,
@@ -1659,7 +1664,7 @@ async function main() {
       asAdmin(c); ok = c.setGroupWelcome('Hello everyone') === true;
     }
     const meta = out.filter((x) => x.topic === c.T_META).pop();
-    const saved = JSON.parse(a.ls('gc_meta_v1') || '{}');
+    const saved = JSON.parse(a.ls('gc_meta_v1:gc-aaaaaaaaaa') || '{}'); /* phase 1: real group key */
     out.length = 0; if (hasR3(c)) c.republishMeta();
     const re = out.filter((x) => x.topic === c.T_META).pop();
     if (hasR3(c)) cleared = c.setGroupWelcome('') === true && c.groupWelcome === null;
@@ -1764,7 +1769,7 @@ async function main() {
       c.groups.push({ id: 'gc-bbbbbbbbbb', name: 'Beta', logo: '', joinedAt: 1 });
       const dmId = 'dm-' + 'a'.repeat(24) + '-' + 'b'.repeat(24);
       c.dms.push({ peerPub: 'c'.repeat(64), roomId: dmId, name: 'Dana', logo: '', code: '', country: '', joinedAt: 1 });
-      c.localStorage.setItem('gc_msgs_v1', JSON.stringify([{ id: 's1' }, { id: 's2' }]));
+      c.localStorage.setItem('gc_msgs_v1', JSON.stringify([{ id: 's1' }, { id: 's2' }])); /* phase 1: removed group's un-suffixed store — must be ignored */
       c.localStorage.setItem('gc_msgs_v1:gc-aaaaaaaaaa', JSON.stringify([{ id: 'a1', text: 'x'.repeat(500) }]));
       c.localStorage.setItem('gc_msgs_v1:gc-bbbbbbbbbb', 'not-json-' + 'y'.repeat(50));
       c.localStorage.setItem('gc_msgs_v1:' + dmId, JSON.stringify([{ id: 'd1' }, { id: 'd2' }, { id: 'd3' }]));
@@ -1776,7 +1781,7 @@ async function main() {
     check('ax83 storage manager rows resolve group/DM names, count messages/approx bytes, corrupt JSON counts bytes only, largest first',
       hasR3(c) && !!alpha && !!beta && !!dana && info.chats[0].name === 'Alpha'
       && alpha.messages === 1 && dana.messages === 3 && beta.messages === 0 && beta.bytes > 50
-      && info.messages === 6 && info.bytes === info.chats.reduce((n, x) => n + x.bytes, 0));
+      && info.messages === 4 && /* phase 1: was 6 incl. removed group */ info.bytes === info.chats.reduce((n, x) => n + x.bytes, 0));
   }
   {
     const a = r3App(); const c = a.ctx;
@@ -1799,16 +1804,17 @@ async function main() {
     const a = r3App(); const c = a.ctx;
     let copy = false, cleared = false, preserved = false;
     if (hasR3(c)) {
-      c.localStorage.setItem('gc_msgs_v1', JSON.stringify([{ id: 'keep-me-not' }]));
+      c.localStorage.setItem('gc_msgs_v1:gc-aaaaaaaaaa', JSON.stringify([{ id: 'keep-me-not' }])); /* phase 1: real group key */
       c.localStorage.setItem('gc_uid', 'my-device-id');
       c.localStorage.setItem('gc_e2ee_v1', '{"keys":true}');
       c.localStorage.setItem('gc_smart_alerts_v1', '{"words":["urgent"]}');
-      c.localStorage.setItem('gc_draft_v1', 'draft text');
+      c.localStorage.setItem('gc_draft_v1:gc-aaaaaaaaaa', 'draft text');
+      c.localStorage.setItem('gc_meta_v1:gc-aaaaaaaaaa', '{"name":"Alpha"}');
       c.localStorage.setItem('gc_scheduled_v1', '[{"id":"s"}]');
       c.localStorage.setItem('gc_reminders_v1', '[{"id":"r"}]');
       c.messages.push(textMsg(c, 'ax85-msg', 'hello'));
       c.renderAll();
-      c.confirmClearChatSavedMessages(c.currentGroupId, 'X');
+      c.confirmClearChatSavedMessages(c.currentGroupId, 'Alpha');
       const sheet = c.$('confirmSheetBg');
       copy = !!sheet && sheet.textContent.includes('on this device only')
         && sheet.textContent.includes('Other people keep theirs')
@@ -1816,11 +1822,11 @@ async function main() {
         && sheet.textContent.includes('identity, keys and settings stay');
       const yes = sheet && sheet.querySelector('[data-confirm-yes]');
       if (yes) yes.click();
-      cleared = a.ls('gc_msgs_v1') === undefined && c.messages.length === 0;
+      cleared = a.ls('gc_msgs_v1:gc-aaaaaaaaaa') === undefined && c.messages.length === 0;
       preserved = a.ls('gc_uid') === 'my-device-id' && a.ls('gc_e2ee_v1') === '{"keys":true}'
-        && a.ls('gc_smart_alerts_v1') === '{"words":["urgent"]}' && a.ls('gc_draft_v1') === 'draft text'
+        && a.ls('gc_smart_alerts_v1') === '{"words":["urgent"]}' && a.ls('gc_draft_v1:gc-aaaaaaaaaa') === 'draft text'
         && a.ls('gc_scheduled_v1') === '[{"id":"s"}]' && a.ls('gc_reminders_v1') === '[{"id":"r"}]'
-        && !!a.ls('gc_meta_v1');
+        && !!a.ls('gc_meta_v1:gc-aaaaaaaaaa');
     }
     check('ax85 clear saved messages confirms with honest local-only copy and never touches identity/keys/settings/drafts/scheduled/reminders',
       hasR3(c) && copy && cleared && preserved);
@@ -1907,7 +1913,7 @@ async function main() {
   /* ---- round 3b: on-device media store + recovery + accessibility ---- */
   const hasR4 = (c) => typeof c.mediaStorePut === 'function' && typeof c.mediaRefillRoom === 'function'
     && typeof c.setTextSize === 'function' && typeof c.setReduceMotion === 'function';
-  const r4App = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' }, withIndexedDB: true });
+  const r4App = () => { const a = loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' }, withIndexedDB: true }); a.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); a.ctx.switchGroup('gc-aaaaaaaaaa'); return a; }; /* phase 1 */
   const bigAudio = (c, id, over = {}) => ({
     type: 'audio', v: 1, id, fromId: 'peer1', name: 'Peer', ts: c.Date.now(),
     data: 'data:audio/wav;base64,' + 'A'.repeat(30000), fileName: 'voice.wav', duration: 3, ...over,
@@ -1941,7 +1947,7 @@ async function main() {
       await a.flush();
       const stub = { ...m, data: '', mediaDropped: true };
       c.messages = [];
-      c.localStorage.setItem('gc_msgs_v1', JSON.stringify([stub]));
+      c.localStorage.setItem('gc_msgs_v1:gc-aaaaaaaaaa', JSON.stringify([stub])); /* phase 1: real group key */
       c.loadRoomHistory();                   /* the reload path */
       await a.flush();
       const back = c.messages.find((x) => x.id === 'ax92-voice');
@@ -2115,7 +2121,7 @@ async function main() {
      find-anything search ---- */
   const hasR5 = (c) => typeof c.setLanguage === 'function' && typeof c.parseHomeSearch === 'function'
     && typeof c.toggleChecklistItem === 'function' && typeof c.searchStoredMessages === 'function';
-  const r5App = (opts = {}) => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser', ...(opts.seedLocalStorage || {}) }, ...opts, seedLocalStorage: { gc_display_name: 'TestUser', ...(opts.seedLocalStorage || {}) } });
+  const r5App = (opts = {}) => { const a = loadApp({ seedLocalStorage: { gc_display_name: 'TestUser', ...(opts.seedLocalStorage || {}) }, ...opts, seedLocalStorage: { gc_display_name: 'TestUser', ...(opts.seedLocalStorage || {}) } }); a.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); a.ctx.switchGroup('gc-aaaaaaaaaa'); return a; }; /* phase 1: open a real group */
   const r5Date = (c, ts) => { const d = new c.Date(ts); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   {
     const hi = r5App({ navigatorLanguage: 'hi-IN' });
@@ -2218,9 +2224,9 @@ async function main() {
       const b = bubble(c, 'ck107');
       ok = ticked && added && !!b && b.textContent.includes('1 of 3 done')
         && b.textContent.includes('Done by TestUser') && b.textContent.includes('bread')
-        && (a.ls('gc_checklists_v1') || '').includes('bread');
+        && (a.ls('gc_checklists_v1:gc-aaaaaaaaaa') || '').includes('bread'); /* phase 1: real group key */
       const a2 = loadApp({ seedLocalStorage: a.lsDump() });
-      const c2 = a2.ctx;
+      const c2 = a2.ctx; c2.switchGroup('gc-aaaaaaaaaa'); /* phase 1: reload opens Home; open the group */
       const m2 = c2.messages.find((m) => m.id === 'ck107');
       ok = ok && !!m2 && c2.checklistProgress(m2).done === 1 && c2.checklistProgress(m2).total === 3;
       const unticked = c.toggleChecklistItem('ck107', 'i1');
@@ -2463,7 +2469,7 @@ async function main() {
   // ---- improvement round 3d (ax122+): threads, translate, anon Q&A ----
   const has3d = (c) => typeof c.openThread === 'function' && typeof c.anonHonoured === 'function'
     && typeof c.translateMessage === 'function' && typeof c.canTranslateMessage === 'function';
-  const app3d = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
+  const app3d = () => { const a = loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } }); a.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); a.ctx.switchGroup('gc-aaaaaaaaaa'); return a; }; /* phase 1: open a real group (welcome/home tests render Home explicitly) */
   {
     const a = app3d(); const c = a.ctx; const now = c.Date.now();
     let ok = has3d(c);
@@ -2705,6 +2711,7 @@ async function main() {
   {
     const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'HintUser' } });
     const c = a.ctx;
+    c.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); c.switchGroup('gc-aaaaaaaaaa'); /* phase 1 */
     c.showChatView(); a.tick(700);
     const first = c.$('toast').textContent;
     c.$('toast').textContent = '';
@@ -2730,9 +2737,9 @@ async function main() {
     const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'WelcomeUser' } });
     const c = a.ctx;
     c.renderHomeList();
-    c.$('homeWelcomeOpenX').click();
-    check('ax139 welcome "Open group X" opens X and dismisses the card for good',
-      c.currentView === 'chat' && c.currentGroupId === 'max-global-chat-v1' && a.ls('gc_welcome_dismissed') === '1');
+    c.$('homeWelcomeNewChat').click();
+    check('ax139 welcome "New chat" opens the new-chat sheet and dismisses the card for good (no Open group X)',
+      c.$('newChatModalBg').classList.contains('open') && c.currentGroupId === '' && a.ls('gc_welcome_dismissed') === '1'); /* phase 1 */
     const a2 = app3d(); const c2 = a2.ctx;
     c2.renderHomeList();
     c2.$('homeWelcomeCreate').click();
@@ -2749,11 +2756,12 @@ async function main() {
   {
     const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: {
       gc_display_name: 'PlaceUser',
-      gc_last_place_v1: JSON.stringify({ v: 'chat', r: 'max-global-chat-v1', p: '' }),
-    } });
+      gc_groups_v1: JSON.stringify([{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 1 }]),
+      gc_last_place_v1: JSON.stringify({ v: 'chat', r: 'gc-aaaaaaaaaa', p: '' }),
+    } }); /* phase 1: last-place restore is for real rooms only (X place is migrated away — ax193+) */
     const c = a.ctx;
-    const restored = c.currentView === 'chat' && c.currentGroupId === 'max-global-chat-v1' &&
-      c.location.hash === '#g=max-global-chat-v1';
+    const restored = c.currentView === 'chat' && c.currentGroupId === 'gc-aaaaaaaaaa' &&
+      c.location.hash === '#g=gc-aaaaaaaaaa';
     c.history.back();
     check('ax142 reload restores the last-open room, hash reflects it, Back goes Home',
       restored && c.currentView === 'home' && c.location.hash === '');
@@ -2791,6 +2799,7 @@ async function main() {
   {
     const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'OffUser' } });
     const c = a.ctx;
+    c.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); c.switchGroup('gc-aaaaaaaaaa'); /* phase 1 */
     c.showChatView();
     c.navigator.onLine = false;
     c.setConn(true, 'Live via EMQX', '');
@@ -2817,7 +2826,7 @@ async function main() {
     check('ax148 link surfaces: no personal link in new-group sheet, no invite in Settings, personal link in Profile, QR captioned',
       !HTML.includes('id="ncMyDmLink"') && !HTML.includes('id="settingsInviteSection"') &&
       HTML.includes('id="myDmLink"') &&
-      c.$('inviteQrCaption').textContent === 'Scan to join X');
+      c.$('inviteQrCaption').textContent === 'Scan to join Alpha'); /* phase 1: caption names the open group */
   }
   {
     const a = app3d(); const c = a.ctx;
@@ -3410,7 +3419,7 @@ async function main() {
     let posted = null;
     c.serverApiOn = () => true;
     c.serverFetch = async (path, opts) => { posted = { path, body: JSON.parse(opts.body) }; return { ok: true, json: async () => ({ ok: true }) }; };
-    c.groupName = '  Family  '; c.groupLogo = logo;
+    c.groupName = '  Family  '; c.groupLogo = logo; /* app3d already opened gc-aaaaaaaaaa (phase 1) */
     c.serverPublishGroupMeta();
     await new Promise((r) => setTimeout(r, 30));
     check('ax190 group-meta publish carries signed proof (kind 1, g/c tags, trimmed name, logoHash of exact logo)',
@@ -3473,8 +3482,374 @@ async function main() {
       && html.includes('link-preview') && html.includes('BBC News')
       && c.serverApiOn() === false);
   }
+  /* ---- Phase 1 (12 Dec 2026): no default group. The former main
+     group X (max-global-chat-v1) is removed: root opens Home, only
+     the visitor's own groups/DMs exist, old X data is migrated
+     away, and its link shows a friendly removed screen. ---- */
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'FreshUser' } });
+    const c = a.ctx;
+    const topics = JSON.stringify(c.desiredMqttTopics());
+    const filters = JSON.stringify(c.nostrFilters());
+    check('ax193 fresh boot: no X in registry, no room bound, Home shown, no X subscribe topics/filters',
+      Array.isArray(c.groups) && c.groups.length === 0
+      && !(a.ls('gc_groups_v1') || '').includes('max-global-chat-v1')
+      && c.currentGroupId === '' && c.TOPIC_BASE === ''
+      && c.currentView === 'home'
+      && !topics.includes('max-global-chat-v1') && !filters.includes('max-global-chat-v1')
+      && c.validGroupId('max-global-chat-v1') === false
+      && c.isRemovedGroupId('max-global-chat-v1') === true);
+  }
+  {
+    const seed = {
+      gc_display_name: 'MigUser',
+      gc_groups_v1: JSON.stringify([
+        { id: 'max-global-chat-v1', name: 'X', logo: '', joinedAt: 1 },
+        { id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 2 },
+      ]),
+      gc_current_group_v1: 'max-global-chat-v1',
+      gc_last_place_v1: JSON.stringify({ v: 'chat', r: 'max-global-chat-v1', p: '' }),
+      gc_lastread_v1: JSON.stringify({ 'max-global-chat-v1': 111, 'gc-aaaaaaaaaa': 222 }),
+      gc_home_org_v1: JSON.stringify({ pinned: { 'max-global-chat-v1': 1, 'gc-aaaaaaaaaa': 2 }, archived: { 'max-global-chat-v1': 1 }, markedUnread: {}, lastOpened: { 'max-global-chat-v1': 5, 'gc-aaaaaaaaaa': 6 } }),
+      gc_msgs_v1: JSON.stringify([{ id: 'x1', type: 'text', text: 'old x' }]),
+      gc_meta_v1: JSON.stringify({ name: 'X' }),
+      gc_draft_v1: 'x draft',
+      'gc_msgs_v1:gc-aaaaaaaaaa': JSON.stringify([{ id: 'a1', type: 'text', text: 'keep me' }]),
+      'gc_meta_v1:gc-aaaaaaaaaa': JSON.stringify({ name: 'Alpha' }),
+      'gc_draft_v1:gc-aaaaaaaaaa': 'alpha draft',
+    };
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: seed });
+    const c = a.ctx;
+    const org = JSON.parse(a.ls('gc_home_org_v1') || '{}');
+    const lastRead = JSON.parse(a.ls('gc_lastread_v1') || '{}');
+    const firstOk = c.groups.length === 1 && c.groups[0].id === 'gc-aaaaaaaaaa'
+      && c.currentGroupId === '' && c.currentView === 'home'
+      && a.ls('gc_msgs_v1') === undefined && a.ls('gc_meta_v1') === undefined
+      && a.ls('gc_draft_v1') === undefined
+      && a.ls('gc_current_group_v1') === undefined && !(a.ls('gc_last_place_v1') || '').includes('max-global-chat-v1') /* boot rewrites place to Home */
+      && !('max-global-chat-v1' in (org.pinned || {})) && ('gc-aaaaaaaaaa' in (org.pinned || {}))
+      && !('max-global-chat-v1' in (org.archived || {}))
+      && !('max-global-chat-v1' in (org.lastOpened || {}))
+      && !('max-global-chat-v1' in lastRead) && lastRead['gc-aaaaaaaaaa'] === 222
+      && (a.ls('gc_msgs_v1:gc-aaaaaaaaaa') || '').includes('keep me')
+      && (a.ls('gc_meta_v1:gc-aaaaaaaaaa') || '').includes('Alpha')
+      && a.ls('gc_draft_v1:gc-aaaaaaaaaa') === 'alpha draft'
+      && a.ls('gc_display_name') === 'MigUser'
+      && a.ls('gc_removed_default_group_v1') === '1';
+    c.migrateRemovedDefaultGroup(); /* idempotent */
+    check('ax194 migration drops X registry/home-org/draft/last-place/unread/store/meta, keeps other group + identity, idempotent',
+      firstOk && c.groups.length === 1 && c.groups[0].id === 'gc-aaaaaaaaaa'
+      && (a.ls('gc_msgs_v1:gc-aaaaaaaaaa') || '').includes('keep me'));
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=max-global-chat-v1', seedLocalStorage: { gc_display_name: 'LinkUser' } });
+    const c = a.ctx;
+    const bg = c.$('removedGroupBg');
+    const shown = !!bg && bg.classList.contains('open')
+      && c.$('removedGroupTitle').textContent === 'This group was removed.'
+      && !!c.$('removedCreateBtn') && !!c.$('removedNewChatBtn') && !!c.$('removedHomeBtn')
+      && c.currentView === 'home' && c.currentGroupId === ''
+      && c.groups.length === 0
+      && !JSON.stringify(c.desiredMqttTopics()).includes('max-global-chat-v1')
+      && !JSON.stringify(c.nostrFilters()).includes('max-global-chat-v1');
+    c.$('removedHomeBtn').click();
+    check('ax195 #g=<removed group> shows removed screen over Home, never joins/subscribes, Go to my chats closes it',
+      shown && !bg.classList.contains('open') && c.currentView === 'home' && c.currentGroupId === '');
+  }
+  {
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'JoinUser' } });
+    const c = a.ctx;
+    const parsed = c.parseInviteLink('https://global-chat.is-a.dev/#g=max-global-chat-v1');
+    c.$('joinGroupLink').value = 'max-global-chat-v1';
+    c.$('joinGroupBtn').click();
+    const note1 = c.$('groupsNote').textContent;
+    c.$('ncJoinLink').value = 'https://global-chat.is-a.dev/#g=max-global-chat-v1';
+    c.$('ncJoinBtn').click();
+    const note2 = c.$('ncJoinNote').textContent;
+    check('ax196 join boxes reject the removed id/link with the removed message, no phantom group',
+      !!parsed && parsed.removed === true && parsed.id === 'max-global-chat-v1'
+      && note1 === 'This group was removed.' && note2 === 'This group was removed.'
+      && c.groups.length === 0 && c.currentGroupId === ''
+      && c.joinGroupById('max-global-chat-v1') === false && c.groups.length === 0);
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'EmptyUser' } });
+    const c = a.ctx;
+    c.renderHomeList();
+    const empty = c.$('homeEmptyState');
+    const shown = !!empty && empty.style.display !== 'none'
+      && c.$('homeEmptyTitle').textContent === 'Your chats'
+      && c.$('homeEmptyLine').textContent === 'No account. No phone number. Just start.'
+      && !!c.$('homeEmptyNewChat') && !!c.$('homeEmptyNewGroup')
+      && (c.$('homeList').innerHTML || '').includes('Saved');
+    c.$('homeEmptyNewGroup').click();
+    const sheet = c.$('newChatModalBg').classList.contains('open');
+    const a2 = loadApp({ seedLocalStorage: { gc_display_name: 'EmptyUser' } });
+    const c2 = a2.ctx;
+    c2.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); c2.renderHomeList();
+    check('ax197 home empty state: logo/title/line/New chat+New group, Saved row stays, button opens sheet, hidden once a chat exists',
+      shown && sheet && c2.$('homeEmptyState').style.display === 'none');
+  }
+  {
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'WelcomeUser2' } });
+    const c = a.ctx;
+    c.renderHomeList();
+    check('ax198 welcome card has Create a group / New chat and no Open group X anywhere in the UI',
+      !!c.$('homeWelcomeCreate') && !!c.$('homeWelcomeNewChat')
+      && !HTML.includes('Open group X') && !HTML.includes('homeWelcomeOpenX')
+      && !HTML.includes('One Room, Everyone Welcome'));
+  }
+  {
+    const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+    check('ax199 title/OG/manifest copy: X Group + plain one-liner, og-image unchanged, no One Room tagline',
+      HTML.includes('<title>X Group</title>')
+      && HTML.includes('property="og:title" content="X Group"')
+      && HTML.includes('property="og:site_name" content="X Group"')
+      && HTML.includes('property="og:description" content="Group chats and direct messages. No account, no phone number."')
+      && HTML.includes('property="og:image" content="https://global-chat.is-a.dev/og-image.jpg"')
+      && manifest.name === 'X Group' && manifest.short_name === 'X Group'
+      && manifest.description === 'Group chats and direct messages. No account, no phone number.');
+  }
+  {
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'HindiUser' } });
+    const c = a.ctx;
+    const keys = ['yourChats', 'emptyChatsLine', 'groupRemoved', 'groupRemovedNote', 'goToMyChats', 'homeWelcome', 'welcomeLine'];
+    const parity = keys.every((k) => typeof c.STRINGS.en[k] === 'string' && c.STRINGS.en[k].length > 0
+      && typeof c.STRINGS.hi[k] === 'string' && /[\u0900-\u097F]/.test(c.STRINGS.hi[k]));
+    c.setLanguage('hi');
+    c.renderHomeList();
+    const emptyHi = c.$('homeEmptyTitle').textContent === c.STRINGS.hi.yourChats
+      && c.$('homeEmptyLine').textContent === c.STRINGS.hi.emptyChatsLine;
+    c.showRemovedGroup();
+    const removedHi = c.$('removedGroupTitle').textContent === c.STRINGS.hi.groupRemoved
+      && c.$('removedHomeBtn').textContent === c.STRINGS.hi.goToMyChats;
+    c.setLanguage('en');
+    check('ax200 Hindi parity for phase-1 strings; empty state + removed screen render in Hindi',
+      parity && emptyHi && removedHi);
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'LeaveUser' } });
+    const c = a.ctx;
+    const gid = c.createGroup('Mine');
+    c.switchGroup(gid); c.showChatView();
+    const left = c.leaveGroup(gid);
+    check('ax201 leaving the open group falls back Home with no room bound (no X fallback), registry empty',
+      !!gid && left === true && c.currentGroupId === '' && c.groups.length === 0);
+  }
+  {
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'GuardUser' } });
+    const c = a.ctx;
+    const pubBlocked = c.publish('/messages', { type: 'text' }) === false
+      && c.publish('max-global-chat-v1/messages', { type: 'text' }) === false
+      && c.publishRaw('max-global-chat-v1/pushsub/x', '', { retain: true }) === false;
+    check('ax202 wire guards: nothing publishes to no-room or removed-group topics',
+      pubBlocked && c.currentGroupId === '');
+  }
   }
 
+  /* ---- Phase 2 (12 Dec 2026): directory (find by ID), Find people,
+     create-group add-people step, admin-only Group info picker,
+     sw.js legacy fallback removed. ---- */
+  function directoryApp(name) {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: {
+      gc_display_name: name,
+      gc_user_code_v1: JSON.stringify({ seq: 1, code: '1NTP', provisional: false }),
+      gc_country_v1: JSON.stringify({ code: 'in', source: 'manual', manual: true }),
+    } });
+    const c = a.ctx;
+    c.serverApiBase = 'https://api.example.com/api';
+    const mine = c.myNostrPub();
+    c.NostrTools = Object.assign({}, c.NostrTools, {
+      finalizeEvent: (ev) => Object.assign({}, ev, { pubkey: mine, id: 'cd'.repeat(32), sig: 'ef'.repeat(64) }),
+    });
+    const calls = [];
+    const people = {
+      AB12: { ok: true, code: 'AB12', pubkey: 'ab'.repeat(32), name: 'Asha', country: 'IN' },
+      CD34: { ok: true, code: 'CD34', pubkey: 'cd'.repeat(32), name: 'Chotu', country: 'DE' },
+    };
+    c.fetch = async (url, opts) => {
+      const method = (opts && opts.method) || 'GET';
+      const body = opts && opts.body ? JSON.parse(opts.body) : null;
+      calls.push({ url: String(url), method, body });
+      if (method === 'GET') {
+        const code = String(url).split('code=')[1] || '';
+        if (people[code]) return { ok: true, status: 200, json: async () => people[code] };
+        return { ok: false, status: 404, json: async () => ({ ok: false, error: 'not_found' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, deleted: 1 }) };
+    };
+    return { a, c, calls, mine, people };
+  }
+  {
+    const { a, c, calls, mine } = directoryApp('DirUser');
+    const ok1 = await c.maybeDirectorySync();
+    const posts = calls.filter((x) => x.method === 'POST' && x.url.endsWith('/directory'));
+    const body = posts.length ? posts[0].body : {};
+    const proofContent = body.proof ? JSON.parse(body.proof.content) : {};
+    const ok2 = await c.maybeDirectorySync(); /* deduped: same listing, inside the daily window */
+    const posts2 = calls.filter((x) => x.method === 'POST' && x.url.endsWith('/directory'));
+    check('ax203 directory register: POST {code,pubkey,name,country,proof} with signed kind-1 c=directory proof; deduped daily',
+      ok1 === true && ok2 === true && posts.length === 1 && posts2.length === 1
+      && body.code === '1NTP' && body.pubkey === mine && body.name === 'DirUser' && body.country === 'IN'
+      && body.proof.kind === 1 && JSON.stringify(body.proof.tags) === JSON.stringify([['c', 'directory']])
+      && proofContent.type === 'directory' && proofContent.code === '1NTP'
+      && proofContent.pubkey === mine && proofContent.name === 'DirUser'
+      && Math.abs(body.proof.created_at - Math.floor(c.Date.now() / 1000)) < 60
+      && c.directoryEnabled() === true
+      && (a.ls('gc_directory_state_v1') || '').includes('1NTP'));
+  }
+  {
+    const { c, calls } = directoryApp('OptOutUser');
+    await c.maybeDirectorySync();
+    const postsBefore = calls.filter((x) => x.method === 'POST').length;
+    const delOk = await c.setDirectoryEnabled(false);
+    const dels = calls.filter((x) => x.method === 'DELETE' && x.url.endsWith('/directory'));
+    const delProof = dels.length ? dels[0].body.proof : null;
+    await c.maybeDirectorySync();
+    c.setMyName('RenamedUser');
+    await new Promise((r) => setTimeout(r, 30));
+    const postsWhileOff = calls.filter((x) => x.method === 'POST').length;
+    const onOk = await c.setDirectoryEnabled(true);
+    const postsAfterOn = calls.filter((x) => x.method === 'POST').length;
+    check('ax204 directory opt-out: signed DELETE, never registers while off (even on rename), ON registers again',
+      postsBefore === 1 && delOk === true && dels.length === 1
+      && !!delProof && delProof.kind === 1
+      && JSON.stringify(delProof.tags) === JSON.stringify([['c', 'directory']])
+      && JSON.parse(delProof.content).type === 'directory'
+      && postsWhileOff === postsBefore && onOk === true && postsAfterOn === postsBefore + 1
+      && c.directoryEnabled() === true);
+  }
+  {
+    const { c, calls } = directoryApp('LookupUser');
+    const found = await c.directoryLookup('ab12');
+    const missing = await c.directoryLookup('ZZZZ');
+    const callsBeforeOwn = calls.length;
+    const own = await c.directoryLookup('1ntp');
+    const bad = await c.directoryLookup('AB1');
+    check('ax205 directory lookup: found (uppercased), not-found, own code and bad code without a wire call for own/bad',
+      found.ok === true && found.person.name === 'Asha' && found.person.code === 'AB12'
+      && found.person.country === 'in' && found.person.peerPub === 'ab'.repeat(32)
+      && missing.ok === false && missing.error === 'not_found'
+      && own.ok === false && own.error === 'own' && bad.ok === false && bad.error === 'bad_code'
+      && calls.length === callsBeforeOwn);
+  }
+  {
+    const { c } = directoryApp('FindUiUser');
+    c.openNewChat();
+    c.$('ncFindIdInput').value = 'ZZZZ';
+    await c.runFindById('nc');
+    const notFoundHtml = c.$('ncFindIdResult').innerHTML;
+    c.$('ncFindIdInput').value = '1NTP';
+    await c.runFindById('nc');
+    const ownHtml = c.$('ncFindIdResult').innerHTML;
+    c.$('ncFindIdInput').value = 'ab12';
+    await c.runFindById('nc');
+    const foundHtml = c.$('ncFindIdResult').innerHTML;
+    const opened = c.findByIdAction('nc');
+    const entry = c.dmEntry('ab'.repeat(32));
+    check('ax206 Find by ID in New chat: plain not-found/own lines, profile card, Message opens seeded DM',
+      notFoundHtml.includes('No one found with that ID.')
+      && ownHtml.includes("That's your ID.")
+      && foundHtml.includes('Asha') && foundHtml.includes('AB12') && foundHtml.includes('flag-in')
+      && foundHtml.includes('Message') && foundHtml.includes('avatar')
+      && opened === true && c.currentGroupId === c.dmRoomId(c.myNostrPub(), 'ab'.repeat(32))
+      && !!entry && entry.name === 'Asha' && entry.code === 'AB12' && entry.country === 'in');
+  }
+  {
+    const { a, c } = directoryApp('AddStepUser');
+    const gid = c.createGroup('Phase2 Group');
+    const knownPub = 'ef'.repeat(32);
+    c.ensureDM(knownPub);
+    const ke = c.dmEntry(knownPub); ke.name = 'KnownPal'; ke.code = 'KNOW'; ke.country = 'in'; c.saveDMs();
+    c.openAddPeopleStep(gid);
+    const stepOpen = c.$('addPeopleModalBg').classList.contains('open')
+      && c.$('cgAddNote').textContent.includes("They'll get an invite message.")
+      && c.$('cgKnownList').innerHTML.includes('KnownPal');
+    const boxes = c.$('cgKnownList').querySelectorAll('input[data-cg-pick-pub]');
+    if (boxes.length) boxes[0].checked = true;
+    c.$('cgFindIdInput').value = 'CD34';
+    await c.runFindById('cg');
+    c.findByIdAction('cg'); /* select the directory person */
+    const selected = c.addPeopleStepSelected().length;
+    const doneP = c.finishAddPeopleStep(true);
+    for (let i = 0; i < 4; i++) { a.tick(2000); await a.flush(); }
+    const sentCount = await doneP;
+    const hist = (pub) => JSON.parse(a.ls('gc_msgs_v1:' + c.dmRoomId(c.myNostrPub(), pub)) || '[]');
+    const knownHist = hist(knownPub), dirHist = hist('cd'.repeat(32));
+    const dirEntry = c.dmEntry('cd'.repeat(32));
+    check('ax207 create-group add step: known + by-ID picks get DM invite with link, back in group, invited recorded',
+      stepOpen && boxes.length === 1 && selected === 2 && sentCount === 2
+      && knownHist.some((m) => String(m.text || '').includes('Phase2 Group') && String(m.text || '').includes('#g=' + gid))
+      && dirHist.some((m) => String(m.text || '').includes('Phase2 Group') && String(m.text || '').includes('#g=' + gid))
+      && c.currentGroupId === gid && !c.$('addPeopleModalBg').classList.contains('open')
+      && c.isInvited('', knownPub, gid) && c.isInvited('', 'cd'.repeat(32), gid)
+      && !!dirEntry && dirEntry.name === 'Chotu' && dirEntry.code === 'CD34');
+  }
+  {
+    const { c } = directoryApp('GateUser');
+    const gid = c.createGroup('Gate Group');
+    c.renderAddPeople();
+    const adminHtml = c.$('addPeopleSection').innerHTML;
+    c.admins = [{ id: 'someone-else', name: 'Other' }];
+    c.renderAddPeople();
+    const memberHtml = c.$('addPeopleSection').innerHTML;
+    const refused = await c.inviteMembersToGroup([{ peerId: '', peerPub: 'ab'.repeat(32) }], gid);
+    check('ax208 Group info Add people: admin gets ID picker + member picker, non-admin invite link only, invite refused',
+      adminHtml.includes('apFindById') && adminHtml.includes('apMemberList') && adminHtml.includes('#g=' + gid)
+      && memberHtml.includes('#g=' + gid) && memberHtml.includes('Copy invite link')
+      && !memberHtml.includes('apFindById') && !memberHtml.includes('apMemberList')
+      && !memberHtml.includes('data-pick-pub') && refused === 0);
+  }
+  {
+    const { c } = directoryApp('CreateFlowUser');
+    c.openNewChat();
+    c.$('ncGroupName').value = 'Flow Group';
+    c.$('ncCreateGroupBtn').click();
+    const gid = c.currentGroupId;
+    const stepShown = c.$('addPeopleModalBg').classList.contains('open')
+      && c.validGroupId(gid) && !!c.$('cgKnownList') && !!c.$('addPeopleSkipBtn') && !!c.$('addPeopleDoneBtn')
+      && c.isAdmin();
+    c.$('addPeopleSkipBtn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    check('ax209 create group flow: name step -> add-people step (creator is admin), Skip lands in the group',
+      stepShown && !c.$('addPeopleModalBg').classList.contains('open') && c.currentGroupId === gid);
+  }
+  {
+    const { c } = directoryApp('HindiDirUser');
+    const keys = ['findById', 'find', 'enterIdCode', 'noOneFoundId', 'thatsYourId', 'couldNotLookUpId',
+      'directoryFindable', 'directoryNote', 'addPeopleInviteNote', 'skip', 'knownPeople', 'noKnownPeople', 'addPeopleNote'];
+    const parity = keys.every((k) => typeof c.STRINGS.en[k] === 'string' && c.STRINGS.en[k].length > 0
+      && typeof c.STRINGS.hi[k] === 'string' && /[\u0900-\u097F]/.test(c.STRINGS.hi[k]));
+    c.setLanguage('hi');
+    c.openNewChat();
+    const findHi = c.$('ncFindById').innerHTML.includes(c.STRINGS.hi.findById);
+    c.renderSettings();
+    const settingsHi = c.$('settingsDirectoryNote').textContent === c.STRINGS.hi.directoryNote
+      && !!c.$('settingsDirectoryBtn');
+    const gid = c.createGroup('Hindi Group');
+    c.openAddPeopleStep(gid);
+    const stepHi = c.$('cgAddNote').textContent === c.STRINGS.hi.addPeopleInviteNote
+      && c.$('cgFindById').innerHTML.includes(c.STRINGS.hi.findById);
+    c.setLanguage('en');
+    check('ax210 Hindi parity for phase-2 strings; Find by ID, Settings switch and add step render in Hindi',
+      parity && findHi && settingsHi && stepHi);
+  }
+  {
+    check('ax211 sw.js: no legacy default-room fallback remains, DM exception kept',
+      !SW_SRC.includes('max-global-chat-v1') && !SW_SRC.includes('PUSH_GROUP')
+      && SW_SRC.includes('else if (!isMyDmRoom(data.g)) return;'));
+  }
+  {
+    /* A provisional code is not unique — it must never be listed. */
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'ProvUser' } });
+    const c = a.ctx;
+    c.serverApiBase = 'https://api.example.com/api';
+    let fetches = 0;
+    c.fetch = async () => { fetches++; return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+    const res = await c.maybeDirectorySync();
+    check('ax212 directory: provisional code / unready profile registers nothing',
+      res === false && fetches === 0 && c.UserCode.isProvisional() === true);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

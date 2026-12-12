@@ -309,8 +309,8 @@
   .chat-row.marked-unread .chat-name{font-weight:800;}
   .chat-row.marked-unread .chat-preview{color:var(--wa-text); font-weight:600;}
   .chat-unread-dot{flex:0 0 auto; width:10px; height:10px; border-radius:50%; background:#25d366;}
-  .chat-pin{flex:0 0 auto; width:16px; height:16px; color:var(--text-dim); display:inline-flex; align-items:center;}
-  .chat-pin svg{width:14px; height:14px; display:block;}
+  .chat-pin{flex:0 0 auto; width:18px; height:18px; color:var(--text-dim); display:inline-flex; align-items:center; transform:rotate(45deg);}
+  .chat-pin svg{width:16px; height:16px; display:block;}
   .chat-archived-tag{font-size:11px; font-weight:700; color:var(--text-dim); border:1px solid var(--border); border-radius:8px; padding:1px 6px; flex:0 0 auto;}
   .archived-row .chat-avatar{background:var(--surface-2); color:var(--text-dim);}
   .archived-back{display:flex; align-items:center; gap:8px; width:100%; border:none; background:none; color:var(--wa-text); font-size:16px; font-weight:700; text-align:left; cursor:pointer; padding:12px; min-height:52px;}
@@ -1589,12 +1589,12 @@
   <!-- ===== Message actions (long-press / right-click) ===== -->
   <div id="msgMenu" role="menu">
     <button id="msgMenuReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Reply</button>
+    <button id="msgMenuRemind" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> <span class="menu-label">Remind me</span></button>
     <button id="msgMenuReact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> React</button>
     <button id="msgMenuForward" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg> Forward</button>
     <button id="msgMenuPin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg> <span class="menu-label">Pin</span></button>
     <button id="msgMenuStar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span class="menu-label">Star</span></button>
     <button id="msgMenuKeep" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> <span class="menu-label">Keep</span></button>
-    <button id="msgMenuRemind" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> <span class="menu-label">Remind me</span></button>
     <button id="msgMenuEdit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Edit</button>
     <button id="msgMenuDelete" class="danger" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg> Delete</button>
   </div>
@@ -1822,13 +1822,13 @@
       <button type="button" class="home-filter" data-home-filter="mentions" role="tab" aria-selected="false">Mentions</button>
     </div>
     <div id="homeWelcome" class="home-welcome" style="display:none"><span>Free group chat — no account, no phone number. Open a group link to join, or tap ＋ to start your own.</span><button class="hint-x" id="homeWelcomeClose" type="button" aria-label="Dismiss">×</button></div>
+    <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
     <div id="homeList" role="list" aria-label="Chats"></div>
     <div id="homeRowMenu" role="menu" aria-label="Chat options">
       <button id="homeRowPinBtn" type="button"><span class="menu-label">Pin to top</span></button>
       <button id="homeRowArchiveBtn" type="button"><span class="menu-label">Archive</span></button>
       <button id="homeRowUnreadBtn" type="button"><span class="menu-label">Mark as unread</span></button>
     </div>
-    <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
     <button id="homeFab" type="button" aria-label="New chat or group">＋</button>
     <div id="homeFabMenu" role="menu" aria-label="Create new">
       <button type="button" id="homeFabNewGroupBtn" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> New group</button>
@@ -5691,6 +5691,12 @@ $('homeList').addEventListener('click', function(e){
     var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
     if(!row) return;
     kind=row.getAttribute('data-kind'); id=row.getAttribute('data-id'); pub=row.getAttribute('data-pub')||'';
+  }
+  if(kind==='archived'){
+    /* The Archived entry is a list view, not a room: open it here.
+       (switchRoom rightly rejects the empty id — routing this row
+       there left the Archived entry dead on tap, live 12 Dec.) */
+    homeShowArchived=true; renderHomeList(); return;
   }
   if(kind==='dm'){
     if(pub && switchDM(pub)) showChatView();
@@ -18079,6 +18085,10 @@ var _toastTimer = null;
 function showToast(msg){
   var t = $('toast'); if(!t) return;
   t.textContent = msg;
+  /* Sit above the scheduled-messages bar when it is showing, so the
+     toast never covers the scheduled text it is confirming. */
+  var sb=$('schedBar');
+  t.style.bottom = (sb && sb.style.display && sb.style.display!=='none') ? '150px' : '';
   t.style.display = 'block';
   if(_toastTimer) clearTimeout(_toastTimer);
   _toastTimer = setTimeout(function(){ t.style.display = 'none'; }, 2600);

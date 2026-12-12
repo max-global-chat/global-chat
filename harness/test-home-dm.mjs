@@ -14,7 +14,7 @@ import { webcrypto } from 'node:crypto';
 
 initSync({ module: readFileSync(new URL('../signal_wasm_bg.wasm', import.meta.url)) });
 
-const TOPIC = 'max-global-chat-v1';
+const TOPIC = 'gc-aaaaaaaaaa'; /* phase 1: a real group (Alpha), no default group */
 let pass = 0, fail = 0; const failures = [];
 function check(name, cond, extra = '') {
   if (cond) { pass++; console.log('PASS: ' + name); }
@@ -43,6 +43,7 @@ function makeMember() {
   const ctx = app.ctx;
   ctx.crypto.subtle = webcrypto.subtle;
   ctx.E2EE_WASM = Sig;
+  ctx.ensureGroup(TOPIC, 'Alpha'); ctx.switchGroup(TOPIC); /* phase 1: open a real group */
   const realm = (ev) => JSON.parse(JSON.stringify(ev));
   ctx.NostrTools = {
     generateSecretKey, getPublicKey,
@@ -125,26 +126,26 @@ async function main() {
   // ------------------------------------------------ home list: boot, render, order, search
   // Seeded timestamps sit on the harness's fixed fake epoch
   // (1793000000000) so the messages are fresh, not expired/pre-reset.
-  const msgX = textMsg(null, 'mx1', 'hello in X', 'peer1', { ts: 1793000000000, name: 'PeerOne' });
+  const msgX = textMsg(null, 'mx1', 'hello in Alpha', 'peer1', { ts: 1793000000000, name: 'PeerOne' });
   const msgG = textMsg(null, 'mg1', 'hello in Test Group', 'peer2', { ts: 1793000001000, name: 'PeerTwo' });
   const homeApp = loadApp({
     withDocumentEvents: true,
     seedLocalStorage: {
-      gc_msgs_v1: [msgX],
+      'gc_msgs_v1:gc-aaaaaaaaaa': [msgX],
       'gc_msgs_v1:gc-testgroup1': [msgG],
-      gc_groups_v1: [{ id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 }],
+      gc_groups_v1: [{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 0 }, { id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 }],
     },
   });
   const hctx = homeApp.ctx;
   check('h1 the app boots to the home view (chats list is the landing page)',
     hctx.currentView === 'home' && homeApp.doc.getElementById('app').getAttribute('data-view') === 'home');
   const rows0 = homeRows(homeApp);
-  check('h2 the home list shows group X and the created group',
-    rows0.length === 3 && rows0[0].textContent.includes('Saved messages') && rows0.some((r) => r.textContent.includes('Test Group')) && rows0.some((r) => r.textContent.includes('X')));
+  check('h2 the home list shows the own groups (no default group)',
+    rows0.length === 3 && rows0[0].textContent.includes('Saved messages') && rows0.some((r) => r.textContent.includes('Test Group')) && rows0.some((r) => r.textContent.includes('Alpha')));
   check('h3 the home list shows the last-message preview for a group',
-    rows0.some((r) => r.textContent.includes('hello in X')));
-  check('h4 the home list orders by newest activity first (Test Group above X)',
-    rows0[1].textContent.includes('Test Group') && rows0[2].textContent.includes('X'));
+    rows0.some((r) => r.textContent.includes('hello in Alpha')));
+  check('h4 the home list orders by newest activity first (Test Group above Alpha)',
+    rows0[1].textContent.includes('Test Group') && rows0[2].textContent.includes('Alpha'));
   hctx.$('homeSearchInput').value = 'test';
   hctx.renderHomeList();
   const rowsQ = homeRows(homeApp);
@@ -295,35 +296,35 @@ async function main() {
     tim.ctx.$('dmDisappearSelect').value === String(WEEK_MS) && tim.ctx.disappearMs === WEEK_MS);
 
   // ------------------------------------------------ home: unread counts
-  // The seeded X message is unread (never opened). Opening X marks it read.
-  const unread0 = hctx.homeChats().find((c) => c.id === 'max-global-chat-v1');
+  // The seeded Alpha message is unread (never opened). Opening Alpha marks it read.
+  const unread0 = hctx.homeChats().find((c) => c.id === 'gc-aaaaaaaaaa');
   check('h8 a message in a room never opened counts as unread on the home row',
     !!unread0 && unread0.unread === 1);
-  hctx.switchGroup('max-global-chat-v1');
+  hctx.switchGroup('gc-aaaaaaaaaa');
   hctx.showChatView();
   check('h9 opening a chat marks its room read (unread badge clears)',
-    hctx.roomUnread('max-global-chat-v1') === 0);
+    hctx.roomUnread('gc-aaaaaaaaaa') === 0);
   check('h10 opening a chat switches the view to the chat',
     hctx.currentView === 'chat' && homeApp.doc.getElementById('app').getAttribute('data-view') === 'chat');
   // A message arriving while the chat is open is read on arrival.
   hctx.addMessage(textMsg(hctx, 'mx2', 'arrives while open', 'peer1', { name: 'PeerOne' }));
   check('h11 a message arriving while its chat is open never shows an unread badge',
-    hctx.roomUnread('max-global-chat-v1') === 0);
+    hctx.roomUnread('gc-aaaaaaaaaa') === 0);
   // The same message arriving while on home DOES count (the fake
   // clock must advance past the read mark, or the timestamps tie).
   hctx.showHome();
   homeApp.tick(1000);
   hctx.addMessage(textMsg(hctx, 'mx3', 'arrives while on home', 'peer1', { name: 'PeerOne' }));
   check('h12 a message arriving while on the home list counts as unread',
-    hctx.roomUnread('max-global-chat-v1') === 1);
+    hctx.roomUnread('gc-aaaaaaaaaa') === 1);
   hctx.showChatView();
   check('h13 returning to the chat clears the unread count again',
-    hctx.roomUnread('max-global-chat-v1') === 0);
+    hctx.roomUnread('gc-aaaaaaaaaa') === 0);
 
   // ------------------------------------------------ home: view switching + browser back
   const navApp = loadApp({ withHistory: true, withWindowEvents: true });
   const nctx = navApp.ctx;
-  nctx.switchGroup('max-global-chat-v1');
+  nctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); nctx.switchGroup('gc-aaaaaaaaaa');
   nctx.showChatView();
   check('h14 opening a chat pushes one history state (browser back returns home)',
     navApp.ctx.history && navApp.ctx.history.length === 2 && nctx.currentView === 'chat');
@@ -411,8 +412,8 @@ async function main() {
   check('d14 the DM works in both directions',
     alice.ctx.messages.some((m) => m.text === 'dm reply, also secret' && m._e2ee === true));
   // Isolation: the DM messages are in the DM room only.
-  alice.ctx.switchGroup('max-global-chat-v1');
-  check('d15 a DM message never appears in group X',
+  alice.ctx.switchGroup('gc-aaaaaaaaaa');
+  check('d15 a DM message never appears in the group',
     !alice.ctx.messages.some((m) => m.text === 'hello dm, this is secret' || m.text === 'dm reply, also secret'));
   alice.ctx.sendMessage({ type: 'text', text: 'group message, not for the dm' });
   alice.app.tick(1100); await alice.app.flush();
@@ -441,7 +442,7 @@ async function main() {
   const m1 = alice.ctx.messages.find((m) => m.text === 'pending one, entry heals it');
   check('r9a a first DM message sent while the peer is unknown is marked pending',
     !!m1 && alice.ctx.dmPendingIds(dmId).includes(m1.id));
-  alice.ctx.switchGroup('max-global-chat-v1');
+  alice.ctx.switchGroup('gc-aaaaaaaaaa');
   await alice.ctx.E2EE.ingressKeyBundleBackground(bBundle.obj, 'mqtt'); // Bob learned in the background
   await alice.app.flush();
   takeOut(alice); // drain everything so the entry-time re-send is the only envelope
@@ -465,7 +466,7 @@ async function main() {
     !!m2 && alice.ctx.dmPendingIds(dmId).includes(m2.id));
   await alice.ctx.E2EE.ingressKeyBundleBackground(bBundle.obj, 'mqtt');
   await alice.app.flush();
-  alice.ctx.switchGroup('max-global-chat-v1');
+  alice.ctx.switchGroup('gc-aaaaaaaaaa');
   // NOTE: the group switch wipes in-memory member state, so the
   // background-learned bundle must arrive AFTER it (as it would
   // live, on the background subscription) — otherwise the entry
@@ -509,8 +510,8 @@ async function main() {
   check('d20 the DM link for a member is a #d= link',
     linkApp.ctx.dmLinkFor(bobPubHex).includes('#d=' + bobPubHex));
   const badLinkApp = loadApp({ locationHash: '#d=not-a-key' });
-  check('d21 a malformed personal chat link lands on home, not a phantom DM',
-    badLinkApp.ctx.currentView === 'home' && badLinkApp.ctx.currentGroupId === 'max-global-chat-v1');
+  check('d21 a malformed personal chat link lands on home with no room bound, not a phantom DM',
+    badLinkApp.ctx.currentView === 'home' && badLinkApp.ctx.currentGroupId === ''); /* phase 1 */
 
   // ------------------------------------------------ background (multi-room) subscription (2 Dec 2026)
   // The app used to subscribe to ONE room at a time: a DM sent to a
@@ -521,14 +522,14 @@ async function main() {
   function nostrEvFor(ctx, roomTag, chan, obj, sk) {
     return finalizeEvent({ kind: 1, created_at: Math.floor(ctx.Date.now() / 1000), tags: [['g', roomTag], ['c', chan]], content: JSON.stringify(obj) }, sk);
   }
-  // Bob leaves the DM for group X; Alice sends another DM message.
+  // Bob leaves the DM for the group; Alice sends another DM message.
   // (Mark the DM read first: the harness DM flow never called
   // showChatView, so the earlier DM message would otherwise still
   // count as unread — in the real app the open chat marks it read.)
   bob.ctx.markRoomRead(dmId);
-  bob.ctx.switchGroup('max-global-chat-v1');
-  check('bg0 Bob is back in group X, DM entry kept',
-    bob.ctx.currentGroupId === 'max-global-chat-v1' && !!bob.ctx.dmEntryByRoom(dmId));
+  bob.ctx.switchGroup('gc-aaaaaaaaaa');
+  check('bg0 Bob is back in the group, DM entry kept',
+    bob.ctx.currentGroupId === 'gc-aaaaaaaaaa' && !!bob.ctx.dmEntryByRoom(dmId));
   alice.app.tick(60000); bob.app.tick(60000);
   alice.ctx.sendMessage({ type: 'text', text: 'background dm hello' });
   alice.app.tick(10); await alice.app.flush();
@@ -1498,12 +1499,12 @@ async function main() {
     blNoLib.ctx.switchDM('ee'.repeat(32)) === false);
   const blBoot = loadApp({ locationHash: '#d=' + 'ee'.repeat(32) });
   delete blBoot.ctx.NostrTools;
-  blBoot.ctx.currentGroupId = 'max-global-chat-v1'; // as if switchDM had failed
+  blBoot.ctx.currentGroupId = ''; // as if switchDM had failed (phase 1: no fallback room)
   blBoot.ctx.navReplace({ v: 'home' });
   if (blBoot.ctx.groupIdFromHash() || blBoot.ctx.dmPubFromHash()) blBoot.ctx.showChatView();
   else blBoot.ctx.showHome();
-  check('bl3 even with switchDM failed, boot lands in the X chat — NOT home (hash still present)',
-    blBoot.ctx.currentGroupId === 'max-global-chat-v1' && blBoot.ctx.currentView === 'chat',
+  check('bl3 with switchDM failed, boot lands on Home with no room bound (phase 1: no fallback group chat)',
+    blBoot.ctx.currentGroupId === '' && blBoot.ctx.currentView === 'home',
     'view=' + blBoot.ctx.currentView + ' room=' + blBoot.ctx.currentGroupId);
   const blFresh = loadApp({ locationHash: '#d=' + 'ee'.repeat(32) });
   check('bl4 with the library loaded, a fresh identity mints its key at boot — myNostrPub() is non-null',
@@ -1544,30 +1545,30 @@ async function main() {
   // H3: a row pressed before a re-sort still opens the pressed chat.
   const h3App = loadApp({
     seedLocalStorage: {
-      gc_msgs_v1: [textMsg(null, 'hx1', 'hello in X', 'peer1', { ts: 1793000002000, name: 'PeerOne' })],
+      'gc_msgs_v1:gc-aaaaaaaaaa': [textMsg(null, 'hx1', 'hello in Alpha', 'peer1', { ts: 1793000002000, name: 'PeerOne' })],
       'gc_msgs_v1:gc-testgroup1': [textMsg(null, 'hg1', 'hello in Test Group', 'peer2', { ts: 1793000001000, name: 'PeerTwo' })],
-      gc_groups_v1: [{ id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 }],
+      gc_groups_v1: [{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 0 }, { id: 'gc-testgroup1', name: 'Test Group', logo: '', joinedAt: 0 }],
     },
   });
   const h3ctx = h3App.ctx;
   const rowsBefore = homeRows(h3App);
-  check('h3a X sorts first (newer message) before the press',
-    rowsBefore[0].textContent.includes('Saved messages') && rowsBefore[1].textContent.includes('X') && rowsBefore[2].textContent.includes('Test Group'));
+  check('h3a Alpha sorts first (newer message) before the press',
+    rowsBefore[0].textContent.includes('Saved messages') && rowsBefore[1].textContent.includes('Alpha') && rowsBefore[2].textContent.includes('Test Group'));
   h3ctx.$('homeList').dispatch('pointerdown', { target: rowsBefore[1] });
   h3ctx.storeMessageInRoom('gc-testgroup1', textMsg(null, 'hg2', 'newer test group message', 'peer2', { ts: 1793000003000, name: 'PeerTwo' }));
   const rowsDuring = homeRows(h3App);
   check('h3b while the press is active the list does not re-sort under the finger',
-    rowsDuring[1].textContent.includes('X') && rowsDuring[2].textContent.includes('Test Group'));
+    rowsDuring[1].textContent.includes('Alpha') && rowsDuring[2].textContent.includes('Test Group'));
   h3ctx.$('homeList').dispatch('pointerup', {});
   const rowsAfter = homeRows(h3App);
   check('h3c after release the list re-sorts (Test Group first)',
-    rowsAfter[0].textContent.includes('Saved messages') && rowsAfter[1].textContent.includes('Test Group') && rowsAfter[2].textContent.includes('X'));
+    rowsAfter[0].textContent.includes('Saved messages') && rowsAfter[1].textContent.includes('Test Group') && rowsAfter[2].textContent.includes('Alpha'));
   // Click the NEW first row (Test Group) WITHOUT ticking the fake
   // timers — the setTimeout(0) that clears the press capture must
   // not run first, or the click would resolve by position.
   h3ctx.$('homeList').dispatch('click', { target: rowsAfter[1] });
-  check('h3d the click opens the pressed row (X), not the row that slid under the pointer',
-    h3ctx.currentGroupId === 'max-global-chat-v1');
+  check('h3d the click opens the pressed row (Alpha), not the row that slid under the pointer',
+    h3ctx.currentGroupId === 'gc-aaaaaaaaaa');
   // C2 (2 Dec 2026): the profile-photo flow must toast, never block
   // on alert() (a blocking dialog freezes the whole tab on mobile).
   check('c2b the profile-photo flow toasts instead of blocking on alert()', (() => {
@@ -1680,7 +1681,7 @@ async function main() {
     !pctx.$('addPeopleSection').innerHTML.includes('no global directory') &&
     !pctx.$('addPeopleSection').innerHTML.includes('They have to tap the link to join') &&
     readFileSync(new URL('../index.html', import.meta.url), 'utf8')
-      .includes('Only people this device has already seen. Anyone with the invite link can join directly.'));
+      .includes('Admins can add people by ID. Anyone can share the invite link.'));
   const invited = await settleInvites(addApp, pctx.inviteMemberToGroup('peer-dev-9', INV_PUB), 1);
   check('p3 inviting a seen member opens a 1-to-1 DM with them',
     invited === true && pctx.currentGroupId === pctx.dmRoomId(pctx.myNostrPub(), INV_PUB));
@@ -1695,7 +1696,7 @@ async function main() {
   const jctx = jApp.ctx;
   const groupsBefore = JSON.stringify(jctx.groups);
   check('j1 the Join box rejects any hyphenated string ("not-a-real-link")',
-    jctx.joinGroupById('not-a-real-link') === false && jctx.currentGroupId === 'max-global-chat-v1');
+    jctx.joinGroupById('not-a-real-link') === false && jctx.currentGroupId === ''); /* phase 1 */
   check('j2 a rejected join creates no phantom group in the registry',
     JSON.stringify(jctx.groups) === groupsBefore);
   check('j3 extractGroupId rejects malformed ids and links',
@@ -1710,14 +1711,15 @@ async function main() {
     jctx.joinGroupById('gc-abcdefghij') === true && jctx.currentGroupId === 'gc-abcdefghij');
   const badBoot = loadApp({ locationHash: '#g=not-a-real-link' });
   check('j6 booting with a malformed #g= link lands on home, not a phantom group',
-    badBoot.ctx.currentGroupId === 'max-global-chat-v1' && badBoot.ctx.currentView === 'home' &&
+    badBoot.ctx.currentGroupId === '' && badBoot.ctx.currentView === 'home' &&
     !badBoot.ctx.groups.some((g) => g.id === 'not-a-real-link'));
-  check('j7 the default group X has an explicit #g= link too (not the bare homepage), and it parses back to X',
+  check('j7 the removed group id is still recognised for removed-screen routing',
     jctx.extractGroupId('https://global-chat.is-a.dev/#g=max-global-chat-v1') === 'max-global-chat-v1' &&
     jctx.extractGroupId('https://global-chat.is-a.dev/#g=gc-abcdefghij') === 'gc-abcdefghij');
-  const xBoot = loadApp({ locationHash: '#g=max-global-chat-v1' });
-  check('j8 booting with the explicit #g= link for X lands in group X',
-    xBoot.ctx.currentGroupId === 'max-global-chat-v1');
+  const xBoot = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=max-global-chat-v1' });
+  check('j8 booting with the removed group link shows the removed screen on Home, never joins',
+    xBoot.ctx.currentGroupId === '' && xBoot.ctx.currentView === 'home' &&
+    xBoot.ctx.$('removedGroupBg').classList.contains('open') && xBoot.ctx.groups.length === 0); /* phase 1 */
   check('j9 the per-group preview link (go.php?g=...) parses back to its group, and a malformed one is rejected',
     jctx.extractGroupId('https://spry-lightseagreen-eel-67.hostingersite.com/go.php?g=gc-abcdefghij') === 'gc-abcdefghij' &&
     jctx.extractGroupId('https://spry-lightseagreen-eel-67.hostingersite.com/go.php?g=max-global-chat-v1') === 'max-global-chat-v1' &&
@@ -1934,6 +1936,7 @@ async function main() {
   // heartbeat in memberInfo, and the DM entry stamped it as real.
   const r6cApp = loadApp();
   const r6cCtx = r6cApp.ctx;
+  r6cCtx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); r6cCtx.switchGroup('gc-aaaaaaaaaa'); /* phase 1 */
   const R6C_ID = 'peer-r6c-1', R6C_PUB = 'cc'.repeat(32), R6C_SK = generateSecretKey();
   /* The peer's deterministic provisional code (the same mapping the
      app uses for its own provisional code) — the stale value a
@@ -1948,14 +1951,14 @@ async function main() {
   //    the live heartbeat carries the real code: memberInfo must
   //    show the real one.
   r6cCtx.Profiles.ingress({ v: 1, id: R6C_ID, name: 'Coder', code: R6C_PROV, prov: true, country: 'in', photo: '', ts: r6cCtx.Date.now() }, 'nostr');
-  await r6cCtx.handleNostrEvent(nostrEvFor(r6cCtx, 'max-global-chat-v1', 'presence',
+  await r6cCtx.handleNostrEvent(nostrEvFor(r6cCtx, 'gc-aaaaaaaaaa', 'presence',
     { id: R6C_ID, name: 'Coder', code: 'REAL', prov: false, country: 'in', pub: R6C_PUB, ts: r6cCtx.Date.now() }, R6C_SK));
   await r6cApp.flush();
   check('r6c0 a live heartbeat with the real code beats a backfilled provisional profile',
     r6cCtx.memberInfo(R6C_ID).code === 'REAL' && r6cCtx.memberInfo(R6C_ID).codeProv === false,
     'code=' + r6cCtx.memberInfo(R6C_ID).code + ' prov=' + r6cCtx.memberInfo(R6C_ID).codeProv);
   // 2) A later provisional heartbeat must not knock the real code out.
-  await r6cCtx.handleNostrEvent(nostrEvFor(r6cCtx, 'max-global-chat-v1', 'presence',
+  await r6cCtx.handleNostrEvent(nostrEvFor(r6cCtx, 'gc-aaaaaaaaaa', 'presence',
     { id: R6C_ID, name: 'Coder', code: R6C_PROV, prov: true, country: 'in', pub: R6C_PUB, ts: r6cCtx.Date.now() }, R6C_SK));
   await r6cApp.flush();
   check('r6c1 a provisional heartbeat never overwrites a known real code',
@@ -2304,7 +2307,7 @@ async function main() {
     ctx.$('joinWaitingLeaveBtn').click();
     ctx.$('confirmSheetBg').querySelector('[data-confirm-yes]').click();
     check('r8l Leave drops the phantom entry and returns home',
-      !ctx.groupEntry(PH) && ctx.currentGroupId === 'max-global-chat-v1');
+      !ctx.groupEntry(PH) && ctx.currentGroupId === ''); /* phase 1: leaving falls back Home */
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

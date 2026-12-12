@@ -229,8 +229,8 @@ async function main() {
   e.refreshStatus();
   check('sc-e2 connected-but-flaky relay does not count as healthy (6 of 7)',
     e.$('connText').textContent === 'Connected' && healthyCount(e) === 6);
-  check('sc-e3 the flaky relay is still named in the detail',
-    (e.$('connDetail').textContent || '').indexOf('relay.damus.io') !== -1);
+  check('sc-e3 the flaky relay is tracked internally but never named in the user tooltip',
+    e.nostrFlakyRelays().indexOf('relay.damus.io') !== -1 && (e.$('groupSub').title || '') === 'Connected — messages go to everyone');
   check('sc-e4 the flaky relay scores degraded',
     !!scoreOf(e, DAMUS) && scoreOf(e, DAMUS).state === 'degraded');
   // It recovers on delivery → healthy again.

@@ -2600,10 +2600,49 @@ function mergeTransportList(data){
    merge removed is left alone while connected — the health and
    scoring systems already treat a dead endpoint as down, and
    tearing down a live socket on a probe's say-so would be worse. */
+/* The server API base is deploy-time config, not probed health:
+   it must NOT die with the relay/broker list's 24 h staleness
+   rule. Live bug 12 Dec 2026: transports.json went 42 h without
+   a probe refresh, mergeTransportList rejected the whole file as
+   stale, serverApiBase stayed '' and every server feature —
+   link previews, server leg, per-group preview probe — silently
+   switched off even though the server was up. So the api field
+   is applied on its own, stale list or not. The .invalid
+   kill-switch still works: an api value containing .invalid
+   clears the base (and the remembered copy). A missing/invalid
+   api field leaves the current base alone. The last valid base
+   is remembered in localStorage so a failed transports fetch
+   does not switch the server off either. */
+var LS_API_BASE='gc_api_base_v1';
+function validApiBase(v){
+  if(typeof v!=='string') return '';
+  var a=v.replace(/\/+$/,'');
+  return (/^https:\/\/[A-Za-z0-9.\-:]+(\/\S*)?$/.test(a) && a.indexOf('.invalid')===-1) ? a : '';
+}
+function applyApiBaseOnly(data){
+  try{
+    if(!data || typeof data!=='object' || typeof data.api!=='string') return false;
+    if(data.api.indexOf('.invalid')!==-1){
+      serverApiBase='';
+      try{ localStorage.removeItem(LS_API_BASE); }catch(e){}
+      return true;
+    }
+    var a=validApiBase(data.api);
+    if(!a) return false;
+    var changed=(serverApiBase!==a);
+    serverApiBase=a;
+    try{ localStorage.setItem(LS_API_BASE,a); }catch(e){}
+    if(changed){
+      try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
+      try{ if(typeof probePreviewServer==='function') probePreviewServer(); }catch(e){}
+    }
+    return true;
+  }catch(e){ return false; }
+}
 function applyTransportList(data){
   var m=null;
   try{ m=mergeTransportList(data); }catch(e){ m=null; }
-  if(!m) return false;
+  if(!m){ applyApiBaseOnly(data); return false; }
   try{
     NOSTR_RELAYS.length=0; m.relays.forEach(function(r){ NOSTR_RELAYS.push(r); });
     BROKERS.length=0; m.brokers.forEach(function(b){ BROKERS.push(b); });
@@ -2612,10 +2651,7 @@ function applyTransportList(data){
        enables the server leg; anything else — including a
        .invalid placeholder, which can never resolve — disables
        it silently, and the app works exactly as before. */
-    try{
-      var _api=(typeof m.api==='string') ? m.api.replace(/\/+$/,'') : '';
-      serverApiBase=(/^https:\/\/[A-Za-z0-9.\-:]+(\/\S*)?$/.test(_api) && _api.indexOf('.invalid')===-1) ? _api : '';
-    }catch(e){ serverApiBase=''; }
+    applyApiBaseOnly(data);
     try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
     try{ if(typeof probePreviewServer==='function') probePreviewServer(); }catch(e){}
     transportListLoaded=true;
@@ -15686,7 +15722,8 @@ var LS_SERVER_SEEN='gc_server_seen_v1';       /* {roomTag: last server row id} �
 var LS_SERVER_TOKEN='gc_server_token_v1';     /* account token (plaintext, this device only — the server stores only its hash) */
 var LS_SERVER_ACCOUNT='gc_server_account_v1'; /* {username} */
 var LS_SERVER_SUB='gc_server_sub_v1';         /* last server push subscription posted (endpoint + keys) */
-var serverApiBase='';    /* set by applyTransportList from transports.json; '' = no server configured */
+var serverApiBase='';    /* set by applyTransportList/applyApiBaseOnly from transports.json; '' = no server configured */
+try{ var _rememberedApi=validApiBase(localStorage.getItem(LS_API_BASE)); if(_rememberedApi) serverApiBase=_rememberedApi; }catch(e){}
 var serverLive=false;    /* true once a server round trip has proven the API works while wss is down (drives the header; cleared in refreshStatus when wss recovers) */
 var serverPollTimer=null;        /* pending re-poll timeout, or null */
 var serverPollBusy=false;        /* a poll round is in flight */
@@ -27144,7 +27181,7 @@ async function fetchLinkPreview(url){
       method:'POST',
       headers:Object.assign({'Content-Type':'application/json'}, serverAuthHeaders()),
       body:JSON.stringify({url:url})
-    }, 4000);
+    }, 8000);
     if(!r || !r.ok) return null;
     var o=await r.json();
     if(!o || o.ok!==true) return null;

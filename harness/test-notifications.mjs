@@ -931,14 +931,19 @@ async function fireSW(sw, type, ev) {
   // Settings, not Group info — a live check found it missing from
   // Settings because it had been placed in Group info).
   t.ctx.renderSettings();
-  check('n8d opening Settings renders the Permissions section (state label filled in)', String(t.ctx.$('permNotifState').textContent || '').length > 0 && !!t.ctx.$('permNotifBtn') && !!t.ctx.$('permLocBtn'));
+  // Audit fix round: the duplicate "Allow notifications" permission
+  // button was removed — one Notifications toggle only. Its leftover
+  // unguarded listener killed boot live (12 Dec); ax20 guards the
+  // class. Permissions now renders the location row only.
+  const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  check('n8d opening Settings renders the Permissions section (location label filled; no duplicate Allow-notifications button)', String(t.ctx.$('permLocState').textContent || '').length > 0 && !!t.ctx.$('permLocBtn') && !/id="permNotifBtn"/.test(markup) && !/id="permNotifState"/.test(markup));
 }
 {
   const t = makeApp({ permission: 'default' });
   const requestedBefore = FakeNotification.requested;
-  t.ctx.renderPermSection();
-  t.ctx.$('permNotifBtn').click();
-  check('n8c Allow notifications asks the browser for permission', FakeNotification.requested === requestedBefore + 1);
+  t.ctx.renderSettings();
+  t.ctx.$('notifToggleBtn').click();
+  check('n8c the single Notifications toggle asks the browser for permission', FakeNotification.requested === requestedBefore + 1);
 }
 
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);

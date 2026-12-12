@@ -467,6 +467,7 @@ async function main() {
     const anchor = t.app.doc.createdAnchors[t.app.doc.createdAnchors.length - 1];
     check('f3j Export this chat downloads a .json backup file',
       t.app.doc.createdAnchors.length === before + 1 && anchor && /\.json$/.test(anchor.download || ''));
+    await new Promise((r) => setTimeout(r, 10)); /* round 4a: gzip export settles async */
     check('f3j the export toast confirms it', t.ctx.$('toast').textContent.indexOf('exported') >= 0);
     const t4 = makeApp();
     t4.ctx.renderSettings();

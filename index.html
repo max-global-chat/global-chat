@@ -280,6 +280,13 @@
   .settings-row-text{flex:1 1 auto; font-size:calc(15px * var(--font-scale)); min-width:0;}
   .settings-row-text small{display:block; font-size:calc(12.5px * var(--font-scale)); color:var(--wa-muted); margin-top:2px;}
   .settings-toggle-btn{flex:0 0 auto; min-width:64px;}
+  .switch-btn{display:inline-flex; align-items:center; gap:8px;}
+  .switch-track{width:42px; height:24px; border-radius:12px; background:var(--border); position:relative; flex:0 0 auto; transition:background .15s ease;}
+  .switch-knob{position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform .15s ease;}
+  .switch-btn[aria-checked="true"] .switch-track{background:var(--wa-green-light);}
+  .switch-btn[aria-checked="true"] .switch-knob{transform:translateX(18px);}
+  .switch-label{font-weight:600;}
+  .switch-btn:focus-visible{outline:2px solid var(--wa-green-light); outline-offset:2px;}
   .settings-profile{display:flex; align-items:center; gap:12px; width:100%; background:none; border:none; color:var(--wa-text); text-align:left; cursor:pointer; padding:0;}
   #settingsAvatar{flex:0 0 auto; display:flex;}
   #settingsAvatar .avatar, #settingsAvatar .avatar-img{width:56px; height:56px; font-size:22px;}
@@ -289,19 +296,25 @@
   #settingsProfileCode .flag{margin-left:0; margin-right:5px; vertical-align:-2px;}
   .settings-chev{font-size:26px; color:var(--wa-muted); flex:0 0 auto;}
   #settingsBody .row{margin-top:12px;}
-  #homeSearchWrap{padding:8px 12px 0; flex:0 0 auto;}
+  #homeSearchWrap{padding:8px 12px 0; flex:0 0 auto; position:relative;}
+  #homeSearchClear{position:absolute; right:20px; top:50%; transform:translateY(-35%); width:32px; height:32px; border:none; border-radius:50%; background:var(--surface-2); color:var(--text-dim); font-size:16px; cursor:pointer; display:none; align-items:center; justify-content:center;}
+  #homeSearchInput{padding-right:44px;}
   #homeSearchInput{
     width:100%; border:1px solid var(--border); border-radius:20px; padding:10px 14px;
     font-size:15px; background:var(--modal-bg); color:var(--wa-text); outline:none;
   }
   #homeSearchInput:focus{border-color:var(--wa-green-light);}
-  #homeSearchHint{padding:5px 14px 0; color:var(--text-dim); font-size:12px; line-height:1.35;}
+  #homeSearchHint{padding:5px 14px 0; color:var(--text-dim); font-size:12px; line-height:1.35; display:none;}
   /* One-line welcome for a brand-new visitor (only while they have
      just the default group and have not dismissed it) — a single
      line, no essay. Dismissed once, it never comes back. */
-  .home-welcome{display:flex; align-items:flex-start; gap:8px; margin:8px 12px 0; padding:10px 12px; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; font-size:14px; line-height:1.4; color:var(--wa-text);}
-  .home-welcome span{flex:1 1 auto;}
-  #homeList{flex:1 1 auto; overflow-y:auto; padding:4px 0 84px;}
+  .home-welcome{display:flex; flex-direction:column; gap:6px; margin:8px 12px 0; padding:14px; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; font-size:14px; line-height:1.4; color:var(--wa-text); position:relative;}
+  .home-welcome-title{font-size:16px; font-weight:700; padding-right:36px;}
+  .home-welcome p{margin:0;}
+  .home-welcome .hint-x{position:absolute; top:6px; right:6px;}
+  .home-welcome-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;}
+  .home-welcome-actions .btn{flex:1 1 130px;}
+  #homeList{flex:1 1 auto; overflow-y:auto; padding:4px 0 112px;}
   .chat-row{
     display:flex; align-items:center; gap:12px; width:100%; min-height:64px;
     border:none; background:none; color:var(--wa-text); text-align:left;
@@ -563,6 +576,8 @@
   .swatch{width:48px; height:48px; min-width:48px; min-height:48px; border-radius:12px; border:2px solid var(--border); cursor:pointer; padding:0; position:relative;}
   .swatch.sel{border-color:var(--wa-green-light); box-shadow:0 0 0 2px var(--wa-green-light);}
   .swatch svg{width:22px; height:22px; color:#fff; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 1px rgba(0,0,0,.5));}
+  .swatch-wrap{display:flex; flex-direction:column; align-items:center; gap:4px; width:56px;}
+  .swatch-label{font-size:11.5px; line-height:1.2; color:var(--text-dim); text-align:center; overflow-wrap:anywhere;}
   .day-chip{
     align-self:center; background:var(--chip-bg); color:var(--text-dim); font-size:12px; padding:5px 12px;
     border-radius:8px; box-shadow:var(--shadow); margin:6px 0;
@@ -601,10 +616,13 @@
   .msg.out{align-self:flex-end; align-items:flex-end;}
   .msg.in{align-self:flex-start; align-items:flex-start;}
   .bubble{
-    padding:7px 9px 5px; border-radius:10px; box-shadow:var(--shadow);
+    padding:7px 30px 5px 9px; border-radius:10px; box-shadow:var(--shadow);
     font-size:calc(15px * var(--font-scale)); line-height:1.45; word-break:break-word; overflow-wrap:anywhere; position:relative;
     max-width:100%;
   }
+  .msg-menu-btn{position:absolute; top:2px; right:2px; width:28px; height:28px; min-width:28px; border:none; border-radius:50%; background:var(--surface-2); color:var(--text-dim); opacity:.85; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; z-index:2;}
+  .msg-menu-btn svg{width:18px; height:18px; display:block;}
+  .msg-menu-btn:focus-visible{outline:2px solid var(--wa-green-light); outline-offset:1px; opacity:1;}
   .msg.in .bubble{background:var(--wa-bubble-in); border-top-left-radius:2px;}
   .msg.out .bubble{background:var(--wa-bubble-out); border-top-right-radius:2px;}
   .sender{font-size:calc(13px * var(--font-scale)); font-weight:700; color:#e67e22; margin-bottom:2px;}
@@ -1005,7 +1023,7 @@
     cursor:pointer; padding:8px 4px; min-height:36px;
   }
   .poll-end-btn{color:var(--danger);}
-  .check-card{margin:2px 0; min-width:min(260px,72vw);}
+  .check-card{margin:2px 0; min-width:min(240px,100%); max-width:100%; box-sizing:border-box;}
   .check-title{font-weight:700; font-size:15px; line-height:1.35; overflow-wrap:anywhere;}
   .check-progress{font-size:12.5px; color:var(--text-dim); margin:2px 0 8px;}
   .check-item{display:flex; align-items:flex-start; gap:9px; width:100%; text-align:left; border:1px solid var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:10px; padding:9px 10px; margin:0 0 7px; cursor:pointer; min-height:44px;}
@@ -1093,7 +1111,7 @@
   .meta-name-display{font-size:19px; font-weight:700; text-align:center; margin:8px 0 0;}
   .modal{
     background:var(--modal-bg); color:var(--wa-text); border-radius:14px; width:100%; max-width:420px; padding:20px;
-    box-shadow:0 8px 30px rgba(0,0,0,.3); max-height:92dvh; overflow-y:auto;
+    box-shadow:0 8px 30px rgba(0,0,0,.3); max-height:92dvh; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--border) transparent;}
   }
   /* The install instructions are a compact BOTTOM SHEET, never a
      full-screen display: anchored to the bottom, at most ~70% of the
@@ -1248,11 +1266,11 @@
   <!-- ===== Header ===== -->
   <header>
     <button class="hdr-btn icon-btn" id="chatBackBtn" title="All chats" aria-label="Back to all chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
-    <button id="groupLogoBtn" title="Change group name &amp; logo" aria-label="Group logo — tap to edit name and logo">
+    <button id="groupLogoBtn" title="Group info" aria-label="Group info">
       <span id="groupLogo">X</span>
       <img id="groupLogoImg" alt="Group logo">
     </button>
-    <button id="groupInfo" title="Change group name &amp; logo">
+    <button id="groupInfo" title="Group info" aria-label="Group info">
       <div id="groupName">X Group</div>
       <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="connDetail" style="display:none"></span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
       <div id="groupStatus" style="display:none" title="Group status"></div>
@@ -1360,13 +1378,13 @@
 
   <!-- ===== Composer ===== -->
   <div id="composer">
-    <button class="cbtn" id="emojiBtn" title="Emoji">😊</button>
+    <button class="cbtn" id="emojiBtn" title="Emoji" aria-label="Emoji">😊</button>
     <div id="inputWrap">
       <textarea id="msgInput" rows="1" placeholder="Message" autocomplete="off"></textarea><span id="charCount" class="small" style="display:none"></span>
-      <button class="cbtn" id="attachBtn" title="Attach a file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-      <button class="cbtn" id="cameraBtn" title="Send a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button class="cbtn" id="attachBtn" title="Attach a file" aria-label="Attach a file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+      <button class="cbtn" id="cameraBtn" title="Send a photo" aria-label="Send a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
     </div>
-    <button class="cbtn" id="micBtn" title="Voice note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+    <button class="cbtn" id="micBtn" title="Voice note" aria-label="Voice note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
     <button class="cbtn" id="schedBtn" type="button" title="Schedule message" aria-label="Schedule message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></button>
     <button id="sendBtn" title="Send" aria-label="Send (long-press to schedule)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
   </div>
@@ -1428,11 +1446,11 @@
               <option value="0">Off</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option>
             </select></div>
           <div class="safety-row"><span class="small">Only admins can send</span>
-            <button class="btn ghost safety-toggle" id="safetyAnnouncementBtn" type="button" aria-pressed="false">Off</button></div>
+            <button class="btn ghost switch-btn safety-toggle" id="safetyAnnouncementBtn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button></div>
           <div class="safety-row"><span class="small">New members: text only for 24 hours</span>
-            <button class="btn ghost safety-toggle" id="safetyNewMemberBtn" type="button" aria-pressed="false">Off</button></div>
+            <button class="btn ghost switch-btn safety-toggle" id="safetyNewMemberBtn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button></div>
           <div class="safety-row"><span class="small">Anonymous questions</span>
-            <button class="btn ghost safety-toggle" id="safetyAnonBtn" type="button" aria-pressed="false">Off</button></div>
+            <button class="btn ghost switch-btn safety-toggle" id="safetyAnonBtn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button></div>
           <p class="small">Anonymous to members. Not hidden from the network.</p>
           <label for="safetyKeywordsInput">Hidden words</label>
           <input type="text" id="safetyKeywordsInput" maxlength="840" placeholder="word, another word" autocomplete="off">
@@ -1460,14 +1478,14 @@
       <label>Notifications — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Get notified when someone writes in the group</span>
-        <button class="btn ghost" id="notifToggleBtn" type="button" aria-pressed="true">On</button>
+        <button class="btn ghost switch-btn" id="notifToggleBtn" type="button" aria-pressed="true" role="switch" aria-checked="true">On</button>
       </div>
       <div class="small" id="notifSettingsNote" style="display:none"></div>
       <div class="small" id="pushDebugNote" style="display:none"></div>
       <label>Mute this chat — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Muted chats stay quiet, except your alert words in Settings</span>
-        <button class="btn ghost" id="muteToggleBtn" type="button" aria-pressed="false">Unmuted</button>
+        <button class="btn ghost switch-btn" id="muteToggleBtn" type="button" aria-pressed="false" role="switch" aria-checked="false">Unmuted</button>
       </div>
       <div class="row">
         <button class="btn ghost" id="myNameBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Change my display name</button>
@@ -1606,7 +1624,7 @@
   <div class="modal-bg" id="inviteModalBg">
     <div class="modal">
       <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Invite people</h2>
-      <p>Share this link with anyone — groups hold up to 5,000 members, and there is <b>no login</b>.
+      <p id="inviteNoteText">Share this link with anyone — groups hold up to 5,000 members, and there is <b>no login</b>.
       They just open it and they are straight in the chat — a unique display name is assigned automatically.</p>
       <div id="inviteExpiryWrap">
         <div class="invite-expiry-row"><label for="inviteExpirySelect">Link expires</label>
@@ -1618,7 +1636,7 @@
       <div class="invite-link" id="inviteLink"></div>
       <div id="inviteQrWrap">
         <canvas id="inviteQrCanvas" width="232" height="232" aria-label="QR code for the invite link"></canvas>
-        <p class="small" style="text-align:center;">Scan with a phone camera to join — no app needed, the link opens in the browser.</p>
+        <p class="small" id="inviteQrCaption" style="text-align:center;">Scan to join X</p>
       </div>
       <input type="text" id="shareFallbackInput" readonly style="display:none; width:100%; margin-top:8px;" aria-label="Invite link — long-press to copy">
       <div class="row">
@@ -1686,14 +1704,9 @@
         <button class="btn ghost" id="ncJoinBtn" type="button">Join group</button>
       </div>
       <label>Start a 1-to-1 chat</label>
-      <p class="small" style="margin-top:0;">Only people this device has already seen in a group — there is no global directory and no contact access. Or share your own chat link and they can message you.</p>
+      <p class="small" style="margin-top:0;">Only people this device has already seen in a group — there is no global directory and no contact access.</p>
       <input type="text" id="ncDmSearch" placeholder="Search by name or code" autocomplete="off">
       <div id="ncDmList"></div>
-      <label>Your personal chat link</label>
-      <div class="invite-link" id="ncMyDmLink"></div>
-      <div class="row">
-        <button class="btn ghost" id="ncCopyDmLinkBtn" type="button">Copy my chat link</button>
-      </div>
       <div class="row">
         <button class="btn ghost" id="newChatCloseBtn" type="button">Close</button>
       </div>
@@ -1722,7 +1735,7 @@
       <label>Mute this chat — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
         <span class="small" style="margin:0; flex:1 1 auto;">Muted chats stay quiet, except your alert words in Settings</span>
-        <button class="btn ghost" id="dmMuteBtn" type="button" aria-pressed="false">Unmuted</button>
+        <button class="btn ghost switch-btn" id="dmMuteBtn" type="button" aria-pressed="false" role="switch" aria-checked="false">Unmuted</button>
       </div>
       <label>Block — only on this device</label>
       <div class="row" style="align-items:center; justify-content:space-between;">
@@ -1888,8 +1901,12 @@
         <button class="btn ghost" id="pollAddOptionBtn" type="button">+ Add option</button>
       </div>
       <label class="poll-toggle"><input type="checkbox" id="pollMultiToggle" checked> Allow multiple answers</label>
-      <label class="poll-toggle"><input type="checkbox" id="pollHideToggle"> Hide voter names</label>
-      <label class="poll-toggle"><input type="checkbox" id="pollAnonToggle"> Anonymous voting — nobody sees who voted for what</label>
+      <label for="pollVoterVisSelect">Who can see who voted</label>
+      <select id="pollVoterVisSelect">
+        <option value="everyone">Everyone</option>
+        <option value="onlyme">Only me</option>
+        <option value="nobody">Nobody (anonymous)</option>
+      </select>
       <label for="pollEndSelect">End time</label>
       <select id="pollEndSelect">
         <option value="0">No end time</option>
@@ -2041,20 +2058,20 @@
         <div id="homeTitle"></div><!-- filled by renderHomeHeader: your display name + 4-char code -->
         <div id="homeSub">Chats</div>
       </div>
-      <button id="homeMyProfileBtn" class="home-icon-btn" title="My profile — open Settings" aria-label="My profile — open Settings"><span id="homeMyAvatar">?</span></button>
       <button id="homeSettingsBtn" class="home-icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
     <div id="homeSearchWrap">
       <input type="text" id="homeSearchInput" placeholder="Search chats, names and codes" autocomplete="off" aria-label="Search chats, names and codes">
+      <button id="homeSearchClear" type="button" aria-label="Clear search" title="Clear search">✕</button>
     </div>
-    <div id="homeSearchHint">Try: from:"Ram" has:photo in:"Group name" before:2026-12-01</div>
+    <div id="homeSearchHint">Try from:"Ram" has:photo</div>
     <div id="homeFilters" role="tablist" aria-label="Filter chats">
       <button type="button" class="home-filter active" data-home-filter="all" role="tab" aria-selected="true">All</button>
       <button type="button" class="home-filter" data-home-filter="unread" role="tab" aria-selected="false">Unread</button>
       <button type="button" class="home-filter" data-home-filter="groups" role="tab" aria-selected="false">Groups</button>
       <button type="button" class="home-filter" data-home-filter="mentions" role="tab" aria-selected="false">Mentions</button>
     </div>
-    <div id="homeWelcome" class="home-welcome" style="display:none"><span>Free group chat — no account, no phone number. Open a group link to join, or tap ＋ to start your own.</span><button class="hint-x" id="homeWelcomeClose" type="button" aria-label="Dismiss">×</button></div>
+    <div id="homeWelcome" class="home-welcome" style="display:none"><button class="hint-x" id="homeWelcomeClose" type="button" aria-label="Dismiss">×</button><div class="home-welcome-title" id="homeWelcomeTitle">Welcome to X Group</div><p id="homeWelcomeLine">Free group chat in your browser. No account, no phone number, no install.</p><p id="homeWelcomeIdentity"></p><div class="home-welcome-actions"><button class="btn primary" id="homeWelcomeOpenX" type="button">Open group X</button><button class="btn ghost" id="homeWelcomeCreate" type="button">Create a group</button></div></div>
     <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
     <div id="homeList" role="list" aria-label="Chats"></div>
     <div id="homeRowMenu" role="menu" aria-label="Chat options">
@@ -2099,7 +2116,7 @@
         <div class="settings-label">Notifications</div>
         <div class="settings-row">
           <span class="settings-row-text">Message notifications<small id="settingsNotifNote"></small></span>
-          <button id="settingsNotifBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="true">On</button>
+          <button id="settingsNotifBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="true" role="switch" aria-checked="true">On</button>
         </div>
         <div class="settings-label2">Alert words</div>
         <input class="settings-input" type="text" id="alertWordsInput" maxlength="430" placeholder="urgent, invoice" autocomplete="off" aria-label="Alert words, separated by commas">
@@ -2107,7 +2124,7 @@
         <p class="small" id="alertWordsNote">Up to 10 words. They stay on this device, and muted chats still alert for them.</p>
         <div class="settings-row">
           <span class="settings-row-text">Quiet hours<small>Silence message notifications for part of every day</small></span>
-          <button id="quietHoursBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
+          <button id="quietHoursBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
         </div>
         <div class="quiet-times">
           <label class="small" for="quietStartInput">From <input type="time" id="quietStartInput" value="22:00"></label>
@@ -2116,7 +2133,7 @@
         <p class="small">Keyword alerts and mentions still notify during quiet hours.</p>
         <div class="settings-row">
           <span class="settings-row-text">Allow keyword alerts and mentions<small>Turn off for complete quiet</small></span>
-          <button id="quietExceptionsBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="true">On</button>
+          <button id="quietExceptionsBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="true" role="switch" aria-checked="true">On</button>
         </div>
       </div>
       <div class="settings-sec">
@@ -2130,7 +2147,7 @@
         <div class="settings-label">Chats</div>
         <div class="settings-row">
           <span class="settings-row-text">Dark mode<small>Dark background, easier on the eyes at night</small></span>
-          <button id="settingsDarkBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
+          <button id="settingsDarkBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
         </div>
         <div class="settings-label2">My wallpaper — only on this device</div>
         <div class="swatches" id="settingsWallSwatches"></div>
@@ -2157,7 +2174,7 @@
         </div>
         <div class="settings-row">
           <span class="settings-row-text">Reduce motion<small>Stops animations and smooth scrolling</small></span>
-          <button id="reduceMotionBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
+          <button id="reduceMotionBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
         </div>
       </div>
       <div class="settings-sec">
@@ -2231,7 +2248,7 @@
         <div class="settings-label">Storage</div>
         <div class="settings-row">
           <span class="settings-row-text">Data saver<small>Photos and videos load only when tapped. Photos you send are smaller.</small></span>
-          <button id="dataSaverBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
+          <button id="dataSaverBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
         </div>
         <p class="small" id="settingsStorageInfo"></p>
         <div id="settingsStorageList"></div>
@@ -2243,20 +2260,6 @@
         <p class="small" id="settingsAboutInfo"></p>
         <p class="small">Free group chat on the web: no account needed, no ads.</p>
         <p class="small">Groups hold up to 5,000 members.</p>
-      </div>
-      <div class="settings-sec">
-        <div class="settings-label" id="settingsInviteTitle">Invite friends to X</div>
-        <p class="small">Anyone can join — no login.</p>
-        <label class="small" for="settingsInviteExpirySelect">Link expires</label>
-        <select id="settingsInviteExpirySelect">
-          <option value="0">Never</option><option value="3600000">In 1 hour</option><option value="86400000">In 1 day</option><option value="604800000">In 1 week</option>
-        </select>
-        <p class="small">Expiry is checked by the app; an old link without expiry still works.</p>
-        <div class="invite-link" id="settingsInviteLink"></div>
-        <div class="row" style="margin-top:8px;">
-          <button class="btn primary" id="settingsInviteBtn" type="button">Share invite link</button>
-          <button class="btn ghost" id="settingsInviteCopyBtn" type="button">Copy link</button>
-        </div>
       </div>
     </div>
   </div>
@@ -2879,7 +2882,7 @@ var LS_LANG='gc_lang_v1';
 var STRINGS={
 en:{
 language:'Language',languageNote:'Only on this device',chats:'Chats',chatOne:'{n} chat',chatMany:'{n} chats',
-searchPlaceholder:'Search chats, names and codes',searchHint:'Try: from:"Ram" has:photo in:"Group name" before:2026-12-01',
+searchPlaceholder:'Search chats, names and codes',searchHint:'Try from:"Ram" has:photo',
 filterAll:'All',filterUnread:'Unread',filterGroups:'Groups',filterMentions:'Mentions',archived:'Archived',
 archivedCountOne:'{n} chat',archivedCountMany:'{n} chats',backArchived:'‹ Archived',newGroup:'New group',newChat:'New chat',
 settings:'Settings',onlyDevice:'Only on this device',homeWelcome:'Free group chat — no account, no phone number. Open a group link to join, or tap ＋ to start your own.',
@@ -2928,7 +2931,7 @@ linkExpires:'Link expires',never:'Never',in1Hour:'In 1 hour',in1Day:'In 1 day',i
 expiryNote:'Expiry is checked by the app; an old link without expiry still works.',shareInviteLink:'Share invite link',copyLink:'Copy link',
 clearSaved:'Clear saved messages',noSavedMessages:'No saved messages on this device.',nobodyBlocked:'Nobody blocked.',unblock:'Unblock',block:'Block',blocked:'Blocked',
 codeLabel:'Code {code}',codeNotSet:'Code not set yet',notifBlocked:'Blocked for this site — turn notifications on in your browser’s site settings.',
-notifNotYet:'Not turned on yet — tap On to allow them.',notifUnsupported:'Notifications are not supported in this browser.',
+notifNotYet:'Not turned on yet — turn the switch on to allow them.',notifUnsupported:'Notifications are not supported in this browser.',
 notifOnDevice:'On for this device',notifOffDevice:'Off for this device',e2eeOn:'Messages are end-to-end encrypted.',
 e2eeReady:'Encryption is ready on this device.',e2eeStarting:'Encryption is starting…',e2eeUnavailable:'Encryption is not available in this build.',
 storageInfo:'{n} saved message{s} (latest 100 per chat) · about {size} stored on this device.',storageRow:'{n} saved message{s} · about {size}',
@@ -2941,7 +2944,7 @@ setStatus:'Set status',clear:'Clear',groupDescription:'Group description',setDes
 setWelcome:'Set welcome',groupAdmins:'Group admins',groupSafety:'Group safety',slowMode:'Slow mode',onlyAdminsSend:'Only admins can send',
 newMembersTextOnly:'New members: text only for 24 hours',hiddenWords:'Hidden words',saveHiddenWords:'Save hidden words',addPeople:'Add people',
 addPeopleNote:'Only people this device has already seen. Anyone with the invite link can join directly.',disappearingMessages:'Disappearing messages',
-saveTimer:'Save timer',e2ee:'End-to-end encryption',notificationsDevice:'Notifications — only on this device',
+saveTimer:'Save timer',e2ee:'End-to-end encryption',e2eeLock:'End-to-end encrypted',notificationsDevice:'Notifications — only on this device',
 getNotified:'Get notified when someone writes in the group',muteChatDevice:'Mute this chat — only on this device',
 mutedNote:'Muted chats stay quiet, except your alert words in Settings',unmuted:'Unmuted',changeMyDisplayName:'Change my display name',
 pinnedMessages:'Pinned messages',starredMessages:'Starred messages',chatTheme:'Chat theme',leaveGroup:'Leave group',close:'Close',
@@ -2986,11 +2989,65 @@ translateUnavailable:'Translation is not available in this browser yet.',transla
 anonymous:'Anonymous',askAnonymously:'Ask anonymously',anonQuestions:'Anonymous questions',
 anonNote:'Anonymous to members. Not hidden from the network.',anonAskTitle:'Ask anonymously',
 anonAskPlaceholder:'Your question',anonAskSend:'Ask',anonOnlyGroup:'Anonymous questions are only in groups.',
-anonOffNow:'Anonymous questions are off in this group now.'
+anonOffNow:'Anonymous questions are off in this group now.',
+msgMenuBtn:'Message options',justNow:'just now',minsAgo:'{n}m ago',hoursAgo:'{n}h ago',
+usernameIdLine:'Username {name} · ID {code}',noUsernameYet:'No username yet — you’ll be asked when you send your first message.',
+yourIdIs:' Your ID is {code}.',typeUserPass:'Type a username and password first.',signingIn:'Signing in…',
+signedInAs:'Signed in as {name}.',wrongUserPass:'Wrong username or password.',serverUnreachable:'The server is not reachable right now.',
+couldNotSignIn:'Could not sign in — try again.',creatingAccount:'Creating your account…',
+accountCreated:'Account created — signed in as {name}.',usernameTaken:'That username is already taken.',
+badUsername:'Usernames are 3–32 letters, digits, . _ or -.',badPassword:'Passwords need at least 4 characters.',
+couldNotCreateAccount:'Could not create the account — try again.',signedOut:'Signed out.',serverSignedInLine:'Signed in as {name} — your server account works on any device.',serverNotSignedInLine:'Not signed in. A server account is optional: it links this device to a username so you can sign in on another device.',editedLabel:'Edited',notEncrypted:'not encrypted',unverified:'unverified',couldNotSend:'Could not send',msgMenuHint:'Tap the arrow on a message for reply, react and more.',
+welcomeTitle:'Welcome to X Group',welcomeLine:'Free group chat in your browser. No account, no phone number, no install.',
+welcomeIdentity:'You’re {name} · {code} — created automatically, no account or phone number.',
+openGroupX:'Open group X',createAGroup:'Create a group',welcomeIdentityNoCode:'You’re {name} — created automatically, no account or phone number.',dmSeenNote:'Only people this device has already seen in a group — there is no global directory and no contact access.',
+lockedMessage:'Locked message — sent before this device had the key. It may unlock when the sender is online.',
+tryAgain:'Try again',clearSearch:'Clear search',pinnedSection:'Pinned',membersCount:'{n} members',
+scanToJoin:'Scan to join {name}',scanToChat:'Scan to chat with me',sending:'Sending…',
+today:'Today',yesterday:'Yesterday',dateTbc:'Date to be confirmed',
+whoCanSeeVotes:'Who can see who voted',visEveryone:'Everyone',visOnlyMe:'Only me',visNobody:'Nobody (anonymous)',
+anonymousPoll:'Anonymous poll',onlyYouSeeVotes:'Only you can see who voted',onlyCreatorSeeVotes:'Only the creator can see who voted',
+viewVotes:'View votes',pollEnded:'Poll ended',endsAt:'Ends {when}',pollVotes:'{v} votes · {p} voters',voteWord:'vote',votesWord:'votes',
+question:'Question',optionsLabel:'Options (2–12)',askQuestion:'Ask a question',addOption:'+ Add option',
+allowMultiple:'Allow multiple answers',endTime:'End time',noEndTime:'No end time',optionN:'Option {n}',
+pollNeedQuestion:'Add a question for the poll.',pollNeedOptions:'Add at least two options.',pollOptionsDifferent:'Poll options must be different.',
+in1HourAt:'In 1 hour · {time}',tonightAt:'Tonight {time}',scheduleTomorrow:'Tomorrow {time}',pickDateTime:'Pick date and time',
+backupNote:'Export this chat’s messages on this device to a file, and import them back later. The file stays on your device — nothing is uploaded anywhere. Importing adds messages you do not already have; it never deletes anything.',
+exportChatFile:'Export this chat (file)',copyBackup:'Copy backup',chooseBackupFile:'Choose backup file…',
+importChatBackup:'Import chat backup',pasteBackup:'Or paste an exported chat backup here…',noChatOpen:'No chat open.',
+blockedNote:'Blocked people’s messages are hidden on this device only. They are not told, and they can still send. Unblocking lets their new messages through again — messages sent while they were blocked were never saved here, so they do not come back.',
+identityNeverShare:'Never share this file — anyone with it can send messages as you.',
+identityMoveNote:'To move to a new device: export the file here, open the app on the new device, and import the file there. The new device then becomes you — same name and code. Your chats stay on this device: back up each chat separately from its settings. The old device keeps working as you too until you stop using it, so only do this for a device you own.',
+pasteIdentity:'Or paste an exported identity here…',
+identityConfirm:'I understand this replaces the identity on this device — my current chats stay, but messages are sent as the imported identity from now on.',
+msgsDisappear30:'Messages disappear 30 days after they are sent.',
+themeNote:'Wallpaper and bubble colour, WhatsApp-style. The group wallpaper is shared — everyone in the room sees it. Your own wallpaper and bubble colour are personal, only on this device.',
+groupWallpaper:'Group wallpaper — everyone sees this',groupWallpaperNote:'Any member can change the group wallpaper, like the group name and logo.',
+groupWallpaperName:'Group wallpaper',done:'Done',
+inviteNote:'Share this link with anyone — groups hold up to 5,000 members, and there is no login. They just open it and they are straight in the chat — a unique display name is assigned automatically.',
+shareTextLabel:'Share text you can paste anywhere:',
+statusPlaceholder:'e.g. Weekend hike on Sunday',descPlaceholder:'e.g. Rules, links and info for everyone in the group',
+welcomePlaceholder:'Shown once when someone first opens this group',keywordsPlaceholder:'word, another word',
+iosHint:'On iPhone: tap Share → Add to Home Screen to save this chat on your home screen.',
+wallDefault:'Default',wallSand:'Sand',wallSage:'Sage',wallSky:'Sky',wallRose:'Rose',wallSlate:'Slate',
+accGreen:'WhatsApp green',accTeal:'Teal',accBlue:'Blue',accPurple:'Purple',accOrange:'Orange',accPink:'Pink',
+anyoneCreateGroup:'Anyone can create a group — no setup, no permission needed. You become its first admin.',
+groupNamePlaceholder:'Group name',joinGroup:'Join a group',joinPlaceholder:'Paste an invite link or group id',
+joinGroupBtn:'Join group',startDm:'Start a 1-to-1 chat',searchNameCode:'Search by name or code',
+dmE2eeNote:'Messages in this 1-to-1 chat are encrypted on your device before they are sent, and only the two of you can read them. Names stay untrusted, so a display name alone never proves who someone is — check the safety number.',
+disappearDmNote:'While a timer is on, every new message disappears after that time. It never deletes messages sent before the change.',
+blockDevice:'Block — only on this device',
+blockedDmNote:'Blocked people’s messages are hidden on this device only. They are not told, and they can still send.',
+deleteChat:'Delete chat',myGroups:'My groups',
+myGroupsNote:'Every group is its own room, with its own messages. Tap a group to open it. Share a group’s invite link and anyone can join — no login.',
+joinInviteLink:'Join with an invite link',waitingGroupInfo:'Waiting for group info…',
+noGroupFound:'No group found after 30 seconds — this invite may be for a group that does not exist.',
+removeThisGroup:'Remove this group',emoji:'Emoji'
+
 },
 hi:{
 language:'भाषा',languageNote:'सिर्फ़ इस डिवाइस पर',chats:'चैट',chatOne:'{n} चैट',chatMany:'{n} चैट',
-searchPlaceholder:'चैट, नाम और कोड खोजें',searchHint:'ऐसे खोजें: from:"Ram" has:photo in:"Group name" before:2026-12-01',
+searchPlaceholder:'चैट, नाम और कोड खोजें',searchHint:'ऐसे खोजें: from:"Ram" has:photo',
 filterAll:'सभी',filterUnread:'बिना पढ़े',filterGroups:'ग्रुप',filterMentions:'मेंशन',archived:'आर्काइव',
 archivedCountOne:'{n} चैट',archivedCountMany:'{n} चैट',backArchived:'‹ आर्काइव',newGroup:'नया ग्रुप',newChat:'नई चैट',
 settings:'सेटिंग',onlyDevice:'सिर्फ़ इस डिवाइस पर',homeWelcome:'मुफ़्त ग्रुप चैट — कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं। ग्रुप लिंक खोलकर जुड़ें, या ＋ दबाकर अपना ग्रुप बनाएँ।',
@@ -3039,7 +3096,7 @@ linkExpires:'लिंक कब खत्म होगा',never:'कभी न
 expiryNote:'खत्म होने का समय ऐप जाँचता है; बिना समय वाला पुराना लिंक फिर भी चलता है।',shareInviteLink:'इनवाइट लिंक शेयर करें',copyLink:'लिंक कॉपी करें',
 clearSaved:'सेव मैसेज साफ़ करें',noSavedMessages:'इस डिवाइस पर कोई सेव मैसेज नहीं है।',nobodyBlocked:'कोई ब्लॉक नहीं है।',unblock:'ब्लॉक हटाएँ',block:'ब्लॉक करें',blocked:'ब्लॉक है',
 codeLabel:'कोड {code}',codeNotSet:'कोड अभी नहीं बना',notifBlocked:'इस साइट के लिए बंद है — ब्राउज़र की साइट सेटिंग में नोटिफ़िकेशन चालू करें।',
-notifNotYet:'अभी चालू नहीं है — अनुमति के लिए चालू दबाएँ।',notifUnsupported:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',
+notifNotYet:'अभी चालू नहीं है — अनुमति के लिए स्विच चालू करें।',notifUnsupported:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',
 notifOnDevice:'इस डिवाइस पर चालू',notifOffDevice:'इस डिवाइस पर बंद',e2eeOn:'मैसेज एंड-टू-एंड एन्क्रिप्टेड हैं।',
 e2eeReady:'इस डिवाइस पर एन्क्रिप्शन तैयार है।',e2eeStarting:'एन्क्रिप्शन शुरू हो रहा है…',e2eeUnavailable:'इस बिल्ड में एन्क्रिप्शन नहीं है।',
 storageInfo:'{n} सेव मैसेज (हर चैट के आख़िरी 100) · इस डिवाइस पर लगभग {size} सेव है।',storageRow:'{n} सेव मैसेज · लगभग {size}',
@@ -3052,7 +3109,7 @@ setStatus:'स्टेटस लगाएँ',clear:'साफ़ करें'
 setWelcome:'स्वागत मैसेज लगाएँ',groupAdmins:'ग्रुप एडमिन',groupSafety:'ग्रुप सुरक्षा',slowMode:'स्लो मोड',onlyAdminsSend:'सिर्फ़ एडमिन भेज सकते हैं',
 newMembersTextOnly:'नए सदस्य: 24 घंटे सिर्फ़ टेक्स्ट',hiddenWords:'छिपे शब्द',saveHiddenWords:'छिपे शब्द सेव करें',addPeople:'लोग जोड़ें',
 addPeopleNote:'सिर्फ़ वे लोग जिन्हें यह डिवाइस पहले देख चुका है। इनवाइट लिंक वाला कोई भी सीधे जुड़ सकता है।',disappearingMessages:'गायब होने वाले मैसेज',
-saveTimer:'टाइमर सेव करें',e2ee:'एंड-टू-एंड एन्क्रिप्शन',notificationsDevice:'नोटिफ़िकेशन — सिर्फ़ इस डिवाइस पर',
+saveTimer:'टाइमर सेव करें',e2ee:'एंड-टू-एंड एन्क्रिप्शन',e2eeLock:'एंड-टू-एंड एन्क्रिप्टेड',notificationsDevice:'नोटिफ़िकेशन — सिर्फ़ इस डिवाइस पर',
 getNotified:'ग्रुप में कोई लिखे तो नोटिफ़िकेशन पाएँ',muteChatDevice:'यह चैट म्यूट करें — सिर्फ़ इस डिवाइस पर',
 mutedNote:'म्यूट चैट शांत रहती है, सेटिंग के अलर्ट शब्दों को छोड़कर',unmuted:'म्यूट नहीं है',changeMyDisplayName:'मेरा दिखने वाला नाम बदलें',
 pinnedMessages:'पिन किए मैसेज',starredMessages:'स्टार किए मैसेज',chatTheme:'चैट थीम',leaveGroup:'ग्रुप छोड़ें',close:'बंद करें',
@@ -3097,7 +3154,61 @@ translateUnavailable:'इस ब्राउज़र में अनुवा�
 anonymous:'गुमनाम',askAnonymously:'गुमनाम पूछें',anonQuestions:'गुमनाम सवाल',
 anonNote:'सदस्यों के लिए गुमनाम। नेटवर्क से छिपा नहीं है।',anonAskTitle:'गुमनाम पूछें',
 anonAskPlaceholder:'आपका सवाल',anonAskSend:'पूछें',anonOnlyGroup:'गुमनाम सवाल सिर्फ़ ग्रुप में होते हैं।',
-anonOffNow:'इस ग्रुप में गुमनाम सवाल अभी बंद हैं।'
+anonOffNow:'इस ग्रुप में गुमनाम सवाल अभी बंद हैं।',
+msgMenuBtn:'मैसेज विकल्प',justNow:'अभी',minsAgo:'{n} मिनट पहले',hoursAgo:'{n} घंटे पहले',
+usernameIdLine:'यूज़रनेम {name} · ID {code}',noUsernameYet:'अभी यूज़रनेम नहीं है — पहला मैसेज भेजने पर पूछा जाएगा।',
+yourIdIs:' आपकी ID {code} है।',typeUserPass:'पहले यूज़रनेम और पासवर्ड लिखें।',signingIn:'साइन इन हो रहा है…',
+signedInAs:'{name} के रूप में साइन इन है।',wrongUserPass:'यूज़रनेम या पासवर्ड गलत है।',serverUnreachable:'सर्वर अभी नहीं मिल रहा है।',
+couldNotSignIn:'साइन इन नहीं हो सका — फिर कोशिश करें।',creatingAccount:'आपका अकाउंट बन रहा है…',
+accountCreated:'अकाउंट बन गया — {name} के रूप में साइन इन है।',usernameTaken:'यह यूज़रनेम पहले से लिया हुआ है।',
+badUsername:'यूज़रनेम 3–32 अक्षर, अंक, . _ या - का होता है।',badPassword:'पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।',
+couldNotCreateAccount:'अकाउंट नहीं बन सका — फिर कोशिश करें।',signedOut:'साइन आउट हो गया।',serverSignedInLine:'{name} के रूप में साइन इन है — आपका सर्वर अकाउंट किसी भी डिवाइस पर चलता है।',serverNotSignedInLine:'साइन इन नहीं है। सर्वर अकाउंट वैकल्पिक है: यह इस डिवाइस को यूज़रनेम से जोड़ता है ताकि आप दूसरे डिवाइस पर साइन इन कर सकें।',editedLabel:'बदला गया',notEncrypted:'एन्क्रिप्ट नहीं है',unverified:'जाँचा नहीं गया',couldNotSend:'भेजा नहीं जा सका',msgMenuHint:'जवाब, रिएक्शन और बाकी विकल्पों के लिए मैसेज पर तीर दबाएँ।',
+welcomeTitle:'X Group में आपका स्वागत है',welcomeLine:'ब्राउज़र में मुफ़्त ग्रुप चैट। कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं, इंस्टॉल नहीं।',
+welcomeIdentity:'आप {name} · {code} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',
+openGroupX:'ग्रुप X खोलें',createAGroup:'ग्रुप बनाएँ',welcomeIdentityNoCode:'आप {name} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',dmSeenNote:'सिर्फ़ वे लोग जिन्हें यह डिवाइस किसी ग्रुप में पहले देख चुका है — कोई ग्लोबल डायरेक्टरी नहीं, कॉन्टैक्ट एक्सेस नहीं।',
+lockedMessage:'लॉक मैसेज — यह उस समय भेजा गया था जब इस डिवाइस के पास चाबी नहीं थी। भेजने वाला ऑनलाइन आए तो खुल सकता है।',
+tryAgain:'फिर कोशिश करें',clearSearch:'खोज साफ़ करें',pinnedSection:'पिन किए',membersCount:'{n} सदस्य',
+scanToJoin:'{name} से जुड़ने के लिए स्कैन करें',scanToChat:'मुझसे चैट करने के लिए स्कैन करें',sending:'भेजा जा रहा है…',
+today:'आज',yesterday:'कल',dateTbc:'तारीख़ तय नहीं है',
+whoCanSeeVotes:'किसने वोट दिया, यह कौन देख सकता है',visEveryone:'सभी',visOnlyMe:'सिर्फ़ मैं',visNobody:'कोई नहीं (गुमनाम)',
+anonymousPoll:'गुमनाम पोल',onlyYouSeeVotes:'किसने वोट दिया, यह सिर्फ़ आप देख सकते हैं',onlyCreatorSeeVotes:'किसने वोट दिया, यह सिर्फ़ बनाने वाला देख सकता है',
+viewVotes:'वोट देखें',pollEnded:'पोल खत्म हो गया',endsAt:'{when} खत्म होगा',pollVotes:'{v} वोट · {p} वोटर',voteWord:'वोट',votesWord:'वोट',
+question:'सवाल',optionsLabel:'विकल्प (2–12)',askQuestion:'सवाल पूछें',addOption:'+ विकल्प जोड़ें',
+allowMultiple:'कई जवाब चुनने दें',endTime:'खत्म होने का समय',noEndTime:'खत्म होने का समय नहीं',optionN:'विकल्प {n}',
+pollNeedQuestion:'पोल का सवाल लिखें।',pollNeedOptions:'कम से कम दो विकल्प जोड़ें।',pollOptionsDifferent:'पोल के विकल्प अलग-अलग होने चाहिए।',
+in1HourAt:'1 घंटे में · {time}',tonightAt:'आज रात {time}',scheduleTomorrow:'कल {time}',pickDateTime:'तारीख़ और समय चुनें',
+backupNote:'इस डिवाइस पर इस चैट के मैसेज फ़ाइल में एक्सपोर्ट करें, और बाद में वापस इंपोर्ट करें। फ़ाइल आपके डिवाइस पर रहती है — कहीं अपलोड नहीं होती। इंपोर्ट से वे मैसेज जुड़ते हैं जो आपके पास नहीं हैं; कुछ मिटता नहीं।',
+exportChatFile:'यह चैट एक्सपोर्ट करें (फ़ाइल)',copyBackup:'बैकअप कॉपी करें',chooseBackupFile:'बैकअप फ़ाइल चुनें…',
+importChatBackup:'चैट बैकअप इंपोर्ट करें',pasteBackup:'या एक्सपोर्ट किया चैट बैकअप यहाँ चिपकाएँ…',noChatOpen:'कोई चैट खुली नहीं है।',
+blockedNote:'ब्लॉक किए लोगों के मैसेज सिर्फ़ इस डिवाइस पर छिपे रहते हैं। उन्हें पता नहीं चलता, और वे भेज सकते हैं। ब्लॉक हटाने से उनके नए मैसेज फिर आएँगे — ब्लॉक के समय भेजे मैसेज यहाँ सेव नहीं हुए थे, इसलिए वे वापस नहीं आएँगे।',
+identityNeverShare:'यह फ़ाइल कभी शेयर न करें — जिसके पास होगी, वह आपके नाम से मैसेज भेज सकेगा।',
+identityMoveNote:'नए डिवाइस पर जाने के लिए: यहाँ फ़ाइल एक्सपोर्ट करें, नए डिवाइस पर ऐप खोलें, और वहाँ फ़ाइल इंपोर्ट करें। नया डिवाइस फिर आप बन जाएगा — वही नाम और कोड। आपकी चैट इसी डिवाइस पर रहेंगी: हर चैट का बैकअप अलग से लें। पुराना डिवाइस भी आपके नाम से चलता रहेगा जब तक आप उसे इस्तेमाल करना बंद न करें, इसलिए यह सिर्फ़ अपने डिवाइस के लिए करें।',
+pasteIdentity:'या एक्सपोर्ट की पहचान यहाँ चिपकाएँ…',
+identityConfirm:'मैं समझता/समझती हूँ कि इससे इस डिवाइस की पहचान बदल जाएगी — मेरी चैट रहेंगी, लेकिन मैसेज अब इंपोर्ट की पहचान से भेजे जाएँगे।',
+msgsDisappear30:'मैसेज भेजने के 30 दिन बाद गायब हो जाते हैं।',
+themeNote:'वॉलपेपर और बबल का रंग, WhatsApp जैसा। ग्रुप वॉलपेपर साझा है — ग्रुप में सबको दिखता है। आपका अपना वॉलपेपर और बबल रंग सिर्फ़ इस डिवाइस पर है।',
+groupWallpaper:'ग्रुप वॉलपेपर — सबको दिखता है',groupWallpaperNote:'कोई भी सदस्य ग्रुप वॉलपेपर बदल सकता है, ग्रुप नाम और लोगो की तरह।',
+groupWallpaperName:'ग्रुप वॉलपेपर',done:'हो गया',
+inviteNote:'यह लिंक किसी को भी शेयर करें — ग्रुप में 5,000 तक सदस्य हो सकते हैं, और लॉगिन नहीं चाहिए। लिंक खोलते ही वे सीधे चैट में आ जाते हैं — दिखने वाला नाम अपने आप मिल जाता है।',
+shareTextLabel:'कहीं भी चिपकाने के लिए शेयर टेक्स्ट:',
+statusPlaceholder:'जैसे रविवार को पहाड़ी सैर',descPlaceholder:'जैसे ग्रुप के नियम, लिंक और जानकारी',
+welcomePlaceholder:'जब कोई पहली बार यह ग्रुप खोले, एक बार दिखेगा',keywordsPlaceholder:'शब्द, दूसरा शब्द',
+iosHint:'iPhone पर: Share दबाएँ → Add to Home Screen, ताकि यह चैट होम स्क्रीन पर सेव हो जाए।',
+wallDefault:'डिफ़ॉल्ट',wallSand:'रेत',wallSage:'हरा',wallSky:'आसमानी',wallRose:'गुलाबी',wallSlate:'स्लेटी',
+accGreen:'WhatsApp हरा',accTeal:'टील',accBlue:'नीला',accPurple:'बैंगनी',accOrange:'नारंगी',accPink:'गुलाबी',
+anyoneCreateGroup:'कोई भी ग्रुप बना सकता है — कोई सेटअप नहीं, अनुमति नहीं चाहिए। आप इसके पहले एडमिन बनेंगे।',
+groupNamePlaceholder:'ग्रुप का नाम',joinGroup:'ग्रुप से जुड़ें',joinPlaceholder:'इनवाइट लिंक या ग्रुप id चिपकाएँ',
+joinGroupBtn:'ग्रुप से जुड़ें',startDm:'1-to-1 चैट शुरू करें',searchNameCode:'नाम या कोड से खोजें',
+dmE2eeNote:'इस 1-to-1 चैट के मैसेज भेजने से पहले आपके डिवाइस पर एन्क्रिप्ट होते हैं, और सिर्फ़ आप दोनों पढ़ सकते हैं। नामों पर भरोसा नहीं किया जा सकता, इसलिए सिर्फ़ दिखने वाला नाम पहचान का सबूत नहीं है — सुरक्षा नंबर जाँचें।',
+disappearDmNote:'टाइमर चालू रहने पर हर नया मैसेज उस समय के बाद गायब हो जाता है। बदलाव से पहले भेजे मैसेज नहीं मिटते।',
+blockDevice:'ब्लॉक — सिर्फ़ इस डिवाइस पर',
+blockedDmNote:'ब्लॉक किए लोगों के मैसेज सिर्फ़ इस डिवाइस पर छिपे रहते हैं। उन्हें पता नहीं चलता, और वे भेज सकते हैं।',
+deleteChat:'चैट मिटाएँ',myGroups:'मेरे ग्रुप',
+myGroupsNote:'हर ग्रुप अपना अलग कमरा है, अपने मैसेज के साथ। ग्रुप खोलने के लिए दबाएँ। ग्रुप का इनवाइट लिंक शेयर करें, कोई भी जुड़ सकता है — लॉगिन नहीं चाहिए।',
+joinInviteLink:'इनवाइट लिंक से जुड़ें',waitingGroupInfo:'ग्रुप जानकारी का इंतज़ार…',
+noGroupFound:'30 सेकंड बाद भी ग्रुप नहीं मिला — यह इनवाइट किसी ऐसे ग्रुप का हो सकता है जो है ही नहीं।',
+removeThisGroup:'यह ग्रुप हटाएँ',emoji:'इमोजी'
+
 }};
 function cleanLang(v){ return v==='hi' ? 'hi' : (v==='en' ? 'en' : ''); }
 function defaultLangFor(navLang){ return /^hi(?:[-_]|$)/i.test(String(navLang||'')) ? 'hi' : 'en'; }
@@ -3117,6 +3228,42 @@ function L(key, vars){
   return text;
 }
 function onOffLabel(on){ return L(on?'on':'off'); }
+/* Locale for dates/times: Hindi UI reads Hindi-India dates; an
+   India timezone reads en-IN (dd/mm/yyyy) even when the browser
+   language is en-US; everyone else keeps their browser locale. */
+function userLocale(){
+  try{
+    if(appLang==='hi') return 'hi-IN';
+    var tz='';
+    try{ tz=(typeof Intl!=='undefined' && Intl.DateTimeFormat) ? (Intl.DateTimeFormat().resolvedOptions().timeZone||'') : ''; }catch(e){}
+    if(tz==='Asia/Kolkata' || tz==='Asia/Calcutta') return 'en-IN';
+    var nl=(typeof navigator!=='undefined' && navigator.language) ? navigator.language : '';
+    return nl || 'en-IN';
+  }catch(e){ return 'en-IN'; }
+}
+/* Every On/Off control is a real switch: track + knob + readable
+   label, role=switch with aria-checked (aria-pressed kept too, so
+   older checks and assistive tech that read either stay correct). */
+function setSwitch(btn, on, label){
+  if(!btn) return;
+  on=!!on;
+  try{ btn.classList.add('switch-btn'); }catch(e){}
+  btn.setAttribute('role','switch');
+  btn.setAttribute('aria-checked', on?'true':'false');
+  btn.setAttribute('aria-pressed', on?'true':'false');
+  btn.innerHTML='<span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span><span class="switch-label">'+esc(label)+'</span>';
+}
+function initSwitches(){
+  try{
+    var btns=document.querySelectorAll ? document.querySelectorAll('.switch-btn') : [];
+    for(var i=0;i<btns.length;i++){
+      var b=btns[i], on=b.getAttribute('aria-pressed')==='true';
+      var t=String(b.textContent||'').trim();
+      var label=(t==='Muted'||t==='Unmuted') ? L(on?'muted':'unmuted') : onOffLabel(on);
+      setSwitch(b,on,label);
+    }
+  }catch(e){}
+}
 function setElLabel(el, text){
   if(!el) return;
   var label=el.querySelector ? el.querySelector('.menu-label') : null;
@@ -3149,20 +3296,20 @@ function applyStaticI18n(){
     metaCancelBtn:'cancel',metaSaveBtn:'saveNameLogo',alertWordsSaveBtn:'saveAlertWords',settingsSafetyBtn:'safetyNumbers',
     settingsServerSigninBtn:'signIn',settingsServerCreateBtn:'createAccount',settingsServerToggleBtn:'serverAccountShort',settingsServerOutBtn:'signOut',
     settingsIdentityExportBtn:'exportIdentity',settingsIdentityCopyBtn:'copyIdentity',settingsIdentityPickBtn:'chooseIdentityFile',settingsIdentityImportBtn:'importIdentity',
-    settingsInviteBtn:'shareInviteLink',settingsInviteCopyBtn:'copyLink',checklistModalTitle:'createChecklist',checklistTitleLabel:'checklistTitle',
+    themeCloseBtn:'done',copyLinkBtn:'copyInviteLink',shareBtn:'shareDots',inviteCloseBtn:'close',newChatCloseBtn:'close',ncCreateGroupBtn:'createAGroup',ncJoinBtn:'joinGroupBtn',dmDeleteBtn:'deleteChat',dmInfoCloseBtn:'close',dmBlockBtn:'block',groupsCloseBtn:'close',createGroupBtn:'createAGroup',joinGroupBtn:'joinGroupBtn',pollCancelBtn:'cancel',pollCreateBtn:'createPoll',pollAddOptionBtn:'addOption',settingsBackupExportBtn:'exportChatFile',settingsBackupCopyBtn:'copyBackup',settingsBackupPickBtn:'chooseBackupFile',settingsBackupImportBtn:'importChatBackup',homeWelcomeOpenX:'openGroupX',homeWelcomeCreate:'createAGroup',homeWelcomeTitle:'welcomeTitle',homeWelcomeLine:'welcomeLine',schedCancelBtn:'cancel',remindCloseBtn:'cancel',checklistModalTitle:'createChecklist',checklistTitleLabel:'checklistTitle',
     checklistItemsLabel:'checklistItems',checklistAddItemBtn:'addItemPlus',checklistCancelBtn:'cancel',checklistCreateBtn:'createChecklist'
   };
   Object.keys(byId).forEach(function(id){ var el=$(id); if(el) setElLabel(el,L(byId[id])); });
   var shareLbl=document.querySelector ? document.querySelector('.lbl-share') : null;
   if(shareLbl) shareLbl.textContent=L('share');
   var placeholders={homeSearchInput:'searchPlaceholder',searchInput:'searchMessages',msgInput:'messagePlaceholder',
-    memberSearchInput:'searchMembers',checklistTitleInput:'checklistTitlePlaceholder',settingsServerUser:'username',settingsServerPass:'password'};
+    memberSearchInput:'searchMembers',checklistTitleInput:'checklistTitlePlaceholder',settingsServerUser:'username',settingsServerPass:'password',statusInput:'statusPlaceholder',descInput:'descPlaceholder',welcomeInput:'welcomePlaceholder',safetyKeywordsInput:'keywordsPlaceholder',ncGroupName:'groupNamePlaceholder',ncJoinLink:'joinPlaceholder',ncDmSearch:'searchNameCode',newGroupName:'groupNamePlaceholder',joinGroupLink:'joinPlaceholder',pollQuestionInput:'askQuestion',settingsBackupPaste:'pasteBackup',settingsIdentityPaste:'pasteIdentity'};
   Object.keys(placeholders).forEach(function(id){ var el=$(id); if(el) el.placeholder=L(placeholders[id]); });
-  var titles={chatBackBtn:'allChats',groupLogoBtn:'changeGroupNameLogo',groupInfo:'changeGroupNameLogo',shareHeaderBtn:'shareChat',hdrMenuBtn:'menu',
+  var titles={chatBackBtn:'allChats',shareHeaderBtn:'shareChat',hdrMenuBtn:'menu',emojiBtn:'emoji',homeSearchClear:'clearSearch',
     homeSettingsBtn:'settings',attachBtn:'attach',cameraBtn:'sendPhoto',micBtn:'voiceNote',schedBtn:'scheduleMessage',sendBtn:'send',
     searchPrevBtn:'previousMatch',searchNextBtn:'nextMatch',searchCloseBtn:'closeSearch',replyCancelBtn:'cancelReply',editCancelBtn:'cancelEditing'};
   Object.keys(titles).forEach(function(id){ var el=$(id); if(el) el.title=L(titles[id]); });
-  var arias={chatBackBtn:'backAllChats',groupLogoBtn:'groupLogoTap',shareHeaderBtn:'shareChat',hdrMenuBtn:'menu',homeSearchInput:'searchPlaceholder',
+  var arias={chatBackBtn:'backAllChats',shareHeaderBtn:'shareChat',hdrMenuBtn:'menu',homeSearchInput:'searchPlaceholder',emojiBtn:'emoji',attachBtn:'attach',cameraBtn:'sendPhoto',micBtn:'voiceNote',homeSearchClear:'clearSearch',
     searchInput:'searchMessages',schedBtn:'scheduleMessage',sendBtn:'sendLongPress',searchPrevBtn:'previousMatch',searchNextBtn:'nextMatch',
     searchCloseBtn:'closeSearch',replyCancelBtn:'cancelReply',editCancelBtn:'cancelEditing',languageSelect:'language',textSizeSelect:'textSize',
     homeFab:'newChat',homeList:'chats',homeFilters:'search',schedBar:'scheduleTitle'};
@@ -3176,7 +3323,7 @@ function applyStaticI18n(){
   }catch(e){}
   var optionKeys={
     textSizeSelect:{small:'small',normal:'normal',large:'large',xl:'extraLarge'},
-    settingsInviteExpirySelect:{'0':'never','3600000':'in1Hour','86400000':'in1Day','604800000':'in1Week'},
+    inviteExpirySelect:{'0':'never','3600000':'in1Hour','86400000':'in1Day','604800000':'in1Week'},pollVoterVisSelect:{everyone:'visEveryone',onlyme:'visOnlyMe',nobody:'visNobody'},dmDisappearSelect:{'0':'off','86400000':'hours24','604800000':'days7','7776000000':'days90'},
     disappearSelect:{'0':'off','86400000':'hours24','604800000':'days7','7776000000':'days90'},
     safetySlowSelect:{'0':'off','10':'secondMany','30':'secondMany','60':'minuteOne','300':'minuteMany'}
   };
@@ -3215,14 +3362,38 @@ function applyStaticI18n(){
     'Tomorrow morning':'tomorrowMorning','Schedule':'schedule','Remind me':'remindMe','Reminds you when the app is next open.':'remindNote',
     'Cancel reminder':'cancelReminder','Delete message?':'deleteMessageTitle','Delete for everyone':'deleteForEveryone','Delete for me':'deleteForMe',
     'Nothing here yet.':'nothingHere','Pinned messages':'pinnedMessages','Editing':'editing','From':'from','To':'to',
-    'Free group chat on the web: no account needed, no ads.':'aboutFree','Groups hold up to 5,000 members.':'aboutCap'
+    'Free group chat on the web: no account needed, no ads.':'aboutFree','Groups hold up to 5,000 members.':'aboutCap',
+    'Cancel':'cancel','Done':'done','Close':'close','Block':'block','Chat theme':'chatTheme',
+    'Wallpaper and bubble colour, WhatsApp-style. The group wallpaper is shared — everyone in the room sees it. Your own wallpaper and bubble colour are personal, only on this device.':'themeNote',
+    'Group wallpaper — everyone sees this':'groupWallpaper','Any member can change the group wallpaper, like the group name and logo.':'groupWallpaperNote',
+    'My wallpaper — only on this device':'myWallpaper','Bubble colour — only on this device':'bubbleColour',
+    'Invite people':'invitePeople','Share text you can paste anywhere:':'shareTextLabel',
+    'New chat':'newChat','New group':'newGroup','Anyone can create a group — no setup, no permission needed. You become its first admin.':'anyoneCreateGroup',
+    'Join a group':'joinGroup','Start a 1-to-1 chat':'startDm',
+    'Only people this device has already seen in a group — there is no global directory and no contact access.':'dmSeenNote',
+    'End-to-end encryption':'e2ee','Disappearing messages':'disappearingMessages',
+    'Messages in this 1-to-1 chat are encrypted on your device before they are sent, and only the two of you can read them. Names stay untrusted, so a display name alone never proves who someone is — check the safety number.':'dmE2eeNote',
+    'While a timer is on, every new message disappears after that time. It never deletes messages sent before the change.':'disappearDmNote',
+    'Mute this chat — only on this device':'muteChatDevice','Muted chats stay quiet, except your alert words in Settings':'mutedNote',
+    'Block — only on this device':'blockDevice',
+    'Blocked people’s messages are hidden on this device only. They are not told, and they can still send.':'blockedDmNote',
+    'Question':'question','Options (2–12)':'optionsLabel','Allow multiple answers':'allowMultiple',
+    'Who can see who voted':'whoCanSeeVotes','End time':'endTime','Create a poll':'createPoll',
+    'My groups':'myGroups','Every group is its own room, with its own messages. Tap a group to open it. Share a group’s invite link and anyone can join — no login.':'myGroupsNote',
+    'Create a group':'createAGroup','Join with an invite link':'joinInviteLink',
+    'Export this chat’s messages on this device to a file, and import them back later. The file stays on your device — nothing is uploaded anywhere. Importing adds messages you do not already have; it never deletes anything.':'backupNote',
+    'Blocked people’s messages are hidden on this device only. They are not told, and they can still send. Unblocking lets their new messages through again — messages sent while they were blocked were never saved here, so they do not come back.':'blockedNote',
+    'Never share this file — anyone with it can send messages as you.':'identityNeverShare',
+    'To move to a new device: export the file here, open the app on the new device, and import the file there. The new device then becomes you — same name and code. Your chats stay on this device: back up each chat separately from its settings. The old device keeps working as you too until you stop using it, so only do this for a device you own.':'identityMoveNote',
+    'I understand this replaces the identity on this device — my current chats stay, but messages are sent as the imported identity from now on.':'identityConfirm',
+    'Messages disappear 30 days after they are sent.':'msgsDisappear30','No chat open.':'noChatOpen'
   };
   try{
-    var labelled=document.querySelectorAll ? document.querySelectorAll('.settings-label,.settings-label2,.settings-row-text,#metaModalBg label,#metaModalBg h2,#settingsView .settings-sub,#settingsView .small,#metaModalBg .small,#schedModalBg h2,#schedModalBg .small,#schedModalBg button,#remindModalBg h2,#remindModalBg .small,#remindModalBg button,#delModalBg h2,#delModalBg button,#savedModalBg h2,#savedModalBg .small,#savedModalBg button,.reply-bar-name') : [];
+    var labelled=document.querySelectorAll ? document.querySelectorAll('.settings-label,.settings-label2,.settings-row-text,#metaModalBg label,#metaModalBg h2,#settingsView .settings-sub,#settingsView .small,#settingsView label.small,#metaModalBg .small,#schedModalBg h2,#schedModalBg .small,#schedModalBg button,#remindModalBg h2,#remindModalBg .small,#remindModalBg button,#delModalBg h2,#delModalBg button,#savedModalBg h2,#savedModalBg .small,#savedModalBg button,.reply-bar-name,#themeModalBg h2,#themeModalBg p,#themeModalBg label,#themeModalBg button,#inviteModalBg h2,#inviteModalBg p,#inviteModalBg label,#inviteModalBg button,#newChatModalBg h2,#newChatModalBg p,#newChatModalBg label,#newChatModalBg button,#dmInfoModalBg label,#dmInfoModalBg p.small,#dmInfoModalBg button,#pollModalBg h2,#pollModalBg label,#pollModalBg button,#groupsModalBg h2,#groupsModalBg p,#groupsModalBg label,#groupsModalBg button') : [];
     for(var li=0;li<labelled.length;li++){
       var el2=labelled[li], key2=el2.getAttribute && el2.getAttribute('data-i18n-key');
       if(!key2){
-        var raw=String(el2.textContent||'').trim();
+        var raw=String(el2.textContent||'').replace(/\s+/g,' ').trim();
         key2=textKeys[raw]||'';
         if(!key2){
           /* Row labels carry a nested <small> note: match the
@@ -3231,7 +3402,7 @@ function applyStaticI18n(){
           var kids2=el2.childNodes||[];
           for(var ki=0;ki<kids2.length;ki++){
             if(kids2[ki].nodeType===3 && /[A-Za-z]/.test(kids2[ki].textContent||'')){
-              key2=textKeys[String(kids2[ki].textContent||'').trim()]||'';
+              key2=textKeys[String(kids2[ki].textContent||'').replace(/\s+/g,' ').trim()]||'';
               break;
             }
           }
@@ -3241,8 +3412,10 @@ function applyStaticI18n(){
       if(key2) setElLabel(el2,L(key2));
     }
   }catch(e){}
-  var welcome=document.querySelector ? document.querySelector('#homeWelcome span') : null;
-  if(welcome) welcome.textContent=L('homeWelcome');
+  var invNote=$('inviteNoteText'); if(invNote) invNote.textContent=L('inviteNote');
+  var iosHint=$('iosInstallHint'); if(iosHint) setElLabel(iosHint,L('iosHint'));
+  try{ if(typeof renderWhenOptions==='function') renderWhenOptions(); }catch(e){}
+  try{ if(typeof refreshInviteUi==='function') refreshInviteUi(); }catch(e){}
   var langSel=$('languageSelect'); if(langSel) langSel.value=appLang;
 }
 function rerenderForLanguage(){
@@ -3663,7 +3836,9 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   try{ renderSafetyComposer(); }catch(e){}
   try{ processTimed(); }catch(e){}
   try{ loadComposerDraft(); }catch(e){}
-  try{ restoreScrollAnchor(); }catch(e){}
+  /* Open at the latest message (navRender positions the list,
+     anchoring on the catch-up card when there is one) — the old
+     per-room scroll-anchor restore landed mid-history. */
   try{ joinRoomTransports(); }catch(e){}
   /* Round 6: a message queued for this room while another room
      was open (see pumpSendQueue) flushes now that its room is
@@ -4557,7 +4732,11 @@ var PHANTOM_TIMEOUT_MS=30000;
 function groupMetaSeen(id){
   try{
     var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1', id))||'null');
-    return !!(sm && typeof sm==='object' && (sm.ts||0)>0);
+    if(!sm || typeof sm!=='object') return false;
+    if((sm.ts||0)>0) return true;
+    /* A group created on this device saves its own meta at once
+       (name set, clock may still be 0) — that is known, not phantom. */
+    return !!(typeof sm.name==='string' && sm.name.trim() && sm.name.trim()!=='Group');
   }catch(e){ return false; }
 }
 function phantomGroupState(id, now){
@@ -4565,20 +4744,22 @@ function phantomGroupState(id, now){
   if(groupMetaSeen(id)) return 'known';
   var e=groupEntry(id);
   if(!e) return 'known';
+  if(e.createdByMe) return 'known';   /* made here: never "waiting for group info" */
+  if(id===currentGroupId && typeof messages!=='undefined' && messages.length) return 'known';
   var joined=(typeof e.joinedAt==='number') ? e.joinedAt : 0;
   if(!joined) return 'waiting';
   return (((typeof now==='number') ? now : Date.now())-joined>=PHANTOM_TIMEOUT_MS) ? 'timed-out' : 'waiting';
 }
 function renderPhantomBanner(){
   var b=$('phantomBanner'); if(!b) return;
-  if(isDM(currentGroupId)){ b.style.display='none'; return; }
+  /* Banners belong to the visible room only — never Home, never a
+     background room. */
+  if(isDM(currentGroupId) || (typeof currentView!=='undefined' && currentView!=='chat')){ b.style.display='none'; return; }
   var st=phantomGroupState(currentGroupId);
   if(st==='known'){ b.style.display='none'; return; }
   var t=$('phantomBannerText'), rm=$('phantomRemoveBtn');
-  if(t) t.textContent = st==='waiting'
-    ? 'Waiting for group info\u2026'
-    : 'No group found after 30 seconds \u2014 this invite may be for a group that does not exist.';
-  if(rm) rm.style.display = st==='timed-out' ? '' : 'none';
+  if(t) t.textContent = st==='waiting' ? L('waitingGroupInfo') : L('noGroupFound');
+  if(rm){ rm.style.display = st==='timed-out' ? '' : 'none'; rm.textContent=L('removeThisGroup'); }
   b.style.display='block';
   if(st==='waiting'){
     /* Re-check after the timeout so the banner flips to the
@@ -4817,7 +4998,7 @@ function renderGroupsList(){
     var initial=(g.name||'?').trim().charAt(0).toUpperCase()||'?';
     var logoHtml=g.logo?'<img src="'+esc(g.logo)+'" alt="">':esc(initial);
     var ph=phantomGroupState(g.id);
-    var phNote= ph==='waiting' ? 'Waiting for group info\u2026' : (ph==='timed-out' ? 'No group found \u2014 tap Leave to remove it.' : '');
+    var phNote= ph==='waiting' ? L('waitingGroupInfo') : (ph==='timed-out' ? L('noGroupFound') : '');
     html+='<div class="group-row'+(g.id===currentGroupId?' current':'')+'" data-group="'+esc(g.id)+'">'+
       '<span class="group-logo">'+logoHtml+'</span>'+
       '<span class="group-main"><span class="group-name">'+esc(g.name)+'</span>'+
@@ -5369,6 +5550,8 @@ var currentView='home';
 function setView(v){
   currentView=v;
   var app=$('app'); if(app) app.setAttribute('data-view', v);
+  try{ renderPhantomBanner(); }catch(e){}
+  try{ updateOfflineBanner(); }catch(e){}
   /* Blossom fallback (resilience #5): a chat just opened (or the
      user just went home) — re-evaluate the mailbox poller. */
   try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
@@ -5484,6 +5667,63 @@ function navParentOf(route){
   if(route.v==='chat') return {v:'home'};
   return {v:'home'};
 }
+var LS_LAST_PLACE='gc_last_place_v1';
+function navHashFor(route){
+  route=navFromState(route);
+  if(route.v!=='chat' || !route.r) return '';
+  if(isDM(route.r)){
+    var pub=route.p||((dmEntryByRoom(route.r)||{}).peerPub||'');
+    return pub ? '#d='+encodeURIComponent(pub) : '';
+  }
+  return '#g='+encodeURIComponent(route.r);
+}
+function navUrlFor(route){
+  var path='/', search='';
+  try{ path=location.pathname||'/'; search=location.search||''; }catch(e){}
+  return path+search+navHashFor(route);
+}
+function saveLastPlace(route){
+  try{
+    route=navFromState(route);
+    localStorage.setItem(LS_LAST_PLACE, JSON.stringify({v:route.v, r:route.r||'', p:route.p||''}));
+  }catch(e){}
+}
+function readLastPlace(){
+  try{
+    var o=JSON.parse(localStorage.getItem(LS_LAST_PLACE)||'null');
+    if(!o || typeof o!=='object') return null;
+    if(o.v==='home') return {v:'home'};
+    if(o.v==='chat' && validRoomId(o.r)) return {v:'chat', r:o.r, p:(typeof o.p==='string'?o.p:'')};
+  }catch(e){}
+  return null;
+}
+function maybeShowMsgMenuHint(){
+  try{
+    if(localStorage.getItem('gc_msg_hint_seen')==='1') return;
+    localStorage.setItem('gc_msg_hint_seen','1');
+  }catch(e){ return; }
+  setTimeout(function(){ try{ showToast(L('msgMenuHint')); }catch(e){} }, 600);
+}
+function positionChatOnOpen(){
+  var box=$('messages');
+  if(typeof catchupCard!=='undefined' && catchupCard && catchupCard.roomId===currentGroupId){
+    atLatest=false;
+    renderWindow();
+    try{
+      var card=box && box.querySelector ? box.querySelector('.catchup-card') : null;
+      if(box && card && card.getBoundingClientRect && box.getBoundingClientRect){
+        box.scrollTop=Math.max(0,(box.scrollTop||0)+(card.getBoundingClientRect().top-box.getBoundingClientRect().top)-8);
+      }else if(box && card && typeof card.offsetTop==='number'){
+        box.scrollTop=Math.max(0,card.offsetTop-8);
+      }
+    }catch(e){}
+    try{ updatePager(); }catch(e){}
+    return;
+  }
+  atLatest=true;
+  if(windowEnd<messages.length){ windowEnd=messages.length; renderWindow(); }
+  scrollBottom(true);
+}
 function navGo(route, force){
   route=navFromState(route);
   /* The fullscreen player re-opens with force: its guard-close
@@ -5503,7 +5743,7 @@ function navGo(route, force){
   }
   var pushed=false;
   if(window.history && window.history.pushState){
-    try{ window.history.pushState(route, ''); pushed=true; }catch(e){}
+    try{ window.history.pushState(route, '', navUrlFor(route)); pushed=true; }catch(e){}
   }
   navRender(route);
   return pushed;
@@ -5511,7 +5751,7 @@ function navGo(route, force){
 function navReplace(route){
   route=navFromState(route);
   if(window.history && window.history.replaceState){
-    try{ window.history.replaceState(route, ''); }catch(e){}
+    try{ window.history.replaceState(route, '', navUrlFor(route)); }catch(e){}
   }
   navRender(route);
 }
@@ -5570,9 +5810,17 @@ function navRender(route){
       }
       /* Catch-up card: snapshot the unread batch BEFORE the read
          mark advances, or there would be nothing left to summarise. */
-      if(prev.v!=='chat' || prev.r!==route.r){ try{ captureCatchup(route.r); }catch(e){} }
-      try{ markRoomRead(route.r); }catch(e){}
-      try{ noteChatOpened(route.r); }catch(e){}
+      if(prev.v!=='chat' || prev.r!==route.r){
+        try{ captureCatchup(route.r); }catch(e){}
+        try{ markRoomRead(route.r); }catch(e){}
+        try{ noteChatOpened(route.r); }catch(e){}
+        if(!route.o){
+          try{ positionChatOnOpen(); }catch(e){}
+          try{ maybeShowMsgMenuHint(); }catch(e){}
+        }
+      } else {
+        try{ markRoomRead(route.r); }catch(e){}
+      }
     }else if(prev.v!=='home'){
       setView('home');
       renderHomeList();
@@ -5607,6 +5855,13 @@ function navRender(route){
       closeFsPlayer();
     }
     navLastRoute=route;
+    saveLastPlace(route);
+    /* The URL hash always names the room on screen (replaceState:
+       no history spam), so reload, Back and Forward agree. On a
+       traversal this rewrites the entry just landed on with its own
+       route — a no-op in a real browser, and it repairs the hash
+       after the navBack watchdog renders without a traversal. */
+    try{ if(window.history && window.history.replaceState) window.history.replaceState(route, '', navUrlFor(route)); }catch(e){}
     /* Leaving a thread lands back on its root message in the chat. */
     if(prev.o==='thread' && o!=='thread' && route.v==='chat' && prev.d){
       try{ jumpToMessage(prev.d); }catch(e){}
@@ -5667,11 +5922,11 @@ if(window.addEventListener){
         var pub=myNostrPub();
         if(!pub || dmPub===pub) return;   /* key not ready yet, or a link to myself */
         var id=dmRoomId(pub, dmPub);
-        if(id && id!==currentGroupId && switchDM(dmPub)) showChatView();
+        if(id && (id!==currentGroupId || currentView!=='chat') && switchDM(dmPub)) showChatView();
         return;
       }
       var gid=groupIdFromHash();
-      if(gid && gid!==currentGroupId && switchGroup(gid)) showChatView();
+      if(gid && (gid!==currentGroupId || currentView!=='chat') && switchGroup(gid)) showChatView();
     }catch(e){}
   });
 }
@@ -5752,8 +6007,8 @@ function homeTime(ts){
   var d=new Date(ts), now=new Date();
   if(d.toDateString()===now.toDateString()) return fmtTime(ts);
   var y=new Date(now); y.setDate(now.getDate()-1);
-  if(d.toDateString()===y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], {day:'2-digit', month:'2-digit', year:'2-digit'});
+  if(d.toDateString()===y.toDateString()) return L('yesterday');
+  return d.toLocaleDateString(userLocale(), {day:'2-digit', month:'2-digit', year:'numeric'});
 }
 /* ---------- Home organisation (pin / archive / mark unread) ----------
    Personal, this-device only, like mute and drafts: one map in
@@ -6135,7 +6390,7 @@ function homeSearchMessageRowHtml(r){
   var av=(typeof r.logo==='string' && r.logo.indexOf('data:image/')===0)
     ? '<img class="chat-avatar" src="'+esc(r.logo)+'" alt="">'
     : '<span class="chat-avatar" style="background:'+avatarColorFor(r.roomId)+'">'+esc(initialsFor(r.chatName))+'</span>';
-  var date=r.ts ? new Date(r.ts).toLocaleDateString([], {day:'numeric', month:'short', year:'numeric'}) : '';
+  var date=r.ts ? new Date(r.ts).toLocaleDateString(userLocale(), {day:'numeric', month:'short', year:'numeric'}) : '';
   return '<button type="button" class="search-msg-row" data-kind="message" data-id="'+esc(r.roomId)
     +'" data-msg="'+esc(r.msgId)+'" data-pub="'+esc(r.peerPub||'')+'" role="listitem">'
     + av
@@ -6202,10 +6457,16 @@ function renderHomeList(){
     var hw=$('homeWelcome');
     if(hw){
       var dismissed=false; try{ dismissed=localStorage.getItem('gc_welcome_dismissed')==='1'; }catch(e){}
-      var nChats=0; try{ nChats=(typeof groups!=='undefined' && groups) ? groups.length : 0; }catch(e){}
-      hw.style.display = (!q && !dismissed && nChats<=1 && homeFilter==='all' && !homeShowArchived) ? 'flex' : 'none';
+      hw.style.display = (!q && !dismissed && homeFilter==='all' && !homeShowArchived) ? 'flex' : 'none';
+      var wid=$('homeWelcomeIdentity');
+      if(wid){
+        var wcode=''; try{ wcode=UserCode.code(); }catch(e){}
+        var wname=(typeof myName==='string' && myName) ? myName : L('someone');
+        wid.textContent=wcode ? L('welcomeIdentity',{name:wname,code:wcode}) : L('welcomeIdentityNoCode',{name:wname});
+      }
     }
   }catch(e){}
+  try{ updateHomeSearchChrome(); }catch(e){}
   /* Filter chips reflect the active filter. */
   try{
     var chips=document.querySelectorAll ? document.querySelectorAll('[data-home-filter]') : [];
@@ -6228,7 +6489,14 @@ function renderHomeList(){
       + '</button>';
   }
   if(q && chats.length) html+='<div class="search-sec">Chats</div>';
-  chats.forEach(function(c){ html+=homeChatRowHtml(c); });
+  var pinnedLabelShown=false;
+  chats.forEach(function(c){
+    if(!q && c.pinned && !pinnedLabelShown){
+      html+='<div class="search-sec pinned-sec">'+esc(L('pinnedSection'))+'</div>';
+      pinnedLabelShown=true;
+    }
+    html+=homeChatRowHtml(c);
+  });
   if(q && people.length) html+='<div class="search-sec">People</div>';
   people.forEach(function(p){
     var av = (typeof p.photo==='string' && p.photo.indexOf('data:image/')===0)
@@ -6277,11 +6545,6 @@ function renderHomeHeader(){
   /* WhatsApp-like home header: the title is the USER's own profile
      — display name + 4-char code — never the app name. The green X
      is the app mark. */
-  var av=$('homeMyAvatar');
-  if(av){
-    if(typeof myPhoto==='string' && myPhoto) av.innerHTML='<img src="'+esc(myPhoto)+'" alt="My photo">';
-    else av.textContent=(typeof myName==='string' && myName) ? initialsFor(myName) : '?';
-  }
   var t=$('homeTitle');
   if(t){
     var code=''; try{ code=UserCode.code(); }catch(e){}
@@ -6303,11 +6566,6 @@ function openNewChat(){
   var g=$('ncGroupName'); if(g) g.value='';
   var j=$('ncJoinLink'); if(j) j.value='';
   var n=$('ncJoinNote'); if(n){ n.style.display='none'; n.textContent=''; }
-  var link=$('ncMyDmLink');
-  if(link){
-    var pub=myNostrPub();
-    link.textContent = pub ? dmLinkFor(pub) : 'Your chat link is being set up — try again in a moment.';
-  }
   var bg=$('newChatModalBg'); if(bg) bg.classList.add('open');
 }
 function closeNewChat(){
@@ -6824,13 +7082,9 @@ $('profileChatInfoBtn').addEventListener('click', function(){
    group header still opens Group info. The profile modal's
    "Chat info" button is the way back to the DM info screen. */
 function openHeaderInfo(){
-  if(isDM(currentGroupId)){
-    var e=dmEntryByRoom(currentGroupId);
-    if(!e) return;
-    var peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? E2EE.idForPub(e.peerPub) : '';
-    openProfileModal(peerId, {name:e.name, code:e.code, country:e.country, photo:e.logo, peerPub:e.peerPub});
-    return;
-  }
+  /* WhatsApp-style: header tap opens Group info / Chat info.
+     Name/logo editing lives inside Group info, never here. */
+  if(isDM(currentGroupId)){ openDmInfo(); return; }
   openMeta();
 }
 function renderDmInfo(){
@@ -7001,7 +7255,20 @@ $('homeList').addEventListener('click', function(e){
     if(switchGroup(id)) showChatView();
   }
 });
-$('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });
+var homeSearchFocused=false;
+function updateHomeSearchChrome(){
+  var inp=$('homeSearchInput'), clear=$('homeSearchClear'), hint=$('homeSearchHint');
+  var hasText=!!(inp && inp.value);
+  if(clear) clear.style.display=hasText ? 'flex' : 'none';
+  if(hint) hint.style.display=(homeSearchFocused || hasText) ? 'block' : 'none';
+}
+$('homeSearchInput').addEventListener('input', function(){ updateHomeSearchChrome(); renderHomeList(); });
+$('homeSearchInput').addEventListener('focus', function(){ homeSearchFocused=true; updateHomeSearchChrome(); });
+$('homeSearchInput').addEventListener('blur', function(){ homeSearchFocused=false; updateHomeSearchChrome(); });
+$('homeSearchClear').addEventListener('click', function(){
+  var inp=$('homeSearchInput'); if(inp){ inp.value=''; try{ inp.focus(); }catch(e){} }
+  updateHomeSearchChrome(); renderHomeList();
+});
 (function(){
   var chips=document.querySelectorAll ? document.querySelectorAll('[data-home-filter]') : [];
   for(var i=0;i<chips.length;i++)(function(chip){
@@ -7036,7 +7303,17 @@ if(typeof document!=='undefined' && document.addEventListener){
     closeHomeRowMenu();
   }, true);
 }
-$('homeWelcomeClose').addEventListener('click', function(){ try{ localStorage.setItem('gc_welcome_dismissed','1'); }catch(e){} var hw=$('homeWelcome'); if(hw) hw.style.display='none'; });
+function dismissHomeWelcome(){ try{ localStorage.setItem('gc_welcome_dismissed','1'); }catch(e){} var hw=$('homeWelcome'); if(hw) hw.style.display='none'; }
+$('homeWelcomeClose').addEventListener('click', dismissHomeWelcome);
+$('homeWelcomeOpenX').addEventListener('click', function(){
+  dismissHomeWelcome();
+  if(switchGroup(DEFAULT_GROUP_ID)) showChatView();
+});
+$('homeWelcomeCreate').addEventListener('click', function(){
+  dismissHomeWelcome();
+  openNewChat();
+  var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
+});
 /* ---------- FAB menu (home): "New group" / "New chat" ----------
    The two big top buttons are gone — both actions live in this
    small menu above the circular + button. Each option runs the
@@ -7071,7 +7348,6 @@ if(typeof document!=='undefined' && document.addEventListener){
     closeHomeFabMenu();
   });
 }
-$('homeMyProfileBtn').addEventListener('click', function(){ if(typeof openSettings==='function') openSettings(); });
 $('chatBackBtn').addEventListener('click', function(){ goHome(); });
 $('newChatCloseBtn').addEventListener('click', function(){ closeNewChat(); });
 $('ncCreateGroupBtn').addEventListener('click', function(){
@@ -7112,12 +7388,6 @@ $('ncDmList').addEventListener('click', function(e){
   var pub=b.getAttribute('data-dm-pub');
   if(!pub) return;
   if(switchDM(pub)) navReplace({v:'chat', r:currentGroupId, p:pub});   /* the new-chat entry becomes the DM */
-});
-$('ncCopyDmLinkBtn').addEventListener('click', function(){
-  var pub=myNostrPub();
-  if(!pub){ showToast('Your chat link is being set up — try again in a moment.'); return; }
-  try{ copyTextToClipboard(dmLinkFor(pub)); }catch(e){}
-  showToast('Your chat link copied');
 });
 $('addPeopleSection').addEventListener('click', function(e){
   var rb=e.target && e.target.closest ? e.target.closest('[data-reinvite-pub]') : null;
@@ -7256,9 +7526,9 @@ function setRoomMuted(id, on){
 }
 function renderMuteButtons(){
   var b=$('muteToggleBtn');
-  if(b){ var m=isRoomMuted(currentGroupId); b.textContent=m?L('muted'):L('unmuted'); b.setAttribute('aria-pressed', m?'true':'false'); }
+  if(b){ var m=isRoomMuted(currentGroupId); setSwitch(b,m,m?L('muted'):L('unmuted')); }
   var d=$('dmMuteBtn');
-  if(d){ var dm=isRoomMuted(currentGroupId); d.textContent=dm?L('muted'):L('unmuted'); d.setAttribute('aria-pressed', dm?'true':'false'); }
+  if(d){ var dm=isRoomMuted(currentGroupId); setSwitch(d,dm,dm?L('muted'):L('unmuted')); }
 }
 function blockKeyFor(id, pub){
   if(id && typeof id==='string' && id) return id;
@@ -7558,7 +7828,7 @@ function sanitizeMessage(m){
  if(!m.type) m=Object.assign({},m,{type:'text'});
  var types=['text','image','video','audio','file','file-offer','hosted-video','hosted-video-pending','sticker','poll','event','checklist','location','notice'];
  if(types.indexOf(m.type)<0) return null;
- var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','threadOf','anonQ','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
+ var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','voterVis','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','threadOf','anonQ','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
  keep.forEach(function(k){ if(k in m)o[k]=m[k]; });
  o.id=cleanCtl(o.id,128); o.fromId=cleanCtl(o.fromId,128); o.name=cleanCtl(o.name,60)||'Someone'; o.code=cleanCtl(o.code,8); o.country=/^[A-Za-z]{2}$/.test(o.country||'')?String(o.country).toUpperCase():'';
  o.ts=(typeof o.ts==='number'&&isFinite(o.ts))?boundedNum(o.ts,0,4102444800000,Date.now()):undefined; if(o.expiresAt!=null)o.expiresAt=boundedNum(o.expiresAt,0,Date.now()+400*86400000,0);
@@ -7572,6 +7842,7 @@ function sanitizeMessage(m){
  o.url=(m.type==='hosted-video')?validHttpsUrl(m.url):'';
  ['mediaKey','mediaIv','mediaTag','mediaHash','fileKey','dist'].forEach(function(k){ o[k]=cleanCtl(o[k],512); }); o.skm=(typeof o.skm==='string'&&o.skm.length<=250000)?o.skm:''; o._e2eeFrom=/^[0-9a-f]{64}$/.test(o._e2eeFrom||'')?o._e2eeFrom:''; o._authorPub=/^[0-9a-f]{64}$/.test(o._authorPub||'')?o._authorPub:''; o._plain=!!o._plain; o._unverified=!!o._unverified; o._claimedFromId=cleanCtl(o._claimedFromId,128); if(o._plain){o._e2ee=false;}
  o.photo=validDataUrl(o.photo,['image/jpeg','image/png','image/gif','image/webp'],120000);
+ o.voterVis=(['everyone','onlyme','nobody'].indexOf(o.voterVis)>=0)?o.voterVis:undefined; if(!o.voterVis) delete o.voterVis;
  o.question=cleanCtl(o.question,255); o.options=Array.isArray(o.options)?o.options.slice(0,12).map(function(x){return cleanCtl(x,100);}):[];
  o.title=cleanCtl(o.title,100);
  if(m.type==='checklist'){ o.checkItems=cleanCheckItems(o.checkItems,50); o.checkState=cleanCheckStateSnapshot(o.checkState,o.checkItems); }
@@ -7854,7 +8125,7 @@ function fmtSize(n){
   if(n>=1e3) return (n/1e3).toFixed(1)+' KB';
   return n+' B';
 }
-function fmtTime(ts){ var d=new Date(ts); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+function fmtTime(ts){ var d=new Date(ts); return d.toLocaleTimeString(userLocale(), {hour:'2-digit',minute:'2-digit'}); }
 function fmtDuration(sec){
   sec=Math.max(0, Math.round(sec||0));
   var m=Math.floor(sec/60), s=sec%60;
@@ -7862,10 +8133,10 @@ function fmtDuration(sec){
 }
 function todayLabel(ts){
   var d=new Date(ts), now=new Date();
-  if(d.toDateString()===now.toDateString()) return 'Today';
+  if(d.toDateString()===now.toDateString()) return L('today');
   var y=new Date(now); y.setDate(now.getDate()-1);
-  if(d.toDateString()===y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'});
+  if(d.toDateString()===y.toDateString()) return L('yesterday');
+  return d.toLocaleDateString(userLocale(), {day:'numeric',month:'short',year:'numeric'});
 }
 function safeJson(str){ try{ return JSON.parse(str); }catch(e){ return null; } }
 
@@ -8279,8 +8550,8 @@ function renderIdentityCard(){
   var line=$('settingsIdLine');
   if(line){
     line.textContent = hasAdoptedName()
-      ? 'Username '+myName+' · ID '+code
-      : 'No username yet — you’ll be asked when you send your first message.'+(code ? ' Your ID is '+code+'.' : '');
+      ? L('usernameIdLine',{name:myName,code:code})
+      : L('noUsernameYet')+(code ? L('yourIdIs',{code:code}) : '');
   }
   /* Own server API (tools/server-api): keep the optional account
      block in step with the sign-in state. */
@@ -8310,42 +8581,42 @@ function renderIdentityCard(){
     var u=$('settingsServerUser'), p=$('settingsServerPass'), note=$('settingsServerNote');
     function say(msg){ if(note){ note.textContent=msg; note.style.display='block'; } }
     var un=u?String(u.value||'').trim():'', pw=p?String(p.value||''):'';
-    if(!un || !pw){ say('Type a username and password first.'); return; }
-    say('Signing in…');
+    if(!un || !pw){ say(L('typeUserPass')); return; }
+    say(L('signingIn'));
     var r=null;
     try{ r=await serverLogin(un, pw); }catch(e){ r=null; }
     if(r && r.ok){
       if(p) p.value='';
       var f2=$('settingsServerForm'); if(f2) f2.style.display='none';
-      say('Signed in as '+r.username+'.');
-    }else say(r && r.error==='bad_credentials' ? 'Wrong username or password.'
-      : r && r.error==='no_server' ? 'The server is not reachable right now.'
-      : 'Could not sign in — try again.');
+      say(L('signedInAs',{name:r.username}));
+    }else say(r && r.error==='bad_credentials' ? L('wrongUserPass')
+      : r && r.error==='no_server' ? L('serverUnreachable')
+      : L('couldNotSignIn'));
   });
   var ssc=$('settingsServerCreateBtn');
   if(ssc) ssc.addEventListener('click', async function(){
     var u=$('settingsServerUser'), p=$('settingsServerPass'), note=$('settingsServerNote');
     function say(msg){ if(note){ note.textContent=msg; note.style.display='block'; } }
     var un=u?String(u.value||'').trim():'', pw=p?String(p.value||''):'';
-    if(!un || !pw){ say('Type a username and password first.'); return; }
-    say('Creating your account…');
+    if(!un || !pw){ say(L('typeUserPass')); return; }
+    say(L('creatingAccount'));
     var r=null;
     try{ r=await serverRegister(un, pw); }catch(e){ r=null; }
     if(r && r.ok){
       if(p) p.value='';
       var f2=$('settingsServerForm'); if(f2) f2.style.display='none';
-      say('Account created — signed in as '+r.username+'.');
-    }else say(r && r.error==='username_taken' ? 'That username is already taken.'
-      : r && r.error==='bad_username' ? 'Usernames are 3–32 letters, digits, . _ or -.'
-      : r && r.error==='bad_password' ? 'Passwords need at least 4 characters.'
-      : r && r.error==='no_server' ? 'The server is not reachable right now.'
-      : 'Could not create the account — try again.');
+      say(L('accountCreated',{name:r.username}));
+    }else say(r && r.error==='username_taken' ? L('usernameTaken')
+      : r && r.error==='bad_username' ? L('badUsername')
+      : r && r.error==='bad_password' ? L('badPassword')
+      : r && r.error==='no_server' ? L('serverUnreachable')
+      : L('couldNotCreateAccount'));
   });
   var sso=$('settingsServerOutBtn');
   if(sso) sso.addEventListener('click', function(){
     try{ serverLogout(); }catch(e){}
     var note=$('settingsServerNote');
-    if(note){ note.textContent='Signed out.'; note.style.display='block'; }
+    if(note){ note.textContent=L('signedOut'); note.style.display='block'; }
   });
 })();
 
@@ -9603,11 +9874,11 @@ function renderSafetySection(){
   if(!meAdmin) return;
   var slow=$('safetySlowSelect'); if(slow) slow.value=String(groupSafety.slowSec||0);
   var ann=$('safetyAnnouncementBtn');
-  if(ann){ ann.textContent=onOffLabel(groupSafety.announcement); ann.setAttribute('aria-pressed',groupSafety.announcement?'true':'false'); }
+  if(ann){ setSwitch(ann,groupSafety.announcement,onOffLabel(groupSafety.announcement)); }
   var hold=$('safetyNewMemberBtn');
-  if(hold){ hold.textContent=onOffLabel(groupSafety.newMemberHold); hold.setAttribute('aria-pressed',groupSafety.newMemberHold?'true':'false'); }
+  if(hold){ setSwitch(hold,groupSafety.newMemberHold,onOffLabel(groupSafety.newMemberHold)); }
   var anonBtn=$('safetyAnonBtn');
-  if(anonBtn){ anonBtn.textContent=onOffLabel(groupSafety.anonQ); anonBtn.setAttribute('aria-pressed',groupSafety.anonQ?'true':'false'); }
+  if(anonBtn){ setSwitch(anonBtn,groupSafety.anonQ,onOffLabel(groupSafety.anonQ)); }
   var kw=$('safetyKeywordsInput');
   if(kw && document.activeElement!==kw) kw.value=(groupSafety.keywords||[]).join(', ');
 }
@@ -9760,9 +10031,9 @@ function renderGroupCapNote(){
   var el=$('groupCapNote'); if(!el) return;
   if(isDM(currentGroupId)){ el.style.display='none'; return; }
   var n=groupKnownCount(currentGroupId);
-  if(n>=GROUP_MEMBER_CAP){ el.style.display='block'; el.textContent='This group is full \u2014 5,000 members. New members cannot join.'; }
-  else if(n>=GROUP_ALMOST_FULL_AT){ el.style.display='block'; el.textContent='Almost full \u2014 '+n.toLocaleString()+' of 5,000 members.'; }
-  else if(n>0){ el.style.display='block'; el.textContent=n.toLocaleString()+' total member'+(n===1?'':'s')+' seen'; }
+  if(n>=GROUP_MEMBER_CAP){ el.style.display='block'; el.textContent=L('groupFull'); }
+  else if(n>=GROUP_ALMOST_FULL_AT){ el.style.display='block'; el.textContent=L('groupAlmostFull',{n:n.toLocaleString(userLocale())}); }
+  else if(n>0){ el.style.display='block'; el.textContent=L('groupSeenCount',{n:n.toLocaleString(userLocale()),s:n===1?'':'s'}); }
   else el.style.display='none';
 }
 function canUseAll(){
@@ -10605,6 +10876,15 @@ function setSharedWallpaper(id){
   publishMeta(true);   /* retained: every new joiner sees it */
   return true;
 }
+function wallLabel(id){ return L({default:'wallDefault',sand:'wallSand',sage:'wallSage',sky:'wallSky',rose:'wallRose',slate:'wallSlate'}[id]||'wallDefault'); }
+function accentLabel(id){ return L({green:'accGreen',teal:'accTeal',blue:'accBlue',purple:'accPurple',orange:'accOrange',pink:'accPink'}[id]||'accGreen'); }
+function swatchWithLabel(row, b, name){
+  var wrapEl=document.createElement('span'); wrapEl.className='swatch-wrap';
+  wrapEl.appendChild(b);
+  var lab=document.createElement('span'); lab.className='swatch-label'; lab.textContent=name;
+  wrapEl.appendChild(lab);
+  row.appendChild(wrapEl);
+}
 function renderThemeModal(){
   /* Rebuilds the three swatch rows from the current state. Each
      swatch is a ≥44px button; the current choice carries a check. */
@@ -10619,18 +10899,18 @@ function renderThemeModal(){
       b.style.background=c.bg;
       if(c.id===current) b.innerHTML=IC.check;
       b.addEventListener('click', function(){ onPick(c.id); });
-      row.appendChild(b);
+      swatchWithLabel(row, b, c.name);
     });
   }
   var wallChoices=Object.keys(WALLPAPERS).map(function(id){
     var w=WALLPAPERS[id];
-    return {id:id, name:w.name, bg:w.light};
+    return {id:id, name:wallLabel(id), bg:w.light};
   });
   swatchRow('sharedWallSwatches', wallChoices, sharedWallpaper, setSharedWallpaper, 'sharedWall');
-  var myChoices=[{id:'group', name:'Group wallpaper', bg:'linear-gradient(135deg, '+WALLPAPERS[sharedWallpaper].light+' 50%, #25d366 50%)'}].concat(wallChoices);
+  var myChoices=[{id:'group', name:L('groupWallpaperName'), bg:'linear-gradient(135deg, '+WALLPAPERS[sharedWallpaper].light+' 50%, #25d366 50%)'}].concat(wallChoices);
   swatchRow('myWallSwatches', myChoices, chatTheme.wallpaper, setMyWallpaper, 'myWall');
   var accentChoices=Object.keys(ACCENTS).map(function(id){
-    return {id:id, name:ACCENTS[id].name, bg:ACCENTS[id].light};
+    return {id:id, name:accentLabel(id), bg:ACCENTS[id].light};
   });
   swatchRow('accentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'accent');
 }
@@ -10694,6 +10974,11 @@ function renderHeader(){
     }catch(err){}
   }
   $('groupName').textContent = groupName;
+  try{
+    var _infoLbl=L(isDM(currentGroupId)?'chatInfo':'groupInfo');
+    var _glb=$('groupLogoBtn'); if(_glb){ _glb.title=_infoLbl; _glb.setAttribute('aria-label',_infoLbl); }
+    var _gi=$('groupInfo'); if(_gi){ _gi.title=_infoLbl; _gi.setAttribute('aria-label',_infoLbl); }
+  }catch(e){}
   var initial = (groupName.trim().charAt(0) || 'X').toUpperCase();
   $('groupLogo').textContent = initial;
   $('logoPreviewFallback').textContent = initial;
@@ -10785,7 +11070,10 @@ function renderMembers(){
        The capped "N+ online" already signals a lower bound, so it
        is left as it is. */
     var approx=presenceSamplingActive();
-    $('memberCount').textContent = peersCapped ? L('onlinePlus',{n:n}) : (approx ? L('onlineApprox',{n:n}) : L('onlineCount',{n:n}));
+    var onlineTxt = peersCapped ? L('onlinePlus',{n:n}) : (approx ? L('onlineApprox',{n:n}) : L('onlineCount',{n:n}));
+    var seenN=0;
+    try{ seenN=Math.max(groupMemberCount||0, seenMemberCount(), n); }catch(e){ seenN=n; }
+    $('memberCount').textContent = seenN>n ? onlineTxt+' · '+L('membersCount',{n:seenN}) : onlineTxt;
     try{ var mc=$('memberCount'); if(mc) mc.title = approx ? L('onlineSampled',{n:n}) : ''; }catch(e){}
   }
 }
@@ -10798,8 +11086,11 @@ function setConn(live, text, detail){
      shown to the user — not in the header, not in its tooltip,
      not in About. Everything user-visible is derived here, in
      plain language, from live/offline only. */
+  var browserOffline=false;
+  try{ browserOffline=(typeof navigator!=='undefined' && 'onLine' in navigator && navigator.onLine===false); }catch(e){}
+  if(browserOffline) live=false;
   $('connDot').className = 'dot' + (live ? ' live' : '');
-  var offline=/offline|blocking|No chat connection/i.test((text||'')+' '+(detail||''));
+  var offline=browserOffline || /offline|blocking|No chat connection/i.test((text||'')+' '+(detail||''));
   var slow=live && /slow|HTTPS instead|arrive slower/i.test((text||'')+' '+(detail||''));
   plainConnStatus=live?L('connected'):(offline?L('offlineStatus'):L('reconnecting'));
   $('connText').textContent = plainConnStatus;
@@ -10822,7 +11113,16 @@ function updateOfflineBanner(){
   var b=$('offlineBanner'); if(!b) return;
   var off=false;
   try{ off=(typeof navigator!=='undefined' && 'onLine' in navigator && navigator.onLine===false); }catch(e){}
-  b.style.display=off ? 'block' : 'none';
+  /* Only the visible chat carries the banner; Home and background
+     rooms stay clean. Header and banner must agree: offline in the
+     browser means the header says Offline too. */
+  var show=off && (typeof currentView==='undefined' || currentView==='chat');
+  b.textContent=L('offlineBanner');
+  b.style.display=show ? 'block' : 'none';
+  if(off && plainConnStatus!==L('offlineStatus')){
+    try{ setConn(false,'offline'); }catch(e){}
+  }
+  try{ renderPhantomBanner(); }catch(e){}
 }
 
 /* ---------------- UI: messages ---------------- */
@@ -11058,6 +11358,9 @@ function buildMessageWrap(m, prevDay){
   wrap.className='msg '+(mine?'out':'in')+(m.type==='sticker'?' sticker-msg':'');
   wrap.setAttribute('data-mid', m.id);
   var html='<div class="bubble">';
+  if(!m.deleted){
+    html+='<button type="button" class="msg-menu-btn" data-msg-menu="'+esc(m.id)+'" title="'+esc(L('msgMenuBtn'))+'" aria-label="'+esc(L('msgMenuBtn'))+'" aria-haspopup="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>';
+  }
   /* The flag next to the sender's name: the message itself carries
      the country when it was sent from the current build, but a
      message whose sender's country is known from their profile or
@@ -11111,7 +11414,7 @@ function buildMessageWrap(m, prevDay){
        dead retry button would just be a wall of false hope. */
     var _encRecent = false;
     try{ _encRecent = (typeof m.ts==='number' && isFinite(m.ts)) ? (Date.now()-m.ts < 24*60*60*1000) : true; }catch(e){ _encRecent=true; }
-    html+='<div class="p2p-note">'+IC.lock+' This message is encrypted and could not be opened yet.</div>'+(_encRecent?'<div><button class="dl-btn" data-retry-enc="'+esc(m.id)+'">Try again</button></div>':'');
+    html+='<div class="p2p-note">'+IC.lock+' '+esc(L('lockedMessage'))+'</div>'+(_encRecent?'<div><button class="dl-btn" data-retry-enc="'+esc(m.id)+'">'+esc(L('tryAgain'))+'</button></div>':'');
   }else{
   html+=marksHtml(m);   /* a pinned and/or starred message shows its marks at the top of the bubble */
   if(m._sideFailed) html+='<div class="side-failed-note">An update to this message could not be opened \u2014 its encryption keys never arrived.</div>';
@@ -11289,7 +11592,7 @@ function buildMessageWrap(m, prevDay){
   } /* end of the decrypted content (the undecryptable branch above skips it) */
   } /* end of non-deleted content */
   /* The time (and ticks) stay on a deleted placeholder, like WhatsApp; an edited text message says so next to its time. */
-  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m._e2ee?' <span title="End-to-end encrypted" aria-label="End-to-end encrypted">'+IC.lock+'</span>':'')+(m.edited?' <span class="edited-label">Edited</span>':'')+(m._plain?' <span class="edited-label">not encrypted</span>':'')+(m._unverified?' <span class="edited-label">unverified</span>':'')+(mine?(m.sendFailed?' <span class="tick">'+IC.alert+'</span>':(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>')):'')+'</span></div>';
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m._e2ee?' <span title="'+esc(L('e2eeLock'))+'" aria-label="'+esc(L('e2eeLock'))+'">'+IC.lock+'</span>':'')+(m.edited?' <span class="edited-label">'+esc(L('editedLabel'))+'</span>':'')+(m._plain?' <span class="edited-label">'+esc(L('notEncrypted'))+'</span>':'')+(m._unverified?' <span class="edited-label">'+esc(L('unverified'))+'</span>':'')+(mine?(m.sendFailed?' <span class="tick" title="'+esc(L('couldNotSend'))+'" aria-label="'+esc(L('couldNotSend'))+'">'+IC.alert+'</span>':(m.pending?' <span class="tick pending" title="'+esc(L('sending'))+'" aria-label="'+esc(L('sending'))+'">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>')):'')+'</span></div>';
   /* Reaction chips live under the bubble (not inside it), rendered
      from the reactions map — never from DOM state alone — so a
      re-render can never lose them. A deleted message keeps none. */
@@ -11643,6 +11946,13 @@ function wireMessageButtons(wrap, m){
     }, 500);
   });
   wrap.addEventListener('touchmove', cancelLp);
+  var menuBtn=wrap.querySelector('[data-msg-menu]');
+  if(menuBtn) menuBtn.addEventListener('click', function(e){
+    if(e && e.stopPropagation) e.stopPropagation();
+    var r=null;
+    try{ r=menuBtn.getBoundingClientRect(); }catch(err){}
+    openMsgMenu(m, r?r.left:(e?e.clientX:undefined), r?r.bottom:(e?e.clientY:undefined));
+  });
   wrap.addEventListener('touchend', cancelLp);
   wrap.addEventListener('touchcancel', cancelLp);
   /* Tapping a rendered quote jumps to the original message. */
@@ -15132,8 +15442,8 @@ function serverRenderAccount(){
   var name=serverAccountName();
   var line=$('settingsServerLine');
   if(line) line.textContent = name
-    ? 'Signed in as '+name+' — your server account works on any device.'
-    : 'Not signed in. A server account is optional: it links this device to a username so you can sign in on another device.';
+    ? L('serverSignedInLine',{name:name})
+    : L('serverNotSignedInLine');
   var out=$('settingsServerOutBtn');
   if(out) out.style.display=name?'':'none';
 }
@@ -17753,8 +18063,7 @@ function renderNotifSection(){
      on from before a denial (or before permission was ever asked)
      must not claim notifications are working. */
   var effective=notifPrefs.enabled && perm==='granted';
-  btn.textContent=onOffLabel(effective);
-  btn.setAttribute('aria-pressed', effective ? 'true' : 'false');
+  setSwitch(btn,effective,onOffLabel(effective));
   var note=$('notifSettingsNote');
   if(note){
     if(perm==='unsupported'){ note.style.display='block'; note.textContent=L('notifUnsupportedFull'); }
@@ -18302,6 +18611,8 @@ function sendMessage(m, opts){
   if(e2eeOn) m._e2ee=true;   /* the published copy will be a v2 envelope — show the lock on my own bubble */
   try{ if(typeof Diag!=='undefined') Diag.noteTx(m); }catch(e){}
   atLatest=true; addMessage(m); windowEnd=messages.length; renderWindow(); scrollBottom(true); try{ renderSafetyComposer(); }catch(e){}
+  try{ fsRaf(function(){ if(atLatest) scrollBottom(true); }); }catch(e){}
+  setTimeout(function(){ try{ if(atLatest) scrollBottom(true); }catch(e){} }, 120);
   return queuePublish(m);   /* rate-limited: at most ~1 publish per second — the returned promise settles when the publish settles (see queuePublish) */
 }
 /* P-2: the composer draft survives a reload and a room switch —
@@ -18377,13 +18688,33 @@ function whenDueAt(kind, now){
   }
   return 0;
 }
+function whenOptionLabel(kind, now){
+  var due=whenDueAt(kind, now);
+  if(!due) return '';
+  var time=fmtTime(due);
+  if(kind==='1h') return L('in1HourAt',{time:time});
+  if(kind==='tonight') return L('tonightAt',{time:time});
+  if(kind==='tomorrow') return L('scheduleTomorrow',{time:time});
+  return time;
+}
+function renderWhenOptions(){
+  try{
+    var btns=document.querySelectorAll ? document.querySelectorAll('[data-sched-when],[data-remind-when]') : [];
+    for(var i=0;i<btns.length;i++){
+      var kind=btns[i].getAttribute('data-sched-when')||btns[i].getAttribute('data-remind-when');
+      var label=whenOptionLabel(kind);
+      if(label) btns[i].textContent=label;
+    }
+    var pick=$('schedPickInput'); if(pick) pick.setAttribute('aria-label',L('pickDateTime'));
+  }catch(e){}
+}
 function fmtWhen(ts){
   var d=new Date(ts), now=new Date();
   var time=fmtTime(ts);
   if(d.toDateString()===now.toDateString()) return L('todayAt',{time:time});
   var t=new Date(now); t.setDate(now.getDate()+1);
   if(d.toDateString()===t.toDateString()) return L('tomorrowAt',{time:time});
-  return d.toLocaleDateString([], {day:'numeric', month:'short'})+' '+time;
+  return d.toLocaleDateString(userLocale(), {day:'numeric', month:'short'})+' '+time;
 }
 function scheduleMessage(text, dueAt, roomId){
   text=String(text||'').trim();
@@ -18410,8 +18741,16 @@ function scheduledForRoom(roomId){
 function renderSchedBar(){
   var bar=$('schedBar'); if(!bar) return;
   var mine=scheduledForRoom(currentGroupId);
+  var wasShown=bar.style.display && bar.style.display!=='none';
   if(!mine.length){ bar.style.display='none'; bar.innerHTML=''; return; }
   bar.style.display='flex';
+  /* The bar sits in flow above the composer and reserves its own
+     space; when it appears while reading the latest messages, keep
+     the latest message fully visible instead of covering it. */
+  if(!wasShown && typeof atLatest!=='undefined' && atLatest){
+    try{ scrollBottom(true); }catch(e){}
+    setTimeout(function(){ try{ if(atLatest) scrollBottom(true); }catch(e){} }, 60);
+  }
   bar.innerHTML=mine.map(function(x){
     return '<div class="sched-row"><span class="sched-text">\u23f0 '+esc(x.text)+'</span>'
       + '<span class="sched-when">'+esc(fmtWhen(x.dueAt))+'</span>'
@@ -18559,6 +18898,7 @@ function openSchedModal(){
   var t=$('msgInput').value.trim();
   if(!t){ showToast(L('typeFirstSchedule')); return; }
   if(t.length>MAX_TEXT_LEN){ showToast(L('messageTooLong',{n:MAX_TEXT_LEN})); return; }
+  renderWhenOptions();
   var bg=$('schedModalBg'); if(bg) bg.classList.add('open');
 }
 function closeSchedModal(){ var bg=$('schedModalBg'); if(bg) bg.classList.remove('open'); }
@@ -18593,6 +18933,7 @@ function openRemindModal(m){
   var existing=reminderFor(currentGroupId, m.id);
   var cancelBtn=$('remindCancelExistingBtn');
   if(cancelBtn) cancelBtn.style.display=existing?'':'none';
+  renderWhenOptions();
   var bg=$('remindModalBg'); if(bg) bg.classList.add('open');
 }
 function closeRemindModal(){ var bg=$('remindModalBg'); if(bg) bg.classList.remove('open'); remindTargetMsg=null; }
@@ -19897,8 +20238,8 @@ function closeMeta(){
   if((o==='groupinfo'||o==='members'||o==='edit') && !navRendering){ navBack(); return; }
   $('metaModalBg').classList.remove('open');
 }
-$('groupLogoBtn').addEventListener('click', function(){ if(isDM(currentGroupId))openHeaderInfo(); else openMeta('edit'); });
-$('groupInfo').addEventListener('click', function(){ if(isDM(currentGroupId))openHeaderInfo(); else openMeta('edit'); });
+$('groupLogoBtn').addEventListener('click', function(){ openHeaderInfo(); });
+$('groupInfo').addEventListener('click', function(){ openHeaderInfo(); });
 $('metaCancelBtn').addEventListener('click', closeMeta);
 /* Group info pages: the entry buttons push their page on top of
    Group info; the ‹ Back buttons and Close unwind one step. */
@@ -20541,16 +20882,16 @@ function renderSettingsSwatches(){
       b.style.background=c.bg;
       if(c.id===current) b.innerHTML=IC.check;
       b.addEventListener('click', function(){ onPick(c.id); renderSettings(); });
-      rowEl.appendChild(b);
+      swatchWithLabel(rowEl, b, c.name);
     });
   }
   var wallChoices=Object.keys(WALLPAPERS).map(function(id){
-    return {id:id, name:WALLPAPERS[id].name, bg:WALLPAPERS[id].light};
+    return {id:id, name:wallLabel(id), bg:WALLPAPERS[id].light};
   });
-  var myChoices=[{id:'group', name:'Group wallpaper', bg:'linear-gradient(135deg, '+WALLPAPERS[sharedWallpaper].light+' 50%, #25d366 50%)'}].concat(wallChoices);
+  var myChoices=[{id:'group', name:L('groupWallpaperName'), bg:'linear-gradient(135deg, '+WALLPAPERS[sharedWallpaper].light+' 50%, #25d366 50%)'}].concat(wallChoices);
   row('settingsWallSwatches', myChoices, chatTheme.wallpaper, setMyWallpaper, 'setWall');
   var accentChoices=Object.keys(ACCENTS).map(function(id){
-    return {id:id, name:ACCENTS[id].name, bg:ACCENTS[id].light};
+    return {id:id, name:accentLabel(id), bg:ACCENTS[id].light};
   });
   row('settingsAccentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'setAccent');
 }
@@ -20581,13 +20922,13 @@ function renderSmartAlertSettings(){
   var awn=$('alertWordsNote');
   if(awn) awn.textContent=L('alertWordsNote');
   var qh=$('quietHoursBtn');
-  if(qh){ qh.textContent=onOffLabel(smartAlerts.quietEnabled); qh.setAttribute('aria-pressed',smartAlerts.quietEnabled?'true':'false'); }
+  if(qh){ setSwitch(qh,smartAlerts.quietEnabled,onOffLabel(smartAlerts.quietEnabled)); }
   var qs=$('quietStartInput'); if(qs && document.activeElement!==qs) qs.value=smartAlerts.quietStart;
   var qe=$('quietEndInput'); if(qe && document.activeElement!==qe) qe.value=smartAlerts.quietEnd;
   var qx=$('quietExceptionsBtn');
-  if(qx){ qx.textContent=onOffLabel(smartAlerts.quietExceptions); qx.setAttribute('aria-pressed',smartAlerts.quietExceptions?'true':'false'); }
+  if(qx){ setSwitch(qx,smartAlerts.quietExceptions,onOffLabel(smartAlerts.quietExceptions)); }
   var ds=$('dataSaverBtn');
-  if(ds){ ds.textContent=onOffLabel(dataSaverOn); ds.setAttribute('aria-pressed',dataSaverOn?'true':'false'); }
+  if(ds){ setSwitch(ds,dataSaverOn,onOffLabel(dataSaverOn)); }
 }
 var _mediaSettingsRefresh=false;
 function renderA11ySettings(){
@@ -20595,7 +20936,7 @@ function renderA11ySettings(){
   var sel=$('textSizeSelect');
   if(sel && document.activeElement!==sel) sel.value=textSize;
   var rm=$('reduceMotionBtn');
-  if(rm){ var on=reduceMotionOn(); rm.textContent=onOffLabel(on); rm.setAttribute('aria-pressed', on?'true':'false'); }
+  if(rm){ var on=reduceMotionOn(); setSwitch(rm,on,onOffLabel(on)); }
 }
 function renderSettings(){
   var av=$('settingsAvatar');
@@ -20608,7 +20949,7 @@ function renderSettings(){
     cd.innerHTML=(myCountry?flagHtml(myCountry):'')+esc((code?L('codeLabel',{code:code}):L('codeNotSet'))+(myCountry && COUNTRY_NAMES[myCountry] ? ' · '+COUNTRY_NAMES[myCountry] : ''));
   }
   var nb=$('settingsNotifBtn');
-  if(nb){ nb.textContent=onOffLabel(notifPrefs.enabled); nb.setAttribute('aria-pressed', notifPrefs.enabled?'true':'false'); }
+  if(nb){ setSwitch(nb,notifPrefs.enabled,onOffLabel(notifPrefs.enabled)); }
   var nn=$('settingsNotifNote');
   if(nn){
     var perm='unsupported'; try{ perm=Notif.permission(); }catch(e){}
@@ -20628,7 +20969,7 @@ function renderSettings(){
   renderPermSection();   /* Permissions section lives in Settings, not Group info */
   var dark=document.documentElement.getAttribute('data-theme')==='dark';
   var db=$('settingsDarkBtn');
-  if(db){ db.textContent=onOffLabel(dark); db.setAttribute('aria-pressed', dark?'true':'false'); }
+  if(db){ setSwitch(db,dark,onOffLabel(dark)); }
   renderSettingsSwatches();
   var ee=$('settingsE2eeNote');
   if(ee){
@@ -20663,9 +21004,6 @@ function renderSettings(){
   }
   var ab=$('settingsAboutInfo');
   if(ab){ var conn=(typeof plainConnStatus==='string' && plainConnStatus) ? plainConnStatus : L('connecting'); ab.textContent=L('aboutInfo',{build:APP_BUILD,conn:conn}); }
-  var inv0=mainGroupInvite(); var it=$('settingsInviteTitle'); if(it) it.textContent=inv0.label; var il=$('settingsInviteLink');
-  if(il) il.textContent=inv0.url;
-  var sie=$('settingsInviteExpirySelect'); if(sie) sie.value=String(inviteExpiryChoice());
   var br=$('settingsBackupRoom');
   if(br){
     var n=(typeof messages!=='undefined' && Array.isArray(messages)) ? messages.length : 0;
@@ -20780,19 +21118,6 @@ $('settingsSafetyBtn').addEventListener('click', function(){
     return;
   }
   showToast('No 1-to-1 chats yet — safety numbers appear in a 1-to-1 chat\u2019s info once you have started one.');
-});
-$('settingsInviteExpirySelect').addEventListener('change', function(){ setInviteExpiryChoice(this.value); renderSettings(); refreshInviteUi(); });
-$('settingsInviteBtn').addEventListener('click', function(){
-  var inv=mainGroupInvite();
-  try{
-    if(navigator.share){ navigator.share({title:inv.label, text:inv.label, url:inv.url}); }
-    else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(inv.url); showToast(L('inviteLinkCopied')); }
-  }catch(e){}
-});
-$('settingsInviteCopyBtn').addEventListener('click', function(){
-  var inv=mainGroupInvite();
-  try{ copyTextToClipboard(inv.url); }catch(e){}
-  showToast(L('inviteLinkCopied'));
 });
 
 /* ---- Identity export / import (L-5 partial, opt-in only — see E2EE) ----
@@ -21295,6 +21620,8 @@ function renderInviteQr(url){
 }
 function inviteUrl(){ return inviteLinkFor(currentGroupId); }
 function refreshInviteUi(){
+  var cap=$('inviteQrCaption');
+  if(cap) cap.textContent=isDM(currentGroupId) ? L('scanToChat') : L('scanToJoin',{name:(currentGroupId===DEFAULT_GROUP_ID && (!groupName || groupName==='X Group')) ? 'X' : (groupName||'X')});
   var sel=$('inviteExpirySelect'); if(sel) sel.value=String(inviteExpiryChoice());
   var wrap=$('inviteExpiryWrap'); if(wrap) wrap.style.display=isDM(currentGroupId)?'none':'';
   var bg=$('inviteModalBg');
@@ -21304,7 +21631,6 @@ function refreshInviteUi(){
     renderInviteQr(payload.url);
     $('shareText').textContent=(isDM(currentGroupId)?'Chat with me on X Group':(groupName || 'X Group'))+'\n'+payload.url;
   }
-  var sie=$('settingsInviteExpirySelect'); if(sie) sie.value=String(inviteExpiryChoice());
 }
 function openInvite(){
   if(!navRendering) navGo(navRouteFor('invite'));
@@ -21779,7 +22105,7 @@ function forwardMessage(m, destRoomId){
     /* A forwarded poll starts fresh: same question and options, no
        votes — votes belong to the original poll, keyed by its id. */
     nm.type='poll'; nm.question=m.question; nm.options=(m.options||[]).slice();
-    nm.allowMultiple=m.allowMultiple; nm.hideVoters=m.hideVoters; nm.anonymous=!!m.anonymous; nm.endAt=0; nm.ended=false;
+    nm.allowMultiple=m.allowMultiple; nm.hideVoters=m.hideVoters; nm.anonymous=!!m.anonymous; if(pollVoterVis(m)!=='hidden') nm.voterVis=pollVoterVis(m); nm.endAt=0; nm.ended=false;
   }
   else if(m.type==='event'){
     /* A forwarded event is a fresh event: the same title, date,
@@ -22393,6 +22719,19 @@ function pollAnonTokenFor(pollId){
   }
   return t;
 }
+function pollVoterVis(m){
+  if(!m) return 'everyone';
+  if(m.voterVis==='everyone'||m.voterVis==='onlyme'||m.voterVis==='nobody') return m.voterVis;
+  if(m.anonymous) return 'nobody';
+  if(m.hideVoters) return 'hidden';   /* legacy: names hidden from everyone, creator included */
+  return 'everyone';
+}
+function pollCanViewVotes(m){
+  var vis=pollVoterVis(m);
+  if(vis==='everyone') return true;
+  if(vis==='onlyme') return !!(m && m.fromId===myId);
+  return false;
+}
 function pollMyVoteKey(m){
   if(m && m.anonymous) return pollAnonTokenFor(m.id);
   return myId;
@@ -22410,17 +22749,19 @@ function pollHtml(m){
     html+='<button type="button" class="poll-opt'+(mine?' mine':'')+'" data-poll-vote="'+esc(m.id)+'" data-poll-idx="'+i+'"'+(ended?' disabled':'')+' aria-label="Vote for '+esc(opt)+'">';
     html+='<span class="poll-fill" style="width:'+pct+'%"></span>';
     html+='<span class="poll-opt-row"><span class="poll-opt-text">'+esc(opt)+'</span><span class="poll-opt-check">'+(mine?IC.check:'')+'</span></span>';
-    html+='<span class="poll-opt-meta">'+c+' vote'+(c===1?'':'s')+' · '+pct+'%</span>';
+    html+='<span class="poll-opt-meta">'+c+' '+esc(c===1?L('voteWord'):L('votesWord'))+' · '+pct+'%</span>';
     html+='</button>';
   });
-  html+='<div class="poll-foot"><span>'+agg.totalVotes+' vote'+(agg.totalVotes===1?'':'s')+' · '+agg.totalVoters+' voter'+(agg.totalVoters===1?'':'s')+'</span>';
-  if(m.anonymous) html+='<span>Anonymous poll</span>';
+  html+='<div class="poll-foot"><span>'+esc(L('pollVotes',{v:agg.totalVotes,p:agg.totalVoters}))+'</span>';
+  var _vis=pollVoterVis(m);
+  if(_vis==='nobody') html+='<span>'+esc(L('anonymousPoll'))+'</span>';
+  else if(_vis==='onlyme') html+='<span>'+esc(m.fromId===myId?L('onlyYouSeeVotes'):L('onlyCreatorSeeVotes'))+'</span>';
   if(ended){
-    html+='<span class="poll-ended">Poll ended</span>';
+    html+='<span class="poll-ended">'+esc(L('pollEnded'))+'</span>';
   }else if(m.endAt && m.endAt>0){
-    html+='<span>Ends '+(new Date(m.endAt).toDateString()===new Date().toDateString()?fmtTime(m.endAt):homeTime(m.endAt)+' '+fmtTime(m.endAt))+'</span>';
+    html+='<span>'+esc(L('endsAt',{when:(new Date(m.endAt).toDateString()===new Date().toDateString()?fmtTime(m.endAt):homeTime(m.endAt)+' '+fmtTime(m.endAt))}))+'</span>';
   }
-  if(!m.hideVoters && !m.anonymous) html+='<button type="button" class="poll-view-btn" data-poll-view="'+esc(m.id)+'">View votes</button>';
+  if(pollCanViewVotes(m)) html+='<button type="button" class="poll-view-btn" data-poll-view="'+esc(m.id)+'">'+esc(L('viewVotes'))+'</button>';
   if(!ended && m.fromId===myId) html+='<button type="button" class="poll-end-btn" data-poll-end="'+esc(m.id)+'">End poll</button>';
   html+='</div></div>';
   return html;
@@ -22554,7 +22895,7 @@ function sendPollQuestionEdit(targetId, question){
 /* ---- View votes panel (like the who-reacted panel) ---- */
 var votePanelPollId=null, votePanelTab='All';
 function openVotePanel(pollId, tab){
-  var m=findMessage(pollId); if(!m || m.type!=='poll' || m.hideVoters || m.anonymous) return;
+  var m=findMessage(pollId); if(!m || m.type!=='poll' || !pollCanViewVotes(m)) return;
   if(!navRendering) navGo(navRouteFor('vote', {d:pollId, t:tab||'All'}));
   votePanelPollId=pollId; votePanelTab=tab||'All';
   renderVotePanel();
@@ -22619,8 +22960,7 @@ function openPollModal(){
   if(!navRendering) navGo(navRouteFor('poll'));
   $('pollQuestionInput').value='';
   $('pollMultiToggle').checked=true;
-  $('pollHideToggle').checked=false;
-  $('pollAnonToggle').checked=false;
+  $('pollVoterVisSelect').value='everyone';
   $('pollEndSelect').value='0';
   $('pollError').style.display='none';
   renderPollOptions(['','']);
@@ -22640,7 +22980,7 @@ function renderPollOptions(values){
   values.forEach(function(val, i){
     var row=document.createElement('div'); row.className='poll-opt-row2';
     var inp=document.createElement('input');
-    inp.type='text'; inp.maxLength=POLL_OPT_MAX; inp.placeholder='Option '+(i+1); inp.value=val||'';
+    inp.type='text'; inp.maxLength=POLL_OPT_MAX; inp.placeholder=L('optionN',{n:i+1}); inp.value=val||'';
     inp.setAttribute('aria-label','Poll option '+(i+1));
     inp.addEventListener('input', updatePollCreateBtn);
     row.appendChild(inp);
@@ -22677,18 +23017,23 @@ function updatePollCreateBtn(){
 function showPollError(t){ var e=$('pollError'); if(e){ e.textContent=t; e.style.display='block'; } }
 function createPoll(){
   var v=pollFormValues();
-  if(!v.question){ showPollError('Add a question for the poll.'); return; }
-  if(v.options.length<POLL_OPT_MIN){ showPollError('Add at least two options.'); return; }
+  if(!v.question){ showPollError(L('pollNeedQuestion')); return; }
+  if(v.options.length<POLL_OPT_MIN){ showPollError(L('pollNeedOptions')); return; }
   var _seen={}, _dup=false; v.options.forEach(function(o){var k=o.trim().toLowerCase(); if(_seen[k])_dup=true; _seen[k]=true;});
-  if(_dup){ showPollError('Poll options must be different.'); return; }
+  if(_dup){ showPollError(L('pollOptionsDifferent')); return; }
   var endSel=parseInt($('pollEndSelect').value, 10)||0;
   var endAt=endSel>0?Date.now()+endSel:0;
+  var vis=$('pollVoterVisSelect').value;
+  if(vis!=='onlyme' && vis!=='nobody') vis='everyone';
   var m={type:'poll',
     question:v.question.slice(0,POLL_Q_MAX),
     options:v.options.slice(0,POLL_OPT_LIMIT).map(function(o){ return o.slice(0,POLL_OPT_MAX); }),
     allowMultiple:$('pollMultiToggle').checked,
-    hideVoters:$('pollHideToggle').checked,
-    anonymous:$('pollAnonToggle').checked,
+    /* Legacy fields mirror the one clear choice, so older clients
+       hide names exactly as before (only-me reads as hidden there). */
+    hideVoters:vis!=='everyone',
+    anonymous:vis==='nobody',
+    voterVis:vis,
     endAt:endAt, ended:false};
   var _pb=safetySendBlock(currentGroupId,m); if(_pb){ showPollError(_pb); renderSafetyComposer(); return; }
   closePollModal();
@@ -23487,9 +23832,9 @@ function eventAgg(eventId){
   return {counts:counts, total:total, my:my};
 }
 function fmtEventWhen(when){
-  if(typeof when!=='number' || !isFinite(when) || when<=0) return 'Date to be confirmed';
+  if(typeof when!=='number' || !isFinite(when) || when<=0) return L('dateTbc');
   var d=new Date(when);
-  return d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'})+' · '+d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  return d.toLocaleDateString(userLocale(), {weekday:'short', month:'short', day:'numeric'})+' · '+d.toLocaleTimeString(userLocale(), {hour:'2-digit', minute:'2-digit'});
 }
 function eventHtml(m){
   var agg=eventAgg(m.id);
@@ -24534,11 +24879,11 @@ function groupStatusLive(){
 }
 function statusAgo(at){
   var mins=Math.max(0, Math.floor((Date.now()-at)/60000));
-  if(mins<1) return 'just now';
-  if(mins<60) return mins+'m ago';
+  if(mins<1) return L('justNow');
+  if(mins<60) return L('minsAgo',{n:mins});
   var h=Math.floor(mins/60);
-  if(h<24) return h+'h ago';
-  return 'Yesterday';
+  if(h<24) return L('hoursAgo',{n:h});
+  return L('yesterday');
 }
 function setGroupStatus(text){
   var t=String(text||'').trim().slice(0,140);
@@ -25265,10 +25610,25 @@ renderMembers();
    popstate never sees a null state — and a deep link ALSO anchors
    a home entry underneath the chat (showChatView pushes on top of
    it), so Back from a deep-linked chat lands on the home list
-   instead of leaving the site. The hash itself is never rewritten. */
+   instead of leaving the site. The hash is reflected from the room
+   on screen (replaceState), so capture the deep link BEFORE the
+   home anchor rewrite clears it. */
+var _bootDeep=!!(groupIdFromHash() || dmPubFromHash());
+var _bootPlace=readLastPlace();
 navReplace({v:'home'});
-if(groupIdFromHash() || dmPubFromHash()) showChatView();
-else showHome();
+if(_bootDeep) showChatView();
+else{
+  /* Reload keeps your place: a plain load restores the last-open
+     room (deep links above win; first-ever load has no saved place
+     and lands on Home, as before). The home entry anchored above
+     means Back from the restored chat goes Home. */
+  var _lp=_bootPlace;
+  if(_lp && _lp.v==='chat' && navRoomKnown(_lp.r)){
+    if(isDM(_lp.r)){ var _lpe=dmEntryByRoom(_lp.r); if(_lpe) navGo({v:'chat', r:_lp.r, p:_lpe.peerPub}); else showHome(); }
+    else navGo({v:'chat', r:_lp.r});
+  }else showHome();
+}
+try{ initSwitches(); }catch(e){}
 /* One identity per device: while the identity is unresolved (a
    stored identity may still be restored from the mirror) do not
    connect — connect() would publish presence under a blank id and

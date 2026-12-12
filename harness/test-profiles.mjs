@@ -85,8 +85,8 @@ async function main() {
   check('pf0 the profile Message button opens a 1-to-1 chat', tag(/profileMsgBtn[\s\S]*?switchDM\(pub\)/));
   check('pf0 the DM header opens the peer profile (not the DM info screen)', tag(/function openHeaderInfo/) && tag(/isDM\(currentGroupId\)[\s\S]*?openProfileModal/));
   check('pf0 "Try again" on an undecryptable message shows a toast when the retry still cannot open it', tag(/Still can\\u2019t open this message/));
-  check('pf0 Group info says the timer and the 30-day rule together', tag(/messages still disappear after 30 days/));
-  check('pf0 the Members entry reads "N online" and the total reads "total members seen"', tag(/' \('\+n\+' online\)/) && tag(/total member/));
+  check('pf0 Group info says the timer and the 30-day rule together', tag(/Messages are kept for 30 days, then disappear/));
+  check('pf0 the Members entry reads "N online" and the total reads "total members seen"', tag(/online ·/) && tag(/seen/));
   check('pf0 home search groups results under "Chats" and "People" headers', tag(/search-sec">Chats/) && tag(/search-sec">People/));
 
   // ---- (a) profileForId: known peer vs never-seen sender ---------

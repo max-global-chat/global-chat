@@ -2110,6 +2110,352 @@ async function main() {
     && HTML.includes('aria-label="Pinned"') && HTML.includes('aria-label="Muted"')
     && HTML.includes('id="reduceMotionBtn"') && HTML.includes('id="textSizeSelect"'));
 
+
+  /* ---- improvement round 3c (ax102+): Hindi, shared checklist,
+     find-anything search ---- */
+  const hasR5 = (c) => typeof c.setLanguage === 'function' && typeof c.parseHomeSearch === 'function'
+    && typeof c.toggleChecklistItem === 'function' && typeof c.searchStoredMessages === 'function';
+  const r5App = (opts = {}) => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser', ...(opts.seedLocalStorage || {}) }, ...opts, seedLocalStorage: { gc_display_name: 'TestUser', ...(opts.seedLocalStorage || {}) } });
+  const r5Date = (c, ts) => { const d = new c.Date(ts); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+  {
+    const hi = r5App({ navigatorLanguage: 'hi-IN' });
+    const en = r5App({ navigatorLanguage: 'en-IN' });
+    const stored = r5App({ navigatorLanguage: 'hi-IN', seedLocalStorage: { gc_lang_v1: 'en' } });
+    check('ax102 Hindi first run only when browser language starts with hi; stored choice wins',
+      hasR5(hi.ctx) && hi.ctx.appLang === 'hi' && en.ctx.appLang === 'en' && stored.ctx.appLang === 'en'
+      && hi.ctx.defaultLangFor('hi') === 'hi' && hi.ctx.defaultLangFor('hi_IN') === 'hi'
+      && hi.ctx.defaultLangFor('en-IN') === 'en' && hi.ctx.defaultLangFor('') === 'en');
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.$('msgInput').value = 'draft keep';
+      c.$('homeSearchInput').value = 'milk';
+      c.$('messages').scrollTop = 123; c.atLatest = false;
+      c.setLanguage('hi');
+      ok = c.appLang === 'hi' && a.ls('gc_lang_v1') === 'hi'
+        && c.document.documentElement.getAttribute('lang') === 'hi'
+        && c.$('languageSelect').value === 'hi'
+        && c.$('homeSearchInput').placeholder.includes('खोजें')
+        && c.$('homeSearchHint').textContent.includes('from:')
+        && c.$('msgInput').placeholder.includes('मैसेज')
+        && c.$('attachChecklistBtn').textContent.includes('चेकलिस्ट')
+        && c.$('msgInput').value === 'draft keep'
+        && c.$('homeSearchInput').value === 'milk'
+        && c.$('messages').scrollTop === 123;
+      c.setLanguage('en');
+      ok = ok && c.appLang === 'en' && a.ls('gc_lang_v1') === 'en'
+        && c.$('homeSearchInput').placeholder === 'Search chats, names and codes'
+        && c.$('msgInput').value === 'draft keep';
+    }
+    check('ax103 language picker persists, re-renders main surfaces in Hindi, keeps draft/search/scroll', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.messages.push({ id: 'ax104', type: 'text', v: 1, fromId: 'peer1', name: 'Ram Kumar', ts: c.Date.now(), text: 'Settings' });
+      c.groupName = 'Family Group';
+      c.setLanguage('hi'); c.renderAll(); c.renderHeader();
+      const b = bubble(c, 'ax104');
+      ok = c.L('noSuchKeyXYZ') === 'noSuchKeyXYZ' && c.L('chats') === 'चैट'
+        && !!b && b.textContent.includes('Ram Kumar') && b.textContent.includes('Settings')
+        && c.$('groupName').textContent === 'Family Group';
+    }
+    check('ax104 untranslated strings fall back (never blank); user content and names are not translated; Devanagari font stack present',
+      ok && HTML.includes('Noto Sans Devanagari') && HTML.includes('Mangal')
+      && HTML.includes('id="languageSelect"') && HTML.includes('हिन्दी'));
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const many = Array.from({ length: 80 }, (_, i) => ({ id: 'i' + i, text: 'item ' + i }));
+      const m = c.sanitizeMessage({ id: 'ckx', type: 'checklist', fromId: 'peer1', name: 'Ram', ts: c.Date.now(), title: 'T'.repeat(200), checkItems: [...many, { id: 'i0', text: 'dup' }, { id: 'bad id!', text: 'x' }, { id: 'empty', text: '  ' }], checkState: { i1: { done: true, byId: 'peer1', byName: 'Ram', ts: c.Date.now() }, nope: { done: true } } });
+      const other = c.sanitizeMessage({ id: 'tx', type: 'text', fromId: 'peer1', name: 'Ram', ts: c.Date.now(), text: 'hi', checkItems: many, checkState: { i1: { done: true } } });
+      ok = !!m && m.title.length === 100 && m.checkItems.length === 50
+        && m.checkItems[0].text === 'item 0' && !!m.checkState.i1 && !m.checkState.nope
+        && !!other && !('checkItems' in other) && !('checkState' in other);
+    }
+    check('ax105 checklist sanitizer bounds title/items/snapshot, dedupes, strips checklist fields from other types', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.openChecklistModal();
+      const inputs = c.$('checklistItems').querySelectorAll('input');
+      c.$('checklistTitleInput').value = 'Trip';
+      inputs[0].value = 'passport'; inputs[1].value = 'charger'; inputs[2].value = '';
+      c.updateChecklistCreateBtn();
+      const enabled = c.$('checklistCreateBtn').disabled === false;
+      c.createChecklist();
+      const ck = c.messages.find((m) => m.type === 'checklist');
+      ok = enabled && !!ck && ck.title === 'Trip' && ck.checkItems.length === 2
+        && ck.checkItems.every((i) => i.id && i.text);
+      /* Announcement-only blocks creation for a non-admin. */
+      c.admins = [{ id: 'admin1', name: 'Admin' }];
+      c.groupSafety = c.cleanGroupSafety({ announcement: true, announcementSince: c.Date.now() - 1000 });
+      const before = c.messages.length;
+      c.openChecklistModal();
+      c.$('checklistTitleInput').value = 'Blocked';
+      c.$('checklistItems').querySelectorAll('input')[0].value = 'x';
+      c.createChecklist();
+      ok = ok && c.messages.length === before && c.$('checklistError').style.display === 'block';
+    }
+    check('ax106 checklist creator (attach menu modal) sends title+items; announcement-only blocks creation', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.addMessage({ id: 'ck107', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: c.Date.now(), title: 'Shopping', checkItems: [{ id: 'i1', text: 'milk' }, { id: 'i2', text: 'eggs' }], checkState: {} });
+      c.renderAll();
+      const ticked = c.toggleChecklistItem('ck107', 'i1');
+      const added = c.addChecklistItem('ck107', 'bread');
+      c.renderAll();
+      const b = bubble(c, 'ck107');
+      ok = ticked && added && !!b && b.textContent.includes('1 of 3 done')
+        && b.textContent.includes('Done by TestUser') && b.textContent.includes('bread')
+        && (a.ls('gc_checklists_v1') || '').includes('bread');
+      const a2 = loadApp({ seedLocalStorage: a.lsDump() });
+      const c2 = a2.ctx;
+      const m2 = c2.messages.find((m) => m.id === 'ck107');
+      ok = ok && !!m2 && c2.checklistProgress(m2).done === 1 && c2.checklistProgress(m2).total === 3;
+      const unticked = c.toggleChecklistItem('ck107', 'i1');
+      ok = ok && unticked && c.checklistProgress(c.messages.find((m) => m.id === 'ck107')).done === 0;
+    }
+    check('ax107 anyone can tick/untick and add items; progress + who ticked show; state persists across reload', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const now = c.Date.now();
+      c.applyChecklistEvent({ kind: 'checklist-tick', v: 2, id: 'p1', checkId: 'ck108', itemId: 'i1', done: true, byId: 'peer1', byName: 'Ram', ts: now });
+      c.applyChecklistEvent({ kind: 'checklist-add', v: 2, id: 'p2', checkId: 'ck108', itemId: 'i9', text: 'rice', byId: 'peer1', byName: 'Ram', ts: now + 1 });
+      c.addMessage({ id: 'ck108', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: now, title: 'List', checkItems: [{ id: 'i1', text: 'milk' }], checkState: {} });
+      const m = c.messages.find((x) => x.id === 'ck108');
+      const prog = c.checklistProgress(m);
+      ok = prog.done === 1 && prog.total === 2 && prog.items.some((i) => i.text === 'rice');
+    }
+    check('ax108 tick/add events arriving before their checklist are stored and applied on arrival', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const now = c.Date.now();
+      c.addMessage({ id: 'ck109', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: now, title: 'List', checkItems: [{ id: 'i1', text: 'milk' }], checkState: {} });
+      const pub = 'a'.repeat(64);
+      c.E2EE.noteMemberPub('peer1', pub);
+      c.applyChecklistEvent({ kind: 'checklist-tick', v: 2, id: 'f1', checkId: 'ck109', itemId: 'i1', done: true, byId: 'peer9', byName: 'Fake', ts: now + 1000, _actorPub: pub, _ingress: true });
+      const forged = c.checklistProgress(c.messages.find((m) => m.id === 'ck109')).done === 0;
+      c.e2eeOn = true;
+      c.applyChecklistEvent({ kind: 'checklist-tick', v: 1, id: 'f2', checkId: 'ck109', itemId: 'i1', done: true, byId: 'peer1', byName: 'Ram', ts: now + 2000, _ingress: true });
+      const plain = c.checklistProgress(c.messages.find((m) => m.id === 'ck109')).done === 0;
+      c.e2eeOn = false;
+      c.applyChecklistEvent({ kind: 'checklist-tick', v: 2, id: 'f3', checkId: 'ck109', itemId: 'i1', done: true, byId: 'peer1', byName: 'Ram', ts: now + 3000, _room: 'gc-otherroom1' });
+      const crossRoom = c.checklistProgress(c.messages.find((m) => m.id === 'ck109')).done === 0;
+      c.blocked.peer2 = { name: 'Blocked', ts: now };
+      c.applyChecklistEvent({ kind: 'checklist-tick', v: 2, id: 'f4', checkId: 'ck109', itemId: 'i1', done: true, byId: 'peer2', byName: 'Blocked', ts: now + 4000 });
+      const blocked = c.checklistProgress(c.messages.find((m) => m.id === 'ck109')).done === 0;
+      ok = forged && plain && crossRoom && blocked;
+    }
+    check('ax109 forged-actor, plaintext-in-E2EE, cross-room and blocked-sender ticks are rejected', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const items = Array.from({ length: 50 }, (_, i) => ({ id: 'i' + i, text: 'item ' + i }));
+      c.addMessage({ id: 'ck110', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: c.Date.now(), title: 'Full', checkItems: items, checkState: {} });
+      const addBlocked = c.addChecklistItem('ck110', 'one more') === false;
+      c.renderAll();
+      const b = bubble(c, 'ck110');
+      c.openChecklistModal();
+      for (let i = 0; i < 25; i++) c.$('checklistAddItemBtn').click();
+      const rows = c.$('checklistItems').querySelectorAll('input').length;
+      ok = addBlocked && !!b && b.textContent.includes('full (50 items)') && rows === 20;
+    }
+    check('ax110 checklist caps: 20 initial items in the creator, 50 total in the bubble', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.admins = [{ id: 'admin1', name: 'Admin' }];
+      c.groupSafety = c.cleanGroupSafety({ keywords: ['secretword'] });
+      const m = { id: 'ck111', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: c.Date.now(), title: 'secretword list', checkItems: [{ id: 'i1', text: 'secretword milk' }], checkState: {} };
+      c.addMessage(m); c.renderAll();
+      const b = bubble(c, 'ck111');
+      const stored = c.messages.find((x) => x.id === 'ck111');
+      ok = !!b && b.textContent.includes('Hidden by group filter') && !b.textContent.includes('secretword')
+        && c.chatPreviewText(stored, c.currentGroupId) === 'Hidden by group filter'
+        && c.notifPreview(stored, c.currentGroupId) === 'Hidden by group filter'
+        && c.searchStoredMessages(c.parseHomeSearch('secretword'), c.homeChats()).length === 0;
+    }
+    check('ax111 keyword-hidden checklist does not leak in bubble, preview, notification or search', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const now = c.Date.now();
+      c.addMessage({ id: 'ck112', type: 'checklist', v: 2, fromId: c.myId, name: c.myName, ts: now, title: 'Mine', checkItems: [{ id: 'i1', text: 'milk' }], checkState: {} });
+      c.toggleChecklistItem('ck112', 'i1');
+      c.applyDelete({ kind: 'delete', v: 1, id: 'd112', targetId: 'ck112', byId: c.myId, byName: c.myName, ts: now + 1000 });
+      const m = c.messages.find((x) => x.id === 'ck112');
+      ok = !!m && m.deleted && !c.checklistState.ck112 && !(a.ls('gc_checklists_v1') || '').includes('ck112');
+      c.addMessage({ id: 'ck112b', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: now, title: 'Theirs', checkItems: [{ id: 'i1', text: 'eggs' }], checkState: {} });
+      c.toggleChecklistItem('ck112b', 'i1');
+      c.deleteLocally('ck112b');
+      ok = ok && !c.messages.some((x) => x.id === 'ck112b') && !c.checklistState.ck112b;
+    }
+    check('ax112 delete-for-everyone and delete-for-me remove the checklist and its state', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.addMessage({ id: 'ck113', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: c.Date.now(), title: 'Shopping', checkItems: [{ id: 'i1', text: 'milk' }], checkState: {} });
+      c.toggleChecklistItem('ck113', 'i1');
+      c.addChecklistItem('ck113', 'bread');
+      const src = c.messages.find((m) => m.id === 'ck113');
+      const fwd = c.forwardMessage(src, c.currentGroupId);
+      const copies = c.messages.filter((m) => m.type === 'checklist');
+      const copy = copies[copies.length - 1];
+      const prog = copy ? c.checklistProgress(copy) : null;
+      ok = !!fwd && fwd.type === 'checklist' && fwd.checkItems.length === 2
+        && !!prog && prog.done === 1 && prog.total === 2
+        && prog.items.some((i) => i.text === 'bread');
+    }
+    check('ax113 forwarding a checklist copies current items, ticks and who ticked', ok);
+  }
+  check('ax114 checklist sync wiring: MQTT topic subscribed, Nostr channel + filter, offline flush',
+    HTML.includes("T_CHECKLIST  = TOPIC_BASE + '/checklists'")
+    && HTML.includes("publishEvent(T_CHECKLIST, 'checklist'")
+    && HTML.includes("E2EE.ingressSide(data, 'checklist', applyChecklistEvent")
+    && HTML.includes("'#c':['checklist'], limit:100")
+    && HTML.includes('flushPendingChecklistsOut()')
+    && HTML.includes('gc_checklists_v1') && HTML.includes('gc_pending_checklists_v1'));
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const p = c.parseHomeSearch('milk from:"Ram Kumar" has:photo in:"Family Group" before:2026-12-01 after:2026-11-01');
+      const greedy = c.parseHomeSearch('in:Family Group has:video');
+      const bad = c.parseHomeSearch('has:banana');
+      const badDate = c.parseHomeSearch('before:2026-02-31');
+      ok = p.plain.join() === 'milk' && p.from[0] === 'ram kumar' && p.has[0] === 'photo'
+        && p.in[0] === 'family group' && p.before.length === 1 && p.after.length === 1 && !p.invalid
+        && greedy.in[0] === 'family group' && greedy.has[0] === 'video'
+        && bad.invalid && badDate.invalid;
+    }
+    check('ax115 search parser: plain words + from/has/before/after/in, quoted names, invalid operator/date rejected', ok);
+  }
+  {
+    const now = 1793000000000;
+    const fam = 'gc-familygrp1';
+    const msgs = [
+      { id: 's1', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'buy milk today' },
+      { id: 's2', type: 'image', v: 1, fromId: 'peer2', name: 'Sita', ts: now + 1000, data: 'data:image/png;base64,AAAA', text: 'milk photo' },
+      { id: 's3', type: 'video', v: 1, fromId: 'peer1', name: 'Ram', ts: now + 2000, data: 'data:video/mp4;base64,AAAA', fileName: 'clip.mp4' },
+      { id: 's4', type: 'audio', v: 1, fromId: 'peer2', name: 'Sita', ts: now + 3000, data: 'data:audio/webm;base64,AAAA', fileName: 'voice.webm' },
+      { id: 's5', type: 'file', v: 1, fromId: 'peer1', name: 'Ram', ts: now + 4000, fileName: 'report.pdf' },
+      { id: 's6', type: 'text', v: 1, fromId: 'peer2', name: 'Sita', ts: now + 5000, text: 'see https://example.com/milk' },
+    ];
+    const a = r5App({ seedLocalStorage: { gc_groups_v1: [{ id: fam, name: 'Family Group', logo: '', joinedAt: 0 }], ['gc_msgs_v1:' + fam]: msgs } });
+    const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const ids = (q) => c.searchStoredMessages(c.parseHomeSearch(q), c.homeChats()).map((r) => r.msgId);
+      const tomorrow = r5Date(c, now + 86400000), yesterday = r5Date(c, now - 86400000);
+      ok = ids('milk').includes('s1') && ids('milk').includes('s2')
+        && ids('from:Ram').join() === 's5,s3,s1'
+        && ids('has:photo').join() === 's2'
+        && ids('has:video').join() === 's3'
+        && ids('has:voice').join() === 's4'
+        && ids('has:file').join() === 's5'
+        && ids('has:link').join() === 's6'
+        && ids('in:"Family Group" milk').includes('s1')
+        && ids('in:X milk').length === 0
+        && ids('before:' + tomorrow).length === 6
+        && ids('after:' + yesterday).length === 6
+        && ids('after:' + tomorrow).length === 0
+        && ids('milk from:Sita').join() === 's6,s2';
+    }
+    check('ax116 stored-message search: from/has/before/after/in combine with plain words, newest first', ok);
+  }
+  {
+    const now = 1793000000000;
+    const fam = 'gc-familygrp1';
+    const msgs = [
+      { id: 'x1', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'findme visible' },
+      { id: 'x2', type: 'text', v: 1, fromId: 'blocked1', name: 'Blocked', ts: now + 1, text: 'findme blocked' },
+      { id: 'x3', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now + 2, text: 'findme deleted', deleted: true },
+      { id: 'x4', type: 'image', v: 1, fromId: 'peer1', name: 'Ram', ts: now + 3, text: 'findme once', viewOnce: true, data: 'data:image/png;base64,AAAA' },
+      { id: 'x5', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now + 4, text: 'findme secretword' },
+    ];
+    const a = r5App({ seedLocalStorage: {
+      gc_groups_v1: [{ id: fam, name: 'Family Group', logo: '', joinedAt: 0 }],
+      ['gc_msgs_v1:' + fam]: msgs,
+      ['gc_meta_v1:' + fam]: { name: 'Family Group', logo: '', ts: now, safety: { keywords: ['secretword'] } },
+      gc_blocked_v1: { blocked1: { name: 'Blocked', ts: now } },
+    } });
+    const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      const ids = c.searchStoredMessages(c.parseHomeSearch('findme'), c.homeChats()).map((r) => r.msgId);
+      ok = ids.join() === 'x1';
+    }
+    check('ax117 search excludes blocked senders, deleted, view-once and hidden-by-filter messages', ok);
+  }
+  {
+    const now = 1793000000000;
+    const fam = 'gc-familygrp1';
+    const a = r5App({ seedLocalStorage: {
+      gc_groups_v1: [{ id: fam, name: 'Family Group', logo: '', joinedAt: 0 }],
+      ['gc_msgs_v1:' + fam]: [{ id: 'fm1', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'buy milk today' }],
+    } });
+    const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.$('homeSearchInput').value = 'milk';
+      c.renderHomeList();
+      const html = c.$('homeList').innerHTML;
+      const row = c.$('homeList').querySelector('.search-msg-row');
+      ok = html.includes('Messages') && html.includes('Family Group') && html.includes('Ram: buy milk')
+        && !!row && row.getAttribute('data-msg') === 'fm1'
+        && c.$('homeSearchHint').textContent.includes('has:photo');
+      if (row) c.$('homeList').dispatch('click', { target: row });
+      ok = ok && c.currentGroupId === fam && c.currentView === 'chat'
+        && c.messages.some((m) => m.id === 'fm1');
+    }
+    check('ax118 home search shows Messages results with chat name + date; tap opens the chat at the message', ok);
+  }
+  {
+    const a = r5App(); const c = a.ctx;
+    let ok = hasR5(c);
+    if (ok) {
+      c.setLanguage('hi');
+      c.addMessage({ id: 'ck119', type: 'checklist', v: 2, fromId: 'peer1', name: 'Ram', ts: c.Date.now(), title: 'Shopping', checkItems: [{ id: 'i1', text: 'milk' }], checkState: {} });
+      c.toggleChecklistItem('ck119', 'i1');
+      c.renderAll();
+      const b = bubble(c, 'ck119');
+      ok = !!b && b.textContent.includes('Shopping') && b.textContent.includes('milk')
+        && b.textContent.includes('हो गए') && b.textContent.includes('ने किया')
+        && c.$('homeSearchHint').textContent.includes('ऐसे खोजें');
+    }
+    check('ax119 Hindi checklist bubble and search hint; checklist content itself untranslated', ok);
+  }
+  check('ax120 round 3c surfaces present: language picker, checklist attach/modal, search hint, checklist bubble styles',
+    HTML.includes('id="languageSelect"') && HTML.includes('id="attachChecklistBtn"')
+    && HTML.includes('id="checklistModalBg"') && HTML.includes('id="homeSearchHint"')
+    && HTML.includes('.check-card{') && HTML.includes('data-check-toggle')
+    && HTML.includes('search-msg-row'));
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
   process.exit(fail ? 1 : 0);

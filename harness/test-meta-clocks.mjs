@@ -299,7 +299,7 @@ async function main() {
     const sm = savedMetaOf(ctx, grp);
     check('dt2c a non-admin timer change is ignored by the merge once the room has admins',
       !!sm && sm.disappear === WEEK && sm.disappearTs === 1000);
-    ctx.mergeSavedMeta(grp, { disappear: 0, disappearTs: 2000, disappearBy: 'admin-dev-1', ts: 2000 });
+    ctx.mergeSavedMeta(grp, { disappear: 0, disappearTs: 2000, disappearBy: 'admin-dev-1', ts: 2000, _actorEv: { pubkey: '00'.repeat(32), sig: '00'.repeat(64), content: JSON.stringify({ type: 'meta-actor', room: grp, deviceId: 'admin-dev-1', disappearTs: 2000 }) } });
     const sm2 = savedMetaOf(ctx, grp);
     check('dt2d an admin timer change merges fine',
       !!sm2 && sm2.disappear === 0 && sm2.disappearTs === 2000);
@@ -409,15 +409,14 @@ async function main() {
   {
     const app = loadApp();
     const ctx = app.ctx;
-    /* P-4: my "Become an admin" claim loses the race to a rival meta
-       (no adminsBy — an older client) with a newer clock: I am told. */
+    /* Hardening: once I hold the first seat, a rival meta with no
+       adminsBy/proof (the old omission bypass) cannot take it. */
     ctx.claimAdmin();
     check('m37a claiming the first seat works',
       ctx.admins.some((a) => a.id === ctx.myId));
     ctx.applyMeta({ name: 'X', admins: [{ id: 'rival1', name: 'Rival' }], adminsTs: ctx.Date.now() + 1000, ts: ctx.Date.now() + 1000 });
-    check('m38 losing the admin race to a newer meta toasts the loser',
-      !ctx.admins.some((a) => a.id === ctx.myId) &&
-      ctx.$('toast').textContent.includes('Someone else became an admin first'));
+    check('m38 a rival meta omitting adminsBy cannot steal the admin seat',
+      ctx.admins.some((a) => a.id === ctx.myId) && !ctx.admins.some((a) => a.id === 'rival1'));
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

@@ -3,7 +3,24 @@
 // (anonymous voting + end time, which was already built), chat
 // export/backup.
 // Run: node test-features-f3.mjs   (exit 0 = all checks pass)
-import { loadApp } from './harness.mjs';
+import { loadApp as loadAppRaw } from './harness.mjs';
+/* Phase 1: no default group — open a real group (Alpha); map old
+   un-suffixed room seed keys to its suffixed keys. */
+function loadApp(opts = {}) {
+  const seed = { ...(opts.seedLocalStorage || {}) };
+  for (const base of ['gc_msgs_v1','gc_meta_v1','gc_draft_v1','gc_scroll_v1','gc_reactions_v1','gc_pins_v1','gc_starred_v1']) {
+    if (base in seed && !(base + ':gc-aaaaaaaaaa' in seed)) seed[base + ':gc-aaaaaaaaaa'] = seed[base];
+    delete seed[base];
+  }
+  if (!seed.gc_groups_v1) seed.gc_groups_v1 = JSON.stringify([{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 1 }]);
+  const { noOpenRoom, ...rawOpts } = opts; const app = loadAppRaw({ ...rawOpts, seedLocalStorage: seed });
+  if (!opts.locationHash && !opts.noOpenRoom) {
+    app.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha');
+    app.ctx.switchGroup('gc-aaaaaaaaaa');
+    if (opts.withHistory) app.ctx.showChatView();
+  }
+  return app;
+}
 import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0; const failures = [];
@@ -99,6 +116,7 @@ function makeIdlApp(opts = {}) {
   const seeds = { ...(opts.seedLS || {}) };
   if (opts.seedLS === undefined && opts.seedIDB === undefined && !seeds.gc_display_name) seeds.gc_display_name = 'IdlUser';
   const app = loadApp({
+    noOpenRoom: true, /* identity checks: no room switch side effects */
     withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true,
     withIndexedDB: true,
     seedLocalStorage: seeds,
@@ -154,7 +172,7 @@ async function main() {
     if (typeof t.ctx.setRoomMuted === 'function') t.ctx.setRoomMuted(room, true);
     const app2 = loadApp({ seedLocalStorage: { gc_muted_v1: t.app.ls('gc_muted_v1') } });
     check('f3a a muted room is still muted after a reload', typeof app2.ctx.isRoomMuted === 'function' && app2.ctx.isRoomMuted(room) === true);
-    check('f3a another room is not muted by muting this one', typeof app2.ctx.isRoomMuted === 'function' && app2.ctx.isRoomMuted('gc-aaaaaaaaaa') === false);
+    check('f3a another room is not muted by muting this one', typeof app2.ctx.isRoomMuted === 'function' && app2.ctx.isRoomMuted('gc-bbbbbbbbbb') === false);
   }
 
   // ------------------------------------------------ f3b mute suppresses local notifications
@@ -212,11 +230,11 @@ async function main() {
   {
     const t = makeApp();
     const roomA = t.ctx.currentGroupId;
-    const roomB = 'gc-aaaaaaaaaa';
+    const roomB = 'gc-bbbbbbbbbb'; /* phase 1: room A is Alpha */
     t.ctx.$('msgInput').value = 'draft A';
     if (typeof t.ctx.saveComposerDraft === 'function') t.ctx.saveComposerDraft();
     check('f3d draft A is stored under room A only',
-      t.ctx.localStorage.getItem('gc_draft_v1') === 'draft A' &&
+      t.ctx.localStorage.getItem('gc_draft_v1:' + roomA) === 'draft A' &&
       t.ctx.localStorage.getItem('gc_draft_v1:' + roomB) === null);
     t.ctx.switchGroup(roomB);
     check('f3d entering room B restores an empty composer (its own draft)', t.ctx.$('msgInput').value === '');
@@ -269,7 +287,7 @@ async function main() {
     // Persistence across a restart.
     if (typeof t.ctx.setGroupDescription === 'function') t.ctx.setGroupDescription('Persistent rules');
     t.ctx.saveMetaLocal();
-    const app2 = loadApp({ seedLocalStorage: { gc_meta_v1: t.app.ls('gc_meta_v1') } });
+    const app2 = loadApp({ seedLocalStorage: { gc_meta_v1: t.app.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
     check('f3e the description + clock restore at boot from the saved meta',
       app2.ctx.groupDescription && app2.ctx.groupDescription.text === 'Persistent rules' && app2.ctx.lastDescTs <= t.ctx.lastDescTs);
     // Background merge for a room that is not open.
@@ -500,11 +518,11 @@ async function main() {
       !html.includes('Only the group name, logo, disappearing-messages timer'));
     check('dcl1d About is exactly the three short lines (build v9, free stack, 5,000 cap)',
       html.includes("var APP_BUILD='v9'") &&
-      html.includes('<p class="small">Free group chat on the web: no account needed, no ads.</p>') &&
+      html.includes('<p class="small">Free group chats and direct messages on the web: no account needed, no ads.</p>') /* phase 1 copy */ &&
       html.includes('<p class="small">Groups hold up to 5,000 members.</p>') &&
       !html.includes('Free, no account, no ads: messages travel over public Nostr relays'));
     check('dcl1e Add people shows the single short line, not the three paragraphs',
-      html.includes('Only people this device has already seen. Anyone with the invite link can join directly.') &&
+      html.includes('Admins can add people by ID. Anyone can share the invite link.') &&
       !html.includes('Tick the people to invite') &&
       !html.includes('You can only invite people this device has already seen') &&
       html.includes('No one seen yet — share the invite link instead.'));
@@ -535,6 +553,7 @@ async function main() {
     check('dcl1d (live) the Privacy "on" state maps to exactly the one E2EE line',
       readFileSync(new URL('../index.html', import.meta.url), 'utf8')
         .includes("encState==='on' ? 'Messages are end-to-end encrypted.'"));
+    t.ctx.admins = [{ id: t.ctx.myId, name: t.ctx.myName }]; /* phase 2: picker is admin-only */
     t.ctx.renderAddPeople();
     check('dcl1e (live) Add people renders no invite essay and keeps the empty-state line',
       !t.ctx.$('addPeopleSection').innerHTML.includes('Tick the people') &&
@@ -550,9 +569,9 @@ async function main() {
   // ---------------------------------------------------------- Stream 4: share preview (Help is gone — see dcl1a)
   {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-    check('s4k the share preview stays image + name + link only (og/twitter descriptions empty)',
-      /<meta property="og:description" content="">/.test(html) &&
-      /<meta name="twitter:description" content="">/.test(html));
+    check('s4k the share preview is image + name + link with the plain one-liner description (phase 1)',
+      /<meta property="og:description" content="Group chats and direct messages\. No account, no phone number\./.test(html) &&
+      /<meta name="twitter:description" content="Group chats and direct messages\. No account, no phone number\./.test(html));
     check('f3k the header menu has an Invite people item wired to openInvite',
       html.indexOf('id="hdrMenuInvite"') >= 0 &&
       html.indexOf("hdrMenuInvite').addEventListener('click'") >= 0 &&

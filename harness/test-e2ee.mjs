@@ -16,7 +16,11 @@ import { webcrypto } from 'node:crypto';
 
 initSync({ module: readFileSync(new URL('../signal_wasm_bg.wasm', import.meta.url)) });
 
-const TOPIC = 'max-global-chat-v1';
+/* No default group (phase 1): boot lands on Home with no room
+   bound, so members explicitly join/open this real shared group —
+   the room every check below was written against when it was the
+   boot default. Assertions are unchanged. */
+const TOPIC = 'gc-testroom01';
 let pass = 0, fail = 0; const failures = [];
 function check(name, cond, extra = '') {
   if (cond) { pass++; console.log('PASS: ' + name); }
@@ -61,6 +65,7 @@ function makeMember(opts = {}) {
   ctx.publish = (topic, obj) => { out.push({ via: 'mqtt', topic, obj }); return true; };
   ctx.nostrPublish = (chan, obj) => { out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
   ctx.nostrPublishEventToRelays = (ev, relays) => { out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+  ctx.switchGroup(TOPIC);   /* join/open the shared group (no boot default any more) */
   return { app, ctx, out, sk, pub: getPublicKey(sk) };
 }
 async function bootMember(m) {
@@ -297,6 +302,7 @@ rctx.nostrSk = alice.sk;   // same Nostr key => same Signal identity
 rctx.publish = (topic, obj) => true;
 rctx.nostrPublish = (chan, obj) => Promise.resolve(true);
 rctx.nostrPublishEventToRelays = (ev, relays) => Promise.resolve([true]);
+rctx.switchGroup(TOPIC);   /* the reload re-opens the shared group (boot itself lands on Home) */
 rctx.e2eeOn = true;
 const okReload = await rctx.E2EE.boot();
 await aliceReload.flush();
@@ -531,7 +537,7 @@ const omarStub = nina.ctx.messages.find((m) => m.id === 'm_omar1');
 check('e19a the stub keeps the ciphertext and the sender after the 60s window',
   !!omarStub && omarStub._undecryptable === true && typeof omarStub.skm === 'string' && omarStub.skm.length > 10 &&
   omarStub._e2eeFrom === omar.pub);
-const savedHist = JSON.parse(nina.app.ls('gc_msgs_v1') || '[]');
+const savedHist = JSON.parse(nina.app.ls('gc_msgs_v1:' + TOPIC) || '[]');
 const savedStub = savedHist.find((m) => m && m.id === 'm_omar1');
 check('e19b the stub (with its ciphertext) is persisted in local history',
   !!savedStub && savedStub._undecryptable === true && typeof savedStub.skm === 'string' && savedStub.skm.length > 10);
@@ -836,6 +842,7 @@ function makeSeededMember(seeds, opts = {}) {
   ctx.publish = (topic, obj) => { out.push({ via: 'mqtt', topic, obj }); return true; };
   ctx.nostrPublish = (chan, obj) => { out.push({ via: 'nostr', chan, obj }); return Promise.resolve(true); };
   ctx.nostrPublishEventToRelays = (ev, relays) => { out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+  ctx.switchGroup(TOPIC);   /* re-open the shared group after the simulated reload */
   return { app, ctx, out };
 }
 const yaraSeeds = {
@@ -1071,6 +1078,36 @@ check('e24k old global distributions migrate to the legacy archive; new sends us
   leg.ctx.E2EE._debug.legacyArchive().some((e) => e.dist === '66666666-7777-4888-8999-000000000000') &&
   leg.ctx.E2EE._debug.distId() !== '11111111-2222-4333-8444-555555555555');
 
+
+// --- 25. No default group: bundle publishing from Home -------------
+// Boot lands on Home with no room bound. The bundle must go to
+// every joined background room — never to room '' (a g='' bundle on
+// the relays) — and with no joined rooms it must not publish at
+// all. The e2ee flag flip likewise must not fire on Home.
+const home1 = makeMember();
+await bootMember(home1);
+takeOut(home1, TOPIC + '/keybundle');
+home1.ctx.unbindRoom();   /* back on Home; TOPIC is now a background room */
+home1.out.length = 0;
+home1.app.tick(11000); await home1.app.flush();   /* past the 10s flip timer */
+check('e25a the e2ee flip does not fire on Home (no room bound)', home1.ctx.e2eeOn === false);
+home1.ctx.E2EE.onTransportReady();
+await home1.app.flush();
+check('e25b on Home, the bundle is published to the joined background room',
+  home1.out.some((it) => it.topic === TOPIC + '/keybundle'));
+check('e25c on Home, no bundle is published for room \'\' (no /keybundle topic, no g=\'\' event)',
+  !home1.out.some((it) => it.topic === '/keybundle') &&
+  !home1.out.some((it) => it.ev && (it.ev.tags || []).some((t) => t[0] === 'g' && t[1] === '')));
+const home2 = makeMember();
+await bootMember(home2);
+home2.ctx.groups = [];   /* joined nothing */
+home2.ctx.unbindRoom();
+home2.out.length = 0;
+home2.ctx.E2EE.onTransportReady();
+await home2.app.flush();
+check('e25d on Home with no joined rooms, no bundle is published anywhere',
+  !home2.out.some((it) => (it.topic && it.topic.endsWith('/keybundle')) ||
+    (it.ev && (it.ev.tags || []).some((t) => t[0] === 'c' && t[1] === 'keybundle'))));
 
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

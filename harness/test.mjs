@@ -1000,6 +1000,11 @@ async function main() {
     &&HTML.includes('id="remindModalBg"')&&HTML.includes('id="msgMenuRemind"')
     &&/\.catchup-card\{[^}]*var\(--surface-2\)/.test(HTML)
     &&/\.home-filter\.active\{/.test(HTML));
+  check('ax41 Archived entry opens the archived list (home click handles kind=archived; switchRoom rejects its empty id) + empty note above list + Remind me near menu top + toast clears scheduled bar',
+    /if\(kind==='archived'\)\{\s*\/\* The Archived entry/.test(HTML)
+    && HTML.indexOf('id="homeEmptyNote"') < HTML.indexOf('id="homeList"')
+    && HTML.indexOf('id="msgMenuRemind"') < HTML.indexOf('id="msgMenuReact"')
+    && /sb\.style\.display!=='none'\) \? '150px'/.test(HTML));
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

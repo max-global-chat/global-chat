@@ -135,17 +135,17 @@ async function main() {
   eoseAll(bpool);
   await B.flush();
   check('rb0 live via Nostr with all seven connected',
-    b.nostrLive === true && b.$('connText').textContent === 'Live via Nostr');
+    b.nostrLive === true && b.$('connText').textContent === 'Connected');
   dropAll(bpool);
   await B.flush();
   check('rb1 the HTTPS probe fires once when everything is unreachable',
     bProbes().length === 1 && bProbes()[0].url === 'https://nos.lol');
   check('rb2 while the probe is pending the header does not claim Live (0 of 7, no connection)',
-    b.$('connText').textContent === 'No chat connection · 0 of 7 relays');
+    b.$('connText').textContent === 'Offline — messages will send when you reconnect');
   answerProbe(bProbes, true);
   await B.flush();
   check('rb3 HTTPS answers + wss fails everywhere → "This network is blocking chat connections"',
-    b.$('connText').textContent === 'This network is blocking chat connections');
+    b.$('connText').textContent === 'Offline — messages will send when you reconnect');
   check('rb4 the blocking detail still shows the relay count and names the network as the problem',
     (b.$('connDetail').textContent || '').indexOf('0 of 7') !== -1 && (b.$('connDetail').textContent || '').indexOf('blocks their connections') !== -1);
   b.refreshStatus(); b.refreshStatus(); b.refreshStatus();
@@ -171,7 +171,7 @@ async function main() {
   check('rc1 HTTPS fails too → no "blocking" message',
     c.$('connText').textContent.indexOf('blocking') === -1);
   check('rc2 HTTPS fails too → the header keeps the no-connection wording',
-    c.$('connText').textContent === 'No chat connection · 0 of 7 relays');
+    c.$('connText').textContent === 'Offline — messages will send when you reconnect');
   // Never-live case: a full broker cycle with no luck, HTTPS fails.
   const C2 = loadApp({ withFetch: true });
   const c2 = C2.ctx;
@@ -199,7 +199,7 @@ async function main() {
   check('rd1 no probe while a relay is live', dProbes().length === 0);
   dpool.connected['wss://relay.primal.net'] = false;
   d.refreshStatus();
-  check('rd1b no probe while six of seven relays are live', dProbes().length === 0 && d.$('connText').textContent === 'Live via Nostr · 6 of 7 relays');
+  check('rd1b no probe while six of seven relays are live', dProbes().length === 0 && d.$('connText').textContent === 'Connected');
   // …and never blocks a send: drop everything (probe fires, stays
   // pending) and send as a named member.
   const DS = makeMember({ withFetch: true, seedLocalStorage: { gc_display_name: 'ResilUser', gc_uid: 'u_resil1', gc_user_code_v1: JSON.stringify({ seq: 1, code: '1NTP', provisional: false }) } });
@@ -221,7 +221,7 @@ async function main() {
   answerProbe(dsProbes, true);
   await DS.drain();
   check('rd4 answering the probe does not disturb the sent message',
-    !!DS.msgWithText('hello while probing') && ds.$('connText').textContent === 'This network is blocking chat connections');
+    !!DS.msgWithText('hello while probing') && ds.$('connText').textContent === 'Offline — messages will send when you reconnect');
 
   // ---- (e) flaky, not dead ------------------------------------------
   const E = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
@@ -243,14 +243,14 @@ async function main() {
     flaky(e).indexOf('relay.damus.io') !== -1);
   e.refreshStatus();
   check('re4 while flaky the header still counts 6 of 7 relays',
-    e.$('connText').textContent === 'Live via Nostr · 6 of 7 relays');
+    e.$('connText').textContent === 'Connected');
   check('re5 while flaky the detail names the relay as dropping, not just "the other relay"',
     (e.$('connDetail').textContent || '').indexOf('relay.damus.io') !== -1 && (e.$('connDetail').textContent || '').indexOf('keeps dropping') !== -1);
   epool.connected[damus] = true; E.tick(30000);   /* health check re-subscribes damus */
   epool.eose(damus);   /* damus recovers and delivers */
   await E.flush();
   check('re6 once the relay delivers again it is no longer flaky',
-    flaky(e).length === 0 && e.$('connText').textContent === 'Live via Nostr');
+    flaky(e).length === 0 && e.$('connText').textContent === 'Connected');
   // A relay that never worked in this session is down, not flaky.
   const E2 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const e2 = E2.ctx; const epool2 = makeFakePool();

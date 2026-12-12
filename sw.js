@@ -126,7 +126,54 @@ var pushRooms = null;        /* null = no list known yet in this worker lifetime
 var pushRoomsReady = false;  /* the persisted list has been read at least once */
 var pushRoomsLoadPromise = null;
 var pushMyPub = '';          /* my Nostr pubkey (64 hex), posted by the page with the room list — see isMyDmRoom */
-var pushMutedRooms = [];     /* Stream 3: room ids muted on this device — pushes for them are dropped, never shown */
+var pushMutedRooms = [];     /* Stream 3: room ids muted on this device — pushes for them are dropped, unless a keyword alert breaks through */
+var pushAlerts = {words:[],quietEnabled:false,quietStart:'22:00',quietEnd:'07:00',quietExceptions:true,name:'',blockedIds:[],blockedNames:[]};
+function cleanPushAlerts(v){
+  var out={words:[],quietEnabled:false,quietStart:'22:00',quietEnd:'07:00',quietExceptions:true,name:'',blockedIds:[],blockedNames:[]};
+  if(!v || typeof v!=='object' || Array.isArray(v)) return out;
+  if(Array.isArray(v.words)){
+    var seen={};
+    for(var i=0;i<v.words.length && out.words.length<10;i++){
+      var w=String(v.words[i]==null?'':v.words[i]).trim().replace(/\s+/g,' ').slice(0,40);
+      if(w.length<2 || seen[w.toLowerCase()]) continue;
+      seen[w.toLowerCase()]=true; out.words.push(w);
+    }
+  }
+  out.quietEnabled=v.quietEnabled===true;
+  if(/^([01]\d|2[0-3]):[0-5]\d$/.test(v.quietStart||'')) out.quietStart=v.quietStart;
+  if(/^([01]\d|2[0-3]):[0-5]\d$/.test(v.quietEnd||'')) out.quietEnd=v.quietEnd;
+  out.quietExceptions=v.quietExceptions!==false;
+  out.name=String(v.name||'').slice(0,30);
+  if(Array.isArray(v.blockedIds)) out.blockedIds=v.blockedIds.filter(function(x){return typeof x==='string'&&x;}).slice(0,200).map(function(x){return x.slice(0,128);});
+  if(Array.isArray(v.blockedNames)) out.blockedNames=v.blockedNames.filter(function(x){return typeof x==='string'&&x;}).slice(0,200).map(function(x){return x.slice(0,60);});
+  return out;
+}
+function pushAlertWord(preview){
+  if(!preview || preview==='Hidden by group filter') return '';
+  for(var i=0;i<pushAlerts.words.length;i++){
+    var w=String(pushAlerts.words[i]).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    if(w && new RegExp('(^|[^A-Za-z0-9_])'+w+'(?=$|[^A-Za-z0-9_])','i').test(preview)) return pushAlerts.words[i];
+  }
+  return '';
+}
+function pushMention(preview){
+  if(!preview || preview.indexOf('@')<0) return false;
+  var names=[]; if(pushAlerts.name) names.push(pushAlerts.name); names.push('all');
+  for(var i=0;i<names.length;i++){
+    var n=String(names[i]).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    if(new RegExp('(^|[^\\w@])@'+n+'(?![\\w-])','i').test(preview)) return true;
+  }
+  return false;
+}
+function pushQuietActive(now){
+  if(!pushAlerts.quietEnabled) return false;
+  var d=now instanceof Date ? now : new Date();
+  var mins=d.getHours()*60+d.getMinutes();
+  function q(t){ var p=String(t||'').split(':'); return (Number(p[0])||0)*60+(Number(p[1])||0); }
+  var start=q(pushAlerts.quietStart), end=q(pushAlerts.quietEnd);
+  if(start===end) return false;
+  return start<end ? (mins>=start&&mins<end) : (mins>=start||mins<end);
+}
 function pushMyPubTrunc(){
   return (typeof pushMyPub === 'string' && /^[0-9a-f]{64}$/.test(pushMyPub)) ? pushMyPub.slice(0, 24) : '';
 }
@@ -146,7 +193,7 @@ function pushRoomsSave(list){
   try{
     if(typeof caches==='undefined' || typeof Response==='undefined') return;
     var body=null;
-    try{ body=JSON.stringify({rooms:list, pub:pushMyPub, muted:pushMutedRooms, ts:Date.now()}); }catch(e){ return; }
+    try{ body=JSON.stringify({rooms:list, pub:pushMyPub, muted:pushMutedRooms, alerts:pushAlerts, ts:Date.now()}); }catch(e){ return; }
     caches.open(PUSH_ROOMS_CACHE).then(function(c){
       try{ return c.put('/__gc_rooms__', new Response(body)); }catch(e){}
     }).catch(function(){});
@@ -180,6 +227,7 @@ function pushRoomsLoad(){
            no muted field, and that simply means nothing muted
            until the page posts again. */
         if(Array.isArray(o.muted)) pushMutedRooms=o.muted.filter(function(r){ return typeof r==='string' && r; });
+        if(o.alerts) pushAlerts=cleanPushAlerts(o.alerts);
         return pushRooms;
       }
       return null;
@@ -210,6 +258,7 @@ function setSwBadge(n){
 }
 var PUSH_GROUP = 'max-global-chat-v1';   /* legacy default room: accepted when no room list is known yet */
 var pushCount = 0;
+var pushGenericCount = 0;
 self.addEventListener('push', function (e) {
   var data = null;
   try { if (e.data) data = e.data.json(); } catch (err) { data = null; }
@@ -218,10 +267,6 @@ self.addEventListener('push', function (e) {
      cache first), so the whole decision — gate, then visible-client
      check, then notification — is one promise chain. */
   var show = pushRoomsEnsure().then(function (rooms) {
-    /* Stream 3: a muted room never notifies — the push is dropped
-       before the badge counts it, so a muted chat stays silent
-       even when the app is closed. */
-    if (pushMutedRooms.indexOf(data.g) >= 0) return;
     /* Room-list gate, with the first-contact DM exception (see
        isMyDmRoom): a DM addressed to me is accepted even before
        the DM is in the list. The legacy fallback is untouched — a
@@ -229,6 +274,18 @@ self.addEventListener('push', function (e) {
        default room. */
     if (rooms && rooms.length) { if (rooms.indexOf(data.g) < 0 && !isMyDmRoom(data.g)) return; }
     else if (data.g !== PUSH_GROUP) return;
+    /* Smart alerts: judge the push preview on this device. A keyword
+       alert breaks a mute; quiet hours silence everything except
+       keyword alerts and mentions (unless that exception is off).
+       The preview is truncated and an encrypted server preview may
+       carry no text, so a word beyond the preview cannot match
+       closed-app — the in-app rules always see the full message. */
+    if (typeof data.fromId === 'string' && data.fromId && pushAlerts.blockedIds.indexOf(data.fromId) >= 0) return;
+    var keyword = pushAlertWord(data.preview);
+    var mention = pushMention(data.preview);
+    if (pushAlerts.blockedNames.indexOf(data.from) >= 0) { keyword = ''; mention = false; }
+    if (pushMutedRooms.indexOf(data.g) >= 0 && !keyword) return;
+    if (pushQuietActive() && !(pushAlerts.quietExceptions && (keyword || mention))) return;
     /* If the user is looking at the chat in an open tab, the page
        shows the message itself — the worker must not also pop a
        notification (and must not double-count the badge). If every
@@ -246,8 +303,15 @@ self.addEventListener('push', function (e) {
       pushCount++;
       setSwBadge(pushCount);
       var title = (typeof data.t === 'string' && data.t) ? data.t : 'X Group';
-      var body = pushCount > 1
-        ? (pushCount + ' new messages · ' + data.from + ': ' + data.preview)
+      if (keyword) {
+        return self.registration.showNotification(title, {
+          body: 'Keyword alert: ' + data.from + ': ' + data.preview, tag: 'gc-keyword-alert',
+          icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png'
+        });
+      }
+      pushGenericCount++;
+      var body = pushGenericCount > 1
+        ? (pushGenericCount + ' new messages · ' + data.from + ': ' + data.preview)
         : (data.from + ': ' + data.preview);
       return self.registration.showNotification(title, {
         body: body, tag: 'gc-group',
@@ -264,7 +328,7 @@ self.addEventListener('push', function (e) {
    also posts its room list here (see above): validated, capped at
    200 rooms, de-duplicated, kept in memory and persisted. */
 self.addEventListener('message', function (e) {
-  if (e && e.data && e.data.type === 'gc-badge-reset'){ pushCount = 0; setSwBadge(0); }
+  if (e && e.data && e.data.type === 'gc-badge-reset'){ pushCount = 0; pushGenericCount = 0; setSwBadge(0); }
   else if (e && e.data && e.data.type === 'gc-rooms' && Array.isArray(e.data.rooms)){
     var list=[];
     for (var i = 0; i < e.data.rooms.length && list.length < 200; i++){
@@ -280,6 +344,7 @@ self.addEventListener('message', function (e) {
        message without it (an older page) keeps the stored list —
        a mute is never cleared by a post that does not mention it. */
     if (Array.isArray(e.data.muted)) pushMutedRooms = e.data.muted.filter(function (r) { return typeof r === 'string' && r; });
+    if (e.data.alerts) pushAlerts = cleanPushAlerts(e.data.alerts);
     pushRooms = list; pushRoomsReady = true;
     pushRoomsSave(list);
   }
@@ -290,7 +355,7 @@ self.addEventListener('message', function (e) {
    Layer 2 (push) notifications, since both use the same tag. */
 self.addEventListener('notificationclick', function (e) {
   if (e.notification && e.notification.close) e.notification.close();
-  pushCount = 0;
+  pushCount = 0; pushGenericCount = 0;
   setSwBadge(0);   /* opening the chat from a notification clears the icon badge too */
   var open = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
     for (var i = 0; i < list.length; i++) {

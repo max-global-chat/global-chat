@@ -681,7 +681,7 @@ async function main() {
   check('t2f tapping a profile picture opens it full-screen, and Settings has a Permissions section that asks the browser for notifications and location', /id="dpViewer"/.test(HTML) && /openDpViewer/.test(HTML) && !/id="permNotifBtn"/.test(HTML) && /id="permLocBtn"/.test(HTML) && /renderPermSection/.test(HTML) && /settings-sec/.test(HTML.slice(HTML.indexOf('Permissions — ask the browser'))) && HTML.indexOf('id="permLocBtn"') > HTML.indexOf('id="settingsNotifBtn"'));
   check('t2i the Permissions section lives in Settings (rendered by renderSettings), not in Group info', /function renderSettings\(\)\{[\s\S]{0,2000}renderPermSection\(\)/.test(HTML) && !/renderNotifSection\(\);[\s\S]{0,120}renderPermSection\(\)/.test(HTML));
   check('t2j every group has its own distinct invite link: inviteLinkFor always appends #g=<room id>, even for the default group X (no bare-homepage special case), and the link carries only the room id — never the sharer identity', (function(){ var m=HTML.match(/function inviteLinkFor\(id\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /if\(!id\) return base;/.test(b) && /return base \+ '#g=' \+ encodeURIComponent\(id\);/.test(b) && !/id===DEFAULT_GROUP_ID/.test(b) && !/myId|UserCode/.test(b) && /isDM\(id\)/.test(b); })());
-  check('t2k Settings > Invite friends shares the current group\'s invite, not always X: mainGroupInvite reads currentGroupId (falling back to the default group) and its link is inviteLinkFor(that id)', (function(){ var m=HTML.match(/function mainGroupInvite\(\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /currentGroupId/.test(b) && /inviteLinkFor\(id\)/.test(b) && !/inviteLinkFor\(DEFAULT_GROUP_ID\)/.test(b); })());
+  check('t2k Settings > Invite friends shares the last-opened group\'s invite, not always X (even from Home): mainGroupInvite reads currentGroupId with no settingsFromHome forcing, falling back to the default group only for DM/none, link is inviteLinkFor(that id)', (function(){ var m=HTML.match(/function mainGroupInvite\(\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /currentGroupId/.test(b) && /inviteLinkFor\(id\)/.test(b) && !/settingsFromHome/.test(b) && !/inviteLinkFor\(DEFAULT_GROUP_ID\)/.test(b); })());
   check('t2l per-group share preview: inviteLinkFor returns the preview page (go.php) for a non-default group when a server is configured and keeps the plain app link for X and as fallback; the preview helpers exist and publishMeta publishes the group name/logo to the server', /function previewLinkFor\(id\)\{/.test(HTML) && /function serverSiteRoot\(\)\{/.test(HTML) && /function serverPublishGroupMeta\(\)\{/.test(HTML) && /previewLinkFor\(id\)/.test(HTML) && /serverPublishGroupMeta\(\)/.test(HTML) && /\/go\.php\?g=/.test(HTML));
   check('t2g a new member gets the full history: past sender keys are archived and shared on join, and the server history is backfilled on open', /distArchive/.test(HTML) && /function archiveDist/.test(HTML) && /findArchivedDist/.test(HTML) && /function serverBackfill/.test(HTML) && /serverBackfill\(id\)/.test(HTML));
   check('t2h the share preview points at the live domain (og:url + og:image + twitter:image are global-chat.is-a.dev, not the not-yet-live x-group.is-a.dev)', /og:url" content="https:\/\/global-chat\.is-a\.dev\//.test(HTML) && /og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML) && /twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML));
@@ -742,6 +742,55 @@ async function main() {
   check('ax18 live-test: header tap edits, remove-logo disabled state, disappearing one line', HTML.includes("openMeta('edit')")&&HTML.includes('rb.disabled')&&HTML.includes('Messages are kept for 30 days, then disappear.'));
   check('ax19 preview links stay plain app links until the preview server is confirmed live (readiness probe gates previewLinkFor; old API "unknown endpoint" keeps them off)', (function(){ var m=HTML.match(/function previewLinkFor\(id\)\{[\s\S]*?\n\}/); if(!m) return false; return /previewServerReady/.test(m[0]) && /function probePreviewServer\(\)\{/.test(HTML) && /unknown endpoint/.test(HTML) && /var previewServerReady=false/.test(HTML); })());
   check('ax20 boot safety: every element id referenced in JS exists in markup or is created in JS (a removed Settings button with a leftover unguarded listener killed boot live on 12 Dec — stub DOM masked it)', (function(){ var markup=HTML.replace(/<script[\s\S]*?<\/script>/g,''); var defined={}; var dm; var dre=/id="([^"]+)"/g; while((dm=dre.exec(markup))!==null) defined[dm[1]]=1; var scripts=''; var sm; var sre=/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g; while((sm=sre.exec(HTML))!==null) scripts+=sm[1]; var created={}; var cm; var cre=/id=\\?"([A-Za-z0-9_-]+)\\?"/g; while((cm=cre.exec(scripts))!==null) created[cm[1]]=1; var cre2=/\.id\s*=\s*'([A-Za-z0-9_-]+)'/g; while((cm=cre2.exec(scripts))!==null) created[cm[1]]=1; var refs={}; var rm; var rre=/\$\('([A-Za-z0-9_-]+)'\)/g; while((rm=rre.exec(scripts))!==null) refs[rm[1]]=1; var rre2=/getElementById\('([A-Za-z0-9_-]+)'\)/g; while((rm=rre2.exec(scripts))!==null) refs[rm[1]]=1; var missing=Object.keys(refs).filter(function(id){ return !defined[id] && !created[id]; }); if(missing.length) console.log('  ax20 missing ids:', missing.join(',')); return missing.length===0; })());
+
+  // ---- polish round (12 Dec 2026 live-verify findings) ----
+  check('ax21 Settings invite targets last-opened group from Home (not forced to X); DM/no-group fall back to X; plain link while preview gate off', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.currentGroupId='gc-verifyfix1'; c.groupName='VerifyFix'; c.settingsFromHome=true; const inv=c.mainGroupInvite(); const okGroup=inv.id==='gc-verifyfix1'&&inv.label==='Invite friends to VerifyFix'&&inv.url.includes('#g=gc-verifyfix1')&&!inv.url.includes('go.php'); c.currentGroupId='dm-abc'; const dmFallback=c.mainGroupInvite().id===c.DEFAULT_GROUP_ID; c.currentGroupId=''; const noneFallback=c.mainGroupInvite().id===c.DEFAULT_GROUP_ID; return okGroup&&dmFallback&&noneFallback; })());
+  {
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    const m=pendingUpload(c,'ax22up',fakeFile('stall.mp4',82));
+    c.uploadHostedVideo(m); await a.flush();
+    const x1=a.FakeXHR.instances[a.FakeXHR.instances.length-1];
+    const firstPut=x1&&x1.method==='PUT';
+    a.tick(30000); await a.flush();
+    const x2=a.FakeXHR.instances[a.FakeXHR.instances.length-1];
+    const fellThrough=x1.aborted&&x2!==x1&&x2.method==='PUT';
+    x2.uploadProgress(10,100); a.tick(29000);
+    const progressResets=!x2.aborted;
+    a.tick(30000); await a.flush();
+    const x3=a.FakeXHR.instances[a.FakeXHR.instances.length-1];
+    const fellThrough2=x2.aborted&&x3!==x2;
+    a.tick(30000); await a.flush();
+    check('ax22 video upload stall timeout: 30s no progress aborts + falls through servers, progress re-arms, ends failed with Retry', firstPut&&fellThrough&&progressResets&&fellThrough2&&x3.aborted&&m.uploadState==='failed'&&!!bubble(c,'ax22up').querySelector('[data-retry-upload]'));
+  }
+  check('ax23a sanitize preserves whitelisted upload state/pct for pending video only', (()=>{ const p=ctx.sanitizeMessage({type:'hosted-video-pending',id:'ax23a',fromId:'me',name:'Me',ts:ctx.Date.now(),uploadState:'paused',uploadPct:140}); const bad=ctx.sanitizeMessage({type:'hosted-video-pending',id:'ax23b',fromId:'me',name:'Me',ts:ctx.Date.now(),uploadState:'evil',uploadPct:-5}); const t=ctx.sanitizeMessage({type:'text',id:'ax23c',fromId:'me',name:'Me',ts:ctx.Date.now(),text:'hi',uploadState:'paused'}); return p.uploadState==='paused'&&p.uploadPct===100&&bad.uploadState==='uploading'&&bad.uploadPct===0&&!('uploadState' in t); })());
+  {
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    const started=c.startHostedVideoUpload(fakeFile('pause.mp4',82),false);
+    a.tick(8000); await started; await a.flush();
+    const stored=c.messages.find((x)=>x.type==='hosted-video-pending');
+    const xhr=a.FakeXHR.instances[a.FakeXHR.instances.length-1];
+    if(xhr) xhr.uploadProgress(41,100);
+    const stateBefore=!!stored&&stored.uploadState==='uploading'&&stored.uploadPct===41;
+    const pauseBtn=stored&&bubble(c,stored.id)&&bubble(c,stored.id).querySelector('[data-pause-upload]');
+    if(pauseBtn) pauseBtn.click();
+    const pausedOk=!!stored&&stored.uploadState==='paused'&&xhr&&xhr.aborted&&bubble(c,stored.id).textContent.includes('Paused')&&!!bubble(c,stored.id).querySelector('[data-resume-upload]');
+    const resumeBtn=stored&&bubble(c,stored.id)&&bubble(c,stored.id).querySelector('[data-resume-upload]');
+    if(resumeBtn) resumeBtn.click();
+    await a.flush();
+    const xhr2=a.FakeXHR.instances[a.FakeXHR.instances.length-1];
+    check('ax23b stored pending bubble carries upload state/progress; Pause aborts XHR and visibly pauses it; Resume restarts upload', stateBefore&&pausedOk&&stored.uploadState==='uploading'&&xhr2!==xhr&&xhr2.method==='PUT');
+  }
+  {
+    const rec={id:'ax24up',fileName:'lost.mp4',fileSize:82,fileType:'video/mp4',thumb:'',duration:3,ts:Date.now(),room:'gc-test200001'};
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser',gc_pending_uploads:JSON.stringify([rec])}}); const c=a.ctx;
+    const before=c.messages.some((x)=>x.id==='ax24up');
+    c.switchGroup('gc-test200001');
+    const restored=c.messages.find((x)=>x.id==='ax24up');
+    check('ax24 pending upload restored on room entry after reload (pick-file bubble, not silently lost)', !before&&!!restored&&restored.uploadState==='needs-file'&&!!bubble(c,'ax24up').querySelector('[data-repick-upload]'));
+  }
+  check('ax25 empty room card contained, no "No messages yet." overlap text, DM share label kept', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.messages.length=0; c.renderAll(); const html=c.$('messages').innerHTML; return html.includes('empty-room-card')&&html.includes('Share invite')&&html.includes('Send first message')&&!html.includes('No messages yet.')&&/\.empty-room-card\{[^}]*max-width:340px[^}]*border-radius:16px/.test(HTML)&&/\.empty-room-actions\{[^}]*flex-wrap:wrap/.test(HTML)&&HTML.includes("'Share my chat link'"); })());
+  check('ax26 muted home row shows sized visible mute icon with aria-label', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.setRoomMuted(c.DEFAULT_GROUP_ID,true); c.renderHomeList(); const html=c.$('homeList').innerHTML; return html.includes('class="chat-mute"')&&html.includes('aria-label="Muted"')&&/\.chat-row \.chat-mute svg\{width:16px; height:16px/.test(HTML); })());
+  check('ax27 header tooltip + About plain language, no broker/relay jargon, consistent status', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.setConn(true,'Live via iotbhai','Live via iotbhai — messages now go to everyone'); const tip1=c.$('groupSub').title; c.renderSettings(); const about1=c.$('settingsAboutInfo').textContent; c.setConn(false,'Reconnecting','Couldn’t reach EMQX (connection closed) — trying HiveMQ (HiveMQ 2/4)…'); const tip2=c.$('groupSub').title; c.renderSettings(); const about2=c.$('settingsAboutInfo').textContent; const jargon=/iotbhai|EMQX|HiveMQ|Mosquitto|Nostr|relays|MQTT|Blossom/i; return c.$('connText').textContent==='Reconnecting…'&&tip1==='Connected — messages go to everyone'&&tip2==='Reconnecting…'&&about1.includes('Connection: Connected.')&&about2.includes('Connection: Reconnecting….')&&!jargon.test(tip1+tip2+about1+about2)&&HTML.includes('no account needed, no ads')&&HTML.includes('Groups hold up to 5,000 members.'); })());
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

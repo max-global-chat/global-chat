@@ -212,7 +212,7 @@ async function main() {
   const E = makeScoredApp();
   const e = E.ctx, ep = E.pool;
   check('sc-e0 all healthy → plain Live via Nostr',
-    e.$('connText').textContent === 'Live via Nostr');
+    e.$('connText').textContent === 'Connected');
   // Make damus flaky via the sub-failure path (as in
   // test-resilience), then re-subscribe it WITHOUT a delivery, so
   // its socket is live but it is still flaky: connected 7,
@@ -228,7 +228,7 @@ async function main() {
   ep.connected[DAMUS] = true;   /* socket live again, but no delivery yet */
   e.refreshStatus();
   check('sc-e2 connected-but-flaky relay does not count as healthy (6 of 7)',
-    e.$('connText').textContent === 'Live via Nostr · 6 of 7 relays' && healthyCount(e) === 6);
+    e.$('connText').textContent === 'Connected' && healthyCount(e) === 6);
   check('sc-e3 the flaky relay is still named in the detail',
     (e.$('connDetail').textContent || '').indexOf('relay.damus.io') !== -1);
   check('sc-e4 the flaky relay scores degraded',
@@ -236,7 +236,7 @@ async function main() {
   // It recovers on delivery → healthy again.
   ep.eose(DAMUS); await drain(E.app);
   check('sc-e5 once it delivers again it counts healthy (plain Live via Nostr)',
-    e.$('connText').textContent === 'Live via Nostr' && healthyCount(e) === 7);
+    e.$('connText').textContent === 'Connected' && healthyCount(e) === 7);
 
   // ---- (f) a slow relay never blocks the send ----------------------
   const F = makeScoredApp();

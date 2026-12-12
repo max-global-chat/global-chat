@@ -2686,6 +2686,8 @@ async function main() {
     }
     check('ax133 round 3d surfaces present + Hindi thread labels', ok);
   }
+  check('ax134 translate wait capped (25s race, honest unavailable instead of hanging)',
+    HTML.includes('Promise.race') && HTML.includes('25000'));
 
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

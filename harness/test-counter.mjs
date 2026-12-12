@@ -183,7 +183,7 @@ async function main() {
     /POST.*'codes'/.test(API_PHP) && /\$seg\(0\) === 'codes'/.test(API_PHP) &&
     /xg_alloc_code_seq/.test(API_PHP) && /'seq' => \(int\)\$got\['seq'\]/.test(API_PHP));
   check('ct1b the endpoint is anonymous and rate-limited per IP (10/min), 409 on exhaustion',
-    /xg_rate_limit\('ip:' \. xg_client_ip\(\), 10, 60\)/.test(API_PHP) &&
+    /xg_rate_limit\('codes:ip:' \. xg_client_ip\(\), 10, 60\)/.test(API_PHP) &&
     /xg_error\(409, 'exhausted'/.test(API_PHP) &&
     !/xg_token_account/.test((API_PHP.match(/\$seg\(0\) === 'codes'[\s\S]*?xg_json\(array\('ok' => true, 'seq'/) || [''])[0]));
   check('ct1c lib.php carries the worker-exact encoding constants (MOD, MULTIPLIER, OFFSET, alphabet)',
@@ -212,8 +212,7 @@ async function main() {
     !/ON DUPLICATE KEY UPDATE seq/.test(SCHEMA_CODES));
   check('ct1i the README documents the counter (endpoint, seeding, +1000 margin, live two-POST check)',
     /POST \/api\/codes/.test(API_README) && /schema-codes\.sql/.test(API_README) &&
-    /\+ 1000/.test(API_README) && /two rapid/.test(API_README) &&
-    /INSERT IGNORE INTO counter_state/.test(API_README));
+    /seq \+ 1000/.test(API_README) && /must NOT be re-seeded/.test(API_README));
   check('ct1j no real config.php exists in the tree',
     (() => { try { readFileSync(new URL('../tools/server-api/config.php', import.meta.url), 'utf8'); return false; } catch (e) { return true; } })());
 

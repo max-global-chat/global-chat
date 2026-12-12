@@ -15,6 +15,9 @@ verification on publish, oldest-first backfill pagination,
 signed group-preview writes, generic push payloads with a
 single server VAPID identity, per-recipient view-once,
 SSRF-guarded link unfurl, per-endpoint rate limits.
+Directory round 12 Dec 2026: signed user directory
+(code -> pubkey/name/country for add-by-code) and the removed
+default group's preview handling in `go.php`.
 
 ## What it is for
 
@@ -37,6 +40,10 @@ SSRF-guarded link unfurl, per-endpoint rate limits.
    a plaintext preview); sent by the every-minute cron.
 5. **Per-group share previews** (`go.php` + group_meta) and
    **privacy-first link previews** (`POST /api/unfurl`).
+6. **A user directory for add-by-code.** A member publishes a
+   signed row binding their 4-char code to their pubkey, name
+   and country; anyone can resolve a code back to that
+   identity to start a 1-to-1 chat.
 
 ## What it is NOT
 
@@ -66,7 +73,8 @@ SSRF-guarded link unfurl, per-endpoint rate limits.
 2. hPanel > Databases > MySQL: create database + user.
 3. phpMyAdmin > Import `schema.sql`, then `schema-groups.sql`,
    then `schema-codes.sql` (counter; seed per "The code
-   counter" below), then `schema-unfurl.sql`.
+   counter" below), then `schema-unfurl.sql`, then
+   `schema-directory.sql`.
    (Fresh `schema.sql`/`schema-groups.sql` already contain the
    hardening shape — do NOT also import `schema-hardening.sql`
    on a fresh install.)
@@ -118,6 +126,26 @@ this order is cleanest:
    confirm the cron answers `{"ok":true,...}` (a second
    overlapping run answers `"skipped":"locked"`).
 
+### Directory + removed-group update (12 Dec 2026)
+
+Order is flexible — `api.php` feature-detects the directory
+table (before the import, directory GET answers 404 and
+POST/DELETE answer 503; nothing else is affected). Cleanest
+order:
+
+1. phpMyAdmin > Import `schema-directory.sql` (idempotent).
+2. Upload `api.php` to `public_html/api/` and `go.php` to
+   `public_html/` (site root). **Do not touch `config.php`**
+   or any other file.
+3. Verify: `GET /api/directory?code=ZZZZ` (an unclaimed code)
+   answers `404 {"ok":false,"error":"not_found",...}`; in the
+   app, publish your directory entry and look your own code
+   up; open `go.php?g=max-global-chat-v1` and confirm the
+   preview names only "X Group" (no group image) and lands on
+   `https://global-chat.is-a.dev/#g=max-global-chat-v1`, where
+   the app shows its removed-group screen; check a normal
+   group's `go.php?g=<room>` preview is unchanged.
+
 ## Endpoints
 
 | Method | Path | What it does |
@@ -137,6 +165,9 @@ this order is cleanest:
 | GET | /api/groups/meta?room | Read group name/logo (public). 404 when unpublished |
 | GET | /api/groups/logo?room | Logo image bytes (magic-checked, nosniff) |
 | POST | /api/unfurl | Link preview `{url}` → `{ok,title,description,image}` or `{ok:false}` |
+| POST | /api/directory | Publish code → identity, signed proof required (below) |
+| GET | /api/directory?code=XXXX | Resolve a code → `{ok,code,pubkey,name,country}` or 404 |
+| DELETE | /api/directory | Remove own entry `{proof}`; idempotent |
 | POST | /api/cron/run | Cron only (secret): cleanup + push |
 
 Room ids are exact formats only: `max-global-chat-v1`,
@@ -247,6 +278,83 @@ The logo URL is built from config `site_base` or a validated
 rooms redirect home; responses carry nosniff/CSP/referrer
 headers and no inline script.
 
+**Removed default group:** `go.php?g=max-global-chat-v1`
+(group X, removed 12 Dec 2026) no longer previews as a live
+group — it serves og tags naming only the app ("X Group",
+no group image) and redirects to
+`https://global-chat.is-a.dev/#g=max-global-chat-v1`. The
+hash form is deliberate (not the bare app root): the app
+shows its "this group was removed" screen for that room
+instead of silently landing the visitor on the home list.
+All other groups preview exactly as before.
+
+### Directory contract — /api/directory
+
+Add-by-code: a member publishes their own code → identity
+binding; anyone can resolve a code to start a 1-to-1 chat.
+
+`POST /api/directory` body: `{code, pubkey, name, country,
+proof}`. Validation: `code` exactly `/^[0-9A-Z]{4}$/`,
+`pubkey` 64 lowercase hex, `name` a string sanitised
+(control characters stripped, trimmed) to ≤30 characters,
+`country` 2 letters (stored uppercase) or `""`.
+
+`proof` is a signed Nostr kind-1 event binding the write,
+on the group-meta model:
+
+```json
+{
+  "kind": 1,
+  "created_at": "<unix seconds, within 5 min of server>",
+  "tags": [["c", "directory"]],
+  "content": "{\"type\":\"directory\",\"code\":\"<code>\",\"pubkey\":\"<pubkey>\",\"name\":\"<name as sent>\"}",
+  "pubkey": "...", "id": "...", "sig": "..."
+}
+```
+
+The signer pubkey must equal the `pubkey` field (and the
+content's), so nobody can publish, move or delete another
+identity's row. The server verifies id + signature and
+fails closed with 503 `proof_unverifiable` if it cannot
+verify at all; a bad/stale/unbound proof is 403
+(`proof_required` / `bad_proof` / `stale_proof`). The signed
+name may be the name as sent or its sanitised form; the
+stored value is always the sanitised one. `country` is the
+one unsigned field in contract v1 — only the key holder can
+write their own row, so the worst case is a proof replay
+inside its 5-minute window restoring that same key's
+previous code/name/country. (A client that also puts
+`country` in the signed content gets it checked.)
+
+Upsert: one row per code, one code per pubkey. Re-publishing
+the same code+pubkey updates name/country. A code owned by a
+**different** pubkey is `409 code_taken` — never taken over.
+A pubkey publishing under a **new** code moves its row (the
+old code stops resolving). Success:
+`200 {ok:true, code, pubkey, name, country}`.
+
+`GET /api/directory?code=XXXX` (exact uppercase; the client
+uppercases what was typed) → `200 {ok:true, code, pubkey,
+name, country}` — **only** those fields, never `updated_at`
+or anything else — or `404 {ok:false, error:"not_found"}`.
+A malformed code is the same 404 as an unknown one.
+
+`DELETE /api/directory` body `{proof}` with the same signed
+proof format; deletes the **signer's** row. Idempotent:
+deleting an identity with no row is still
+`200 {ok:true, deleted:0}`.
+
+Rate limits (per-endpoint keys): writes (POST + DELETE
+share one budget) 10/min/IP, lookups 60/min/IP. Before
+`schema-directory.sql` is imported the endpoint degrades:
+GET 404, POST/DELETE 503 `directory_unavailable` — deploy
+order is flexible. Honest limit: the directory is a public
+lookup by design — anyone who knows (or guesses; the
+namespace is 36^4) a code can resolve it, bounded by the
+lookup rate limit. Name/country are self-asserted by the
+key holder; the binding that matters, code → pubkey, is
+signature-proven and cannot be claimed by another key.
+
 ### Push contract
 
 - Single server VAPID identity (`GET /api/vapid`); any
@@ -321,6 +429,8 @@ server is already seeded and must NOT be re-seeded.
 | POST /push/subscribe | 30/min/IP, 30/min/endpoint |
 | POST /unfurl | 30/min/IP |
 | POST /codes, auth | 10/min/IP each (separate keys) |
+| POST/DELETE /directory | 10/min/IP (shared write key) |
+| GET /directory | 60/min/IP |
 
 Keys are namespaced per endpoint, so publish traffic can no
 longer exhaust the code/auth budgets from the same address
@@ -344,6 +454,10 @@ longer exhaust the code/auth budgets from the same address
 - Preview writes need the signed proof: app builds that
   predate it get 403 and the preview simply stays stale until
   a current build publishes. Chat is unaffected.
+- The directory is a public code → pubkey/name/country
+  lookup (rate-limited); entries exist only for members who
+  published one, and a code whose owner never published (or
+  deleted/moved) does not resolve.
 - Storage: 30-day expiry + per-room trim above 200,000
   envelopes (oldest shed, ≤10,000/room/cron run).
 - CORS allows only `https://global-chat.is-a.dev` and
@@ -371,6 +485,8 @@ longer exhaust the code/auth budgets from the same address
   server already seeded).
 - `schema-hardening.sql` — migration for the live DB (run once).
 - `schema-unfurl.sql` — unfurl cache (idempotent).
+- `schema-directory.sql` — user directory (idempotent;
+  feature-detected, deploy order flexible).
 - `config.php.example` — copy to `config.php` on the server.
 - `gen-vapid.php` — one-off keypair generator; delete after use.
 - `.htaccess` — routes /api/* to api.php; blocks internals.
@@ -380,7 +496,10 @@ longer exhaust the code/auth budgets from the same address
 - Harness: `harness/test-server-api.mjs` covers the app side
   plus static checks of this hardening round (pagination SQL,
   proof binding, allowlists, generic payload, SSRF guards,
-  schema keys, README contracts).
+  schema keys, README contracts) and of the directory round
+  (sv11: routes, proof wiring, validation, upsert/conflict/
+  move, lookup shape, rate limits, schema, removed-group
+  preview, and a real signed directory proof shape).
 - No PHP binary on the build machine for this round: PHP was
   reviewed carefully and the Schnorr math validated via a
   Python port against nostr-tools-signed events. On the

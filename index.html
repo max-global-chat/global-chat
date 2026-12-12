@@ -331,6 +331,20 @@
   .sched-row .sched-when{flex:0 0 auto; color:var(--text-dim); font-size:12.5px;}
   .sched-cancel{flex:0 0 auto; border:1px solid var(--border); background:var(--chip-bg); color:var(--wa-text); border-radius:12px; padding:4px 10px; font-size:12.5px; cursor:pointer; min-height:32px;}
   #schedBtn{width:40px; height:44px; min-width:40px;}
+  /* Group safety (admin toolkit): one compact bar above the composer
+     and one compact Group info section. Theme variables only. */
+  #safetyBar{flex:0 0 auto; display:none; background:var(--surface); border-top:1px solid var(--border); color:var(--wa-text); padding:10px 14px calc(10px + env(safe-area-inset-bottom)); font-size:14px; text-align:center;}
+  #safetyBar.announcement{padding-top:14px; padding-bottom:calc(14px + env(safe-area-inset-bottom)); font-weight:600;}
+  .safety-row{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px;}
+  .safety-row .small{flex:1 1 auto; margin:0;}
+  .safety-row select{width:auto; flex:0 0 auto; max-width:46%;}
+  .safety-toggle{flex:0 0 auto; min-width:76px;}
+  #safetyKeywordsInput{width:100%; margin-top:4px;}
+  .keyword-hidden{display:block; width:100%; border:1px dashed var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:10px; padding:10px 12px; font-size:14px; text-align:left; cursor:pointer; min-height:44px;}
+  .invite-expiry-row{display:flex; align-items:center; gap:8px; margin-top:10px;}
+  .invite-expiry-row label{flex:1 1 auto; margin:0 !important;}
+  .invite-expiry-row select{width:auto; flex:0 0 auto; max-width:52%;}
+  .settings-sec select{width:100%; border:1px solid var(--border); border-radius:8px; padding:11px 12px; font-size:16px; outline:none; background:var(--input-bg); color:var(--wa-text); margin-top:8px;}
   #schedBtn svg{width:21px; height:21px;}
   .when-options{display:flex; flex-direction:column; gap:6px; margin-top:10px;}
   .when-options .btn{text-align:left;}
@@ -1214,6 +1228,7 @@
 
   <!-- ===== Scheduled messages for this chat ===== -->
   <div id="schedBar" aria-label="Scheduled messages"></div>
+  <div id="safetyBar" role="status" aria-live="polite"></div>
 
   <!-- ===== Composer ===== -->
   <div id="composer">
@@ -1264,6 +1279,24 @@
       </div>
       <label>Group admins</label>
       <div id="adminSection"></div>
+      <div id="safetySection">
+        <label>Group safety</label>
+        <div id="safetyState" class="small" style="display:none"></div>
+        <div id="safetyControls" style="display:none">
+          <div class="safety-row"><span class="small">Slow mode</span>
+            <select id="safetySlowSelect" aria-label="Slow mode">
+              <option value="0">Off</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option>
+            </select></div>
+          <div class="safety-row"><span class="small">Only admins can send</span>
+            <button class="btn ghost safety-toggle" id="safetyAnnouncementBtn" type="button" aria-pressed="false">Off</button></div>
+          <div class="safety-row"><span class="small">New members: text only for 24 hours</span>
+            <button class="btn ghost safety-toggle" id="safetyNewMemberBtn" type="button" aria-pressed="false">Off</button></div>
+          <label for="safetyKeywordsInput">Hidden words</label>
+          <input type="text" id="safetyKeywordsInput" maxlength="840" placeholder="word, another word" autocomplete="off">
+          <div class="row" style="margin-top:8px;"><button class="btn primary" id="safetyKeywordsSaveBtn" type="button">Save hidden words</button></div>
+          <p class="small" id="safetySaveNote" style="display:none"></p>
+        </div>
+      </div>
       <label>Add people</label>
       <div id="addPeopleSection"></div>
       <p class="small">Only people this device has already seen. Anyone with the invite link can join directly.</p>
@@ -1432,6 +1465,13 @@
       <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg> Invite people</h2>
       <p>Share this link with anyone — groups hold up to 5,000 members, and there is <b>no login</b>.
       They just open it and they are straight in the chat — a unique display name is assigned automatically.</p>
+      <div id="inviteExpiryWrap">
+        <div class="invite-expiry-row"><label for="inviteExpirySelect">Link expires</label>
+          <select id="inviteExpirySelect">
+            <option value="0">Never</option><option value="3600000">In 1 hour</option><option value="86400000">In 1 day</option><option value="604800000">In 1 week</option>
+          </select></div>
+        <p class="small">Expiry is checked by the app; an old link without expiry still works.</p>
+      </div>
       <div class="invite-link" id="inviteLink"></div>
       <div id="inviteQrWrap">
         <canvas id="inviteQrCanvas" width="232" height="232" aria-label="QR code for the invite link"></canvas>
@@ -1969,6 +2009,11 @@
       <div class="settings-sec">
         <div class="settings-label" id="settingsInviteTitle">Invite friends to X</div>
         <p class="small">Anyone can join — no login.</p>
+        <label class="small" for="settingsInviteExpirySelect">Link expires</label>
+        <select id="settingsInviteExpirySelect">
+          <option value="0">Never</option><option value="3600000">In 1 hour</option><option value="86400000">In 1 day</option><option value="604800000">In 1 week</option>
+        </select>
+        <p class="small">Expiry is checked by the app; an old link without expiry still works.</p>
         <div class="invite-link" id="settingsInviteLink"></div>
         <div class="row" style="margin-top:8px;">
           <button class="btn primary" id="settingsInviteBtn" type="button">Share invite link</button>
@@ -2617,7 +2662,7 @@ function resetRoomState(entry){
   groupLogo=(entry && entry.logo) ? entry.logo : '';
   e2eeOn=false; lastE2eeTs=0; lastMetaTs=0; lastDisappearTs=0; lastNameTs=0; lastLogoTs=0; disappearMs=0;
   groupMemberCount=0; lastMemberCountTs=0;
-  admins=[]; lastAdminsTs=0; lastAdminsBy=''; lastDisappearBy='';
+  admins=[]; lastAdminsTs=0; lastAdminsBy=''; lastDisappearBy=''; groupSafety=defaultGroupSafety(); lastSafetyTs=0; lastSafetyBy=''; if(safetyCountdownTimer){ clearInterval(safetyCountdownTimer); safetyCountdownTimer=null; }
   groupStatus=null; lastStatusTs=0; groupDescription=null; lastDescTs=0; sharedWallpaper='default'; lastWallpaperTs=0;
   /* Fresh start (9 Dec 2026): the wipe cutoff applies to EVERY room,
      not just the default group — the 1 Dec scoping (DEFAULT_GROUP_ID
@@ -2792,6 +2837,7 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
   try{ renderSchedBar(); }catch(e){}
+  try{ renderSafetyComposer(); }catch(e){}
   try{ processTimed(); }catch(e){}
   try{ loadComposerDraft(); }catch(e){}
   try{ restoreScrollAnchor(); }catch(e){}
@@ -2990,6 +3036,7 @@ function storeMessageInRoom(roomId, m){
            forever, healing only when the room was opened. Any
            other duplicate is still dropped. */
         if(arr[i]._undecryptable && !m._undecryptable){
+          if(!safetyIngressAllowed(roomId,m,arr)){ arr.splice(i,1); try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){} return false; }
           arr[i]=strippedForStorage(m);
           try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){ storageFullBanner(); }
           if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
@@ -2998,6 +3045,7 @@ function storeMessageInRoom(roomId, m){
         return false;
       }
     }
+    if(!safetyIngressAllowed(roomId,m,arr)){ if(m.fromId && m.fromId!==myId) noteMemberSeen(roomId,m.fromId); return false; }
     var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : Date.now();
     var j=arr.length;
     while(j>0 && ((arr[j-1].ts||0)>ts)) j--;
@@ -3031,7 +3079,7 @@ function maybeNotifyBackground(roomId, m){
     else { var g=groupEntry(roomId); if(g && g.name) title=g.name; }
   }catch(err){}
   notifCount++; Badge.inc();
-  notifLastFrom=(m.name||'Someone'); notifLastPreview=notifPreview(m);
+  notifLastFrom=(m.name||'Someone'); notifLastPreview=notifPreview(m,roomId);
   Notif.show(title, notifBody());
 }
 /* Merge a background room's meta (name/logo) into that room's
@@ -3077,6 +3125,40 @@ function mergeSavedMeta(roomId, data){
         var nd2=cleanDescription(data.description);
         if(JSON.stringify(nd2)!==JSON.stringify(sm.description||null)){ sm.description=nd2; changed=true; }
         if(mdts>(sm.descriptionTs||0)){ sm.descriptionTs=mdts; changed=true; }
+      }
+    }
+    /* Admins + safety merge for group rooms, in that order, so a
+       background room learns who may set safety and what the rules
+       are before its next message arrives. Same gates as applyMeta;
+       safetyBy must name a current admin (no legacy missing-actor
+       acceptance for this new field). */
+    if(!dmRoom && Array.isArray(data.admins)){
+      var mats=metaClock(data.adminsTs,gts);
+      if(mats>=(sm.adminsTs||0)){
+        var mAdmins=cleanAdminList(data.admins);
+        var mAby=(typeof data.adminsBy==='string')?cleanCtl(data.adminsBy,128):'';
+        var savedAdmins0=Array.isArray(sm.admins)?sm.admins:[];
+        var adminsAllowed=!savedAdmins0.length || (mAby && savedAdmins0.some(function(a){ return a && a.id===mAby; }))
+          || JSON.stringify(mAdmins)===JSON.stringify(cleanAdminList(savedAdmins0));
+        if(adminsAllowed){
+          if(JSON.stringify(mAdmins)!==JSON.stringify(cleanAdminList(savedAdmins0))){ sm.admins=mAdmins; changed=true; }
+          if(mats>(sm.adminsTs||0)){ sm.adminsTs=mats; changed=true; }
+          if(mAby) sm.adminsBy=mAby;
+        }
+      }
+    }
+    if(!dmRoom && 'safety' in data){
+      var msfts=metaClock(data.safetyTs,gts);
+      if(msfts>=(sm.safetyTs||0)){
+        var msfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
+        var mAdmins2=Array.isArray(sm.admins)?sm.admins:[];
+        if(mAdmins2.length && msfby && mAdmins2.some(function(a){ return a && a.id===msfby; })){
+          var mSafety=cleanGroupSafety(data.safety);
+          if(JSON.stringify(mSafety)!==JSON.stringify(cleanGroupSafety(sm.safety))){ sm.safety=mSafety; changed=true; }
+          if(msfts>(sm.safetyTs||0)){ sm.safetyTs=msfts; changed=true; }
+          sm.safetyBy=msfby;
+          try{ grandfatherSafetyMembers(roomId,mSafety); }catch(e){}
+        }
       }
     }
     /* The timer merges for EVERY room (group or DM), on its own
@@ -3470,6 +3552,79 @@ function createGroup(name, logo){
   try{ publishMeta(true); }catch(e){}
   return id;
 }
+/* Expiring invites: expiry is a client-side timestamp in the link
+   (&exp=<ms>). It is a convenience for honest clients, not access
+   control — removing exp, using an older non-expiring link, or a
+   modified client still joins. Existing members are never locked
+   out by an expired link. */
+function inviteExpiryChoice(){
+  try{
+    var v=parseInt(localStorage.getItem(LS_INVITE_EXPIRY)||'0',10);
+    return INVITE_EXPIRY_OPTIONS.indexOf(v)>=0?v:0;
+  }catch(e){ return 0; }
+}
+function setInviteExpiryChoice(ms){
+  var v=parseInt(ms,10);
+  if(INVITE_EXPIRY_OPTIONS.indexOf(v)<0) v=0;
+  try{ localStorage.setItem(LS_INVITE_EXPIRY,String(v)); }catch(e){}
+  return v;
+}
+function inviteExpiresAt(choice){
+  var ms=(choice===undefined)?inviteExpiryChoice():parseInt(choice,10);
+  return (INVITE_EXPIRY_OPTIONS.indexOf(ms)>=0 && ms>0) ? Date.now()+ms : 0;
+}
+function parseInviteLink(raw){
+  if(!raw) return null;
+  var s=String(raw).trim();
+  var m=s.match(/[#?&]g=([A-Za-z0-9_-]+)/);
+  var id=null;
+  if(m) id=validGroupId(m[1])?m[1]:null;
+  else id=validGroupId(s)?s:null;
+  if(!id) return null;
+  var em=s.match(/[#?&]exp=([0-9]{10,16})(?=$|[&#\s])/);
+  var exp=em?parseInt(em[1],10):0;
+  if(!(exp>0) || !isFinite(exp)) exp=0;
+  return {id:id, exp:exp};
+}
+function hasPriorGroupUse(id){
+  var e=groupEntry(id);
+  if(!e) return false;
+  if(id!==DEFAULT_GROUP_ID) return true;
+  /* X is in every registry from first boot, so its entry alone does
+     not prove membership. Prior use = a real joinedAt, a read mark,
+     stored messages, or saved group meta. The plain homepage still
+     opens X either way; only this expired link is refused. */
+  if(typeof e.joinedAt==='number' && e.joinedAt>0) return true;
+  try{ if(lastReadMap()[id]) return true; }catch(err){}
+  try{
+    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1',id))||'[]');
+    if(Array.isArray(arr) && arr.length) return true;
+    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1',id))||'null');
+    if(sm && sm.ts) return true;
+  }catch(err){}
+  return false;
+}
+function inviteExpiredFor(inv){
+  return !!(inv && inv.id && inv.exp && inv.exp<=Date.now() && !hasPriorGroupUse(inv.id));
+}
+function showExpiredInvite(){
+  try{ showToast('This invite link has expired'); }catch(e){}
+  var old=$('expiredInviteBg'); if(old&&old.parentNode)old.parentNode.removeChild(old);
+  var bg=document.createElement('div'); bg.id='expiredInviteBg'; bg.className='modal-bg open';
+  bg.innerHTML='<div class="modal"><h3>This invite link has expired</h3><p>Ask the person who shared it for a new link.</p><div class="row"><button type="button" class="btn primary" data-expired-close="1">OK</button></div></div>';
+  document.body.appendChild(bg);
+  bg.addEventListener('click',function(e){
+    if(e.target===bg || (e.target.getAttribute && e.target.getAttribute('data-expired-close'))){
+      if(bg.parentNode)bg.parentNode.removeChild(bg);
+    }
+  });
+}
+function joinGroupByInvite(raw){
+  var inv=parseInviteLink(raw);
+  if(!inv) return false;
+  if(inviteExpiredFor(inv)){ showExpiredInvite(); return false; }
+  return joinGroupById(inv.id);
+}
 /* Join by id (invite link or pasted link). The name/logo arrive
    with the room's meta; until then the registry shows "Group". */
 function joinGroupById(id){
@@ -3493,9 +3648,8 @@ function extractGroupId(raw){
   /* An invite link carries the id after #g= (the app link) or after
      ?g= / &g= (the per-group preview link, go.php?g=... — the
      preview page redirects into the app). Either form must join. */
-  var m=s.match(/[#?&]g=([A-Za-z0-9_-]+)/);
-  if(m) return validGroupId(m[1]) ? m[1] : null;
-  return validGroupId(s) ? s : null;
+  var inv=parseInviteLink(s);
+  return inv ? inv.id : null;
 }
 /* Leave a group: forget it locally and delete its stored history.
    The default room "X" cannot be left — it is the public home room
@@ -3587,7 +3741,7 @@ $('phantomRemoveBtn').addEventListener('click', function(){
 });
 /* Invite link for a group. The default room shares as the plain
    site URL (today's behaviour); other groups carry #g=<id>. */
-function inviteLinkFor(id){
+function inviteLinkFor(id, expiresAt){
   /* Every group gets a visibly distinct link, including the default
      group X: its link used to be the bare homepage, so it looked
      identical to the site link (and Settings > Invite friends always
@@ -3609,21 +3763,25 @@ function inviteLinkFor(id){
   try{ base=location.origin + location.pathname; }catch(e){ base='https://x-group.is-a.dev/'; }
   if(!id) return base;
   if(isDM(id)){ var pub=''; try{pub=myNostrPub();}catch(e){} return pub?dmLinkFor(pub):base; }
+  var exp=(expiresAt===undefined)?inviteExpiresAt():(typeof expiresAt==='number'&&isFinite(expiresAt)&&expiresAt>0?Math.floor(expiresAt):0);
   if(id!==DEFAULT_GROUP_ID){
     try{
-      var pv=(typeof previewLinkFor==='function') ? previewLinkFor(id) : '';
+      var pv=(typeof previewLinkFor==='function') ? previewLinkFor(id,exp) : '';
       if(pv) return pv;
     }catch(e){}
   }
-  return base + '#g=' + encodeURIComponent(id);
+  return base + '#g=' + encodeURIComponent(id) + (exp?'&exp='+exp:'');
 }
-function groupIdFromHash(){
+function inviteFromHash(){
   try{
     var h=String(location.hash||'');
     if(h.indexOf('#g=')!==0) return null;
-    var id=decodeURIComponent(h.slice(3).split('&')[0]||'');
-    return validGroupId(id) ? id : null;
+    return parseInviteLink(h);
   }catch(e){ return null; }
+}
+function groupIdFromHash(){
+  var inv=inviteFromHash();
+  return inv ? inv.id : null;
 }
 /* Last message of a group, for the groups screen preview — read
    straight from that group's stored history, never from memory. */
@@ -3663,9 +3821,12 @@ function groupLastMessage(id){
    the top of the boot section. */
 function bootSwitch(){
   var target=currentGroupId;
-  var hashId=groupIdFromHash();
+  var hashInvite=inviteFromHash();
+  var hashId=hashInvite?hashInvite.id:null;
   if(hashId){
-    if(!groupEntry(hashId) && groupIsFull(hashId)){
+    if(inviteExpiredFor(hashInvite)){
+      setTimeout(function(){ try{ showExpiredInvite(); }catch(e){} },0);
+    }else if(!groupEntry(hashId) && groupIsFull(hashId)){
       /* A full group via deep link: refuse before creating the entry
          — the app opens into the current room instead. */
       try{ showToast('This group is full — it has 5,000 members.'); }catch(e){}
@@ -3841,7 +4002,12 @@ $('createGroupBtn').addEventListener('click', function(){
 $('joinGroupBtn').addEventListener('click', function(){
   var raw=$('joinGroupLink').value.trim();
   var note=$('groupsNote');
-  var id=extractGroupId(raw);
+  var inv=parseInviteLink(raw);
+  var id=inv?inv.id:null;
+  if(inv && inviteExpiredFor(inv)){
+    if(note){ note.style.display='block'; note.textContent='This invite link has expired'; }
+    return;
+  }
   if(id && !groupEntry(id) && groupIsFull(id)){
     if(note){ note.style.display='block'; note.textContent='This group is full — it has 5,000 members.'; }
     return;
@@ -4689,8 +4855,9 @@ if(document.addEventListener){
 }
 
 /* ---------- Home list ---------- */
-function chatPreviewText(m){
+function chatPreviewText(m,roomId){
   if(!m) return '';
+  if(keywordHiddenFor(roomId||currentGroupId,m)) return 'Hidden by group filter';
   if(m.deleted) return 'This message was deleted';
   if(m._undecryptable) return 'Encrypted message';
   if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
@@ -4785,7 +4952,7 @@ function roomHomeStats(id){
     if(best){
       out.last={text:'', name:String(best.name||'Someone'), ts:(typeof best.ts==='number')?best.ts:0,
         _undecryptable:!!best._undecryptable, deleted:!!best.deleted, type:best.type||'',
-        fileName:best.fileName||'', question:best.question||'', title:best.title||'', viewOnce:!!best.viewOnce, text2:String(best.text||'')};
+        fileName:best.fileName||'', question:best.question||'', title:best.title||'', viewOnce:!!best.viewOnce, id:best.id, fromId:best.fromId||'', options:Array.isArray(best.options)?best.options:[], description:best.description||'', location:best.location||'', text2:String(best.text||'')};
       out.last.text=out.last.text2; delete out.last.text2;
     }
   }catch(e){}
@@ -4883,7 +5050,7 @@ function homeChatRowHtml(c){
     ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
     : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
   var draft=''; try{draft=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE,c.id))||'';}catch(e){}
-  var pv = draft ? ('Draft: '+draft.replace(/\s+/g,' ').slice(0,80)) : (c.last ? chatPreviewText(c.last) : 'No messages yet');
+  var pv = draft ? ('Draft: '+draft.replace(/\s+/g,' ').slice(0,80)) : (c.last ? chatPreviewText(c.last,c.id) : 'No messages yet');
   var muteIcon=isRoomMuted(c.id)?'<span class="chat-mute" title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
   var pinIcon=c.pinned?'<span class="chat-pin" title="Pinned" aria-label="Pinned">'+IC.pin+'</span>':'';
   var tm = c.ts ? homeTime(c.ts) : '';
@@ -5184,13 +5351,22 @@ function renderAddPeople(){
   var invited=invitedList(currentGroupId);
   var invitedById={}, invitedByPub={};
   invited.forEach(function(iv){ if(iv.peerId) invitedById[iv.peerId]=iv; if(iv.peerPub) invitedByPub[iv.peerPub]=iv; });
-  var html='<div class="invite-link">'+esc(link)+'</div>'
+  var expChoice=inviteExpiryChoice();
+  var html='<div class="invite-expiry-row"><label for="apExpirySelect">Link expires</label><select id="apExpirySelect">'
+    +'<option value="0"'+(expChoice===0?' selected':'')+'>Never</option>'
+    +'<option value="3600000"'+(expChoice===3600000?' selected':'')+'>In 1 hour</option>'
+    +'<option value="86400000"'+(expChoice===86400000?' selected':'')+'>In 1 day</option>'
+    +'<option value="604800000"'+(expChoice===604800000?' selected':'')+'>In 1 week</option></select></div>'
+    +'<p class="small">Expiry is checked by the app; an old link without expiry still works.</p>'
+    +'<div class="invite-link">'+esc(link)+'</div>'
     +'<div class="row" style="margin-top:8px;"><button class="btn ghost" id="apCopyBtn" type="button">Copy invite link</button>'
     +'<button class="btn ghost" id="apShareBtn" type="button">Share…</button></div>'
     +'<label style="margin-top:12px;">Add members</label>'
     +'<div id="apMemberList"></div>'
     +'<div class="row" style="margin-top:8px;"><button class="btn primary" id="apSendBtn" type="button" data-send-invites>Send invite(s)</button></div>';
   sec.innerHTML=html;
+  var apExp=$('apExpirySelect');
+  if(apExp) apExp.addEventListener('change', function(){ setInviteExpiryChoice(this.value); renderAddPeople(); refreshInviteUi(); });
   var cp=$('apCopyBtn');
   if(cp) cp.addEventListener('click', function(){ try{ copyTextToClipboard(link); }catch(e){} showToast('Invite link copied'); });
   var sh=$('apShareBtn');
@@ -5793,7 +5969,12 @@ $('ncJoinBtn').addEventListener('click', function(){
   var j=$('ncJoinLink');
   var raw=j ? j.value : '';
   var note=$('ncJoinNote');
-  var id=extractGroupId(raw);
+  var inv=parseInviteLink(raw);
+  var id=inv?inv.id:null;
+  if(inv && inviteExpiredFor(inv)){
+    if(note){ note.style.display='block'; note.textContent='This invite link has expired'; }
+    return;
+  }
   if(!id){
     if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id — paste the full link you were sent, or a group id like gc-xxxxxxxxxx.'; }
     return;
@@ -7276,6 +7457,29 @@ var admins=[];               /* [{id, name}] — room admin list, synced in the 
 var lastAdminsTs=0;          /* timestamp of the last admin-list change this client knows */
 var lastAdminsBy='';         /* device id that made the last admin-list change */
 var lastDisappearBy='';      /* device id that set the current disappearing timer */
+/* ---- Group safety (admin toolkit) ----
+   One admin-gated object in group meta, with its own clock/actor
+   (safety/safetyTs/safetyBy), following admins/disappear. Defaults
+   are all off/empty, so existing groups (including X) are unchanged
+   until an admin opts in. Honest-users model: identity is per-device
+   and unauthenticated, so a modified client can forge safetyBy or
+   ignore ingress drops; this is not server enforcement.
+   slowSince/announcementSince/holdSince are the instants the current
+   restriction began. Ingress judges a message against the rule that
+   was live at its send time, so turning a rule on never deletes
+   history from before it. */
+var SAFETY_SLOW_OPTIONS=[0,10,30,60,300];
+var SAFETY_KEYWORD_MAX=20, SAFETY_KEYWORD_LEN=40;
+var NEW_MEMBER_HOLD_MS=24*60*60*1000;
+function defaultGroupSafety(){ return {slowSec:0, slowSince:0, announcement:false, announcementSince:0, newMemberHold:false, holdSince:0, keywords:[]}; }
+var groupSafety=defaultGroupSafety();
+var lastSafetyTs=0, lastSafetyBy='';
+var safetyCountdownTimer=null;
+var grandfatheredSafetyRooms={};
+var LS_MEMBER_FIRST_SEEN='gc_member_first_seen_v1';
+var LS_KEYWORD_REVEALED='gc_keyword_revealed_v1';
+var LS_INVITE_EXPIRY='gc_invite_expiry_choice_v1';
+var INVITE_EXPIRY_OPTIONS=[0,3600000,86400000,604800000];
 /* ---------------- chat themes + group status (WhatsApp parity, rank 15) ----------------
    WhatsApp: a chat theme = wallpaper + bubble colour together (20
    bubble colours to mix and match; per-chat or default; own photo
@@ -7405,8 +7609,11 @@ try{
     /* E2EE flag: one-way (see applyMeta) — a saved true stays true;
        a saved false/missing value leaves it off. */
     if(savedMeta.e2ee===true){ e2eeOn=true; lastE2eeTs=(typeof savedMeta.e2eeTs==='number' && isFinite(savedMeta.e2eeTs)) ? savedMeta.e2eeTs : (savedMeta.ts || 0); }
+    if(!isDM(currentGroupId) && 'safety' in savedMeta) groupSafety=cleanGroupSafety(savedMeta.safety);
+    lastSafetyTs=(typeof savedMeta.safetyTs==='number' && isFinite(savedMeta.safetyTs)) ? savedMeta.safetyTs : 0;
+    lastSafetyBy=(typeof savedMeta.safetyBy==='string') ? cleanCtl(savedMeta.safetyBy,128) : '';
     [ 'lastMetaTs','lastDisappearTs','lastNameTs','lastLogoTs','lastMemberCountTs','lastAdminsTs','lastStatusTs','lastDescTs','lastWallpaperTs','lastE2eeTs' ].forEach(function(k){});
-    lastMetaTs=metaClock(lastMetaTs,0); lastDisappearTs=metaClock(lastDisappearTs,0); lastNameTs=metaClock(lastNameTs,0); lastLogoTs=metaClock(lastLogoTs,0); lastMemberCountTs=metaClock(lastMemberCountTs,0); lastAdminsTs=metaClock(lastAdminsTs,0); lastStatusTs=metaClock(lastStatusTs,0); lastDescTs=metaClock(lastDescTs,0); lastWallpaperTs=metaClock(lastWallpaperTs,0); lastE2eeTs=metaClock(lastE2eeTs,0);
+    lastMetaTs=metaClock(lastMetaTs,0); lastDisappearTs=metaClock(lastDisappearTs,0); lastNameTs=metaClock(lastNameTs,0); lastLogoTs=metaClock(lastLogoTs,0); lastMemberCountTs=metaClock(lastMemberCountTs,0); lastAdminsTs=metaClock(lastAdminsTs,0); lastStatusTs=metaClock(lastStatusTs,0); lastDescTs=metaClock(lastDescTs,0); lastWallpaperTs=metaClock(lastWallpaperTs,0); lastE2eeTs=metaClock(lastE2eeTs,0); lastSafetyTs=metaClock(lastSafetyTs,0);
   }
 }catch(e){}
 /* The groups screen shows the live name: a saved meta with a real
@@ -7456,7 +7663,7 @@ function cleanAdminList(list){
 }
 function saveMetaLocal(){
   try{ refreshGroupMemberCount(); }catch(e){}
-  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, nameTs:lastNameTs, logoTs:lastLogoTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs, vapidPub:vapid.pub||'', vapidPriv:vapid.priv||'', vapidTs:vapid.ts||0})); }catch(e){}
+  try{ localStorage.setItem(LS_META, JSON.stringify({name:groupName, logo:groupLogo, ts:lastMetaTs, nameTs:lastNameTs, logoTs:lastLogoTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs, safety:groupSafety, safetyTs:lastSafetyTs, safetyBy:lastSafetyBy, vapidPub:vapid.pub||'', vapidPriv:vapid.priv||'', vapidTs:vapid.ts||0})); }catch(e){}
 }
 function isAdminById(id){
   if(!id) return false;
@@ -7465,6 +7672,348 @@ function isAdminById(id){
 }
 function isAdmin(id){ return isAdminById(id===undefined?myId:id); }
 function adminsExist(){ return admins.length>0; }
+/* ---- Group safety helpers ---- */
+function cleanSafetyKeywords(list){
+  var out=[], seen={};
+  if(!Array.isArray(list)) return out;
+  for(var i=0;i<list.length && out.length<SAFETY_KEYWORD_MAX;i++){
+    if(typeof list[i]!=='string') continue;
+    var w=cleanCtl(list[i],SAFETY_KEYWORD_LEN).replace(/\s+/g,' ').trim();
+    if(w.length<2) continue;
+    var k=w.toLowerCase();
+    if(seen[k]) continue;
+    seen[k]=true; out.push(w);
+  }
+  return out;
+}
+function cleanSafetySince(v){
+  var n=(typeof v==='number' && isFinite(v)) ? Math.floor(v) : 0;
+  if(n<0) return 0;
+  return Math.min(n,Date.now()+5*60*1000);
+}
+function cleanGroupSafety(v){
+  var out=defaultGroupSafety();
+  if(!v || typeof v!=='object' || Array.isArray(v)) return out;
+  if(SAFETY_SLOW_OPTIONS.indexOf(v.slowSec)>=0) out.slowSec=v.slowSec;
+  out.slowSince=out.slowSec?cleanSafetySince(v.slowSince):0;
+  out.announcement=v.announcement===true;
+  out.announcementSince=out.announcement?cleanSafetySince(v.announcementSince):0;
+  out.newMemberHold=v.newMemberHold===true;
+  out.holdSince=out.newMemberHold?cleanSafetySince(v.holdSince):0;
+  out.keywords=cleanSafetyKeywords(v.keywords);
+  return out;
+}
+function safetyForRoom(roomId){
+  if(!roomId || isDM(roomId)) return defaultGroupSafety();
+  if(roomId===currentGroupId && typeof groupSafety!=='undefined') return cleanGroupSafety(groupSafety);
+  try{
+    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1',roomId))||'null');
+    return cleanGroupSafety(sm && sm.safety);
+  }catch(e){ return defaultGroupSafety(); }
+}
+function adminsForRoom(roomId){
+  if(roomId===currentGroupId) return admins||[];
+  try{
+    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1',roomId))||'null');
+    return cleanAdminList(sm && sm.admins);
+  }catch(e){ return []; }
+}
+function isAdminInRoom(roomId,id){
+  if(!id) return false;
+  var list=adminsForRoom(roomId);
+  for(var i=0;i<list.length;i++){ if(list[i].id===id) return true; }
+  return false;
+}
+function memberFirstSeenMap(){
+  try{
+    var o=JSON.parse(localStorage.getItem(LS_MEMBER_FIRST_SEEN)||'{}');
+    return (o && typeof o==='object' && !Array.isArray(o)) ? o : {};
+  }catch(e){ return {}; }
+}
+function saveMemberFirstSeenMap(map){
+  try{ localStorage.setItem(LS_MEMBER_FIRST_SEEN,JSON.stringify(map)); }catch(e){}
+}
+function memberFirstSeenAt(roomId,id){
+  if(!roomId || !id) return 0;
+  var room=memberFirstSeenMap()[roomId];
+  var n=room && typeof room==='object' ? room[id] : 0;
+  return (typeof n==='number' && isFinite(n) && n>0) ? n : 0;
+}
+function noteMemberFirstSeen(roomId,id,at){
+  if(!roomId || !id || id===myId || isDM(roomId)) return 0;
+  var map=memberFirstSeenMap();
+  var room=(map[roomId] && typeof map[roomId]==='object' && !Array.isArray(map[roomId])) ? map[roomId] : {};
+  map[roomId]=room;
+  if(typeof room[id]==='number' && isFinite(room[id]) && room[id]>0) return room[id];
+  var ts=(typeof at==='number' && isFinite(at) && at>0) ? Math.min(at,Date.now()) : Date.now();
+  room[id]=ts;
+  var ids=Object.keys(room);
+  if(ids.length>MEMBERS_SEEN_CAP){
+    ids.sort(function(a,b){ return (room[a]||0)-(room[b]||0); });
+    while(ids.length>MEMBERS_SEEN_CAP){ delete room[ids.shift()]; }
+  }
+  saveMemberFirstSeenMap(map);
+  return ts;
+}
+function grandfatherSafetyMembers(roomId,safety){
+  /* Everyone this device already knew when the hold began is an
+     existing member, even if this build never recorded a first-seen
+     time for them. Stamp them at/before holdSince once; genuinely
+     new arrivals after that get their real first-seen time. */
+  if(!roomId || !safety || !safety.newMemberHold || !safety.holdSince) return;
+  var gkey=roomId+'@'+safety.holdSince;
+  if(grandfatheredSafetyRooms[gkey]) return;
+  grandfatheredSafetyRooms[gkey]=true;
+  var seen={};
+  try{ seen=membersSeenIds(roomId); }catch(e){}
+  for(var id in seen){
+    if(id===myId) continue;
+    var first=memberFirstSeenAt(roomId,id);
+    if(!first || first>safety.holdSince){
+      var map=memberFirstSeenMap();
+      if(!map[roomId] || typeof map[roomId]!=='object') map[roomId]={};
+      map[roomId][id]=safety.holdSince;
+      saveMemberFirstSeenMap(map);
+    }
+  }
+}
+function myGroupJoinedAt(roomId){
+  var e=groupEntry(roomId);
+  return (e && typeof e.joinedAt==='number' && isFinite(e.joinedAt)) ? e.joinedAt : 0;
+}
+function isNewMemberHeld(roomId,id,at,safety){
+  safety=safety||safetyForRoom(roomId);
+  if(!safety.newMemberHold || isDM(roomId)) return false;
+  if(isAdminInRoom(roomId,id)) return false;
+  var when=(typeof at==='number' && isFinite(at) && at>0) ? at : Date.now();
+  var first=0;
+  if(id===myId){
+    first=myGroupJoinedAt(roomId);
+    if(!first) return false; /* X / pre-existing registry entry: never punish */
+  }else{
+    first=memberFirstSeenAt(roomId,id);
+    if(!first){
+      var seen={};
+      try{ seen=membersSeenIds(roomId); }catch(e){}
+      if(seen[id]){
+        first=safety.holdSince||when;
+        noteMemberFirstSeen(roomId,id,first);
+      }else{
+        first=when;
+        noteMemberFirstSeen(roomId,id,first);
+      }
+    }
+  }
+  if(safety.holdSince && first<=safety.holdSince) return false;
+  return when-first<NEW_MEMBER_HOLD_MS;
+}
+function messageHasLink(m){
+  if(!m) return false;
+  var text=[m.text,m.question,m.title,m.location,m.description].concat(Array.isArray(m.options)?m.options:[]).join(' ');
+  return /(https?:\/\/|www\.)[^\s]+/i.test(text)
+    || /(^|\s)[a-z0-9-]+(?:\.[a-z0-9-]+)+\.(?:com|net|org|io|dev|in|co|me|app|xyz|info|site|online|link|gg|tv|ai|edu|gov)(?:\/[^\s]*)?/i.test(text)
+    || /[#?&]g=[A-Za-z0-9_-]+/.test(text);
+}
+function safetyBlocksContent(m){
+  if(!m || m.type==='notice') return false;
+  if(m.type!=='text') return true; /* media, files, polls, events, location, stickers */
+  return messageHasLink(m);
+}
+function safetyIngressAllowed(roomId,m,existing){
+  /* Receiver-side honest-users drop. Sender-side checks are the
+     primary UX; this stops an honest-but-stale client (or a message
+     sent just as a rule flipped) from landing anyway. Historical
+     messages from before a rule began are kept. Undecryptable stubs
+     are kept: their sender/type are not known yet, and the healed
+     replacement is judged when it decrypts. */
+  if(!roomId || isDM(roomId) || !m || m.type==='notice' || m._undecryptable) return true;
+  if(!m.fromId || m.fromId===myId) return true;
+  if(isAdminInRoom(roomId,m.fromId)) return true;
+  var safety=safetyForRoom(roomId);
+  var ts=(typeof m.ts==='number' && isFinite(m.ts) && m.ts>0) ? m.ts : Date.now();
+  if(safety.announcement && (!safety.announcementSince || ts>safety.announcementSince)) return false;
+  if(safety.newMemberHold && safetyBlocksContent(m)){
+    var spokeBeforeHold=(existing||[]).some(function(x){ return x && x.fromId===m.fromId && x.type!=='notice' && (x.ts||0)>0 && (!safety.holdSince || x.ts<=safety.holdSince); });
+    if(spokeBeforeHold) noteMemberFirstSeen(roomId,m.fromId,safety.holdSince||ts);
+    else if(isNewMemberHeld(roomId,m.fromId,ts,safety)) return false;
+  }
+  if(safety.slowSec>0 && (!safety.slowSince || ts>safety.slowSince)){
+    var prev=0;
+    (existing||[]).forEach(function(x){
+      if(x && x.fromId===m.fromId && x.type!=='notice' && x.id!==m.id){
+        var xt=(typeof x.ts==='number' && isFinite(x.ts)) ? x.ts : 0;
+        if(xt && xt<=ts && (!safety.slowSince || xt>safety.slowSince) && xt>prev) prev=xt;
+      }
+    });
+    if(prev && ts-prev<safety.slowSec*1000) return false;
+  }
+  return true;
+}
+function keywordTextOf(m){
+  if(!m) return '';
+  var parts=[m.text,m.question,m.title,m.location,m.description,m.fileName];
+  if(Array.isArray(m.options)) parts=parts.concat(m.options);
+  if(m.replyTo && m.replyTo.snippet) parts.push(m.replyTo.snippet);
+  return parts.filter(function(x){ return typeof x==='string' && x; }).join(' ');
+}
+function messageMatchesKeywords(m,safety){
+  safety=safety||groupSafety;
+  var words=(safety && safety.keywords) || [];
+  if(!words.length || !m || m.deleted || m._undecryptable || m.type==='notice') return false;
+  var text=keywordTextOf(m);
+  if(!text) return false;
+  for(var i=0;i<words.length;i++){
+    var w=String(words[i]||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    if(w && new RegExp('(^|[^A-Za-z0-9_])'+w+'(?=$|[^A-Za-z0-9_])','i').test(text)) return true;
+  }
+  return false;
+}
+function keywordRevealedMap(){
+  try{
+    var o=JSON.parse(localStorage.getItem(LS_KEYWORD_REVEALED)||'{}');
+    return (o && typeof o==='object' && !Array.isArray(o)) ? o : {};
+  }catch(e){ return {}; }
+}
+function isKeywordRevealed(roomId,id){
+  var a=keywordRevealedMap()[roomId];
+  return Array.isArray(a) && a.indexOf(id)>=0;
+}
+function revealKeywordMessage(roomId,id){
+  if(!roomId || !id) return false;
+  var map=keywordRevealedMap();
+  var a=Array.isArray(map[roomId]) ? map[roomId] : [];
+  if(a.indexOf(id)<0) a.push(id);
+  if(a.length>500) a=a.slice(a.length-500);
+  map[roomId]=a;
+  try{ localStorage.setItem(LS_KEYWORD_REVEALED,JSON.stringify(map)); }catch(e){}
+  return true;
+}
+function keywordHiddenFor(roomId,m){
+  if(!m || m.fromId===myId) return false;
+  return messageMatchesKeywords(m,safetyForRoom(roomId)) && !isKeywordRevealed(roomId,m.id);
+}
+function slowModeWaitMs(roomId,now){
+  var safety=safetyForRoom(roomId);
+  if(!safety.slowSec || isDM(roomId) || isAdminInRoom(roomId,myId)) return 0;
+  now=(typeof now==='number' && isFinite(now)) ? now : Date.now();
+  var last=0;
+  if(roomId===currentGroupId){
+    (messages||[]).forEach(function(m){
+      if(m && m.fromId===myId && m.type!=='notice' && m.type!=='hosted-video-pending'){
+        var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
+        if(ts>last && (!safety.slowSince || ts>safety.slowSince)) last=ts;
+      }
+    });
+  }else{
+    try{
+      var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1',roomId))||'[]');
+      (Array.isArray(arr)?arr:[]).forEach(function(m){
+        if(m && m.fromId===myId && m.type!=='notice'){
+          var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
+          if(ts>last && (!safety.slowSince || ts>safety.slowSince)) last=ts;
+        }
+      });
+    }catch(e){}
+  }
+  if(!last) return 0;
+  return Math.max(0,last+safety.slowSec*1000-now);
+}
+function safetySendBlock(roomId,m){
+  if(!roomId || isDM(roomId) || !m || m.type==='notice') return '';
+  if(isAdminInRoom(roomId,myId)) return '';
+  var safety=safetyForRoom(roomId);
+  if(safety.announcement) return 'Only admins can send messages here';
+  var wait=slowModeWaitMs(roomId);
+  if(wait>0) return 'Slow mode — you can send again in '+Math.ceil(wait/1000)+'s';
+  if(safety.newMemberHold && safetyBlocksContent(m) && isNewMemberHeld(roomId,myId,Date.now(),safety)){
+    return 'New members can send text only for the first 24 hours';
+  }
+  return '';
+}
+function setGroupSafety(patch){
+  if(isDM(currentGroupId)) return false;
+  if(!admins.length || !isAdminById(myId)) return false;
+  var next=cleanGroupSafety(Object.assign({},groupSafety,patch||{}));
+  var now=Date.now();
+  if(next.slowSec!==groupSafety.slowSec) next.slowSince=next.slowSec?now:0;
+  if(next.announcement!==groupSafety.announcement) next.announcementSince=next.announcement?now:0;
+  if(next.newMemberHold!==groupSafety.newMemberHold){
+    next.holdSince=next.newMemberHold?now:0;
+    if(next.newMemberHold) grandfatherSafetyMembers(currentGroupId,next);
+  }
+  next=cleanGroupSafety(next);
+  if(JSON.stringify(next)===JSON.stringify(cleanGroupSafety(groupSafety))) return false;
+  groupSafety=next;
+  lastSafetyTs=now; lastSafetyBy=myId;
+  saveMetaLocal();
+  renderSafetySection(); renderSafetyComposer(); renderAll();
+  publishMeta(true);
+  return true;
+}
+function safetyStateLines(safety){
+  safety=cleanGroupSafety(safety);
+  var lines=[];
+  if(safety.announcement) lines.push('Only admins can send messages here.');
+  if(safety.slowSec) lines.push('Slow mode: one message every '+(safety.slowSec>=60?(safety.slowSec/60)+' minute'+(safety.slowSec===60?'':'s'):safety.slowSec+' seconds')+'.');
+  if(safety.newMemberHold) lines.push('New members can send text only for the first 24 hours.');
+  if(safety.keywords.length) lines.push(safety.keywords.length+' hidden word'+(safety.keywords.length===1?'':'s')+' in this group.');
+  return lines;
+}
+function renderSafetySection(){
+  var sec=$('safetySection'); if(!sec) return;
+  var state=$('safetyState'), controls=$('safetyControls');
+  var meAdmin=!isDM(currentGroupId) && isAdminById(myId);
+  try{ grandfatherSafetyMembers(currentGroupId,groupSafety); }catch(e){}
+  var lines=isDM(currentGroupId)?[]:safetyStateLines(groupSafety);
+  if(state){
+    state.style.display=(!meAdmin && lines.length)?'block':'none';
+    state.textContent=lines.join(' ');
+  }
+  if(controls) controls.style.display=meAdmin?'block':'none';
+  sec.style.display=(meAdmin || lines.length)?'block':'none';
+  if(!meAdmin) return;
+  var slow=$('safetySlowSelect'); if(slow) slow.value=String(groupSafety.slowSec||0);
+  var ann=$('safetyAnnouncementBtn');
+  if(ann){ ann.textContent=groupSafety.announcement?'On':'Off'; ann.setAttribute('aria-pressed',groupSafety.announcement?'true':'false'); }
+  var hold=$('safetyNewMemberBtn');
+  if(hold){ hold.textContent=groupSafety.newMemberHold?'On':'Off'; hold.setAttribute('aria-pressed',groupSafety.newMemberHold?'true':'false'); }
+  var kw=$('safetyKeywordsInput');
+  if(kw && document.activeElement!==kw) kw.value=(groupSafety.keywords||[]).join(', ');
+}
+function renderSafetyComposer(){
+  var bar=$('safetyBar'), composer=$('composer');
+  if(!bar || !composer) return;
+  var safety=isDM(currentGroupId)?defaultGroupSafety():cleanGroupSafety(groupSafety);
+  try{ grandfatherSafetyMembers(currentGroupId,safety); }catch(e){}
+  var meAdmin=isAdminById(myId);
+  var announcement=!!safety.announcement && !meAdmin && !isDM(currentGroupId);
+  var wait=announcement?0:slowModeWaitMs(currentGroupId);
+  var held=!announcement && safety.newMemberHold && !meAdmin && isNewMemberHeld(currentGroupId,myId,Date.now(),safety);
+  var text='';
+  if(announcement) text='Only admins can send messages here';
+  else if(wait>0) text='Slow mode — you can send again in '+Math.ceil(wait/1000)+'s';
+  else if(held) text='New members can send text only for the first 24 hours';
+  bar.textContent=text;
+  bar.style.display=text?'block':'none';
+  bar.classList.toggle('announcement',announcement);
+  composer.style.display=announcement?'none':'';
+  var send=$('sendBtn'), sched=$('schedBtn'), attach=$('attachBtn'), camera=$('cameraBtn'), mic=$('micBtn');
+  if(send) send.disabled=wait>0;
+  if(sched) sched.disabled=wait>0;
+  if(attach) attach.disabled=held;
+  if(camera) camera.disabled=held;
+  if(mic) mic.disabled=held;
+  if(wait>0 && !safetyCountdownTimer){
+    safetyCountdownTimer=setInterval(function(){
+      if(slowModeWaitMs(currentGroupId)<=0){
+        clearInterval(safetyCountdownTimer); safetyCountdownTimer=null;
+      }
+      renderSafetyComposer();
+    },250);
+  }
+  if(wait<=0 && safetyCountdownTimer){ clearInterval(safetyCountdownTimer); safetyCountdownTimer=null; }
+}
+
 function seenMembers(){
   /* Members this client has seen: live presence peers first (most
      recently active), then senders in the store, then myself.
@@ -7511,6 +8060,7 @@ function membersSeenCache(){
 }
 function noteMemberSeen(roomId, id){
   if(!roomId || !id || id===myId || isDM(roomId)) return;
+  try{ noteMemberFirstSeen(roomId,id,Date.now()); }catch(e){}
   try{
     var c=membersSeenCache();
     var a=c[roomId];
@@ -7702,6 +8252,26 @@ function applyMeta(data, ts){
       appliedTimer=true;
     }
   }
+  /* Group safety has its own clock/actor. Unlike the legacy timer
+     gate, a missing safetyBy is rejected once admins exist: no older
+     client legitimately sends this field. While no admins exist it
+     is also rejected — safety is admin-only, so claim admin first.
+     A meta with no safety field (older client) never clears it. */
+  var appliedSafety=false, safetyChanged=false;
+  if(!dmRoom && 'safety' in data){
+    var sfts=metaClock(data.safetyTs,gts);
+    if(sfts>=lastSafetyTs){
+      var sfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
+      var nextSafety=cleanGroupSafety(data.safety);
+      if(admins.length && sfby && isAdminById(sfby)){
+        appliedSafety=true;
+        if(JSON.stringify(nextSafety)!==JSON.stringify(cleanGroupSafety(groupSafety))){
+          groupSafety=nextSafety; lastSafetyTs=sfts; lastSafetyBy=sfby; safetyChanged=true;
+          try{ grandfatherSafetyMembers(currentGroupId,groupSafety); }catch(e){}
+        }else if(sfts>lastSafetyTs){ lastSafetyTs=sfts; lastSafetyBy=sfby; }
+      }
+    }
+  }
   /* Group status has its own clock (data.statusTs), like the timer's
      and the admin list's. Anyone may set it — like the name and logo,
      it is open to the whole room, so there is NO admin gate here.
@@ -7830,7 +8400,7 @@ function applyMeta(data, ts){
       if(typeof Notif!=='undefined' && Notif.enabled()) Push.ensureSubscription(true);
     }
   }
-  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedStatus && !appliedDescription && !appliedWallpaper && !appliedReset && !appliedE2ee && !appliedVapid && !appliedMemberCount) return;
+  if(!appliedName && !appliedTimer && !appliedAdmins && !appliedSafety && !appliedStatus && !appliedDescription && !appliedWallpaper && !appliedReset && !appliedE2ee && !appliedVapid && !appliedMemberCount) return;
   saveMetaLocal();
   renderHeader();
   if(appliedTimer && dmRoom){
@@ -7859,6 +8429,8 @@ function applyMeta(data, ts){
     renderAdminSection();
     renderAll();
   }
+  if(safetyChanged){ renderSafetySection(); renderSafetyComposer(); renderAll(); }
+  if(adminsChanged){ renderSafetySection(); renderSafetyComposer(); }
   if(statusChanged) renderStatusSection();
   if(descriptionChanged){ renderDescSection(); }
   if(wallpaperChanged) applyChatTheme();
@@ -8525,6 +9097,10 @@ function addMessage(m, opts){
       /* E2EE: an "undecryptable" placeholder is only ever a stub — when
          the real message finally decrypts it replaces the placeholder. */
       if((stub.mediaDropped && m.data) || (stub._undecryptable && !m._undecryptable)){
+        if(!safetyIngressAllowed(currentGroupId,m,messages)){
+          messages.splice(i,1); if(i<windowEnd) windowEnd--;
+          noteSeen(m.id); saveHistory(); renderAll(); return;
+        }
         if(tsChanged){ reinsertMessage(i, m); }
         else messages[i]=m;
         saveHistory(); renderWindow();
@@ -8540,6 +9116,11 @@ function addMessage(m, opts){
     }
   }
   if(deletedForMe[m.id]) return;   /* I deleted this for myself: it must not come back via backfill */
+  if(!safetyIngressAllowed(currentGroupId,m,messages)){
+    noteSeen(m.id);
+    try{ if(m.fromId && m.fromId!==myId) noteMemberSeen(currentGroupId,m.fromId); }catch(e){}
+    return;
+  }
   if(noteSeen(m.id)) return;
   insertMessageSorted(m);
   if(messages.length>MAX_HISTORY){
@@ -8678,6 +9259,8 @@ function buildMessageWrap(m, prevDay){
        media, thumbnail or player is left behind, and no actions
        are offered for it. */
     html+='<div class="deleted-msg">'+IC.trash+'<span>'+(m.deletedByAdmin?'This message was deleted by admin '+esc(m.deletedBy||'Someone'):'This message was deleted')+'</span></div>';
+  }else if(keywordHiddenFor(currentGroupId,m)){
+    html+='<button type="button" class="keyword-hidden" data-keyword-reveal="'+esc(m.id)+'">Hidden by group filter — tap to view</button>';
   }else{
   if(m._undecryptable){
     /* E2EE: the keys for this message have not arrived (yet) — or
@@ -8860,7 +9443,7 @@ function buildMessageWrap(m, prevDay){
   /* Reaction chips live under the bubble (not inside it), rendered
      from the reactions map — never from DOM state alone — so a
      re-render can never lose them. A deleted message keeps none. */
-  if(!m.deleted) html+=reactionChipsHtml(m);
+  if(!m.deleted && !keywordHiddenFor(currentGroupId,m)) html+=reactionChipsHtml(m);
   wrap.innerHTML=html;
   frag.appendChild(wrap);
   wireMessageButtons(wrap, m);
@@ -9204,6 +9787,12 @@ function wireMessageButtons(wrap, m){
   wrap.addEventListener('touchend', cancelLp);
   wrap.addEventListener('touchcancel', cancelLp);
   /* Tapping a rendered quote jumps to the original message. */
+  var kwr=wrap.querySelector('[data-keyword-reveal]');
+  if(kwr) kwr.addEventListener('click', function(){
+    if(justLongPressed()) return;
+    revealKeywordMessage(currentGroupId,m.id);
+    renderAll();
+  });
   var q=wrap.querySelector('.quote');
   if(q) q.addEventListener('click', function(){ if(m.replyTo) jumpToMessage(m.replyTo.id); });
   /* Tapping a View Once placeholder opens it once in the fullscreen
@@ -9583,6 +10172,8 @@ $('loadOlderBtn').addEventListener('click', loadOlder);
 $('messages').addEventListener('click', function(e){
   var t=e && e.target;
   if(!t || !t.closest) return;
+  var kwBtn=t.closest('[data-keyword-reveal]');
+  if(kwBtn){ revealKeywordMessage(currentGroupId,kwBtn.getAttribute('data-keyword-reveal')); renderAll(); return; }
   if(t.closest('[data-catchup-dismiss]')){ dismissCatchup(); return; }
   var line=t.closest('[data-catchup-jump]');
   if(line){
@@ -9643,6 +10234,7 @@ function buildGallery(){
   for(var i=0;i<messages.length;i++){
     var m=messages[i]; if(!m) continue;
     if(m.deleted) continue;   /* a deleted message has no media left to show */
+    if(keywordHiddenFor(currentGroupId,m)) continue;   /* group-filter hidden media stays out of the gallery until revealed */
     if(m.viewOnce) continue;   /* a View Once is never in the gallery — it opens once from its own placeholder, and the gallery would be a second way to view (and download) it */
     if(m.type==='image' && m.data && !m.mediaDropped){
       items.push({id:m.id, kind:'image', src:m.data, name:m.fileName||'Photo', m:m});
@@ -12214,13 +12806,13 @@ function serverSiteRoot(){
   }catch(e){ return ''; }
 }
 var previewServerReady=false;   /* true once the server's group-meta endpoints answer (go.php deployed); until then invite links stay plain app links so they never point at a missing preview page */
-function previewLinkFor(id){
+function previewLinkFor(id, expiresAt){
   try{
     if(!previewServerReady) return '';
     if(!id || id===DEFAULT_GROUP_ID || isDM(id)) return '';
     var root=serverSiteRoot();
     if(!root) return '';
-    return root + '/go.php?g=' + encodeURIComponent(id);
+    return root + '/go.php?g=' + encodeURIComponent(id) + ((typeof expiresAt==='number'&&expiresAt>0)?'&exp='+Math.floor(expiresAt):'');
   }catch(e){ return ''; }
 }
 /* One-time readiness probe for the per-group share preview: the
@@ -14480,7 +15072,7 @@ function publishMeta(retained){
   if(isDM(currentGroupId)){
     meta = {v:1, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
-    meta = {v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs};
+    meta = {v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs, safety:groupSafety, safetyTs:lastSafetyTs, safetyBy:lastSafetyBy};
   }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
   lastMetaTs = meta.ts;
@@ -14515,7 +15107,7 @@ function republishMeta(){
        VAPID) with its original ts — see publishMeta. */
     meta={v:1, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
-    meta={v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs};
+    meta={v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs, safety:groupSafety, safetyTs:lastSafetyTs, safetyBy:lastSafetyBy};
   }
   if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }
   publish(T_META, meta, {retain:true, qos:0});
@@ -14847,8 +15439,9 @@ function fmtCoord(v){ var n=Number(v); if(!isFinite(n)) return '0.00000'; return
 /* The notification preview for one message. An encrypted message
    this device could not open never leaks its content — it shows
    "New message" (the sender's name is public anyway). */
-function notifPreview(m){
+function notifPreview(m,roomId){
   if(!m) return 'New message';
+  if(keywordHiddenFor(roomId||currentGroupId,m)) return 'Hidden by group filter';
   if(m._undecryptable) return 'New message';
   if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
   if(m.type==='image') return m.viewOnce ? 'View once photo' : 'Photo';
@@ -15515,6 +16108,7 @@ var Push={
    for only when the user taps this, exactly when it is used. A
    denial (or an unavailable device) sends nothing, just a toast. */
 function shareLocation(){
+  var _sb=safetySendBlock(currentGroupId,{type:'location'}); if(_sb){ showToast(_sb); renderSafetyComposer(); return; }
   if(typeof navigator==='undefined' || !navigator.geolocation){
     showToast('Location is not available on this device.');
     return;
@@ -15538,6 +16132,8 @@ function sendMessage(m, opts){
      setup completes; the returned promise settles with the real
      send's outcome (false if the user cancels). */
   if(m && m.type!=='notice'){
+    var _safetyBlock=safetySendBlock(currentGroupId,m);
+    if(_safetyBlock){ showToast(_safetyBlock); renderSafetyComposer(); return Promise.resolve(false); }
     if(!hasAdoptedName()) return gateSend(m, opts, showSetupSheet);
   }
   try{localStorage.setItem('gc_has_sent','1');}catch(e){}
@@ -15604,7 +16200,7 @@ function sendMessage(m, opts){
   m.pending = true;
   if(e2eeOn) m._e2ee=true;   /* the published copy will be a v2 envelope — show the lock on my own bubble */
   try{ if(typeof Diag!=='undefined') Diag.noteTx(m); }catch(e){}
-  atLatest=true; addMessage(m); windowEnd=messages.length; renderWindow(); scrollBottom(true);
+  atLatest=true; addMessage(m); windowEnd=messages.length; renderWindow(); scrollBottom(true); try{ renderSafetyComposer(); }catch(e){}
   return queuePublish(m);   /* rate-limited: at most ~1 publish per second — the returned promise settles when the publish settles (see queuePublish) */
 }
 /* P-2: the composer draft survives a reload and a room switch —
@@ -15635,6 +16231,8 @@ function sendText(){
   var t=$('msgInput').value.trim();
   if(!t) return;
   if(t.length>MAX_TEXT_LEN){ showToast('Message is too long — shorten it to '+MAX_TEXT_LEN+' characters. Nothing was sent.'); updateCharCount(); return; }
+  var _sb2=safetySendBlock(currentGroupId,{type:'text',text:t});
+  if(_sb2){ showToast(_sb2); renderSafetyComposer(); return; }
   $('msgInput').value=''; autoGrow(); clearComposerDraft(); $('emojiPanel').classList.remove('open'); closeMentionPicker();
   emojiPanelMode=null; rxnTarget=null;   /* a send ends reaction picking too */
   sendMessage({type:'text', text:t});
@@ -15731,6 +16329,7 @@ async function sendScheduledItem(item){
   var msg={type:'text', text:item.text};
   if(item.replyTo) msg.replyTo=item.replyTo;
   if(item.roomId===currentGroupId){
+    if(safetySendBlock(currentGroupId,msg)) return false;
     await sendMessage(msg, {noReply:true});
     return true;
   }
@@ -15741,13 +16340,15 @@ async function sendScheduledItem(item){
   if(isDM(item.roomId) && !targetDm) return false;
   var ok=isDM(item.roomId) ? switchDM(targetDm.peerPub) : switchGroup(item.roomId);
   if(!ok) return false;
-  try{ await sendMessage(msg, {noReply:true}); }catch(e){}
+  var _sr2=true;
+  if(safetySendBlock(currentGroupId,msg)) _sr2=false;
+  else { try{ await sendMessage(msg, {noReply:true}); }catch(e){ _sr2=false; } }
   /* Bind back only if the user has not navigated meanwhile. */
   if(currentView==='home' && currentGroupId===item.roomId){
     if(prevDm) switchDM(prevDm.peerPub); else switchGroup(prevId);
     renderHomeList();
   }
-  return true;
+  return _sr2;
 }
 async function processDueScheduled(){
   if(schedSending) return;
@@ -15852,6 +16453,8 @@ function startTimedChecks(){
 /* ---- Schedule picker ---- */
 function openSchedModal(){
   if(editTarget){ showToast('Finish editing first.'); return; }
+  var _ss=safetyForRoom(currentGroupId);
+  if(_ss.announcement && !isAdminById(myId)){ showToast('Only admins can send messages here'); return; }
   var t=$('msgInput').value.trim();
   if(!t){ showToast('Type a message first, then schedule it.'); return; }
   if(t.length>MAX_TEXT_LEN){ showToast('Message is too long — shorten it to '+MAX_TEXT_LEN+' characters.'); return; }
@@ -15862,6 +16465,9 @@ function confirmSchedule(dueAt){
   var t=$('msgInput').value.trim();
   if(!t){ closeSchedModal(); return; }
   if(!(dueAt>Date.now())){ showToast('Pick a time in the future.'); return; }
+  var _ss2=safetyForRoom(currentGroupId);
+  if(_ss2.announcement && !isAdminById(myId)){ showToast('Only admins can send messages here'); return; }
+  if(_ss2.newMemberHold && messageHasLink({type:'text',text:t}) && isNewMemberHeld(currentGroupId,myId,Date.now(),_ss2)){ showToast('New members can send text only for the first 24 hours'); return; }
   var roomId=currentGroupId;
   var doSchedule=function(){
     var item=scheduleMessage(t, dueAt, roomId);
@@ -15966,6 +16572,8 @@ async function handleFile(file){
      file is never accidentally View Once. */
   var vo=viewOnceNext; viewOnceNext=false;
   var doc=docNext; docNext=false;
+  var _fb=safetySendBlock(currentGroupId,{type:'file'});
+  if(_fb){ showToast(_fb); renderSafetyComposer(); return; }
   var isImage=/^image\//.test(file.type);
   /* An animated GIF must never go through compressImageToFit:
      drawing it to a canvas keeps only the first frame and
@@ -16191,6 +16799,8 @@ function shrinkDataUrlThumb(dataUrl, maxDim, quality){
    local-only pending bubble at once, then upload. The message is
    NOT published here — only after the upload succeeds. */
 async function startHostedVideoUpload(file, viewOnce){
+  var _hb=safetySendBlock(currentGroupId,{type:'hosted-video'});
+  if(_hb){ showToast(_hb); renderSafetyComposer(); return; }
   if(typeof hasAdoptedName==='function' && !hasAdoptedName()){
     var ok=await gateSend({type:'text',text:''},{hostedVideoGate:true},showSetupSheet);
     if(!ok) return;
@@ -16400,6 +17010,8 @@ function uploadToBlossomServer(m, server, file, buf, hex, sk){
            hosted URL is the same for sender and receivers, so the
            sender plays from the hosted copy too — one copy, and it
            stays watchable after the sender goes offline. */
+        var _cb=safetySendBlock(currentGroupId,{type:'hosted-video'});
+        if(_cb){ m.uploadState='failed'; m.uploadPct=0; showToast(_cb); renderAll(); renderSafetyComposer(); finish(false); return; }
         m.type='hosted-video'; m.url=url; m.uploadState='done'; m.uploadPct=100;
         m.pending=!(client && client.connected);
         delete pendingUploads[m.id];
@@ -17140,6 +17752,7 @@ function openMeta(page){
   var di=$('descInput'); if(di) di.value = (groupDescription && groupDescription.text) ? groupDescription.text : '';
   renderDescSection();
   renderAdminSection();
+  renderSafetySection();
   renderAddPeople();       /* invite link + invite a seen member by DM */
   renderE2EESection();   /* encryption state line only */
   renderNotifSection();   /* per-device notifications toggle + permission state */
@@ -17238,6 +17851,28 @@ $('disappearSaveBtn').addEventListener('click', function(){
   renderDisappearNote();
 });
 /* ---------------- group status + chat theme (from Group info) ---------------- */
+/* Group safety controls (admins only; setGroupSafety re-checks). */
+function safetySaveNote(msg){ var n=$('safetySaveNote'); if(n){ n.style.display=msg?'block':'none'; n.textContent=msg||''; } }
+$('safetySlowSelect').addEventListener('change', function(){
+  var v=parseInt(this.value,10);
+  safetySaveNote(setGroupSafety({slowSec:v})?'Saved.':'Only admins can change group safety.');
+  renderSafetySection();
+});
+$('safetyAnnouncementBtn').addEventListener('click', function(){
+  safetySaveNote(setGroupSafety({announcement:!groupSafety.announcement})?'Saved.':'Only admins can change group safety.');
+  renderSafetySection();
+});
+$('safetyNewMemberBtn').addEventListener('click', function(){
+  safetySaveNote(setGroupSafety({newMemberHold:!groupSafety.newMemberHold})?'Saved.':'Only admins can change group safety.');
+  renderSafetySection();
+});
+$('safetyKeywordsSaveBtn').addEventListener('click', function(){
+  var raw=$('safetyKeywordsInput').value||'';
+  var words=cleanSafetyKeywords(raw.split(/[,\n]/));
+  var changed=setGroupSafety({keywords:words});
+  safetySaveNote(changed?'Saved.':(JSON.stringify(words)===JSON.stringify(groupSafety.keywords)?'Hidden words unchanged.':'Only admins can change group safety.'));
+  renderSafetySection();
+});
 $('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('statusInput').value); });
 $('statusClearBtn').addEventListener('click', function(){ $('statusInput').value=''; setGroupStatus(''); });
 $('descSetBtn').addEventListener('click', function(){ setGroupDescription($('descInput').value); });
@@ -17790,6 +18425,7 @@ function renderSettings(){
   if(ab){ var conn=(typeof plainConnStatus==='string' && plainConnStatus) ? plainConnStatus : 'Connecting…'; ab.textContent='X Group — build '+APP_BUILD+'. Connection: '+conn+'.'; }
   var inv0=mainGroupInvite(); var it=$('settingsInviteTitle'); if(it) it.textContent=inv0.label; var il=$('settingsInviteLink');
   if(il) il.textContent=inv0.url;
+  var sie=$('settingsInviteExpirySelect'); if(sie) sie.value=String(inviteExpiryChoice());
   var br=$('settingsBackupRoom');
   if(br){
     var n=(typeof messages!=='undefined' && Array.isArray(messages)) ? messages.length : 0;
@@ -17854,6 +18490,7 @@ $('settingsSafetyBtn').addEventListener('click', function(){
   }
   showToast('No 1-to-1 chats yet — safety numbers appear in a 1-to-1 chat\u2019s info once you have started one.');
 });
+$('settingsInviteExpirySelect').addEventListener('change', function(){ setInviteExpiryChoice(this.value); renderSettings(); refreshInviteUi(); });
 $('settingsInviteBtn').addEventListener('click', function(){
   var inv=mainGroupInvite();
   try{
@@ -18363,14 +19000,28 @@ function renderInviteQr(url){
   }catch(e){ return !!qr; }
 }
 function inviteUrl(){ return inviteLinkFor(currentGroupId); }
+function refreshInviteUi(){
+  var sel=$('inviteExpirySelect'); if(sel) sel.value=String(inviteExpiryChoice());
+  var wrap=$('inviteExpiryWrap'); if(wrap) wrap.style.display=isDM(currentGroupId)?'none':'';
+  var bg=$('inviteModalBg');
+  if(bg && bg.classList.contains('open')){
+    var payload=shareChatPayload();
+    $('inviteLink').textContent=payload.url;
+    renderInviteQr(payload.url);
+    $('shareText').textContent=(isDM(currentGroupId)?'Chat with me on X Group':(groupName || 'X Group'))+'\n'+payload.url;
+  }
+  var sie=$('settingsInviteExpirySelect'); if(sie) sie.value=String(inviteExpiryChoice());
+}
 function openInvite(){
   if(!navRendering) navGo(navRouteFor('invite'));
-  var payload=shareChatPayload();
-  $('inviteLink').textContent=payload.url;
-  renderInviteQr(payload.url);
-  $('shareText').textContent=(isDM(currentGroupId)?'Chat with me on X Group':(groupName || 'X Group'))+'\n'+payload.url;
   $('inviteModalBg').classList.add('open');
+  refreshInviteUi();
 }
+$('inviteExpirySelect').addEventListener('change', function(){
+  setInviteExpiryChoice(this.value);
+  refreshInviteUi();
+  try{ renderAddPeople(); }catch(e){}
+});
 function closeInvite(){
   if(navOverlay()==='invite' && !navRendering){ navBack(); return; }
   $('inviteModalBg').classList.remove('open');
@@ -18448,6 +19099,7 @@ var longPressFiredAt=0;
 function justLongPressed(){ return Date.now()-longPressFiredAt<700; }
 function replySnippet(m){
   if(!m) return '';
+  if(keywordHiddenFor(currentGroupId,m)) return 'Hidden by group filter';
   if(m.type==='poll') return String(m.question||'Poll').replace(/\s+/g,' ').slice(0,120);
   if(m.type==='event') return 'Event: '+String(m.title||'Event').replace(/\s+/g,' ').slice(0,120);
   if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
@@ -18464,6 +19116,7 @@ function quoteHtml(rt){
 }
 function startReply(m){
   if(!m || !m.id) return;
+  if(keywordHiddenFor(currentGroupId,m)){ showToast('Tap the hidden message to view it first.'); return; }
   cancelEdit();   /* reply mode and edit mode never mix */
   replyTarget={id:m.id, sender:m.name||'Someone', snippet:replySnippet(m)};
   renderReplyBar();
@@ -18778,6 +19431,7 @@ function canForwardMessage(m){
   return true;
 }
 function forwardMessage(m, destRoomId){
+  if(keywordHiddenFor(currentGroupId,m)){ showToast('Tap the hidden message to view it first.'); return null; }
   if(!canForwardMessage(m)) return null;
   /* The counter lives inside the message and keeps counting up the
      chain: forwarding an already-forwarded copy increments it and
@@ -19048,6 +19702,9 @@ $('editCancelBtn').addEventListener('click', function(){
 function confirmEdit(){
   var m=editTarget; if(!m){ cancelEdit(); return; }
   var t=$('msgInput').value.trim();
+  var _es=safetyForRoom(currentGroupId);
+  if(!isAdminById(myId) && _es.announcement){ showToast('Only admins can send messages here'); return; }
+  if(!isAdminById(myId) && _es.newMemberHold && messageHasLink({type:'text',text:t}) && isNewMemberHeld(currentGroupId,myId,Date.now(),_es)){ showToast('New members can send text only for the first 24 hours'); return; }
   $('msgInput').value=editDraftStash||''; editDraftStash=null; autoGrow(); closeMentionPicker(); saveComposerDraft();
   emojiPanelMode=null; rxnTarget=null;
   cancelEdit();
@@ -19072,6 +19729,12 @@ function applyEdit(e){
   if(!e || !e.targetId || (typeof e.text!=='string' && typeof e.question!=='string' && typeof e.title!=='string')) return;
   var m=findMessage(e.targetId);
   if(!m){ storePendingEdit(e); return; }
+  var _es2=safetyForRoom(currentGroupId);
+  if(!isDM(currentGroupId) && !isAdminById(e.byId)){
+    if(_es2.announcement && (!_es2.announcementSince || (e.ts||0)>_es2.announcementSince)) return;
+    var _newText=[e.text,e.question,e.title,e.location,e.description].filter(function(x){return typeof x==='string';}).join(' ');
+    if(_es2.newMemberHold && messageHasLink({type:'text',text:_newText}) && isNewMemberHeld(currentGroupId,e.byId,e.ts||Date.now(),_es2)) return;
+  }
   if(typeof e.title==='string'){
     /* An event edit: same 'edit' event, a title/when/location/
        description payload instead of text. Only the creator, and
@@ -19667,6 +20330,7 @@ function createPoll(){
     hideVoters:$('pollHideToggle').checked,
     anonymous:$('pollAnonToggle').checked,
     endAt:endAt, ended:false};
+  var _pb=safetySendBlock(currentGroupId,m); if(_pb){ showPollError(_pb); renderSafetyComposer(); return; }
   closePollModal();
   sendMessage(m);
 }
@@ -20037,6 +20701,7 @@ function createEvent(){
   if(v.when<=Date.now()){ showEventError('Pick a date and time in the future.'); return; }
   var m={type:'event', title:v.title.slice(0,EV_TITLE_MAX), when:v.when,
     location:v.location.slice(0,EV_LOC_MAX), description:v.description.slice(0,EV_DESC_MAX), cancelled:false};
+  var _eb=safetySendBlock(currentGroupId,m); if(_eb){ showEventError(_eb); renderSafetyComposer(); return; }
   closeEventModal();
   sendMessage(m);
 }
@@ -20518,7 +21183,7 @@ function runSearch(){
   searchState.matches=messages.filter(function(m){
     /* A View Once placeholder hides its content, so it is not
        searchable by file name or caption either. */
-    return m && !m.deleted && !m.viewOnce && searchTextOf(m).toLowerCase().indexOf(lq)>=0;
+    return m && !m.deleted && !m.viewOnce && !keywordHiddenFor(currentGroupId,m) && searchTextOf(m).toLowerCase().indexOf(lq)>=0;
   }).map(function(m){ return m.id; });
   searchState.idx=searchState.matches.length?0:-1;
   renderSearchResults();
@@ -21559,6 +22224,7 @@ if(typeof window!=='undefined' && window.addEventListener){
 try{ Notif.boot(); }catch(e){}
 try{ startTimedChecks(); }catch(e){}
 try{ renderSchedBar(); }catch(e){}
+try{ renderSafetyComposer(); }catch(e){}
 /* No Join Now barrier: the user is straight in the chat, ready to type. */
 try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
 </script>

@@ -202,7 +202,7 @@ check('e8c after the 60s retry window, an honest undecryptable bubble appears',
 bob.ctx.renderAll();
 const stubBubble = bubble(bob.ctx, 'm_carol1');
 check('e8d the bubble says it could not be opened and offers a retry',
-  !!stubBubble && stubBubble.innerHTML.includes('could not be opened') && stubBubble.innerHTML.includes('data-retry-enc'));
+  !!stubBubble && stubBubble.innerHTML.includes('sent before this device had the key') && stubBubble.innerHTML.includes('data-retry-enc'));
 check('e8e tap-to-retry re-queues the envelope (keys may have arrived since)',
   bob.ctx.E2EE.retryFailed('m_carol1') === true);
 // Bob's bundle finally reaches Carol, so her next send distributes her

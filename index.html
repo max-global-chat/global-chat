@@ -56,6 +56,35 @@
     --note-bg:#fff8e1; --note-text:#5b4a00; --danger-bg:#fce8e6;
     --invite-bg:#f0f2f5; --only-bg:#e8f5e9; --only-text:#2e5b34;
     --shadow:0 1px 1px rgba(0,0,0,.15);
+    /* Accessibility (round 3b): one root scale for chat + UI text.
+       Settings → Text size sets data-text-size on <html>; the key
+       text surfaces below size with calc(<px> * var(--font-scale))
+       so Small/Normal/Large/Extra large move together. */
+    --font-scale:1;
+  }
+  html[data-text-size="small"]{--font-scale:.9;}
+  html[data-text-size="large"]{--font-scale:1.15;}
+  html[data-text-size="xl"]{--font-scale:1.3;}
+  /* Extra large on a narrow phone: bubbles may take more width so
+     lines stay readable instead of wrapping every two words. */
+  html[data-text-size="xl"] .msg{max-width:88%;}
+  /* Reduce motion (round 3b): the Settings toggle sets
+     data-motion="reduce"; with no stored choice the device's
+     prefers-reduced-motion decides (see applyMotion). Animations,
+     transitions and smooth scrolling all stop; nothing else moves. */
+  html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after{
+    animation:none !important; transition:none !important; scroll-behavior:auto !important;
+  }
+  @media (prefers-reduced-motion: reduce){
+    html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after{
+      animation:none !important; transition:none !important; scroll-behavior:auto !important;
+    }
+  }
+  /* Visible keyboard focus everywhere (round 3b): a ring in the
+     theme accent, only for keyboard-style focus so taps stay clean. */
+  button:focus-visible, a:focus-visible, input:focus-visible,
+  select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible{
+    outline:2px solid var(--wa-green-light); outline-offset:2px;
   }
   /* "Dark mode" — dark theme. Same green accent, all surfaces dark,
      text stays high-contrast. Applied by JS (html[data-theme="dark"]),
@@ -78,6 +107,7 @@
   html{height:100dvh;}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:calc(16px * var(--font-scale));
     /* Desktop: the 900px app column sits on a subtle theme-aware
        gradient, so the sides read as a backdrop instead of dead
        black (dark) or flat grey (light). */
@@ -137,8 +167,8 @@
   }
   #groupLogoImg{width:44px; height:44px; border-radius:50%; object-fit:cover; display:none; border:2px solid rgba(255,255,255,.35);}
   #groupInfo{flex:1 1 auto; min-width:0; cursor:pointer; text-align:left; background:none; border:none; color:#fff; padding:2px 0;}
-  #groupName{font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25;}
-  #groupSub{font-size:12.5px; color:#d1e7dd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3;}
+  #groupName{font-size:calc(17px * var(--font-scale)); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25;}
+  #groupSub{font-size:calc(12.5px * var(--font-scale)); color:#d1e7dd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.3;}
   .dot{display:inline-block; width:8px; height:8px; border-radius:50%; background:#ffb020; vertical-align:middle; margin-right:4px;}
   .dot.live{background:#25d366;}
   .hdr-btn{
@@ -200,7 +230,7 @@
     border:2px solid rgba(255,255,255,.35); flex:0 0 auto;
   }
   #homeTitleWrap{flex:1 1 auto; min-width:0;}
-  #homeTitle{font-size:20px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  #homeTitle{font-size:calc(20px * var(--font-scale)); font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   #homeSub{font-size:12.5px; color:#d1e7dd; line-height:1.3;}
   #homeSub .flag{margin-left:0; margin-right:5px; vertical-align:-2px;}
   .home-icon-btn svg{width:24px; height:24px; display:block;}
@@ -246,8 +276,8 @@
   .about-logo{width:56px; height:56px; border-radius:50%; object-fit:cover; display:block; margin:2px 0 8px;}
   .settings-label2{font-size:13px; font-weight:600; margin:14px 0 6px;}
   .settings-row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0;}
-  .settings-row-text{flex:1 1 auto; font-size:15px; min-width:0;}
-  .settings-row-text small{display:block; font-size:12.5px; color:var(--wa-muted); margin-top:2px;}
+  .settings-row-text{flex:1 1 auto; font-size:calc(15px * var(--font-scale)); min-width:0;}
+  .settings-row-text small{display:block; font-size:calc(12.5px * var(--font-scale)); color:var(--wa-muted); margin-top:2px;}
   .settings-toggle-btn{flex:0 0 auto; min-width:64px;}
   .settings-profile{display:flex; align-items:center; gap:12px; width:100%; background:none; border:none; color:var(--wa-text); text-align:left; cursor:pointer; padding:0;}
   #settingsAvatar{flex:0 0 auto; display:flex;}
@@ -283,10 +313,10 @@
   }
   .chat-row .chat-main{flex:1 1 auto; min-width:0;}
   .chat-row .chat-top{display:flex; align-items:baseline; gap:8px;}
-  .chat-row .chat-name{font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .chat-row .chat-name{font-size:calc(16px * var(--font-scale)); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .chat-row .chat-time{font-size:12px; color:var(--text-dim); flex:0 0 auto; margin-left:auto;}
   .chat-row .chat-preview{
-    font-size:13.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden;
+    font-size:calc(13.5px * var(--font-scale)); color:var(--text-dim); white-space:nowrap; overflow:hidden;
     text-overflow:ellipsis; display:flex; align-items:center; gap:4px;
   }
   .chat-row .chat-preview .chat-flag{width:16px; height:12px; flex:0 0 auto;}
@@ -304,7 +334,7 @@
   .empty-room-card .empty-room-actions .btn{flex:1 1 130px;}
   /* Home organisation: filter chips, pinned/archived/marked-unread */
   #homeFilters{display:flex; gap:8px; padding:10px 12px 2px; flex:0 0 auto; overflow-x:auto;}
-  .home-filter{border:1px solid var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:16px; padding:7px 14px; font-size:13.5px; font-weight:600; cursor:pointer; min-height:36px; white-space:nowrap;}
+  .home-filter{border:1px solid var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:16px; padding:7px 14px; font-size:calc(13.5px * var(--font-scale)); font-weight:600; cursor:pointer; min-height:36px; white-space:nowrap;}
   .home-filter.active{background:var(--wa-green-light); color:#fff; border-color:var(--wa-green-light);}
   .chat-row.marked-unread .chat-name{font-weight:800;}
   .chat-row.marked-unread .chat-preview{color:var(--wa-text); font-weight:600;}
@@ -562,12 +592,12 @@
   .msg.in{align-self:flex-start; align-items:flex-start;}
   .bubble{
     padding:7px 9px 5px; border-radius:10px; box-shadow:var(--shadow);
-    font-size:15px; line-height:1.45; word-break:break-word; overflow-wrap:anywhere; position:relative;
+    font-size:calc(15px * var(--font-scale)); line-height:1.45; word-break:break-word; overflow-wrap:anywhere; position:relative;
     max-width:100%;
   }
   .msg.in .bubble{background:var(--wa-bubble-in); border-top-left-radius:2px;}
   .msg.out .bubble{background:var(--wa-bubble-out); border-top-right-radius:2px;}
-  .sender{font-size:13px; font-weight:700; color:#e67e22; margin-bottom:2px;}
+  .sender{font-size:calc(13px * var(--font-scale)); font-weight:700; color:#e67e22; margin-bottom:2px;}
   /* WhatsApp-style profiles: the sender's name in a group bubble is
      a button that opens their profile. Reset the button chrome so
      it looks exactly like the old name text. */
@@ -626,7 +656,7 @@
   .admin-row:last-child{border-bottom:none;}
   .admin-row .admin-name{flex:1 1 auto; min-width:0; font-weight:600;}
   .admin-row .admin-you{color:var(--text-dim); font-weight:400; font-size:13px;}
-  .meta{font-size:11px; color:var(--wa-muted); text-align:right; margin-top:3px; float:right; margin-left:8px;}
+  .meta{font-size:calc(11px * var(--font-scale)); color:var(--wa-muted); text-align:right; margin-top:3px; float:right; margin-left:8px;}
   .meta svg{width:14px; height:14px; vertical-align:-2px;}
   .meta .tick{color:#8696a0;}
   .meta .tick.read{color:#53bdeb;}
@@ -641,7 +671,7 @@
   .file-icon{flex:0 0 auto; color:var(--wa-green-light);}
   .file-icon svg{width:28px; height:28px; display:block;}
   .file-info{flex:1 1 auto; min-width:0;}
-  .file-name{font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .file-name{font-size:calc(14px * var(--font-scale)); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .file-size{font-size:12px; color:var(--wa-muted);}
   .dl-btn{
     background:var(--wa-green-light); color:#fff; border:none; border-radius:16px;
@@ -829,7 +859,7 @@
     padding:6px 6px 6px 14px; min-height:44px; box-shadow:0 1px 2px rgba(0,0,0,.1);
   }
   #msgInput{
-    flex:1 1 auto; min-width:0; border:none; outline:none; font-size:16px; resize:none; max-height:110px;
+    flex:1 1 auto; min-width:0; border:none; outline:none; font-size:max(16px, calc(16px * var(--font-scale))); resize:none; max-height:110px;
     font-family:inherit; line-height:1.35; background:transparent; padding:2px 0; color:var(--wa-text);
   }
   #msgInput::placeholder{color:var(--wa-muted);}
@@ -1020,7 +1050,7 @@
   .modal input[type=text]:focus, .modal input[type=password]:focus{border-color:var(--wa-green-light);}
   .modal .row{display:flex; gap:8px; margin-top:18px;}
   .btn{
-    flex:1; border:none; border-radius:8px; padding:12px; font-size:15px; font-weight:600; cursor:pointer;
+    flex:1; border:none; border-radius:8px; padding:12px; font-size:calc(15px * var(--font-scale)); font-weight:600; cursor:pointer;
   }
   .btn.primary{background:var(--wa-green-light); color:#fff;}
   .btn.ghost{background:var(--surface-2); color:var(--wa-text);}
@@ -1037,7 +1067,7 @@
     margin:0 auto 8px; border:3px solid #e0e0e0;
   }
   .center{text-align:center;}
-  .small{font-size:12.5px; color:var(--wa-muted);}
+  .small{font-size:calc(12.5px * var(--font-scale)); color:var(--wa-muted);}
   .hint-x{background:none; border:none; color:var(--wa-muted); font-size:18px; line-height:1; cursor:pointer; padding:0 4px; float:right;}
   .invite-link{
     background:var(--invite-bg); border:1px dashed var(--border); border-radius:8px; padding:10px;
@@ -1984,6 +2014,22 @@
         <div class="swatches" id="settingsAccentSwatches"></div>
       </div>
       <div class="settings-sec">
+        <div class="settings-label">Accessibility</div>
+        <div class="settings-row">
+          <span class="settings-row-text">Text size<small>Chat and screen text, only on this device</small></span>
+          <select id="textSizeSelect" aria-label="Text size">
+            <option value="small">Small</option>
+            <option value="normal">Normal</option>
+            <option value="large">Large</option>
+            <option value="xl">Extra large</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row-text">Reduce motion<small>Stops animations and smooth scrolling</small></span>
+          <button id="reduceMotionBtn" class="btn ghost settings-toggle-btn" type="button" aria-pressed="false">Off</button>
+        </div>
+      </div>
+      <div class="settings-sec">
         <div class="settings-label">Chat backup — this chat</div>
         <p class="small" id="settingsBackupRoom">No chat open.</p>
         <p class="small">Export this chat’s messages on this device to a file, and import them back later. The file stays on your device — nothing is uploaded anywhere. Importing adds messages you do not already have; it never deletes anything.</p>
@@ -2776,6 +2822,47 @@ function setDataSaver(on){
   return dataSaverOn;
 }
 
+/* ---- Accessibility (round 3b): text size + reduce motion ----
+   Both are per-device personal settings, like dark mode: nothing
+   here touches group state. Text size sets data-text-size on
+   <html> and the --font-scale variable does the rest. Reduce
+   motion: a stored choice wins; with none, the device's
+   prefers-reduced-motion decides (and the CSS media query agrees,
+   so the first paint is already calm on such a device). */
+var LS_TEXT_SIZE='gc_text_size_v1';
+var TEXT_SIZES=['small','normal','large','xl'];
+var textSize='normal';
+try{ var _ts=localStorage.getItem(LS_TEXT_SIZE); if(TEXT_SIZES.indexOf(_ts)>=0) textSize=_ts; }catch(e){}
+function applyTextSize(){
+  try{ document.documentElement.setAttribute('data-text-size', textSize); }catch(e){}
+  return textSize;
+}
+function setTextSize(v){
+  if(TEXT_SIZES.indexOf(v)<0) return textSize;
+  textSize=v;
+  try{ localStorage.setItem(LS_TEXT_SIZE, v); }catch(e){}
+  return applyTextSize();
+}
+var LS_REDUCE_MOTION='gc_reduce_motion_v1';
+function reduceMotionStored(){
+  try{ var v=localStorage.getItem(LS_REDUCE_MOTION); return v==='1'?true:(v==='0'?false:null); }catch(e){ return null; }
+}
+function reduceMotionOn(){
+  var stored=reduceMotionStored();
+  if(stored!==null) return stored;
+  try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; }
+}
+function applyMotion(){
+  var on=reduceMotionOn();
+  try{ document.documentElement.setAttribute('data-motion', on?'reduce':'full'); }catch(e){}
+  return on;
+}
+function setReduceMotion(on){
+  try{ localStorage.setItem(LS_REDUCE_MOTION, on?'1':'0'); }catch(e){}
+  return applyMotion();
+}
+applyTextSize(); applyMotion();
+
 var LS_WELCOME_DISMISSED='gc_welcome_dismissed_v1';
 var welcomeDismissed={};
 try{
@@ -3210,6 +3297,7 @@ function storeMessageInRoom(roomId, m){
           if(!safetyIngressAllowed(roomId,m,arr)){ arr.splice(i,1); try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){} return false; }
           arr[i]=strippedForStorage(m);
           try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){ storageFullBanner(); }
+          try{ mediaStorePut(roomId, m); }catch(e){}   /* round 3b: bytes persist on-device too */
           if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(err){} }
           return true;
         }
@@ -3221,8 +3309,12 @@ function storeMessageInRoom(roomId, m){
     var j=arr.length;
     while(j>0 && ((arr[j-1].ts||0)>ts)) j--;
     arr.splice(j, 0, strippedForStorage(m));
-    if(arr.length>MAX_HISTORY) arr.splice(0, arr.length-MAX_HISTORY);
+    if(arr.length>MAX_HISTORY){
+      var _droppedBg=arr.splice(0, arr.length-MAX_HISTORY);
+      _droppedBg.forEach(function(d){ if(d && d.id) try{ mediaStoreDelete(roomId, d.id); }catch(e){} });
+    }
     try{ localStorage.setItem(key, JSON.stringify(arr)); }catch(e){ storageFullBanner(); }
+    try{ mediaStorePut(roomId, m); }catch(e){}   /* round 3b: bytes persist on-device too */
     if(m._undecryptable && m.skm) noteBackgroundPlaceholder(roomId);
     if(m.fromId && m.fromId!==myId) noteMemberSeen(roomId, m.fromId);
     if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
@@ -6674,6 +6766,254 @@ function storageFullBanner(){ var b=$('floodBanner'); if(b){b.textContent='Stora
 function persistStorageOnce(){ try{ if(!window.__gcPersistAsked&&navigator.storage&&navigator.storage.persist){window.__gcPersistAsked=true;navigator.storage.persist();} }catch(e){} }
 function strippedForStorage(m){ var c={}; for(var k in m){ if(['pending','playing','playFailed','_canplay','_stallChecker','_playStartedAt','_lastProgressAt','_room','_decryptedUrl','_ingress','_actorPub','_dsLoaded'].indexOf(k)<0)c[k]=m[k]; } if(c.data&&String(c.data).length>LS_MEDIA_MAX){c.data='';c.mediaDropped=true;} if(c.thumb&&String(c.thumb).length>LS_MEDIA_MAX)c.thumb=''; return c; }
 
+/* ---------------- on-device media store (round 3b, audit #13) ----------------
+   Inline media (photo / video / voice note / document data URLs)
+   used to live only in memory + the relay/server history: anything
+   over LS_MEDIA_MAX was stripped from localStorage, so after a
+   reload the bubble was a "not stored on this device" stub until
+   the full event happened to be re-delivered — for your own recent
+   message that may never happen (live, 12 Dec: a 48 KB voice note
+   lost its player on reload). The bytes now also persist in
+   IndexedDB, keyed by room + message id, and stubs are refilled
+   from there on room load — reload and offline included.
+
+   Its OWN database ('gc_media_v1'), never the E2EE/identity one:
+   bumping that database's version would break its other openers,
+   and media must be prunable/clearable without ever touching keys
+   or identity. One object store; an index record lists every entry
+   ({k, room, id, bytes, ts, exp}) so pruning, per-chat totals and
+   room clears never read the blobs themselves. All writes are
+   serialised through one promise queue (index read-modify-write).
+   View Once media is NEVER stored. Deleted / expired / cleared
+   media is removed with its message. Total is bounded
+   (MEDIA_MAX_BYTES, oldest first out). When IndexedDB is absent
+   every call is a no-op and behaviour is exactly the old
+   stub-plus-backfill. The stored value is the same data URL the
+   decrypted message already holds on this device — nothing new
+   leaves the device, ever. */
+var MEDIA_DB='gc_media_v1', MEDIA_STORE='media', MEDIA_INDEX_KEY='__index__';
+var MEDIA_MAX_BYTES=100*1024*1024;   /* ~100 MB bound, oldest pruned first */
+var MEDIA_TYPES={image:1, video:1, audio:1, file:1};
+var _mediaDbPromise=null, _mediaQueue=Promise.resolve();
+var _mediaIndexCache=null;          /* null = not loaded yet */
+var _mediaPersisted={};             /* key -> data+thumb length already stored this session */
+var _mediaRecoveryDone={};          /* room -> true once stub recovery was triggered this session */
+function mediaKey(roomId, id){ return String(roomId)+'\n'+String(id); }
+function mediaOpenDb(){
+  if(_mediaDbPromise) return _mediaDbPromise;
+  _mediaDbPromise=new Promise(function(resolve){
+    if(typeof indexedDB==='undefined'){ resolve(null); return; }
+    var req;
+    try{ req=indexedDB.open(MEDIA_DB, 1); }catch(e){ resolve(null); return; }
+    req.onupgradeneeded=function(){ try{ req.result.createObjectStore(MEDIA_STORE); }catch(e){} };
+    req.onsuccess=function(){ resolve(req.result); };
+    req.onerror=function(){ resolve(null); };
+    req.onblocked=function(){ resolve(null); };
+  });
+  return _mediaDbPromise;
+}
+function mediaRaw(op, key, val){
+  return mediaOpenDb().then(function(db){
+    if(!db) return null;
+    return new Promise(function(res){
+      try{
+        var store=db.transaction(MEDIA_STORE, op==='get'?'readonly':'readwrite').objectStore(MEDIA_STORE);
+        var r=(op==='get')?store.get(key):(op==='put'?store.put(val, key):store.delete(key));
+        r.onsuccess=function(){ res(op==='get'?(r.result==null?null:r.result):true); };
+        r.onerror=function(){ res(null); };
+      }catch(e){ res(null); }
+    });
+  }).catch(function(){ return null; });
+}
+function mediaEnqueue(fn){
+  var run=_mediaQueue.then(fn, fn);
+  _mediaQueue=run.then(function(){}, function(){});
+  return run;
+}
+function mediaIndexSanitize(a){
+  if(!Array.isArray(a)) return [];
+  return a.filter(function(e){
+    return e && typeof e.k==='string' && typeof e.room==='string' && typeof e.id==='string'
+      && typeof e.bytes==='number' && isFinite(e.bytes) && e.bytes>=0;
+  }).map(function(e){
+    return {k:e.k, room:e.room, id:e.id, bytes:e.bytes,
+      ts:(typeof e.ts==='number'&&isFinite(e.ts))?e.ts:0,
+      exp:(typeof e.exp==='number'&&isFinite(e.exp))?e.exp:0};
+  });
+}
+function mediaIndexLoad(){
+  if(_mediaIndexCache) return Promise.resolve(_mediaIndexCache);
+  return mediaRaw('get', MEDIA_INDEX_KEY).then(function(raw){
+    var idx=[];
+    try{ idx=mediaIndexSanitize(raw?JSON.parse(raw):[]); }catch(e){ idx=[]; }
+    _mediaIndexCache=idx;
+    return idx;
+  });
+}
+function mediaIndexSave(){
+  return mediaRaw('put', MEDIA_INDEX_KEY, JSON.stringify(_mediaIndexCache||[]));
+}
+/* Drop index entries whose message has expired (30-day rule / timer)
+   and, past the size bound, the oldest entries. Expiry is judged
+   for the OPEN room only, where the kept-message exemptions are
+   known; other rooms' entries age out when that room is opened
+   (the size bound still caps everything). Returns removed keys. */
+function mediaPruneIndex(idx, now){
+  var removed=[], keepArr=[];
+  var room=(typeof boundRoomId!=='undefined' && boundRoomId) ? boundRoomId
+    : (typeof currentGroupId!=='undefined' ? currentGroupId : '');
+  idx.forEach(function(e){
+    if(e.exp && e.exp<=now && e.room===room && !(typeof kept!=='undefined' && kept[e.id])) removed.push(e);
+    else keepArr.push(e);
+  });
+  var total=0; keepArr.forEach(function(e){ total+=e.bytes; });
+  if(total>MEDIA_MAX_BYTES){
+    keepArr.sort(function(a,b){ return (a.ts-b.ts) || (b.bytes-a.bytes); });
+    while(keepArr.length && total>MEDIA_MAX_BYTES){
+      var old=keepArr.shift(); total-=old.bytes; removed.push(old);
+    }
+  }
+  return {kept:keepArr, removed:removed};
+}
+function mediaDeleteKeys(entries){
+  var chain=Promise.resolve();
+  entries.forEach(function(e){
+    delete _mediaPersisted[e.k];
+    chain=chain.then(function(){ return mediaRaw('delete', e.k); });
+  });
+  return chain;
+}
+/* Persist one message's inline media. Fire-and-forget; returns a
+   promise only so tests can observe it. Guards are the contract:
+   media types only, real data, never View Once, never deleted. */
+function mediaStorePut(roomId, m){
+  try{
+    if(!roomId || !validRoomId(roomId) || !m || !m.id) return Promise.resolve(false);
+    if(!MEDIA_TYPES[m.type] || m.viewOnce || m.deleted) return Promise.resolve(false);
+    if(typeof m.data!=='string' || !m.data) return Promise.resolve(false);
+    var key=mediaKey(roomId, m.id);
+    var thumb=(typeof m.thumb==='string')?m.thumb:'';
+    var sig=m.data.length+':'+thumb.length;
+    if(_mediaPersisted[key]===sig) return Promise.resolve(true);
+    _mediaPersisted[key]=sig;
+    var record=JSON.stringify({data:m.data, thumb:thumb});
+    var exp=0;
+    try{ var e2=msgExpiresAt(m); if(typeof e2==='number' && isFinite(e2)) exp=e2; }catch(e){}
+    var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : Date.now();
+    return mediaEnqueue(function(){
+      return mediaOpenDb().then(function(db){
+        if(!db) return false;   /* no IndexedDB: honest no-op, stub+backfill as before */
+        return mediaIndexLoad();
+      }).then(function(idx){
+        if(!idx) return false;
+        var entry={k:key, room:roomId, id:m.id, bytes:record.length, ts:ts, exp:exp};
+        var next=idx.filter(function(e){ return e.k!==key; });
+        next.push(entry);
+        var pruned=mediaPruneIndex(next, Date.now());
+        _mediaIndexCache=pruned.kept;
+        var selfPruned=pruned.removed.some(function(e){ return e.k===key; });
+        return mediaDeleteKeys(pruned.removed.filter(function(e){ return e.k!==key; }))
+          .then(function(){ return selfPruned?null:mediaRaw('put', key, record); })
+          .then(function(){ return mediaIndexSave(); })
+          .then(function(){ return !selfPruned; });
+      });
+    }).catch(function(){ return false; });
+  }catch(e){ return Promise.resolve(false); }
+}
+function mediaStoreDelete(roomId, id){
+  if(!roomId || !id) return Promise.resolve(false);
+  var key=mediaKey(roomId, id);
+  delete _mediaPersisted[key];
+  return mediaEnqueue(function(){
+    return mediaIndexLoad().then(function(idx){
+      _mediaIndexCache=idx.filter(function(e){ return e.k!==key; });
+      return mediaRaw('delete', key).then(function(){ return mediaIndexSave(); }).then(function(){ return true; });
+    });
+  }).catch(function(){ return false; });
+}
+function mediaStoreDeleteRoom(roomId){
+  if(!roomId) return Promise.resolve(false);
+  return mediaEnqueue(function(){
+    return mediaIndexLoad().then(function(idx){
+      var gone=idx.filter(function(e){ return e.room===roomId; });
+      _mediaIndexCache=idx.filter(function(e){ return e.room!==roomId; });
+      return mediaDeleteKeys(gone).then(function(){ return mediaIndexSave(); }).then(function(){ return true; });
+    });
+  }).catch(function(){ return false; });
+}
+function mediaStoreGet(roomId, id){
+  if(!roomId || !id) return Promise.resolve(null);
+  return mediaRaw('get', mediaKey(roomId, id)).then(function(raw){
+    if(!raw) return null;
+    try{
+      var o=JSON.parse(raw);
+      if(o && typeof o.data==='string' && o.data) return {data:o.data, thumb:(typeof o.thumb==='string'?o.thumb:'')};
+    }catch(e){}
+    return null;
+  }).catch(function(){ return null; });
+}
+/* Load the index (for the storage manager) and prune what has
+   expired in the open room. Safe to call often. */
+function mediaStoreRefresh(){
+  return mediaEnqueue(function(){
+    return mediaIndexLoad().then(function(idx){
+      var pruned=mediaPruneIndex(idx, Date.now());
+      if(!pruned.removed.length) return idx;
+      _mediaIndexCache=pruned.kept;
+      return mediaDeleteKeys(pruned.removed).then(function(){ return mediaIndexSave(); })
+        .then(function(){ return _mediaIndexCache; });
+    });
+  }).catch(function(){ return _mediaIndexCache||[]; });
+}
+function mediaBytesByRoom(){
+  var out={};
+  (_mediaIndexCache||[]).forEach(function(e){ out[e.room]=(out[e.room]||0)+e.bytes; });
+  return out;
+}
+/* Refill this room's media stubs from the store after a load.
+   Anything still missing afterwards is an old stub from before
+   this build (or media pruned by the size bound): trigger the
+   existing recovery paths ONCE per room per session — key
+   requests for undecryptable placeholders, a forced server
+   backfill, and the poll syncs — never a loop. */
+function mediaRefillRoom(roomId){
+  try{
+    if(!roomId || !validRoomId(roomId)) return Promise.resolve(0);
+    var stubs=(typeof messages!=='undefined' && Array.isArray(messages)) ? messages.filter(function(m){
+      return m && MEDIA_TYPES[m.type] && !m.viewOnce && !m.deleted && (m.mediaDropped || !m.data);
+    }) : [];
+    if(!stubs.length) return Promise.resolve(0);
+    var healed=0, missing=0;
+    var chain=Promise.resolve();
+    stubs.forEach(function(m){
+      chain=chain.then(function(){
+        return mediaStoreGet(roomId, m.id).then(function(rec){
+          if(rec && messages.indexOf(m)>=0 && !m.deleted && !m.viewOnce){
+            m.data=rec.data;
+            if(rec.thumb && !m.thumb) m.thumb=rec.thumb;
+            delete m.mediaDropped;
+            healed++;
+            try{ updateMessageRow(m.id); }catch(e){}
+          }else if(!rec){ missing++; }
+        });
+      });
+    });
+    return chain.then(function(){
+      if(missing) mediaRecoverRoom(roomId);
+      return healed;
+    }).catch(function(){ return healed; });
+  }catch(e){ return Promise.resolve(0); }
+}
+function mediaRecoverRoom(roomId){
+  if(!roomId || _mediaRecoveryDone[roomId]) return false;
+  _mediaRecoveryDone[roomId]=true;
+  try{ if(typeof E2EE!=='undefined' && E2EE.retryStoredUndecryptable) E2EE.retryStoredUndecryptable(); }catch(e){}
+  try{ if(typeof serverBackfill==='function') serverBackfill(roomId, true); }catch(e){}
+  try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
+  try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
+  return true;
+}
+
 function fmtSize(n){
   if(n>=1e9) return (n/1e9).toFixed(2)+' GB';
   if(n>=1e6) return (n/1e6).toFixed(2)+' MB';
@@ -9265,6 +9605,13 @@ try{
        de-dupe in addMessage replaces a stub when the full event
        arrives. Register their ids so the stub itself is not doubled. */
     messages.forEach(function(m){ if(m && m.id) noteSeen(m.id); });
+    /* Round 3b: refill media stubs from the on-device media store
+       (and prune this room's expired media). Async and guarded —
+       bubbles render as stubs first, then heal in place. The room
+       is the bound room, or the default room at boot before binding
+       (LS_MSGS still points there then). */
+    var _mediaRoom=(typeof boundRoomId!=='undefined' && boundRoomId) ? boundRoomId : DEFAULT_GROUP_ID;
+    try{ mediaStoreRefresh(); mediaRefillRoom(_mediaRoom); }catch(e){}
   }
 }catch(e){ messages = []; }
 }
@@ -9276,9 +9623,9 @@ function saveHistory(){
      ~5 MB localStorage quota after a few dozen messages and then the
      whole save throws and history is lost. Media is therefore never
      written here — the message stays in the store with
-     mediaDropped:true, and the full media comes back from the relay
-     history on connect (addMessage swaps the stub for the full
-     event when it arrives). */
+     mediaDropped:true, the bytes persist in the IndexedDB media
+     store (round 3b, refilled on load), and a re-delivered full
+     event still swaps the stub in addMessage as a backstop. */
   try{
     var clean = messages.slice(-LS_HISTORY_MAX).map(function(m){
       /* A half-uploaded video belongs to this session only — it was
@@ -9292,6 +9639,12 @@ function saveHistory(){
 return strippedForStorage(m);
     }).filter(function(c){ return c; });
     localStorage.setItem(LS_MSGS, JSON.stringify(clean));
+    /* Round 3b: the media bytes localStorage cannot hold persist in
+       the IndexedDB media store instead (see mediaStorePut — deduped
+       per session, View Once never stored), so a reload refills the
+       stub instead of depending on re-delivery. */
+    var _mediaRoom=(typeof boundRoomId!=='undefined' && boundRoomId) ? boundRoomId : DEFAULT_GROUP_ID;
+    messages.forEach(function(m){ try{ mediaStorePut(_mediaRoom, m); }catch(e){} });
   }catch(e){ storageFullBanner(); }
 }
 
@@ -9730,7 +10083,8 @@ function addMessage(m, opts){
   insertMessageSorted(m);
   if(messages.length>MAX_HISTORY){
     var drop=messages.length-MAX_HISTORY;
-    messages.splice(0, drop);
+    var _droppedMsgs=messages.splice(0, drop);
+    _droppedMsgs.forEach(function(d){ if(d && d.id) try{ mediaStoreDelete(currentGroupId, d.id); }catch(e){} });
     windowEnd=Math.max(0, windowEnd-drop);   /* indices shifted by the prune */
     pruneReactions();   /* reactions for messages that just left the store go too */
     prunePollVotes();   /* votes for messages that just left the store go too */
@@ -13653,9 +14007,12 @@ function serverValidateEvent(ev){
    it depends on relay backfill. Shares the serverPollBusy flag
    with the regular poll so the two never run concurrently.
    Returns the number of envelopes ingested. Never throws. */
-async function serverBackfill(room){
+async function serverBackfill(room, force){
   if(!room || !serverApiOn() || serverPollBusy) return 0;
-  if(serverLastSeenUp(room)>0) return 0;   /* already synced: nothing to backfill */
+  /* Already synced: nothing to backfill — unless forced (round 3b
+     media-stub recovery: an old stub's full event may sit behind
+     the cursor, so re-walk from the start once; ingest dedupes). */
+  if(!force && serverLastSeenUp(room)>0) return 0;
   serverPollBusy=true;
   var total=0;
   try{
@@ -13696,7 +14053,9 @@ async function serverBackfill(room){
         break;
       }
       if(typeof j.next==='number' && j.next>maxId) maxId=j.next;
-      if(maxId>since) serverSaveLastSeen(room, maxId);
+      /* Never move the cursor backwards (a forced re-walk starts at
+         0 behind an advanced cursor). */
+      if(maxId>since && maxId>serverLastSeenUp(room)) serverSaveLastSeen(room, maxId);
       since=maxId;
       if(j.messages.length<SERVER_POLL_MAX_MSGS) break;   /* caught up */
     }
@@ -19179,7 +19538,15 @@ function settingsStorageInfo(){
   try{ readDMs().forEach(function(d){ if(d) addId(d.roomId); }); }catch(e){}
   var homeNames={};
   try{ (homeChats()||[]).forEach(function(c){ if(c && c.id && c.name) homeNames[c.id]=c.name; }); }catch(e){}
-  var msgs=0, bytes=0, chats=[];
+  /* Round 3b: saved media bytes (IndexedDB media store) count in
+     the same totals — a chat whose history is mostly voice notes
+     must not read as near-empty. The index cache is warmed at boot
+     and on every room load; until it loads, media reads as 0 and
+     renderSettings refreshes once it lands. */
+  var mediaByRoom={};
+  try{ mediaByRoom=mediaBytesByRoom(); }catch(e){}
+  Object.keys(mediaByRoom).forEach(function(id){ addId(id); });
+  var msgs=0, bytes=0, mediaBytes=0, chats=[];
   ids.forEach(function(id){
     var raw=null;
     try{ raw=localStorage.getItem(roomKeyFor('gc_msgs_v1', id)); }catch(e){}
@@ -19188,15 +19555,17 @@ function settingsStorageInfo(){
       size=raw.length;
       try{ var arr=JSON.parse(raw); if(Array.isArray(arr)) count=arr.length; }catch(e){}
     }
-    msgs+=count; bytes+=size;
-    chats.push({id:id, name:storageChatName(id,homeNames), kind:isDM(id)?'dm':'group', messages:count, bytes:size});
+    var media=mediaByRoom[id]||0;
+    msgs+=count; bytes+=size+media; mediaBytes+=media;
+    chats.push({id:id, name:storageChatName(id,homeNames), kind:isDM(id)?'dm':'group', messages:count, bytes:size+media, mediaBytes:media});
   });
   chats.sort(function(a,b){ return (b.bytes-a.bytes) || (b.messages-a.messages) || String(a.name).localeCompare(String(b.name)); });
-  return {rooms:ids.length, messages:msgs, bytes:bytes, chats:chats};
+  return {rooms:ids.length, messages:msgs, bytes:bytes, mediaBytes:mediaBytes, chats:chats};
 }
 function clearChatSavedMessages(roomId){
   if(!validRoomId(roomId)) return false;
   try{ localStorage.removeItem(roomKeyFor('gc_msgs_v1',roomId)); }catch(e){ return false; }
+  try{ mediaStoreDeleteRoom(roomId); }catch(e){}   /* round 3b: saved media for this chat goes too */
   if(roomId===currentGroupId){
     messages=[]; seenMsgIds={}; seenIdOrder=[]; renderQueue=[];
     windowEnd=0; atLatest=true; catchupCard=null;
@@ -19283,6 +19652,13 @@ function renderSmartAlertSettings(){
   var ds=$('dataSaverBtn');
   if(ds){ ds.textContent=dataSaverOn?'On':'Off'; ds.setAttribute('aria-pressed',dataSaverOn?'true':'false'); }
 }
+var _mediaSettingsRefresh=false;
+function renderA11ySettings(){
+  var sel=$('textSizeSelect');
+  if(sel && document.activeElement!==sel) sel.value=textSize;
+  var rm=$('reduceMotionBtn');
+  if(rm){ var on=reduceMotionOn(); rm.textContent=on?'On':'Off'; rm.setAttribute('aria-pressed', on?'true':'false'); }
+}
 function renderSettings(){
   var av=$('settingsAvatar');
   if(av) av.innerHTML=avatarHtml(myId, myName, myPhoto);
@@ -19304,6 +19680,13 @@ function renderSettings(){
       : (notifPrefs.enabled ? 'On for this device' : 'Off for this device');
   }
   renderSmartAlertSettings();
+  renderA11ySettings();
+  /* Round 3b: if the media index has not loaded yet, load it and
+     re-render once so storage totals include saved media. */
+  if(_mediaIndexCache===null && !_mediaSettingsRefresh){
+    _mediaSettingsRefresh=true;
+    try{ mediaStoreRefresh().then(function(){ try{ renderSettings(); }catch(e){} }); }catch(e){}
+  }
   renderPermSection();   /* Permissions section lives in Settings, not Group info */
   var dark=document.documentElement.getAttribute('data-theme')==='dark';
   var db=$('settingsDarkBtn');
@@ -19416,6 +19799,14 @@ $('quietExceptionsBtn').addEventListener('click', function(){
 });
 $('dataSaverBtn').addEventListener('click', function(){
   setDataSaver(!dataSaverOn);
+  renderSettings();
+});
+$('textSizeSelect').addEventListener('change', function(){
+  setTextSize(this.value);
+  renderSettings();
+});
+$('reduceMotionBtn').addEventListener('click', function(){
+  setReduceMotion(!reduceMotionOn());
   renderSettings();
 });
 $('settingsStorageList').addEventListener('click', function(e){
@@ -20846,6 +21237,7 @@ function applyDelete(d){
   if(starred[m.id]){ delete starred[m.id]; saveStarred(); }
   if(kept[m.id]){ delete kept[m.id]; saveKept(); }   /* a deleted message has nothing left to keep */
   if(m.type==='hosted-video') stopWarm(m.id);
+  try{ mediaStoreDelete(currentGroupId, m.id); }catch(e){}   /* round 3b: deleted media leaves the device store too */
   if(fsOpen && fsMsgId===m.id){
     closeFsPlayer();
   }else if(fsOpen){
@@ -20872,6 +21264,7 @@ function deleteLocally(id){
     }
   }
   deletedForMe[id]=true; saveDeletedForMe();
+  try{ mediaStoreDelete(currentGroupId, id); }catch(e){}   /* round 3b */
   noteSeen(id);   /* a re-arriving copy is de-duped even before the deletedForMe guard */
   if(reactions[id]){ delete reactions[id]; saveReactions(); }
   if(starred[id]){ delete starred[id]; saveStarred(); }   /* the message is gone from this device, so it leaves my starred list */
@@ -22376,6 +22769,7 @@ function purgeExpired(){
       if(ownMediaUrls[m.fileId]) delete ownMediaUrls[m.fileId];
     }
     if(m.type==='hosted-video') stopWarm(m.id);
+    try{ mediaStoreDelete(currentGroupId, m.id); }catch(e){}   /* round 3b: expired media leaves the device store */
     if(mediaState[m.id]){ delete mediaState[m.id]; saveMediaState(); }
     if(pins[m.id]){ delete pins[m.id]; savePins(); }
     if(starred[m.id]){ delete starred[m.id]; saveStarred(); }
@@ -22714,6 +23108,9 @@ function stripViewOnceMedia(m){
      and the message itself stay. */
   if(!m) return;
   m.data=''; m.thumb=''; m.url=''; m.mediaDropped=true;
+  /* Round 3b: View Once is never written to the media store; delete
+     defensively so no earlier path can leave its bytes behind. */
+  try{ mediaStoreDelete(currentGroupId, m.id); }catch(e){}
 }
 function markViewOnceViewed(m){
   if(!m || !m.id || viewOnceViewed[m.id]) return;
@@ -23169,6 +23566,7 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
    bootSwitch. For the default room this is a no-op. */
 try{ bootSwitch(); }catch(e){}
 initTheme(); persistStorageOnce();     /* follows the device, unless the user picked a theme */
+try{ mediaStoreRefresh(); }catch(e){}   /* round 3b: warm the media index for the storage manager */
 loadChatTheme(); applyChatTheme();   /* personal wallpaper + bubble colour, or the shared group wallpaper */
 renderHeader();
 loadMediaState();        /* playback positions remembered for this session */

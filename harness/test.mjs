@@ -1904,6 +1904,212 @@ async function main() {
   check('ax90 voice recording stamps duration for the player total',
     HTML.includes('recordingStartedAt=Date.now()') && HTML.includes('duration:duration'));
 
+  /* ---- round 3b: on-device media store + recovery + accessibility ---- */
+  const hasR4 = (c) => typeof c.mediaStorePut === 'function' && typeof c.mediaRefillRoom === 'function'
+    && typeof c.setTextSize === 'function' && typeof c.setReduceMotion === 'function';
+  const r4App = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' }, withIndexedDB: true });
+  const bigAudio = (c, id, over = {}) => ({
+    type: 'audio', v: 1, id, fromId: 'peer1', name: 'Peer', ts: c.Date.now(),
+    data: 'data:audio/wav;base64,' + 'A'.repeat(30000), fileName: 'voice.wav', duration: 3, ...over,
+  });
+  {
+    const a = r4App(); const c = a.ctx;
+    let roundtrip = false, guards = false;
+    if (hasR4(c)) {
+      const m = bigAudio(c, 'ax91-voice');
+      await c.mediaStorePut(c.currentGroupId, m);
+      const rec = await c.mediaStoreGet(c.currentGroupId, 'ax91-voice');
+      roundtrip = !!rec && rec.data === m.data;
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax91-vo', { viewOnce: true }));
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax91-del', { deleted: true }));
+      await c.mediaStorePut(c.currentGroupId, textMsg(c, 'ax91-text', 'hi'));
+      guards = (await c.mediaStoreGet(c.currentGroupId, 'ax91-vo')) === null
+        && (await c.mediaStoreGet(c.currentGroupId, 'ax91-del')) === null
+        && (await c.mediaStoreGet(c.currentGroupId, 'ax91-text')) === null;
+    }
+    check('ax91 media store round-trips inline media in its own IndexedDB; view-once/deleted/text never stored',
+      hasR4(c) && roundtrip && guards
+      && HTML.includes("MEDIA_DB='gc_media_v1'") && HTML.includes('indexedDB.open(MEDIA_DB, 1)')
+      && HTML.includes("indexedDB.open(DB_NAME, 1)") && HTML.includes('indexedDB.open(IDB_MIRROR_DB, 1)'));
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let healed = false, player = false;
+    if (hasR4(c)) {
+      const m = bigAudio(c, 'ax92-voice');
+      c.addMessage(m);                       /* received: saveHistory persists the bytes */
+      await a.flush();
+      const stub = { ...m, data: '', mediaDropped: true };
+      c.messages = [];
+      c.localStorage.setItem('gc_msgs_v1', JSON.stringify([stub]));
+      c.loadRoomHistory();                   /* the reload path */
+      await a.flush();
+      const back = c.messages.find((x) => x.id === 'ax92-voice');
+      healed = !!back && back.data === m.data && !back.mediaDropped;
+      c.renderAll();
+      const b = bubble(c, 'ax92-voice');
+      player = !!b && !!b.querySelector('[data-voice-play]') && !!b.querySelector('[data-dl]')
+        && !b.textContent.includes('not stored on this device');
+    }
+    check('ax92 voice note survives reload: stub refilled from media store, player + Download back, no placeholder',
+      hasR4(c) && healed && player);
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let local = false, purged = false, cleared = false, otherKept = false;
+    if (hasR4(c)) {
+      const roomB = 'gc-bbbbbbbbbb';
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax93-local'));
+      c.messages.push(bigAudio(c, 'ax93-local'));
+      c.deleteLocally('ax93-local');
+      await a.flush();
+      local = (await c.mediaStoreGet(c.currentGroupId, 'ax93-local')) === null;
+      const old = bigAudio(c, 'ax93-old', { ts: c.Date.now() - 31 * 24 * 60 * 60 * 1000 });
+      await c.mediaStorePut(c.currentGroupId, old);
+      c.messages.push(old);
+      c.purgeExpired();
+      await a.flush();
+      purged = (await c.mediaStoreGet(c.currentGroupId, 'ax93-old')) === null;
+      await c.mediaStorePut(roomB, bigAudio(c, 'ax93-b'));
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax93-a'));
+      c.clearChatSavedMessages(c.currentGroupId);
+      await a.flush();
+      cleared = (await c.mediaStoreGet(c.currentGroupId, 'ax93-a')) === null;
+      otherKept = !!(await c.mediaStoreGet(roomB, 'ax93-b'));
+    }
+    check('ax93 delete-for-me, 30-day purge and clear-saved-messages remove stored media; other chats untouched',
+      hasR4(c) && local && purged && cleared && otherKept);
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let expiredGone = false, keptStays = false, capped = false;
+    if (hasR4(c)) {
+      const past = c.Date.now() - 1000;
+      c.kept['ax94-kept'] = { ts: c.Date.now() };
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax94-exp'));
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax94-kept'));
+      /* time passes: both entries are now past expiry */
+      c._mediaIndexCache.forEach((e) => { e.exp = past; });
+      await c.mediaStoreRefresh();
+      expiredGone = (await c.mediaStoreGet(c.currentGroupId, 'ax94-exp')) === null;
+      keptStays = !!(await c.mediaStoreGet(c.currentGroupId, 'ax94-kept'));
+      c.MEDIA_MAX_BYTES = 40000;
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax94-1', { ts: c.Date.now() + 1 }));
+      await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax94-2', { ts: c.Date.now() + 2 }));
+      capped = (await c.mediaStoreGet(c.currentGroupId, 'ax94-1')) === null
+        && !!(await c.mediaStoreGet(c.currentGroupId, 'ax94-2'));
+    }
+    check('ax94 media prune: expired removed, kept-message media exempt, size bound prunes oldest first',
+      hasR4(c) && expiredGone && keptStays && capped);
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let stored = false, stubbed = false;
+    if (hasR4(c)) {
+      const roomB = 'gc-aaaaaaaaaa';
+      const m = bigAudio(c, 'ax95-bg');
+      c.storeMessageInRoom(roomB, m);
+      await a.flush();
+      const rec = await c.mediaStoreGet(roomB, 'ax95-bg');
+      stored = !!rec && rec.data === m.data;
+      const arr = JSON.parse(a.ls('gc_msgs_v1:' + roomB) || '[]');
+      stubbed = arr.length === 1 && arr[0].data === '' && arr[0].mediaDropped === true;
+    }
+    check('ax95 background-room media persists on-device while localStorage keeps only the stub',
+      hasR4(c) && stored && stubbed);
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let counted = false;
+    if (hasR4(c)) {
+      c.groups.push({ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 1 });
+      await c.mediaStorePut('gc-aaaaaaaaaa', bigAudio(c, 'ax96-voice'));
+      await c.mediaStoreRefresh();
+      const info = c.settingsStorageInfo();
+      const alpha = info.chats.find((x) => x.name === 'Alpha');
+      counted = !!alpha && alpha.mediaBytes > 30000 && alpha.bytes >= alpha.mediaBytes
+        && info.mediaBytes >= alpha.mediaBytes
+        && info.bytes === info.chats.reduce((n, x) => n + x.bytes, 0);
+    }
+    check('ax96 storage manager totals include saved media bytes per chat and overall',
+      hasR4(c) && counted);
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let once = false;
+    if (hasR4(c)) {
+      c.messages.push({ ...bigAudio(c, 'ax97-stub'), data: '', mediaDropped: true });
+      await c.mediaRefillRoom(c.currentGroupId);
+      once = c._mediaRecoveryDone[c.currentGroupId] === true
+        && c.mediaRecoverRoom(c.currentGroupId) === false;
+    }
+    check('ax97 unhealed old stub triggers recovery (key request + forced backfill) once per room, never a loop',
+      hasR4(c) && once && HTML.includes('serverBackfill(roomId, true)')
+      && HTML.includes('async function serverBackfill(room, force)'));
+  }
+  {
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } }); const c = a.ctx;
+    let fallback = false;
+    if (hasR4(c)) {
+      const put = await c.mediaStorePut(c.currentGroupId, bigAudio(c, 'ax101-voice'));
+      c.messages.push({ ...bigAudio(c, 'ax101-stub'), data: '', mediaDropped: true });
+      const healed = await c.mediaRefillRoom(c.currentGroupId);
+      fallback = put === false && healed === 0
+        && c.messages[0].mediaDropped === true;
+    }
+    check('ax101 without IndexedDB the media store is a no-op and stubs behave exactly as before',
+      hasR4(c) && fallback);
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let applied = false, persisted = false, rejected = false, ui = false;
+    if (hasR4(c)) {
+      c.setTextSize('xl');
+      applied = c.document.documentElement.getAttribute('data-text-size') === 'xl';
+      persisted = a.ls('gc_text_size_v1') === 'xl';
+      rejected = c.setTextSize('huge') === 'xl' && c.textSize === 'xl';
+      c.renderSettings();
+      const sel = c.$('textSizeSelect');
+      ui = !!sel && sel.value === 'xl';
+      c.setTextSize('normal');
+    }
+    check('ax98 text size Small/Normal/Large/Extra large scales via root variable, persists, rejects bad values',
+      hasR4(c) && applied && persisted && rejected && ui
+      && HTML.includes('--font-scale:1') && HTML.includes('html[data-text-size="xl"]{--font-scale:1.3;}')
+      && HTML.includes('font-size:calc(15px * var(--font-scale))')
+      && HTML.includes('aria-label="Text size"')
+      && HTML.includes('<option value="small">Small</option>')
+      && HTML.includes('<option value="xl">Extra large</option>'));
+  }
+  {
+    const a = r4App(); const c = a.ctx;
+    let dflt = false, on = false, persisted = false, ui = false;
+    if (hasR4(c)) {
+      dflt = c.reduceMotionOn() === false
+        && c.document.documentElement.getAttribute('data-motion') === 'full';
+      c.setReduceMotion(true);
+      on = c.reduceMotionOn() === true
+        && c.document.documentElement.getAttribute('data-motion') === 'reduce';
+      persisted = a.ls('gc_reduce_motion_v1') === '1';
+      c.renderSettings();
+      const btn = c.$('reduceMotionBtn');
+      ui = !!btn && btn.textContent === 'On' && btn.getAttribute('aria-pressed') === 'true';
+      btn.click();
+      ui = ui && c.reduceMotionOn() === false && a.ls('gc_reduce_motion_v1') === '0';
+    }
+    check('ax99 reduce motion honours device preference by default, toggle persists and stops animation/transition/scroll',
+      hasR4(c) && dflt && on && persisted && ui
+      && HTML.includes('@media (prefers-reduced-motion: reduce)')
+      && HTML.includes('html[data-motion="reduce"]')
+      && HTML.includes('animation:none !important; transition:none !important; scroll-behavior:auto !important;'));
+  }
+  check('ax100 visible keyboard focus rings and labelled icon controls (schedule, filters, pin, mute)',
+    HTML.includes(':focus-visible') && HTML.includes('outline:2px solid var(--wa-green-light)')
+    && HTML.includes('aria-label="Schedule message"')
+    && HTML.includes('role="tablist" aria-label="Filter chats"')
+    && HTML.includes('aria-label="Pinned"') && HTML.includes('aria-label="Muted"')
+    && HTML.includes('id="reduceMotionBtn"') && HTML.includes('id="textSizeSelect"'));
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
   process.exit(fail ? 1 : 0);

@@ -221,7 +221,7 @@ async function main() {
   check('hr4d the home search has no debounce — the input handler renders immediately',
     (() => {
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-      return src.includes("$('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });");
+      return src.includes("$('homeSearchInput').addEventListener('input', function(){ updateHomeSearchChrome(); renderHomeList(); });");
     })());
   check('hr4e tapping a found person opens a 1-to-1 chat with them',
     (() => {
@@ -2282,6 +2282,7 @@ async function main() {
     const PH = 'gc-phantom001';
     check('r8h joining a well-formed id with no group behind it still opens (nothing is known yet)',
       ctx.joinGroupById(PH) === true && ctx.currentGroupId === PH);
+    ctx.showChatView(); /* the banner belongs to the visible room */
     check('r8i the phantom group shows "waiting for group info…" in the chat',
       typeof ctx.phantomGroupState === 'function' && ctx.phantomGroupState(PH) === 'waiting' &&
       ctx.$('phantomBanner').style.display !== 'none' &&

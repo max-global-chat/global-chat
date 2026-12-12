@@ -23,7 +23,9 @@ const metaOpen = (ctx) => ctx.$('metaModalBg').classList.contains('open');
 const pageActive = (ctx, id) => { const el = ctx.$(id); return !!el && el.classList.contains('active'); };
 const overlay = (ctx) => (ctx.navLastRoute && ctx.navLastRoute.o) || null;
 function openChat(ctx) {
-  ctx.switchGroup('max-global-chat-v1');
+  /* Phase 1: no default group — open a real group. */
+  ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha');
+  ctx.switchGroup('gc-aaaaaaaaaa');
   ctx.showChatView();
 }
 
@@ -166,13 +168,12 @@ function openChat(ctx) {
      Logo Test rows worked. */
   const app = navApp({ seedLocalStorage: seedLS });
   const ctx = app.ctx;
-  check('n29 a cold boot with a non-default room restored binds that room (topics, name, history)',
-    ctx.currentGroupId === 'gc-abcdefghij' && ctx.TOPIC_BASE === 'gc-abcdefghij' &&
-    ctx.groupName === 'Add Test' && ctx.messages.length === 1 && ctx.messages[0].text === 'hello from Add Test');
-  check('n30 the same boot lands on home with the restored room in the list',
+  check('n29 a cold boot with only a stored current group opens Home with no room bound (phase 1: root is Home; last-place/deep-link restore only)',
+    ctx.currentGroupId === '' && ctx.TOPIC_BASE === '' && ctx.currentView === 'home');
+  check('n30 the same boot lands on home with the stored room in the list',
     ctx.currentView === 'home' &&
     ctx.$('homeList').innerHTML.includes('Add Test'));
-  /* The row click must open the restored room, not X. */
+  /* The row click must open that room and bind it. */
   const rows = ctx.$('homeList').querySelectorAll('.chat-row');
   let addRow = null;
   for (const r of rows) { if (r.getAttribute('data-id') === 'gc-abcdefghij') addRow = r; }
@@ -302,7 +303,7 @@ function openChat(ctx) {
   ctx.$('confirmSheetBg').querySelector('[data-confirm-yes]').click();
   check('n44 leaving from Group info lands on home and forgets the group',
     ctx.currentView === 'home' && !ctx.readGroups().some((g) => g.id === id) &&
-    ctx.currentGroupId === 'max-global-chat-v1');
+    ctx.currentGroupId === ''); /* phase 1: leaving falls back Home, no room bound */
   ctx.history.back();
   check('n45 Back after leaving does not resurrect the group or show a dead screen',
     ctx.currentView === 'home' && !ctx.readGroups().some((g) => g.id === id));
@@ -359,8 +360,7 @@ function openChat(ctx) {
 {
   const app = loadApp({ withWindowEvents: true, withDocumentEvents: true });
   const ctx = app.ctx;
-  ctx.switchGroup('max-global-chat-v1');
-  ctx.showChatView();
+  openChat(ctx); /* phase 1 */
   ctx.openMeta('members');
   check('n53 without history, the member list still opens',
     metaOpen(ctx) && pageActive(ctx, 'metaPageMembers'));
@@ -478,25 +478,26 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
       return !src.includes('id="settingsInviteSection"') && !src.includes('id="settingsInviteBtn"');
     })());
+  ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha'); ctx.switchGroup('gc-aaaaaaaaaa'); /* phase 1: invite needs an open real group */
   ctx.openInvite();
   ctx.$('copyLinkBtn').click();
   await new Promise((r) => setTimeout(r, 0));
   check('hr5c the group invite sheet Copy button copies the invite link (button confirms, or the selectable fallback shows it)',
     ctx.$('copyLinkBtn').textContent.indexOf('Copied') === 0 ||
-    ctx.$('shareFallbackInput').value === ctx.inviteLinkFor('max-global-chat-v1'));
+    ctx.$('shareFallbackInput').value === ctx.inviteLinkFor('gc-aaaaaaaaaa'));
   ctx.$('toast').textContent = '';
   ctx.$('shareBtn').click();
   await new Promise((r) => setTimeout(r, 0));
   check('hr5d the group invite sheet Share button is wired (falls back to copy when native share is absent)',
     ctx.$('toast').textContent.indexOf('Link copied') === 0 ||
     ctx.$('toast').textContent.indexOf('Copy this link:') === 0);
-  check('hr5f the invite sheet shares the CURRENT group, not always X: after creating a new group, its link is the new group\'s own #g= link',
+  check('hr5f the invite sheet shares the CURRENT group: after creating a new group, its link is the new group own #g= link, not the previous group',
     (() => {
       var newId = ctx.createGroup('TestGroup');
       ctx.refreshInviteUi();
-      return !!newId && newId !== 'max-global-chat-v1' &&
+      return !!newId && newId !== 'gc-aaaaaaaaaa' &&
         ctx.$('inviteLink').textContent === ctx.inviteLinkFor(newId) &&
-        ctx.$('inviteLink').textContent !== ctx.inviteLinkFor('max-global-chat-v1');
+        ctx.$('inviteLink').textContent !== ctx.inviteLinkFor('gc-aaaaaaaaaa'); /* phase 1: no default group link */
     })());
   check('hr5e the sections are all still present (Help removed by the declutter)',
     (() => {
@@ -577,7 +578,7 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   ctx.switchDM(PEER);
   check('d20b setup: a 1-to-1 chat exists and is the most recent DM',
     ctx.isDM(ctx.currentGroupId) && ctx.homeChats().some((c) => c.kind === 'dm' && c.peerPub === PEER));
-  ctx.switchGroup('max-global-chat-v1');
+  ctx.unbindRoom(); /* phase 1: back to Home with no room bound */
   ctx.showHome();
   ctx.$('homeSettingsBtn').click();
   ctx.$('settingsSafetyBtn').click();
@@ -602,7 +603,7 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   ];
   const app = loadApp({
     withHistory: true, withWindowEvents: true, withDocumentEvents: true,
-    seedLocalStorage: { gc_msgs_v1: JSON.stringify(msgs) },
+    seedLocalStorage: { gc_groups_v1: JSON.stringify([{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 1 }]), 'gc_msgs_v1:gc-aaaaaaaaaa': JSON.stringify(msgs) }, /* phase 1: real group store */
   });
   const ctx = app.ctx;
   ctx.$('homeSettingsBtn').click();

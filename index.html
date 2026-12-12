@@ -5973,8 +5973,16 @@ function searchStoredMessages(parsed, chats){
   var results=[];
   (chats||homeChats()).forEach(function(chat){
     var chatName=String(chat.name||'');
+    /* Unquoted in: greedily eats following words (in:Family Group),
+       which also swallows plain search words (in:VerifyWelcome
+       checklist). If the chat name is a prefix of the value, the
+       leftover words become plain search words for this chat. */
+    var extraPlain=[];
     for(var ii=0;ii<parsed.in.length;ii++){
-      if(chatName.toLowerCase().indexOf(parsed.in[ii])<0) return;
+      var wantIn=parsed.in[ii], nameLc=chatName.toLowerCase();
+      if(nameLc.indexOf(wantIn)>=0) continue;
+      if(wantIn.indexOf(nameLc+' ')===0){ extraPlain=extraPlain.concat(wantIn.slice(nameLc.length+1).split(/\s+/).filter(Boolean)); continue; }
+      return;
     }
     storedMessagesForSearch(chat.id).forEach(function(m){
       if(!m || !m.id || m.deleted || m._undecryptable || m.viewOnce || m.type==='notice') return;
@@ -5986,21 +5994,28 @@ function searchStoredMessages(parsed, chats){
       for(var a=0;a<parsed.after.length;a++){ if(!ts || ts<parsed.after[a]) return; }
       for(var h=0;h<parsed.has.length;h++){ if(!searchMessageHas(m, parsed.has[h])) return; }
       var sender=String(m.name||'Someone');
+      var msgExtra=extraPlain.slice();
       for(var f=0;f<parsed.from.length;f++){
         var want=parsed.from[f];
         var mine=m.fromId===myId;
         var ok=(mine && (want==='me' || want==='you' || String(myName||'').toLowerCase().indexOf(want)>=0))
           || sender.toLowerCase().indexOf(want)>=0
           || String(m.code||'').toLowerCase()===want;
+        if(!ok){
+          /* Same greedy-eats-plain-words case as in: above. */
+          var senderLc=sender.toLowerCase();
+          if(want.indexOf(senderLc+' ')===0){ msgExtra=msgExtra.concat(want.slice(senderLc.length+1).split(/\s+/).filter(Boolean)); ok=true; }
+        }
         if(!ok) return;
       }
-      if(parsed.plain.length){
+      var plainWords=parsed.plain.concat(msgExtra);
+      if(plainWords.length){
         var hay=((typeof searchTextOf==='function'?searchTextOf(m):'')+' '+sender+' '+chatName+' '
           +String(m.fileName||'')+' '+String(m.type||'')+' '
           +(searchMessageHas(m,'photo')?'photo ':'')+(searchMessageHas(m,'video')?'video ':'')
           +(searchMessageHas(m,'voice')?'voice ':'')+(searchMessageHas(m,'file')?'file ':'')
           +(searchMessageHas(m,'link')?'link':'')).toLowerCase();
-        for(var p=0;p<parsed.plain.length;p++){ if(hay.indexOf(parsed.plain[p])<0) return; }
+        for(var p=0;p<plainWords.length;p++){ if(hay.indexOf(plainWords[p])<0) return; }
       }
       results.push({roomId:chat.id, kind:chat.kind, peerPub:chat.peerPub||'', chatName:chatName,
         logo:chat.logo||'', msgId:m.id, ts:ts, sender:sender,

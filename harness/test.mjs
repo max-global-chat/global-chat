@@ -3420,6 +3420,27 @@ async function main() {
       && !!posted && posted.path === '/groups/meta' && posted.body.name === 'Family'
       && posted.body.logo === logo && !!posted.body.proof && posted.body.proof.kind === 1);
   }
+  {
+    /* ax191 (live 12 Dec): Saved row tap loaded the chat underneath
+       while Home stayed on top — navRender repaired the chat route
+       to home because navRoomKnown() only knew registry groups and
+       Saved is deliberately never registered. Opening Saved must set
+       the same visible-view state as opening a normal room. */
+    const a = app3d(); const c = a.ctx;
+    const openedSaved = c.switchGroup(c.SAVED_ROOM_ID);
+    if (openedSaved) c.showChatView();
+    const savedView = c.currentView, savedRoute = c.navLastRoute;
+    const savedDataView = c.$('app') && c.$('app').getAttribute('data-view');
+    c.navGo({ v: 'home' });
+    const openedNormal = c.switchGroup('gc-aaaaaaaaaa');
+    if (openedNormal) c.showChatView();
+    check('ax191 Saved messages opens visually like a normal chat (navRoomKnown + chat view state)',
+      openedSaved === true && c.navRoomKnown(c.SAVED_ROOM_ID) === true
+      && savedView === 'chat' && savedDataView === 'chat'
+      && !!savedRoute && savedRoute.v === 'chat' && savedRoute.r === c.SAVED_ROOM_ID
+      && openedNormal === true && c.currentView === 'chat'
+      && c.navLastRoute.v === 'chat' && c.navLastRoute.r === 'gc-aaaaaaaaaa');
+  }
   }
 
 

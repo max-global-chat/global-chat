@@ -1277,6 +1277,32 @@
   @media (min-width:641px){
     .msg{max-width:78%;}
   }
+
+  /* Round 4a: smart replies, link preview, waveform, user stickers, AI */
+  #smartReplyBar{display:none; gap:8px; padding:6px 10px; overflow-x:auto;}
+  .smart-chip{flex:0 0 auto; border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:16px; padding:6px 12px; font-size:14px; cursor:pointer;}
+  .link-preview{display:flex; gap:10px; margin-top:6px; padding:8px; border-radius:10px; background:rgba(0,0,0,.06); text-decoration:none; color:inherit; max-width:340px;}
+  body.dark .link-preview{background:rgba(255,255,255,.08);}
+  .link-preview-img{width:56px; height:56px; object-fit:cover; border-radius:8px; flex:0 0 auto;}
+  .link-preview-body{display:flex; flex-direction:column; min-width:0;}
+  .link-preview-title{font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;}
+  .link-preview-desc{font-size:13px; opacity:.8; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;}
+  .link-preview-host{font-size:12px; opacity:.6;}
+  .voice-wave-wrap{position:relative; display:block; height:34px;}
+  .voice-wave{position:absolute; inset:0; display:flex; align-items:center; gap:1.5px; pointer-events:none;}
+  .voice-bar{flex:1 1 0; min-height:3px; border-radius:2px; background:currentColor; opacity:.35;}
+  .voice-wave-fill{position:absolute; left:0; top:0; bottom:0; width:0; background:currentColor; opacity:.28; border-radius:6px;}
+  .voice-wave-wrap .voice-seek{position:relative; width:100%; height:34px; opacity:0; margin:0; cursor:pointer;}
+  #userStickerGrid{display:none; grid-template-columns:repeat(4,1fr); gap:8px; grid-column:1 / -1; padding:4px;}
+  .user-sticker-wrap{position:relative; display:block;}
+  .user-sticker-wrap .sticker-btn{width:100%;}
+  .user-sticker-wrap img{width:64px; height:64px; object-fit:cover; border-radius:12px;}
+  .user-sticker-add{font-size:32px; min-height:64px;}
+  .user-sticker-del{position:absolute; top:-4px; right:-4px; width:22px; height:22px; border-radius:50%; border:none; background:var(--danger,#c62828); color:#fff; cursor:pointer; line-height:1;}
+  .sticker-user-img{width:140px; height:140px; object-fit:cover; border-radius:16px;}
+  .ai-catchup-btn{margin-top:8px;}
+  #aiSummaryBox{display:none; margin-top:8px; font-size:14px; white-space:pre-wrap;}
+  .ai-summary-note{font-size:12px; opacity:.65; margin-top:4px;}
 </style>
 </head>
 <body>
@@ -1406,6 +1432,7 @@
   </div>
 
   <!-- ===== Scheduled messages for this chat ===== -->
+  <div id="smartReplyBar" aria-label="Suggested replies"></div>
   <div id="schedBar" aria-label="Scheduled messages"></div>
   <div id="safetyBar" role="status" aria-live="polite"></div>
 
@@ -2190,6 +2217,14 @@
           <span class="settings-row-text">Transcribe my voice notes<small id="voiceTranscriptNote">Your browser may send the audio to its speech service to make the text.</small></span>
           <button id="voiceTranscriptBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
         </div>
+        <div class="settings-row">
+          <span class="settings-row-text">Link previews<small>When you send a link, a title and picture are added for everyone.</small></span>
+          <button id="linkPreviewBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="true" role="switch" aria-checked="true">On</button>
+        </div>
+        <div class="settings-row" id="aiSettingsRow" style="display:none">
+          <span class="settings-row-text">On-device AI<small>Runs on this device only. Summaries are English only and need Chrome.</small></span>
+          <button id="onDeviceAiBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
+        </div>
         <div class="settings-label2">My wallpaper — only on this device</div>
         <div class="swatches" id="settingsWallSwatches"></div>
         <div class="settings-label2">Bubble colour — only on this device</div>
@@ -2329,6 +2364,19 @@
 </script>
 <script>
 'use strict';
+/* MiniSearch 7.2.0 (MIT licence, (c) Luca Ongaro) — vendored
+   minified UMD build, inlined for the single-file app and the
+   harness. Ranked typo-tolerant local search; see buildMiniIndex. */
+var MiniSearch=(function(){var module={exports:{}};var exports=module.exports;
+/**
+ * Minified by jsDelivr using Terser v5.39.0.
+ * Original file: /npm/minisearch@7.2.0/dist/umd/index.js
+ *
+ * Do NOT use SRI with dynamically generated files! More information: https://www.jsdelivr.com/using-sri-with-dynamic-files
+ */
+!function(t,e){"object"==typeof exports&&"undefined"!=typeof module?module.exports=e():"function"==typeof define&&define.amd?define(e):(t="undefined"!=typeof globalThis?globalThis:t||self).MiniSearch=e()}(this,(function(){"use strict";const t="KEYS",e="VALUES",s="";class i{constructor(t,e){const s=t._tree,i=Array.from(s.keys());this.set=t,this._type=e,this._path=i.length>0?[{node:s,keys:i}]:[]}next(){const t=this.dive();return this.backtrack(),t}dive(){if(0===this._path.length)return{done:!0,value:void 0};const{node:t,keys:e}=n(this._path);if(n(e)===s)return{done:!1,value:this.result()};const i=t.get(n(e));return this._path.push({node:i,keys:Array.from(i.keys())}),this.dive()}backtrack(){if(0===this._path.length)return;const t=n(this._path).keys;t.pop(),t.length>0||(this._path.pop(),this.backtrack())}key(){return this.set._prefix+this._path.map((({keys:t})=>n(t))).filter((t=>t!==s)).join("")}value(){return n(this._path).node.get(s)}result(){switch(this._type){case e:return this.value();case t:return this.key();default:return[this.key(),this.value()]}}[Symbol.iterator](){return this}}const n=t=>t[t.length-1],o=(t,e,i,n,r,c,h,u)=>{const d=c*h;t:for(const a of t.keys())if(a===s){const e=r[d-1];e<=i&&n.set(u,[t.get(a),e])}else{let s=c;for(let t=0;t<a.length;++t,++s){const n=a[t],o=h*s,c=o-h;let u=r[o];const d=Math.max(0,s-i-1),l=Math.min(h-1,s+i);for(let t=d;t<l;++t){const s=n!==e[t],i=r[c+t]+ +s,h=r[c+t+1]+1,d=r[o+t]+1,a=r[o+t+1]=Math.min(i,h,d);a<u&&(u=a)}if(u>i)continue t}o(t.get(a),e,i,n,r,s,h,u+a)}};class r{constructor(t=new Map,e=""){this._size=void 0,this._tree=t,this._prefix=e}atPrefix(t){if(!t.startsWith(this._prefix))throw new Error("Mismatched prefix");const[e,i]=c(this._tree,t.slice(this._prefix.length));if(void 0===e){const[e,n]=f(i);for(const i of e.keys())if(i!==s&&i.startsWith(n)){const s=new Map;return s.set(i.slice(n.length),e.get(i)),new r(s,t)}}return new r(e,t)}clear(){this._size=void 0,this._tree.clear()}delete(t){return this._size=void 0,d(this._tree,t)}entries(){return new i(this,"ENTRIES")}forEach(t){for(const[e,s]of this)t(e,s,this)}fuzzyGet(t,e){return((t,e,s)=>{const i=new Map;if(void 0===e)return i;const n=e.length+1,r=n+s,c=new Uint8Array(r*n).fill(s+1);for(let t=0;t<n;++t)c[t]=t;for(let t=1;t<r;++t)c[t*n]=t;return o(t,e,s,i,c,1,n,""),i})(this._tree,t,e)}get(t){const e=h(this._tree,t);return void 0!==e?e.get(s):void 0}has(t){const e=h(this._tree,t);return void 0!==e&&e.has(s)}keys(){return new i(this,t)}set(t,e){if("string"!=typeof t)throw new Error("key must be a string");this._size=void 0;return u(this._tree,t).set(s,e),this}get size(){if(this._size)return this._size;this._size=0;const t=this.entries();for(;!t.next().done;)this._size+=1;return this._size}update(t,e){if("string"!=typeof t)throw new Error("key must be a string");this._size=void 0;const i=u(this._tree,t);return i.set(s,e(i.get(s))),this}fetch(t,e){if("string"!=typeof t)throw new Error("key must be a string");this._size=void 0;const i=u(this._tree,t);let n=i.get(s);return void 0===n&&i.set(s,n=e()),n}values(){return new i(this,e)}[Symbol.iterator](){return this.entries()}static from(t){const e=new r;for(const[s,i]of t)e.set(s,i);return e}static fromObject(t){return r.from(Object.entries(t))}}const c=(t,e,i=[])=>{if(0===e.length||null==t)return[t,i];for(const n of t.keys())if(n!==s&&e.startsWith(n))return i.push([t,n]),c(t.get(n),e.slice(n.length),i);return i.push([t,e]),c(void 0,"",i)},h=(t,e)=>{if(0===e.length||null==t)return t;for(const i of t.keys())if(i!==s&&e.startsWith(i))return h(t.get(i),e.slice(i.length))},u=(t,e)=>{const i=e.length;t:for(let n=0;t&&n<i;){for(const o of t.keys())if(o!==s&&e[n]===o[0]){const s=Math.min(i-n,o.length);let r=1;for(;r<s&&e[n+r]===o[r];)++r;const c=t.get(o);if(r===o.length)t=c;else{const s=new Map;s.set(o.slice(r),c),t.set(e.slice(n,n+r),s),t.delete(o),t=s}n+=r;continue t}const o=new Map;return t.set(e.slice(n),o),o}return t},d=(t,e)=>{const[i,n]=c(t,e);if(void 0!==i)if(i.delete(s),0===i.size)a(n);else if(1===i.size){const[t,e]=i.entries().next().value;l(n,t,e)}},a=t=>{if(0===t.length)return;const[e,i]=f(t);if(e.delete(i),0===e.size)a(t.slice(0,-1));else if(1===e.size){const[i,n]=e.entries().next().value;i!==s&&l(t.slice(0,-1),i,n)}},l=(t,e,s)=>{if(0===t.length)return;const[i,n]=f(t);i.set(n+e,s),i.delete(n)},f=t=>t[t.length-1],m="or",_="and",g="and_not";class p{constructor(t){if(null==(null==t?void 0:t.fields))throw new Error('MiniSearch: option "fields" must be provided');const e=null==t.autoVacuum||!0===t.autoVacuum?M:t.autoVacuum;this._options={...z,...t,autoVacuum:e,searchOptions:{...b,...t.searchOptions||{}},autoSuggestOptions:{...I,...t.autoSuggestOptions||{}}},this._index=new r,this._documentCount=0,this._documentIds=new Map,this._idToShortId=new Map,this._fieldIds={},this._fieldLength=new Map,this._avgFieldLength=[],this._nextId=0,this._storedFields=new Map,this._dirtCount=0,this._currentVacuum=null,this._enqueuedVacuum=null,this._enqueuedVacuumConditions=F,this.addFields(this._options.fields)}add(t){const{extractField:e,stringifyField:s,tokenize:i,processTerm:n,fields:o,idField:r}=this._options,c=e(t,r);if(null==c)throw new Error(`MiniSearch: document does not have ID field "${r}"`);if(this._idToShortId.has(c))throw new Error(`MiniSearch: duplicate ID ${c}`);const h=this.addDocumentId(c);this.saveStoredFields(h,t);for(const r of o){const o=e(t,r);if(null==o)continue;const c=i(s(o,r),r),u=this._fieldIds[r],d=new Set(c).size;this.addFieldLength(h,u,this._documentCount-1,d);for(const t of c){const e=n(t,r);if(Array.isArray(e))for(const t of e)this.addTerm(u,h,t);else e&&this.addTerm(u,h,e)}}}addAll(t){for(const e of t)this.add(e)}addAllAsync(t,e={}){const{chunkSize:s=10}=e,i={chunk:[],promise:Promise.resolve()},{chunk:n,promise:o}=t.reduce((({chunk:t,promise:e},i,n)=>(t.push(i),(n+1)%s==0?{chunk:[],promise:e.then((()=>new Promise((t=>setTimeout(t,0))))).then((()=>this.addAll(t)))}:{chunk:t,promise:e})),i);return o.then((()=>this.addAll(n)))}remove(t){const{tokenize:e,processTerm:s,extractField:i,stringifyField:n,fields:o,idField:r}=this._options,c=i(t,r);if(null==c)throw new Error(`MiniSearch: document does not have ID field "${r}"`);const h=this._idToShortId.get(c);if(null==h)throw new Error(`MiniSearch: cannot remove document with ID ${c}: it is not in the index`);for(const r of o){const o=i(t,r);if(null==o)continue;const c=e(n(o,r),r),u=this._fieldIds[r],d=new Set(c).size;this.removeFieldLength(h,u,this._documentCount,d);for(const t of c){const e=s(t,r);if(Array.isArray(e))for(const t of e)this.removeTerm(u,h,t);else e&&this.removeTerm(u,h,e)}}this._storedFields.delete(h),this._documentIds.delete(h),this._idToShortId.delete(c),this._fieldLength.delete(h),this._documentCount-=1}removeAll(t){if(t)for(const e of t)this.remove(e);else{if(arguments.length>0)throw new Error("Expected documents to be present. Omit the argument to remove all documents.");this._index=new r,this._documentCount=0,this._documentIds=new Map,this._idToShortId=new Map,this._fieldLength=new Map,this._avgFieldLength=[],this._storedFields=new Map,this._nextId=0}}discard(t){const e=this._idToShortId.get(t);if(null==e)throw new Error(`MiniSearch: cannot discard document with ID ${t}: it is not in the index`);this._idToShortId.delete(t),this._documentIds.delete(e),this._storedFields.delete(e),(this._fieldLength.get(e)||[]).forEach(((t,s)=>{this.removeFieldLength(e,s,this._documentCount,t)})),this._fieldLength.delete(e),this._documentCount-=1,this._dirtCount+=1,this.maybeAutoVacuum()}maybeAutoVacuum(){if(!1===this._options.autoVacuum)return;const{minDirtFactor:t,minDirtCount:e,batchSize:s,batchWait:i}=this._options.autoVacuum;this.conditionalVacuum({batchSize:s,batchWait:i},{minDirtCount:e,minDirtFactor:t})}discardAll(t){const e=this._options.autoVacuum;try{this._options.autoVacuum=!1;for(const e of t)this.discard(e)}finally{this._options.autoVacuum=e}this.maybeAutoVacuum()}replace(t){const{idField:e,extractField:s}=this._options,i=s(t,e);this.discard(i),this.add(t)}vacuum(t={}){return this.conditionalVacuum(t)}conditionalVacuum(t,e){return this._currentVacuum?(this._enqueuedVacuumConditions=this._enqueuedVacuumConditions&&e,null!=this._enqueuedVacuum||(this._enqueuedVacuum=this._currentVacuum.then((()=>{const e=this._enqueuedVacuumConditions;return this._enqueuedVacuumConditions=F,this.performVacuuming(t,e)}))),this._enqueuedVacuum):!1===this.vacuumConditionsMet(e)?Promise.resolve():(this._currentVacuum=this.performVacuuming(t),this._currentVacuum)}async performVacuuming(t,e){const s=this._dirtCount;if(this.vacuumConditionsMet(e)){const e=t.batchSize||S.batchSize,i=t.batchWait||S.batchWait;let n=1;for(const[t,s]of this._index){for(const[t,e]of s)for(const[i]of e)this._documentIds.has(i)||(e.size<=1?s.delete(t):e.delete(i));0===this._index.get(t).size&&this._index.delete(t),n%e==0&&await new Promise((t=>setTimeout(t,i))),n+=1}this._dirtCount-=s}await null,this._currentVacuum=this._enqueuedVacuum,this._enqueuedVacuum=null}vacuumConditionsMet(t){if(null==t)return!0;let{minDirtCount:e,minDirtFactor:s}=t;return e=e||M.minDirtCount,s=s||M.minDirtFactor,this.dirtCount>=e&&this.dirtFactor>=s}get isVacuuming(){return null!=this._currentVacuum}get dirtCount(){return this._dirtCount}get dirtFactor(){return this._dirtCount/(1+this._documentCount+this._dirtCount)}has(t){return this._idToShortId.has(t)}getStoredFields(t){const e=this._idToShortId.get(t);if(null!=e)return this._storedFields.get(e)}search(t,e={}){const{searchOptions:s}=this._options,i={...s,...e},n=this.executeQuery(t,e),o=[];for(const[t,{score:e,terms:s,match:r}]of n){const n=s.length||1,c={id:this._documentIds.get(t),score:e*n,terms:Object.keys(r),queryTerms:s,match:r};Object.assign(c,this._storedFields.get(t)),(null==i.filter||i.filter(c))&&o.push(c)}return t===p.wildcard&&null==i.boostDocument||o.sort(V),o}autoSuggest(t,e={}){e={...this._options.autoSuggestOptions,...e};const s=new Map;for(const{score:i,terms:n}of this.search(t,e)){const t=n.join(" "),e=s.get(t);null!=e?(e.score+=i,e.count+=1):s.set(t,{score:i,terms:n,count:1})}const i=[];for(const[t,{score:e,terms:n,count:o}]of s)i.push({suggestion:t,terms:n,score:e/o});return i.sort(V),i}get documentCount(){return this._documentCount}get termCount(){return this._index.size}static loadJSON(t,e){if(null==e)throw new Error("MiniSearch: loadJSON should be given the same options used when serializing the index");return this.loadJS(JSON.parse(t),e)}static async loadJSONAsync(t,e){if(null==e)throw new Error("MiniSearch: loadJSON should be given the same options used when serializing the index");return this.loadJSAsync(JSON.parse(t),e)}static getDefault(t){if(z.hasOwnProperty(t))return w(z,t);throw new Error(`MiniSearch: unknown option "${t}"`)}static loadJS(t,e){const{index:s,documentIds:i,fieldLength:n,storedFields:o,serializationVersion:r}=t,c=this.instantiateMiniSearch(t,e);c._documentIds=T(i),c._fieldLength=T(n),c._storedFields=T(o);for(const[t,e]of c._documentIds)c._idToShortId.set(e,t);for(const[t,e]of s){const s=new Map;for(const t of Object.keys(e)){let i=e[t];1===r&&(i=i.ds),s.set(parseInt(t,10),T(i))}c._index.set(t,s)}return c}static async loadJSAsync(t,e){const{index:s,documentIds:i,fieldLength:n,storedFields:o,serializationVersion:r}=t,c=this.instantiateMiniSearch(t,e);c._documentIds=await L(i),c._fieldLength=await L(n),c._storedFields=await L(o);for(const[t,e]of c._documentIds)c._idToShortId.set(e,t);let h=0;for(const[t,e]of s){const s=new Map;for(const t of Object.keys(e)){let i=e[t];1===r&&(i=i.ds),s.set(parseInt(t,10),await L(i))}++h%1e3==0&&await E(0),c._index.set(t,s)}return c}static instantiateMiniSearch(t,e){const{documentCount:s,nextId:i,fieldIds:n,averageFieldLength:o,dirtCount:c,serializationVersion:h}=t;if(1!==h&&2!==h)throw new Error("MiniSearch: cannot deserialize an index created with an incompatible version");const u=new p(e);return u._documentCount=s,u._nextId=i,u._idToShortId=new Map,u._fieldIds=n,u._avgFieldLength=o,u._dirtCount=c||0,u._index=new r,u}executeQuery(t,e={}){if(t===p.wildcard)return this.executeWildcardQuery(e);if("string"!=typeof t){const s={...e,...t,queries:void 0},i=t.queries.map((t=>this.executeQuery(t,s)));return this.combineResults(i,s.combineWith)}const{tokenize:s,processTerm:i,searchOptions:n}=this._options,o={tokenize:s,processTerm:i,...n,...e},{tokenize:r,processTerm:c}=o,h=r(t).flatMap((t=>c(t))).filter((t=>!!t)).map(x(o)).map((t=>this.executeQuerySpec(t,o)));return this.combineResults(h,o.combineWith)}executeQuerySpec(t,e){const s={...this._options.searchOptions,...e},i=(s.fields||this._options.fields).reduce(((t,e)=>({...t,[e]:w(s.boost,e)||1})),{}),{boostDocument:n,weights:o,maxFuzzy:r,bm25:c}=s,{fuzzy:h,prefix:u}={...b.weights,...o},d=this._index.get(t.term),a=this.termResults(t.term,t.term,1,t.termBoost,d,i,n,c);let l,f;if(t.prefix&&(l=this._index.atPrefix(t.term)),t.fuzzy){const e=!0===t.fuzzy?.2:t.fuzzy,s=e<1?Math.min(r,Math.round(t.term.length*e)):e;s&&(f=this._index.fuzzyGet(t.term,s))}if(l)for(const[e,s]of l){const o=e.length-t.term.length;if(!o)continue;null==f||f.delete(e);const r=u*e.length/(e.length+.3*o);this.termResults(t.term,e,r,t.termBoost,s,i,n,c,a)}if(f)for(const e of f.keys()){const[s,o]=f.get(e);if(!o)continue;const r=h*e.length/(e.length+o);this.termResults(t.term,e,r,t.termBoost,s,i,n,c,a)}return a}executeWildcardQuery(t){const e=new Map,s={...this._options.searchOptions,...t};for(const[t,i]of this._documentIds){const n=s.boostDocument?s.boostDocument(i,"",this._storedFields.get(t)):1;e.set(t,{score:n,terms:[],match:{}})}return e}combineResults(t,e=m){if(0===t.length)return new Map;const s=e.toLowerCase(),i=y[s];if(!i)throw new Error(`Invalid combination operator: ${e}`);return t.reduce(i)||new Map}toJSON(){const t=[];for(const[e,s]of this._index){const i={};for(const[t,e]of s)i[t]=Object.fromEntries(e);t.push([e,i])}return{documentCount:this._documentCount,nextId:this._nextId,documentIds:Object.fromEntries(this._documentIds),fieldIds:this._fieldIds,fieldLength:Object.fromEntries(this._fieldLength),averageFieldLength:this._avgFieldLength,storedFields:Object.fromEntries(this._storedFields),dirtCount:this._dirtCount,index:t,serializationVersion:2}}termResults(t,e,s,i,n,o,r,c,h=new Map){if(null==n)return h;for(const u of Object.keys(o)){const d=o[u],a=this._fieldIds[u],l=n.get(a);if(null==l)continue;let f=l.size;const m=this._avgFieldLength[a];for(const n of l.keys()){if(!this._documentIds.has(n)){this.removeTerm(a,n,e),f-=1;continue}const o=r?r(this._documentIds.get(n),e,this._storedFields.get(n)):1;if(!o)continue;const _=l.get(n),g=this._fieldLength.get(n)[a],p=s*i*d*o*v(_,f,this._documentCount,g,m,c),y=h.get(n);if(y){y.score+=p,k(y.terms,t);const s=w(y.match,e);s?s.push(u):y.match[e]=[u]}else h.set(n,{score:p,terms:[t],match:{[e]:[u]}})}}return h}addTerm(t,e,s){const i=this._index.fetch(s,O);let n=i.get(t);if(null==n)n=new Map,n.set(e,1),i.set(t,n);else{const t=n.get(e);n.set(e,(t||0)+1)}}removeTerm(t,e,s){if(!this._index.has(s))return void this.warnDocumentChanged(e,t,s);const i=this._index.fetch(s,O),n=i.get(t);null==n||null==n.get(e)?this.warnDocumentChanged(e,t,s):n.get(e)<=1?n.size<=1?i.delete(t):n.delete(e):n.set(e,n.get(e)-1),0===this._index.get(s).size&&this._index.delete(s)}warnDocumentChanged(t,e,s){for(const i of Object.keys(this._fieldIds))if(this._fieldIds[i]===e)return void this._options.logger("warn",`MiniSearch: document with ID ${this._documentIds.get(t)} has changed before removal: term "${s}" was not present in field "${i}". Removing a document after it has changed can corrupt the index!`,"version_conflict")}addDocumentId(t){const e=this._nextId;return this._idToShortId.set(t,e),this._documentIds.set(e,t),this._documentCount+=1,this._nextId+=1,e}addFields(t){for(let e=0;e<t.length;e++)this._fieldIds[t[e]]=e}addFieldLength(t,e,s,i){let n=this._fieldLength.get(t);null==n&&this._fieldLength.set(t,n=[]),n[e]=i;const o=(this._avgFieldLength[e]||0)*s+i;this._avgFieldLength[e]=o/(s+1)}removeFieldLength(t,e,s,i){if(1===s)return void(this._avgFieldLength[e]=0);const n=this._avgFieldLength[e]*s-i;this._avgFieldLength[e]=n/(s-1)}saveStoredFields(t,e){const{storeFields:s,extractField:i}=this._options;if(null==s||0===s.length)return;let n=this._storedFields.get(t);null==n&&this._storedFields.set(t,n={});for(const t of s){const s=i(e,t);void 0!==s&&(n[t]=s)}}}p.wildcard=Symbol("*");const w=(t,e)=>Object.prototype.hasOwnProperty.call(t,e)?t[e]:void 0,y={[m]:(t,e)=>{for(const s of e.keys()){const i=t.get(s);if(null==i)t.set(s,e.get(s));else{const{score:t,terms:n,match:o}=e.get(s);i.score=i.score+t,i.match=Object.assign(i.match,o),C(i.terms,n)}}return t},[_]:(t,e)=>{const s=new Map;for(const i of e.keys()){const n=t.get(i);if(null==n)continue;const{score:o,terms:r,match:c}=e.get(i);C(n.terms,r),s.set(i,{score:n.score+o,terms:n.terms,match:Object.assign(n.match,c)})}return s},[g]:(t,e)=>{for(const s of e.keys())t.delete(s);return t}},v=(t,e,s,i,n,o)=>{const{k:r,b:c,d:h}=o;return Math.log(1+(s-e+.5)/(e+.5))*(h+t*(r+1)/(t+r*(1-c+c*i/n)))},x=t=>(e,s,i)=>({term:e,fuzzy:"function"==typeof t.fuzzy?t.fuzzy(e,s,i):t.fuzzy||!1,prefix:"function"==typeof t.prefix?t.prefix(e,s,i):!0===t.prefix,termBoost:"function"==typeof t.boostTerm?t.boostTerm(e,s,i):1}),z={idField:"id",extractField:(t,e)=>t[e],stringifyField:(t,e)=>t.toString(),tokenize:t=>t.split(D),processTerm:t=>t.toLowerCase(),fields:void 0,searchOptions:void 0,storeFields:[],logger:(t,e)=>{"function"==typeof(null===console||void 0===console?void 0:console[t])&&console[t](e)},autoVacuum:!0},b={combineWith:m,prefix:!1,fuzzy:!1,maxFuzzy:6,boost:{},weights:{fuzzy:.45,prefix:.375},bm25:{k:1.2,b:.7,d:.5}},I={combineWith:"and",prefix:(t,e,s)=>e===s.length-1},S={batchSize:1e3,batchWait:10},F={minDirtFactor:.1,minDirtCount:20},M={...S,...F},k=(t,e)=>{t.includes(e)||t.push(e)},C=(t,e)=>{for(const s of e)t.includes(s)||t.push(s)},V=({score:t},{score:e})=>e-t,O=()=>new Map,T=t=>{const e=new Map;for(const s of Object.keys(t))e.set(parseInt(s,10),t[s]);return e},L=async t=>{const e=new Map;let s=0;for(const i of Object.keys(t))e.set(parseInt(i,10),t[i]),++s%1e3==0&&await E(0);return e},E=t=>new Promise((e=>setTimeout(e,t))),D=/[\n\r\p{Z}\p{P}]+/u;return p}));
+;return module.exports.default||module.exports;})();
+
 /* =====================================================================
    X Group — one room, no login, live for everyone.
    FIXED CONFIG (not editable from the UI — by design):
@@ -3087,7 +3135,7 @@ deleteChat:'Delete chat',myGroups:'My groups',
 myGroupsNote:'Every group is its own room, with its own messages. Tap a group to open it. Share a group’s invite link and anyone can join — no login.',
 joinInviteLink:'Join with an invite link',waitingGroupInfo:'Waiting for group info…',
 noGroupFound:'No group found after 30 seconds — this invite may be for a group that does not exist.',
-removeThisGroup:'Remove this group',emoji:'Emoji'
+removeThisGroup:'Remove this group',savedMessages:'Saved messages',savedMessagesNote:'Only on this device. Notes and forwarded messages stay here.',shareToChat:'Share to chat',onDeviceAi:'On-device AI',onDeviceAiNote:'Runs on this device only. Summaries are English only and need Chrome.',catchMeUp:'Catch me up',aiSummaryNote:'Made on this device. Nothing was sent anywhere.',aiWorking:'Working on this device…',aiUnavailable:'On-device AI is not available here.',makeClearer:'Make clearer',useThis:'Use this',linkPreviews:'Link previews',linkPreviewsNote:'When you send a link, a title and picture are added for everyone.',makeSticker:'Make a sticker from a photo',stickerLimit:'You have 30 stickers — delete one first.',stickerSaved:'Sticker saved.',deleteSticker:'Delete sticker',emoji:'Emoji'
 
 },
 hi:{
@@ -3255,7 +3303,7 @@ deleteChat:'चैट मिटाएँ',myGroups:'मेरे ग्रुप
 myGroupsNote:'हर ग्रुप अपना अलग कमरा है, अपने मैसेज के साथ। ग्रुप खोलने के लिए दबाएँ। ग्रुप का इनवाइट लिंक शेयर करें, कोई भी जुड़ सकता है — लॉगिन नहीं चाहिए।',
 joinInviteLink:'इनवाइट लिंक से जुड़ें',waitingGroupInfo:'ग्रुप जानकारी का इंतज़ार…',
 noGroupFound:'30 सेकंड बाद भी ग्रुप नहीं मिला — यह इनवाइट किसी ऐसे ग्रुप का हो सकता है जो है ही नहीं।',
-removeThisGroup:'यह ग्रुप हटाएँ',emoji:'इमोजी'
+removeThisGroup:'यह ग्रुप हटाएँ',savedMessages:'सेव किए संदेश',savedMessagesNote:'सिर्फ़ इस डिवाइस पर। नोट्स और फ़ॉरवर्ड किए संदेश यहीं रहते हैं।',shareToChat:'चैट में शेयर करें',onDeviceAi:'डिवाइस पर AI',onDeviceAiNote:'सिर्फ़ इस डिवाइस पर चलता है। सारांश सिर्फ़ अंग्रेज़ी में, Chrome चाहिए।',catchMeUp:'सारांश बताओ',aiSummaryNote:'इस डिवाइस पर बना। कुछ भी कहीं नहीं भेजा गया।',aiWorking:'इस डिवाइस पर काम हो रहा है…',aiUnavailable:'यहाँ डिवाइस पर AI उपलब्ध नहीं है।',makeClearer:'स्पष्ट करो',useThis:'यह इस्तेमाल करो',linkPreviews:'लिंक प्रीव्यू',linkPreviewsNote:'लिंक भेजने पर शीर्षक और तस्वीर सबके लिए जुड़ जाती है।',makeSticker:'फ़ोटो से स्टिकर बनाओ',stickerLimit:'30 स्टिकर हो गए — पहले एक हटाओ।',stickerSaved:'स्टिकर सेव हो गया।',deleteSticker:'स्टिकर हटाओ',emoji:'इमोजी'
 
 }};
 function cleanLang(v){ return v==='hi' ? 'hi' : (v==='en' ? 'en' : ''); }
@@ -3397,7 +3445,7 @@ function applyStaticI18n(){
     'Chat backup — this chat':'chatBackup','Blocked people — only on this device':'blockedPeople','Privacy & security':'privacySecurity',
     'Safety numbers live in a 1-to-1 chat\'s info.':'safetyNumbersNote','Your identity — move to another device':'identityMove','Your login':'yourLogin',
     'Server account (optional)':'serverAccount','Storage':'storage','Data saver':'dataSaver',
-    'Photos and videos load only when tapped. Photos you send are smaller.':'dataSaverNote','Transcribe my voice notes':'voiceTranscript',
+    'Photos and videos load only when tapped. Photos you send are smaller.':'dataSaverNote','Transcribe my voice notes':'voiceTranscript','Link previews':'linkPreviews','When you send a link, a title and picture are added for everyone.':'linkPreviewsNote','On-device AI':'onDeviceAi','Runs on this device only. Summaries are English only and need Chrome.':'onDeviceAiNote',
     'Your browser may send the audio to its speech service to make the text.':'voiceTranscriptNote','About':'about',
     'Anyone can join — no login.':'inviteAnyone','Link expires':'linkExpires','Expiry is checked by the app; an old link without expiry still works.':'expiryNote',
     'Tap to change your photo, name or country.':'profileTap','Only on this device':'onlyDevice','Group info':'groupInfo','Members':'members',
@@ -3876,10 +3924,10 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   }
   currentGroupId=id;
   try{ localStorage.setItem(LS_CURRENT_GROUP, id); }catch(e){}
-  if(kind==='group') ensureGroup(id);
+  if(kind==='group' && !isSavedRoom(id)) ensureGroup(id);
   bindRoom(id);
   boundRoomId=id;
-  if(kind==='group') resetRoomState(groupEntry(id));
+  if(kind==='group') resetRoomState(isSavedRoom(id)?{name:L('savedMessages')}:groupEntry(id));
   else resetRoomState(dmResetEntry(opts.peerPub));
   loadRoomState();
   var waitingJoin=(kind==='group' && typeof isJoinWaiting==='function' && isJoinWaiting(id));
@@ -3902,7 +3950,7 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
     homeShowArchived=true; renderHomeList();
   }else if(kind==='dm'){ e2eeOn=true; lastE2eeTs=Date.now(); }   /* a DM is always encrypted — no meta flag needed */
   try{ purgeExpired(); }catch(e){}
-  if(typeof E2EE!=='undefined' && E2EE.onRoomSwitch){ try{ E2EE.onRoomSwitch(); }catch(e){} }
+  if(!isSavedRoom(id) && typeof E2EE!=='undefined' && E2EE.onRoomSwitch){ try{ E2EE.onRoomSwitch(); }catch(e){} }
   /* Background messages for this room may have arrived undecryptable
      (their sender key had not reached us yet) and been filed as
      placeholders in this room's stored history — now that the room
@@ -3935,7 +3983,7 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
       scheduleDmPendingRetry();
     }
   }catch(e){}
-  if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
+  if(!isSavedRoom(id) && typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
   try{ renderJoinWaiting(); }catch(e){}
   try{ renderSchedBar(); }catch(e){}
@@ -3945,7 +3993,7 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   /* Open at the latest message (navRender positions the list,
      anchoring on the catch-up card when there is one) — the old
      per-room scroll-anchor restore landed mid-history. */
-  try{ joinRoomTransports(); }catch(e){}
+  if(!isSavedRoom(id)){ try{ joinRoomTransports(); }catch(e){} }
   /* Round 6: a message queued for this room while another room
      was open (see pumpSendQueue) flushes now that its room is
      current again. */
@@ -3956,20 +4004,20 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
      heartbeat when the transport comes up — and the early local
      entry leaks into member lists (an extra self row in the
      mention picker). Mid-session switches keep announcing. */
-  if(!waitingJoin && ((typeof client!=='undefined' && client && client.connected) || (typeof nostrLive!=='undefined' && nostrLive))){ try{ sendPresence(); }catch(e){} }
-  if(!waitingJoin && typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
+  if(!isSavedRoom(id) && !waitingJoin && ((typeof client!=='undefined' && client && client.connected) || (typeof nostrLive!=='undefined' && nostrLive))){ try{ sendPresence(); }catch(e){} }
+  if(!isSavedRoom(id) && !waitingJoin && typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
   /* Blossom fallback (resilience #5): the room just changed while
      staying in the chat view — poll the new room's mailbox, not
      the old one's. */
-  try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
+  if(!isSavedRoom(id)){ try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){} }
   /* Own server API (tools/server-api): same — poll the new room's
      server store, not the old one's. */
-  try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
+  if(!isSavedRoom(id)){ try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){} }
   /* New-member history: a member opening a group they have never
      synced from the server gets the room's stored history now
      (backfill), not one page per poll tick. Fire-and-forget — the
      backfill runs in the background and the chat stays usable. */
-  if(kind==='group' && !waitingJoin){
+  if(kind==='group' && !waitingJoin && !isSavedRoom(id)){
     try{ if(typeof serverBackfill==='function') serverBackfill(id); }catch(e){}
   }
   if(waitingJoin){ try{ publishJoinRequest(id); }catch(e){} }
@@ -6223,6 +6271,7 @@ function roomHomeStats(id){
   }catch(e){}
   return out;
 }
+var SAVED_ROOM_ID='gc-savedmsgs1';   /* Saved Messages local-only room (round 4a) */
 function homeChats(){
   var list=[], seenIds={};
   function addChat(c){
@@ -6255,6 +6304,9 @@ function homeChats(){
       logo:(mi&&mi.photo)?mi.photo:(d.logo||''), code:(mi&&mi.code)||d.code||'',
       country:(mi&&mi.country)||d.country||'', peerPub:d.peerPub, joinedAt:(typeof d.joinedAt==='number')?d.joinedAt:0});
   });
+  /* Saved Messages: local-only notes chat, always first, never
+     unread (see isSavedRoom). */
+  addChat({kind:'saved', id:SAVED_ROOM_ID, name:L('savedMessages'), logo:'', code:'', country:'', peerPub:'', joinedAt:0});
   list.forEach(function(c){
     var st=roomHomeStats(c.id);
     c.last=st.last; c.unread=st.unread; c.mentionUnread=st.mentions; c.waiting=!!st.waiting;
@@ -6266,10 +6318,12 @@ function homeChats(){
     c.pinned=isChatPinned(c.id);
     c.archived=isChatArchived(c.id);
     c.markedUnread=!c.waiting && isChatMarkedUnread(c.id);
+    if(c.kind==='saved'){ c.pinned=true; c.archived=false; c.markedUnread=false; c.unread=0; c.mentionUnread=0; c.waiting=false; }
   });
   /* Pinned first, then newest activity; id breaks ties so the
      order is stable between renders. */
   list.sort(function(a,b){
+    if((a.kind==='saved')!==(b.kind==='saved')) return a.kind==='saved'?-1:1;
     if(!!a.pinned!==!!b.pinned) return a.pinned?-1:1;
     return (b.ts||0)-(a.ts||0) || ((a.id<b.id)?-1:(a.id>b.id?1:0));
   });
@@ -6468,6 +6522,12 @@ function searchSnippetFor(m, roomId, parsed){
 function searchStoredMessages(parsed, chats){
   if(!parsed || parsed.invalid) return [];
   var results=[];
+  /* Round 4a: operators filter (below); MiniSearch ranks the plain
+     words with prefix+fuzzy matching. A substring match still
+     passes (has:photo keywords, file names), so nothing that used
+     to be found is lost — ranking only reorders/adds typo hits. */
+  var miniScores=null;
+  try{ miniScores=(parsed.plain && parsed.plain.length) ? miniRankScores(parsed.plain, chats||homeChats()) : null; }catch(e){ miniScores=null; }
   (chats||homeChats()).forEach(function(chat){
     if(chat.waiting || (typeof isJoinWaiting==='function' && isJoinWaiting(chat.id))) return;
     var chatName=String(chat.name||'');
@@ -6507,20 +6567,31 @@ function searchStoredMessages(parsed, chats){
         if(!ok) return;
       }
       var plainWords=parsed.plain.concat(msgExtra);
+      var miniScore=miniScores ? (miniScores[chat.id+'\n'+m.id]||0) : 0;
       if(plainWords.length){
         var hay=((typeof searchTextOf==='function'?searchTextOf(m):'')+' '+sender+' '+chatName+' '
           +String(m.fileName||'')+' '+String(m.type||'')+' '
           +(searchMessageHas(m,'photo')?'photo ':'')+(searchMessageHas(m,'video')?'video ':'')
           +(searchMessageHas(m,'voice')?'voice ':'')+(searchMessageHas(m,'file')?'file ':'')
           +(searchMessageHas(m,'link')?'link':'')).toLowerCase();
-        for(var p=0;p<plainWords.length;p++){ if(hay.indexOf(plainWords[p])<0) return; }
+        var subOk=true;
+        for(var p=0;p<plainWords.length;p++){ if(hay.indexOf(plainWords[p])<0){ subOk=false; break; } }
+        /* Greedy leftover words (msgExtra) must match literally;
+           plain words may match fuzzily via MiniSearch instead. */
+        if(!subOk){
+          if(!miniScore) return;
+          for(var p2=0;p2<msgExtra.length;p2++){ if(hay.indexOf(msgExtra[p2])<0) return; }
+        }
       }
-      results.push({roomId:chat.id, kind:chat.kind, peerPub:chat.peerPub||'', chatName:chatName,
+      results.push({roomId:chat.id, kind:chat.kind, peerPub:chat.peerPub||'', chatName:chatName, _score:miniScore,
         logo:chat.logo||'', msgId:m.id, ts:ts, sender:sender,
         snippet:searchSnippetFor(m, chat.id, parsed)});
     });
   });
-  results.sort(function(a,b){ return (b.ts-a.ts) || (a.msgId<b.msgId?-1:1); });
+  if(miniScores && parsed.plain.length)
+    results.sort(function(a,b){ return ((b._score||0)-(a._score||0)) || (b.ts-a.ts) || (a.msgId<b.msgId?-1:1); });
+  else
+    results.sort(function(a,b){ return (b.ts-a.ts) || (a.msgId<b.msgId?-1:1); });
   return results.slice(0,50);
 }
 function homeSearchMessageRowHtml(r){
@@ -7223,6 +7294,7 @@ $('profileChatInfoBtn').addEventListener('click', function(){
 function openHeaderInfo(){
   /* WhatsApp-style: header tap opens Group info / Chat info.
      Name/logo editing lives inside Group info, never here. */
+  if(isSavedRoom(currentGroupId)){ showToast(L('savedMessagesNote')); return; }
   if(isDM(currentGroupId)){ openDmInfo(); return; }
   openMeta();
 }
@@ -7958,7 +8030,7 @@ function validDataUrl(v,kinds,maxLen){
  if(kinds.indexOf(m[1].toLowerCase())<0) return '';
  return v;
 }
-function validHttpsUrl(v){ if(typeof v!=='string'||v.length>2048) return ''; try{ var u=new URL(v); return u.protocol==='https:'?u.href:''; }catch(e){ return ''; } }
+function validHttpsUrl(v){ if(typeof v!=='string'||v.length>2048) return ''; try{ var u=new URL(v); return u.protocol==='https:'?u.href:''; }catch(e){ return /^https:\/\/[^\s<>"']+$/.test(v)?v:''; } }
 function validGroupLogo(v){ return v===''?'':validDataUrl(v,['image/jpeg','image/png','image/gif','image/webp'],200000); }
 function cleanGroupName(v){ return cleanCtl(v,40).trim(); }
 function metaClock(v,fallback){ var n=(typeof v==='number'&&isFinite(v))?v:fallback; if(!isFinite(n)) return 0; return Math.min(n,Date.now()+5*60*1000); }
@@ -7967,7 +8039,7 @@ function sanitizeMessage(m){
  if(!m.type) m=Object.assign({},m,{type:'text'});
  var types=['text','image','video','audio','file','file-offer','hosted-video','hosted-video-pending','sticker','poll','event','checklist','location','notice'];
  if(types.indexOf(m.type)<0) return null;
- var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','transcript','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','voterVis','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','threadOf','anonQ','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
+ var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','transcript','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','voterVis','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','threadOf','anonQ','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo','peaks','linkPreview'];
  keep.forEach(function(k){ if(k in m)o[k]=m[k]; });
  o.id=cleanCtl(o.id,128); o.fromId=cleanCtl(o.fromId,128); o.name=cleanCtl(o.name,60)||'Someone'; o.code=cleanCtl(o.code,8); o.country=/^[A-Za-z]{2}$/.test(o.country||'')?String(o.country).toUpperCase():'';
  o.ts=(typeof o.ts==='number'&&isFinite(o.ts))?boundedNum(o.ts,0,4102444800000,Date.now()):undefined; if(o.expiresAt!=null)o.expiresAt=boundedNum(o.expiresAt,0,Date.now()+400*86400000,0);
@@ -7984,6 +8056,7 @@ function sanitizeMessage(m){
  if(m.type==='image')o.data=validDataUrl(m.data,['image/jpeg','image/png','image/gif','image/webp'],250000);
  else if(m.type==='video')o.data=validDataUrl(m.data,['video/mp4','video/webm','video/quicktime'],350000);
  else if(m.type==='audio')o.data=validDataUrl(m.data,['audio/webm','audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/x-wav'],350000);
+ else if(m.type==='sticker')o.data=validDataUrl(m.data,['image/jpeg','image/png','image/webp'],120000);
  else if(m.type==='file')o.data=(typeof m.data==='string'&&m.data.length<=350000&&/^data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(m.data))?m.data:'';
  o.url=(m.type==='hosted-video')?validHttpsUrl(m.url):'';
  ['mediaKey','mediaIv','mediaTag','mediaHash','fileKey','dist'].forEach(function(k){ o[k]=cleanCtl(o[k],512); }); o.skm=(typeof o.skm==='string'&&o.skm.length<=250000)?o.skm:''; o._e2eeFrom=/^[0-9a-f]{64}$/.test(o._e2eeFrom||'')?o._e2eeFrom:''; o._authorPub=/^[0-9a-f]{64}$/.test(o._authorPub||'')?o._authorPub:''; o._plain=!!o._plain; o._unverified=!!o._unverified; o._claimedFromId=cleanCtl(o._claimedFromId,128); if(o._plain){o._e2ee=false;}
@@ -8010,6 +8083,12 @@ function sanitizeMessage(m){
     stripping it left the stored pending bubble with no state, so
     Pause/failure/progress mutated a different object and the
     bubble showed "Uploading…" forever (live, 12 Dec). */
+ /* Round 4a: waveform peaks (voice only) and a link preview (text
+    only) survive ingress, bounded — anything else loses them. */
+ o.peaks=((m.type==='audio'||m.type==='file-offer') && !o.viewOnce && !o.deleted && typeof cleanPeaks==='function') ? cleanPeaks(m.peaks) : null;
+ if(!o.peaks) delete o.peaks;
+ o.linkPreview=(m.type==='text' && !o.deleted && typeof cleanLinkPreview==='function') ? cleanLinkPreview(m.linkPreview) : null;
+ if(!o.linkPreview) delete o.linkPreview;
  if(m.type==='hosted-video-pending'){ o.uploadState=(['uploading','paused','resuming','needs-file','failed','toobig'].indexOf(m.uploadState)>=0)?m.uploadState:'uploading'; o.uploadPct=Math.round(boundedNum(m.uploadPct,0,100,0)); }
  return o;
 }
@@ -11096,7 +11175,7 @@ function voicePlayerHtml(m, src){
   var playing=!!st.playing;
   return '<div class="voice-player" data-voice-player="'+esc(m.id)+'">'
     + '<button type="button" class="voice-play" data-voice-play="'+esc(m.id)+'" aria-label="'+(playing?'Pause voice note':'Play voice note')+'">'+(playing?IC.pause:IC.play)+'</button>'
-    + '<div class="voice-main"><input type="range" class="voice-seek" data-voice-seek="'+esc(m.id)+'" min="0" max="1000" step="1" value="'+(dur?Math.round(Math.min(1,cur/dur)*1000):0)+'" aria-label="Seek voice note">'
+    + '<div class="voice-main"><span class="voice-wave-wrap">'+voiceWaveHtml(m)+'<input type="range" class="voice-seek" data-voice-seek="'+esc(m.id)+'" min="0" max="1000" step="1" value="'+(dur?Math.round(Math.min(1,cur/dur)*1000):0)+'" aria-label="Seek voice note"></span>'
     + '<div class="voice-times"><span data-voice-elapsed="1">'+fmtDuration(cur)+'</span><span data-voice-total="1">'+(dur?fmtDuration(dur):'--:--')+'</span></div></div>'
     + '<button type="button" class="voice-rate" data-voice-rate="'+esc(m.id)+'" aria-label="Playback speed '+voiceRateLabel()+'. Tap to change.">'+voiceRateLabel()+'</button>'
     + '<audio class="voice-audio" data-voice-audio="'+esc(m.id)+'" src="'+esc(src)+'" preload="metadata"></audio></div>';
@@ -11151,6 +11230,8 @@ function wireVoicePlayer(wrap, m){
     if(elapsed) elapsed.textContent=fmtDuration(cur);
     if(total) total.textContent=dur?fmtDuration(dur):'--:--';
     if(document.activeElement!==seek) seek.value=dur?String(Math.round(Math.min(1,cur/dur)*1000)):'0';
+    var _wf=player.querySelector ? player.querySelector('.voice-wave-fill') : null;
+    if(_wf) _wf.style.width=(dur?Math.round(Math.min(1,cur/dur)*100):0)+'%';
     var playing=!audio.paused && !audio.ended;
     playBtn.innerHTML=playing?IC.pause:IC.play;
     playBtn.setAttribute('aria-label',playing?'Pause voice note':'Play voice note');
@@ -11991,7 +12072,7 @@ function buildMessageWrap(m, prevDay){
   if(m.replyTo) html+=quoteHtml(m.replyTo);
   if(m.viewOnce && m.type!=='hosted-video-pending'){ html+=viewOnceHtml(m); }   /* placeholder / Opened / Expired — never the raw media, never a Download button. A pending upload is not a View Once yet: it shows its own upload UI below. */
   else if(m.type==='text'){
-    html+='<span>'+formatHtml(m.text)+'</span>'+translationHtml(m);
+    html+='<span>'+formatHtml(m.text)+'</span>'+linkPreviewHtml(m)+translationHtml(m);
   }else if(m.type==='image'){
     if(m.mediaDropped || !m.data) html+='<div class="p2p-note">'+IC.image+' Photo — not stored on this device. It is in the shared history and loads from the live connection.</div>';
     else if(dataSaverHides(m)) html+=mediaLoadHtml(m,'photo');
@@ -12034,6 +12115,7 @@ function buildMessageWrap(m, prevDay){
        forged one) renders a plain label, never a crash. */
     var st=stickerById(m.stickerId);
     if(st) html+='<div class="sticker" role="img" aria-label="Sticker: '+esc(st.name)+'">'+st.svg+'</div>';
+    else if(m.data && /^data:image\//.test(m.data)) html+='<div class="sticker"><img class="sticker-user-img" loading="lazy" decoding="async" src="'+esc(m.data)+'" alt="Sticker"></div>';
     else html+='<div class="sticker-missing">Sticker</div>';
   }else if(m.type==='file-offer'){
     /* The offer itself is a persistent history event (via Nostr), so
@@ -12230,6 +12312,10 @@ function catchupCardEl(){
   catchupCard.lines.forEach(function(l){
     html+='<button type="button" class="catchup-line" data-catchup-jump="'+esc(l.msgId||'')+'">'+esc(l.label)+' \u203a</button>';
   });
+  if(typeof aiEnabled==='function' && aiEnabled() && aiApis().summarizer){
+    html+='<button type="button" class="btn ghost ai-catchup-btn" data-ai-catchup="1">'+esc(L('catchMeUp'))+'</button>'
+      +'<div id="aiSummaryBox" role="status"></div>';
+  }
   card.innerHTML=html;
   return card;
 }
@@ -12970,6 +13056,7 @@ function renderAll(){
      when already at latest. */
   if(atLatest) windowEnd=messages.length;
   renderWindow();
+  try{ renderSmartReplies(); }catch(e){}
 }
 $('loadOlderBtn').addEventListener('click', loadOlder);
 $('messages').addEventListener('click', function(e){
@@ -12978,6 +13065,7 @@ $('messages').addEventListener('click', function(e){
   var kwBtn=t.closest('[data-keyword-reveal]');
   if(kwBtn){ revealKeywordMessage(currentGroupId,kwBtn.getAttribute('data-keyword-reveal')); renderAll(); return; }
   if(t.closest('[data-catchup-dismiss]')){ dismissCatchup(); return; }
+  if(t.closest('[data-ai-catchup]')){ aiSummarizeUnread(); return; }
   var line=t.closest('[data-catchup-jump]');
   if(line){
     var mid=line.getAttribute('data-catchup-jump');
@@ -13666,6 +13754,7 @@ function outboxPush(m){
   m.pending=true;
   outbox.push(m);
   saveOutbox();
+  try{ registerOutboxSync(); }catch(e){}
   return true;
 }
 function reconcileOutboxWithRoom(){
@@ -15693,12 +15782,37 @@ function probePreviewServer(){
    its preview just falls back to the X defaults. Called from
    publishMeta for groups (never DMs — a DM has no group name/logo
    to preview). */
+async function buildGroupMetaProof(room, name, logo){
+  /* Server hardening (12 Dec 2026): preview writes require a
+     signed proof binding room + trimmed name + sha256 of the
+     exact logo string, or the server 403s and the preview goes
+     stale. Signed with the device key; ±5 min server window. */
+  try{
+    if(typeof NostrTools==='undefined' || !NostrTools.finalizeEvent || typeof nostrSk==='undefined' || !nostrSk) return null;
+    var bytes=new TextEncoder().encode(String(logo||''));
+    var hash=await sha256Bytes(bytes);
+    if(!hash) return null;
+    var hex=''; for(var i=0;i<hash.length;i++) hex+=('0'+hash[i].toString(16)).slice(-2);
+    return NostrTools.finalizeEvent({
+      kind:1,
+      created_at:Math.floor(Date.now()/1000),
+      tags:[['g',room],['c','groupmeta']],
+      content:JSON.stringify({type:'group-meta', room:room, name:name, logoHash:hex})
+    }, nostrSk);
+  }catch(e){ return null; }
+}
 function serverPublishGroupMeta(){
   try{
-    if(isDM(currentGroupId)) return;
+    if(isDM(currentGroupId) || isSavedRoom(currentGroupId)) return;
     if(!serverApiOn()) return;
-    var body={room:currentGroupId, name:String(groupName||'').slice(0,40), logo:(typeof groupLogo==='string')?groupLogo:''};
-    serverFetch('/groups/meta', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}, 8000).catch(function(){});
+    var room=currentGroupId;
+    var name=String(groupName||'').trim().slice(0,40);
+    var logo=(typeof groupLogo==='string')?groupLogo:'';
+    buildGroupMetaProof(room, name, logo).then(function(proof){
+      if(!proof) return;   /* unsigned writes 403 — skip silently */
+      var body={room:room, name:name, logo:logo, proof:proof};
+      serverFetch('/groups/meta', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}, 8000).catch(function(){});
+    }).catch(function(){});
   }catch(e){}
 }
 /* A server round trip just proved the API works while wss is
@@ -19217,7 +19331,7 @@ function sendMessage(m, opts){
      and are never gated. A gated send is queued and sent after the
      setup completes; the returned promise settles with the real
      send's outcome (false if the user cancels). */
-  if(m && m.type!=='notice'){
+  if(m && m.type!=='notice' && !isSavedRoom(currentGroupId)){
     var _safetyBlock=safetySendBlock(currentGroupId,m);
     if(_safetyBlock){ showToast(_safetyBlock); renderSafetyComposer(); return Promise.resolve(false); }
     if(!hasAdoptedName()) return gateSend(m, opts, showSetupSheet);
@@ -19283,12 +19397,19 @@ function sendMessage(m, opts){
      ✓✓) — only a transport confirmation flips it (see dlvSend /
      dlvConfirm). The old `pending = !mqttOk` ticked it sent the
      moment MQTT was merely connected, before any PUBACK. */
-  m.pending = true;
+  m.pending = !isSavedRoom(currentGroupId);
   if(e2eeOn) m._e2ee=true;   /* the published copy will be a v2 envelope — show the lock on my own bubble */
   try{ if(typeof Diag!=='undefined') Diag.noteTx(m); }catch(e){}
   atLatest=true; addMessage(m); windowEnd=messages.length; renderWindow(); scrollBottom(true); try{ renderSafetyComposer(); }catch(e){}
   try{ fsRaf(function(){ if(atLatest) scrollBottom(true); }); }catch(e){}
   setTimeout(function(){ try{ if(atLatest) scrollBottom(true); }catch(e){} }, 120);
+  if(isSavedRoom(currentGroupId)){
+    /* Local only: never published, never queued, auto-kept so the
+       30-day rule never eats a note. */
+    try{ kept[m.id]=true; saveKept(); }catch(e){}
+    try{ saveHistory(); }catch(e){}
+    return Promise.resolve(true);
+  }
   return queuePublish(m);   /* rate-limited: at most ~1 publish per second — the returned promise settles when the publish settles (see queuePublish) */
 }
 /* P-2: the composer draft survives a reload and a room switch —
@@ -19323,6 +19444,17 @@ function sendText(){
   if(_sb2){ showToast(_sb2); renderSafetyComposer(); return; }
   $('msgInput').value=''; autoGrow(); clearComposerDraft(); $('emojiPanel').classList.remove('open'); closeMentionPicker();
   emojiPanelMode=null; rxnTarget=null;   /* a send ends reaction picking too */
+  var _url=firstUrlIn(t);
+  if(_url && linkPreviewsEnabled() && serverApiOn() && !isSavedRoom(currentGroupId)){
+    /* Sender-side unfurl via our server; the card rides inside the
+       E2EE payload. Any failure sends the plain link. */
+    fetchLinkPreview(_url).then(function(p){
+      var msg={type:'text', text:t};
+      if(p) msg.linkPreview=p;
+      sendMessage(msg);
+    }).catch(function(){ sendMessage({type:'text', text:t}); });
+    return;
+  }
   sendMessage({type:'text', text:t});
 }
 /* ---------- Schedule a message + Remind me ----------
@@ -19769,7 +19901,9 @@ async function handleFile(file){
       var data=await fileToDataUrl(file);
       if(data.length<=NOSTR_MAX){
         var type=isAudio?'audio':'file';
-        sendMessage({type:type, data:data, fileName:file.name, fileSize:file.size});
+        var _msg={type:type, data:data, fileName:file.name, fileSize:file.size};
+        if(isAudio){ var _pk=await computeVoicePeaks(file); if(_pk) _msg.peaks=_pk; }
+        sendMessage(_msg);
         return;
       }
     }
@@ -19843,6 +19977,7 @@ function offerFile(file, thumb, extra){
      pass no extra, so they are never transcribed. */
   if(extra && typeof extra==='object'){
     if(extra.duration) offer.duration=extra.duration;
+    if(extra.peaks) offer.peaks=extra.peaks;
     var _tr=cleanTranscript(extra.transcript);
     if(_tr) offer.transcript=_tr;
   }
@@ -19990,7 +20125,7 @@ async function startHostedVideoUpload(file, viewOnce){
    the file's fingerprint. Anything else — an empty body, invalid
    JSON, a wrong host, a hash mismatch, a 4xx/5xx — is a failure
    with Retry, and nothing is published. */
-function uploadHostedVideo(m){
+function uploadHostedVideo(m){ wakeLockAcquire(); var _wlDone=false; function _wlRelease(){ if(!_wlDone){ _wlDone=true; wakeLockRelease(); } } setTimeout(_wlRelease, 30*60*1000);
   /* fire-and-forget: the async body never rejects (its own catch
      turns an unexpected error into the same failed state). */
   uploadHostedVideoAsync(m).catch(function(){ uploadFailed(m, 'n/a', 0); });
@@ -20934,6 +21069,7 @@ async function toggleMic(){
     var voiceSession={transcription:startVoiceTranscription(), stopPromise:null};
     activeVoiceSession=voiceSession;
     mediaRecorder.onstop=function(){
+      wakeLockRelease();
       stream.getTracks().forEach(function(t){ t.stop(); });
       var blob=new Blob(audioChunks, {type:mediaRecorder.mimeType||'audio/webm'});
       var duration=recordingStartedAt ? Math.max(0,Math.round((Date.now()-recordingStartedAt)/1000)) : 0;
@@ -20947,16 +21083,30 @@ async function toggleMic(){
       }
       var send=function(transcript){
         transcript=cleanTranscript(transcript);
-        if(blob.size<=INLINE_FILE_MAX){
-          fileToDataUrl(blob).then(function(data){
-            var payload={type:'audio', data:data, fileName:'voice-note.webm', fileSize:blob.size, duration:duration};
-            if(transcript) payload.transcript=transcript;
-            sendMessage(payload);
-          });
-        }else{
-          offerFile(new File([blob], 'voice-note.webm', {type:blob.type}), '',
-            {duration:duration, transcript:transcript});
-        }
+        computeVoicePeaks(blob).then(function(peaks){
+          if(blob.size<=INLINE_FILE_MAX){
+            fileToDataUrl(blob).then(function(data){
+              var payload={type:'audio', data:data, fileName:'voice-note.webm', fileSize:blob.size, duration:duration};
+              if(transcript) payload.transcript=transcript;
+              if(peaks) payload.peaks=peaks;
+              sendMessage(payload);
+            });
+          }else{
+            offerFile(new File([blob], 'voice-note.webm', {type:blob.type}), '',
+              {duration:duration, transcript:transcript, peaks:peaks});
+          }
+        }).catch(function(){
+          if(blob.size<=INLINE_FILE_MAX){
+            fileToDataUrl(blob).then(function(data){
+              var payload={type:'audio', data:data, fileName:'voice-note.webm', fileSize:blob.size, duration:duration};
+              if(transcript) payload.transcript=transcript;
+              sendMessage(payload);
+            });
+          }else{
+            offerFile(new File([blob], 'voice-note.webm', {type:blob.type}), '',
+              {duration:duration, transcript:transcript});
+          }
+        });
       };
       var wait=voiceSession.stopPromise;
       if(!wait && voiceSession.transcription){
@@ -20966,6 +21116,7 @@ async function toggleMic(){
       else send('');
     };
     recordingStartedAt=Date.now();
+    wakeLockAcquire();
     mediaRecorder.start();
     recording=true; btn.classList.add('recording'); btn.innerHTML=IC.stop;
   }catch(e){
@@ -21013,6 +21164,7 @@ function syncMetaInfoPage(){
 function openMeta(page){
   /* In a 1-to-1 chat this opens the DM info modal instead — a DM has
      no group name/logo/admins to edit. */
+  if(isSavedRoom(currentGroupId)){ showToast(L('savedMessagesNote')); return; }
   if(isDM(currentGroupId)){ openDmInfo(); return; }
   if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(L('waitingApprovalText')); return; }
   page=(page==='members'||page==='edit')?page:'groupinfo';
@@ -21814,6 +21966,7 @@ function renderSettings(){
   }
   renderSmartAlertSettings();
   renderA11ySettings();
+  try{ syncAiSettings(); }catch(e){}
   /* Round 3b: if the media index has not loaded yet, load it and
      re-render once so storage totals include saved media. */
   if(_mediaIndexCache===null && !_mediaSettingsRefresh){
@@ -21932,6 +22085,14 @@ $('dataSaverBtn').addEventListener('click', function(){
   setDataSaver(!dataSaverOn);
   renderSettings();
 });
+$('linkPreviewBtn').addEventListener('click', function(){
+  try{ localStorage.setItem(LS_LINK_PREVIEW, linkPreviewsEnabled()?'0':'1'); }catch(e){}
+  renderSettings();
+});
+$('onDeviceAiBtn').addEventListener('click', function(){
+  setAiEnabled(!aiEnabled());
+  renderSettings();
+});
 $('voiceTranscriptBtn').addEventListener('click', function(){
   if(!speechRecognitionCtor()){ syncVoiceTranscriptSetting(); return; }
   setVoiceTranscript(!voiceTranscriptOn);
@@ -22035,9 +22196,21 @@ function importChatBackupText(text){
   if(imported){ saveHistory(); renderAll(); }
   return {imported:imported, skipped:skipped, error:null};
 }
-function downloadBackupFile(text, filename){
+async function downloadBackupFile(text, filename){
   try{
-    var b=new Blob([text], {type:'application/json'});
+    var b=null;
+    /* Compression Streams: a .json.gz when the browser can — chat
+       backups are mostly text and shrink a lot. Import reads both. */
+    if(typeof CompressionStream!=='undefined' && typeof Blob!=='undefined' && Blob.prototype.stream){
+      try{
+        var cs=new CompressionStream('gzip');
+        var stream=new Blob([text], {type:'application/json'}).stream().pipeThrough(cs);
+        b=await new Response(stream).blob();
+        if(b && b.size) filename=filename.replace(/\.json$/,'')+'.json.gz';
+        else b=null;
+      }catch(e){ b=null; }
+    }
+    if(!b) b=new Blob([text], {type:'application/json'});
     var url=URL.createObjectURL(b);
     var a=document.createElement('a');
     a.href=url; a.download=filename;
@@ -22103,8 +22276,9 @@ $('settingsBackupExportBtn').addEventListener('click', function(){
   var text=chatBackupText();
   if(!text){ showToast('Nothing to export yet.'); return; }
   var name='x-group-backup-'+String(currentGroupId||'chat').replace(/[^a-z0-9-]/gi, '_')+'.json';
-  if(downloadBackupFile(text, name)) showToast('Chat exported — keep this file somewhere safe.');
-  else showToast('Export failed — try Copy instead.');
+  downloadBackupFile(text, name).then(function(ok){
+    showToast(ok?'Chat exported — keep this file somewhere safe.':'Export failed — try Copy instead.');
+  }).catch(function(){ showToast('Export failed — try Copy instead.'); });
 });
 $('settingsBackupCopyBtn').addEventListener('click', function(){
   var text=chatBackupText();
@@ -22115,9 +22289,19 @@ $('settingsBackupCopyBtn').addEventListener('click', function(){
 $('settingsBackupPickBtn').addEventListener('click', function(){
   var f=$('settingsBackupFile'); if(f) f.click();
 });
-$('settingsBackupFile').addEventListener('change', function(){
+$('settingsBackupFile').addEventListener('change', async function(){
   var f=this.files && this.files[0];
   if(!f) return;
+  if(/\.gz$/i.test(f.name||'') && typeof DecompressionStream!=='undefined' && f.stream){
+    try{
+      var ds=new DecompressionStream('gzip');
+      var txt=await new Response(f.stream().pipeThrough(ds)).text();
+      var ta0=$('settingsBackupPaste'); if(ta0) ta0.value=txt;
+      var note0=$('settingsBackupNote');
+      if(note0) note0.textContent='File loaded — tap Import chat backup.';
+      return;
+    }catch(e){}
+  }
   var rd=new FileReader();
   rd.onload=function(){
     var ta=$('settingsBackupPaste');
@@ -22947,12 +23131,12 @@ function forwardMessage(m, destRoomId){
   var fwd=base ? {id:base.id, fromName:base.fromName||'Someone', count:(base.count||1)+1}
                : {id:m.id, fromName:senderDisplayName(currentGroupId,m), count:1};
   var nm={forwardOf:fwd};
-  if(m.type==='text'){ nm.type='text'; nm.text=m.text||''; }
+  if(m.type==='text'){ nm.type='text'; nm.text=m.text||''; if(m.linkPreview) nm.linkPreview=m.linkPreview; }
   else if(m.type==='image'){ nm.type='image'; nm.data=m.data; nm.text=m.text||''; }
   else if(m.type==='video'){ nm.type='video'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.text=m.text||''; }
-  else if(m.type==='audio'){ nm.type='audio'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.duration=m.duration; if(m.transcript && !m.viewOnce) nm.transcript=m.transcript; }
+  else if(m.type==='audio'){ nm.type='audio'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.duration=m.duration; if(m.transcript && !m.viewOnce) nm.transcript=m.transcript; if(m.peaks) nm.peaks=m.peaks; }
   else if(m.type==='file'){ nm.type='file'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; }
-  else if(m.type==='sticker'){ nm.type='sticker'; nm.stickerId=m.stickerId; }
+  else if(m.type==='sticker'){ nm.type='sticker'; nm.stickerId=m.stickerId; if(m.data) nm.data=m.data; }
   else if(m.type==='file-offer'){
     nm.type='file-offer'; nm.fileId=m.fileId; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.fileType=m.fileType; nm.thumb=m.thumb; nm.duration=m.duration; if(m.transcript && !m.viewOnce) nm.transcript=m.transcript;
     /* The bytes stay with the ORIGINAL sender — the chunk/WebRTC
@@ -26282,6 +26466,26 @@ var fmtRow=document.createElement('div'); fmtRow.id='fmtRow';
   fmtRow.appendChild(b);
 });
 emojiPanel.appendChild(fmtRow);
+var userStickerGrid=document.createElement('div'); userStickerGrid.id='userStickerGrid';
+emojiPanel.appendChild(userStickerGrid);
+var stickerFileInput=document.createElement('input'); stickerFileInput.type='file'; stickerFileInput.accept='image/*'; stickerFileInput.hidden=true; stickerFileInput.id='stickerFileInput';
+document.body.appendChild(stickerFileInput);
+stickerFileInput.addEventListener('change', function(){
+  var f=this.files && this.files[0]; this.value='';
+  if(f) makeUserSticker(f);
+});
+userStickerGrid.addEventListener('click', function(e){
+  var t=e && e.target; if(!t || !t.closest) return;
+  if(t.closest('[data-sticker-make]')){ stickerFileInput.click(); return; }
+  var del=t.closest('[data-user-sticker-del]');
+  if(del){ deleteUserSticker(del.getAttribute('data-user-sticker-del')); return; }
+  var use=t.closest('[data-user-sticker]');
+  if(use) sendUserSticker(use.getAttribute('data-user-sticker'));
+});
+var aiClearerBtn=document.createElement('button'); aiClearerBtn.type='button'; aiClearerBtn.id='aiClearerBtn'; aiClearerBtn.className='fmt-btn'; aiClearerBtn.style.display='none';
+aiClearerBtn.textContent='✨'; aiClearerBtn.title='Make clearer';
+aiClearerBtn.addEventListener('click', function(){ aiRewriteDraft(); });
+fmtRow.appendChild(aiClearerBtn);
 STICKERS.forEach(function(st){
   var b=document.createElement('button'); b.type='button'; b.className='sticker-btn'; b.title=st.name; b.setAttribute('data-sticker', st.id);
   b.innerHTML=st.svg;
@@ -26311,6 +26515,7 @@ function syncPanelChrome(){
   var showStickers=!reaction && emojiPanelTab==='stickers';
   emojiBtns.forEach(function(b){ b.style.display=showStickers?'none':''; });
   stickerBtns.forEach(function(b){ b.style.display=showStickers?'':'none'; });
+  try{ renderUserStickers(); }catch(e){}
   if(tabEmoji) tabEmoji.classList.toggle('active', !showStickers);
   if(tabStickers) tabStickers.classList.toggle('active', showStickers);
 }
@@ -26525,6 +26730,582 @@ if(typeof window!=='undefined' && window.addEventListener){
   window.addEventListener('offline', function(){ try{ updateOfflineBanner(); }catch(e){} });
 }
 try{ updateOfflineBanner(); }catch(e){}
+
+/* ==================================================================
+   Round 4a (12 Dec 2026): PWA platform pack, MiniSearch ranked
+   search, gated on-device AI, Saved Messages, voice waveform +
+   user stickers, link-preview client. Research verdicts:
+   enhancement-research-20261212.md. Every feature is
+   feature-detected and invisible where unsupported; nothing here
+   weakens E2EE, the sanitizer, or any safety gate, and nothing
+   sends message content to a cloud service.
+   ================================================================== */
+
+/* ---- Saved Messages: a private notes-to-self chat, LOCAL ONLY ----
+   Deliberately not a DM-to-self room: a self-DM would publish
+   presence/bundles and depend on self sender-key sessions. This
+   room id is a valid group id shape so storage keys, drafts,
+   search and forwarding all work unchanged, but switchRoom /
+   sendMessage special-case it: no transports are joined, nothing
+   is published, no server poll/backfill runs. It exists only on
+   this device (documented in its Group-info note). Messages are
+   auto-kept so the 30-day rule never eats a note. */
+function isSavedRoom(id){ return id===SAVED_ROOM_ID; }  /* SAVED_ROOM_ID is declared with the home list, before boot renders it */
+
+/* ---- Wake Lock: keep the screen on while recording / uploading.
+   Feature-detected; a missing API is a silent no-op. ---- */
+var _wakeLock=null, _wakeLockWanted=0;
+function wakeLockAcquire(){
+  _wakeLockWanted++;
+  try{
+    if(typeof navigator==='undefined' || !navigator.wakeLock || !navigator.wakeLock.request) return;
+    if(_wakeLock) return;
+    navigator.wakeLock.request('screen').then(function(l){
+      _wakeLock=l;
+      try{ l.addEventListener('release', function(){ if(_wakeLock===l) _wakeLock=null; }); }catch(e){}
+      if(_wakeLockWanted<=0) wakeLockRelease(true);
+    }).catch(function(){});
+  }catch(e){}
+}
+function wakeLockRelease(force){
+  if(!force) _wakeLockWanted=Math.max(0,_wakeLockWanted-1);
+  if(_wakeLockWanted>0 && !force) return;
+  var l=_wakeLock; _wakeLock=null;
+  try{ if(l && l.release) l.release(); }catch(e){}
+}
+
+/* ---- Background Sync for the outbox: when a send is queued
+   offline, register a sync so Chromium wakes the worker on
+   reconnect; the worker nudges open clients, which flush the
+   outbox through the normal idempotent path (message ids dedupe
+   on receipt, outboxPush dedupes locally — no duplicate sends).
+   No client open = nothing to flush with (E2EE keys live in the
+   page); the sync then just re-registers for next open. Honest
+   fallback everywhere else: existing on-open flush. ---- */
+function registerOutboxSync(){
+  try{
+    if(typeof navigator==='undefined' || !navigator.serviceWorker) return;
+    if(!navigator.serviceWorker.ready) return;
+    navigator.serviceWorker.ready.then(function(reg){
+      try{
+        if(reg && reg.sync && reg.sync.register) reg.sync.register('gc-outbox').catch(function(){});
+      }catch(e){}
+    }).catch(function(){});
+  }catch(e){}
+}
+try{
+  if(typeof navigator!=='undefined' && navigator.serviceWorker && navigator.serviceWorker.addEventListener){
+    navigator.serviceWorker.addEventListener('message', function(e){
+      if(e && e.data && e.data.type==='gc-outbox-sync'){
+        try{ flushOutbox(); }catch(err){}
+        try{ pumpSendQueue(); }catch(err){}
+      }
+    });
+  }
+}catch(e){}
+
+/* ---- Share Target landing: the worker stashed the shared
+   text/url/file in a cache and redirected to /?share=1 (POST
+   multipart) — or a GET share arrives as query params. Either
+   way the user picks a chat first; nothing is sent until they
+   tap Send in that chat (text lands as a composer draft, a file
+   goes through the normal attach path with its safety gates). ---- */
+var _sharePending=null;   /* {text, file} waiting for a chat pick */
+function openSharePicker(payload){
+  _sharePending=payload;
+  var old=$('sharePickerBg'); if(old&&old.parentNode) old.parentNode.removeChild(old);
+  var bg=document.createElement('div'); bg.id='sharePickerBg'; bg.className='modal-bg open';
+  var chats=[]; try{ chats=homeChats(); }catch(e){}
+  var rows=chats.map(function(c){
+    return '<button type="button" class="btn ghost" data-share-dest="'+esc(c.id)+'" style="display:block;width:100%;text-align:left;margin-top:8px;">'+esc(c.name||'Chat')+'</button>';
+  }).join('');
+  var preview=payload && payload.text ? '<p class="small">'+esc(String(payload.text).slice(0,200))+'</p>' : '';
+  bg.innerHTML='<div class="modal"><h3>'+esc(L('shareToChat'))+'</h3>'+preview+rows
+    +'<div class="row" style="margin-top:12px;"><button type="button" class="btn ghost" data-share-cancel="1">'+esc(L('cancel'))+'</button></div></div>';
+  document.body.appendChild(bg);
+  bg.addEventListener('click', function(e){ if(e.target===bg && bg.parentNode){ bg.parentNode.removeChild(bg); _sharePending=null; } });
+  var btns=bg.querySelectorAll('[data-share-dest],[data-share-cancel]');
+  for(var i=0;i<btns.length;i++)(function(b){
+    b.addEventListener('click', function(){
+      var dest=b.getAttribute('data-share-dest');
+      if(bg.parentNode) bg.parentNode.removeChild(bg);
+      var p=_sharePending; _sharePending=null;
+      if(dest && p) deliverShared(dest, p);
+    });
+  })(btns[i]);
+}
+function deliverShared(destRoomId, payload){
+  var ok=false;
+  try{
+    var chat=(homeChats()||[]).filter(function(c){ return c.id===destRoomId; })[0];
+    if(chat && chat.kind==='dm') ok=!!(chat.peerPub && switchDM(chat.peerPub));
+    else ok=!!switchGroup(destRoomId);
+  }catch(e){ ok=false; }
+  if(!ok){ showToast(L('couldNotOpenChat')); return false; }
+  try{ showChatView(); }catch(e){}
+  if(payload.file){
+    try{ handleFile(payload.file); }catch(e){}
+  }
+  if(payload.text){
+    var inp=$('msgInput');
+    if(inp){
+      inp.value=String(payload.text).slice(0, MAX_TEXT_LEN);
+      try{ autoGrow(); saveComposerDraft(); inp.focus(); }catch(e){}
+    }
+  }
+  return true;
+}
+function checkShareLanding(){
+  try{
+    if(typeof location==='undefined' || !location.search) return;
+    var q=new URLSearchParams(location.search);
+    var title=q.get('share_title')||q.get('title')||'';
+    var text=q.get('share_text')||q.get('text')||'';
+    var url=q.get('share_url')||q.get('url')||'';
+    var joined=[title,text,url].filter(Boolean).join('\n').trim();
+    if(q.get('share')==='1' && typeof caches!=='undefined'){
+      caches.open('gc-share-v1').then(function(c){ return c.match('/__gc_share__'); })
+        .then(function(r){ return r ? r.json() : null; })
+        .then(function(o){
+          try{ caches.open('gc-share-v1').then(function(c){ c.delete('/__gc_share__'); c.delete('/__gc_share_file__'); }); }catch(e){}
+          if(!o) return;
+          var payload={text:[o.title,o.text,o.url].filter(Boolean).join('\n').trim(), file:null};
+          if(o.fileName && typeof caches!=='undefined'){
+            caches.open('gc-share-v1').then(function(c){ return c.match('/__gc_share_file__'); })
+              .then(function(fr){ return fr ? fr.blob() : null; })
+              .then(function(blob){
+                if(blob){
+                  try{ payload.file=new File([blob], o.fileName, {type:o.fileType||blob.type||''}); }
+                  catch(e){ payload.file=blob; try{ payload.file.name=o.fileName; }catch(e2){} }
+                }
+                openSharePicker(payload);
+              }).catch(function(){ openSharePicker(payload); });
+          }else openSharePicker(payload);
+        }).catch(function(){});
+      try{ history.replaceState(null,'',location.pathname); }catch(e){}
+      return;
+    }
+    if(joined){
+      try{ history.replaceState(null,'',location.pathname); }catch(e){}
+      openSharePicker({text:joined, file:null});
+    }
+  }catch(e){}
+}
+
+/* ---- MiniSearch ranked local search (vendored above, MIT) ----
+   Operators (from:/has:/before:/after:/in:) still filter first in
+   searchStoredMessages; MiniSearch ranks the plain words with
+   prefix + fuzzy matching over message text, sender and chat
+   name. The index is built lazily from the same stored messages
+   the old substring search scanned, with the same exclusions
+   (deleted / view-once / keyword-hidden / blocked /
+   undecryptable / expired / waiting rooms never indexed), and
+   rebuilt when the stored corpus changes size. If the library
+   failed to load, search falls back to the substring path. ---- */
+var _miniIndex=null, _miniIndexKey='';
+function miniSearchAvailable(){ return typeof MiniSearch!=='undefined' && !!MiniSearch; }
+function buildMiniIndex(chats){
+  if(!miniSearchAvailable()) return null;
+  var docs=[], keyParts=[];
+  (chats||homeChats()).forEach(function(chat){
+    if(chat.waiting || (typeof isJoinWaiting==='function' && isJoinWaiting(chat.id))) return;
+    var msgs=storedMessagesForSearch(chat.id);
+    keyParts.push(chat.id+':'+msgs.length);
+    msgs.forEach(function(m){
+      if(!m || !m.id || m.deleted || m._undecryptable || m.viewOnce || m.type==='notice') return;
+      if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)) return;
+      if(keywordHiddenFor(chat.id, m)) return;
+      try{ if(isExpired(m) || isPreReset(m)) return; }catch(e){}
+      var text=(typeof searchTextOf==='function' ? searchTextOf(m) : '')||'';
+      docs.push({id:chat.id+'\n'+m.id, text:String(text).slice(0,2000),
+        sender:senderDisplayName(chat.id,m), chat:String(chat.name||'')});
+      if(docs.length>=20000) return;
+    });
+  });
+  var key=keyParts.join('|')+'#'+docs.length;
+  if(_miniIndex && _miniIndexKey===key) return _miniIndex;
+  try{
+    var idx=new MiniSearch({fields:['text','sender','chat'], idField:'id',
+      searchOptions:{prefix:true, fuzzy:0.2, boost:{sender:2, chat:1.5}}});
+    idx.addAll(docs);
+    _miniIndex=idx; _miniIndexKey=key;
+    return idx;
+  }catch(e){ _miniIndex=null; _miniIndexKey=''; return null; }
+}
+function miniRankScores(plainWords, chats){
+  /* Returns {roomId\nmsgId: score} or null when unavailable. */
+  if(!plainWords || !plainWords.length) return null;
+  var idx=buildMiniIndex(chats);
+  if(!idx) return null;
+  try{
+    var hits=idx.search(plainWords.join(' '), {prefix:true, fuzzy:0.2, combineWith:'AND'});
+    var scores={};
+    hits.forEach(function(h){ scores[h.id]=h.score; });
+    return scores;
+  }catch(e){ return null; }
+}
+
+/* ---- Gated on-device AI (Chrome built-in, opt-in) ----
+   Summarizer / LanguageDetector / Prompt API (LanguageModel).
+   Desktop-Chrome only today; English-only summaries. The
+   Settings toggle and every AI surface are ABSENT where no API
+   exists — no greyed-out teasing. Nothing leaves the device;
+   there is no cloud fallback, ever. Results are plain text. */
+var LS_ONDEVICE_AI='gc_ondevice_ai_v1';
+function aiApis(){
+  var out={summarizer:false, prompt:false, detector:false};
+  try{ out.summarizer=(typeof Summarizer!=='undefined' && !!Summarizer); }catch(e){}
+  try{ out.prompt=(typeof LanguageModel!=='undefined' && !!LanguageModel); }catch(e){}
+  try{ out.detector=(typeof LanguageDetector!=='undefined' && !!LanguageDetector); }catch(e){}
+  return out;
+}
+function aiAvailable(){ var a=aiApis(); return a.summarizer||a.prompt||a.detector; }
+function aiEnabled(){
+  if(!aiAvailable()) return false;
+  try{ return localStorage.getItem(LS_ONDEVICE_AI)==='1'; }catch(e){ return false; }
+}
+function setAiEnabled(on){
+  try{ localStorage.setItem(LS_ONDEVICE_AI, on?'1':'0'); }catch(e){}
+  syncAiSettings(); renderSmartReplies(true);
+}
+function syncAiSettings(){
+  var row=$('aiSettingsRow'); if(row) row.style.display=aiAvailable()?'':'none';
+  var btn=$('onDeviceAiBtn');
+  if(btn){ var on=aiEnabled(); setSwitch(btn,on,onOffLabel(on)); }
+  var lp=$('linkPreviewBtn');
+  if(lp){ var lon=linkPreviewsEnabled(); setSwitch(lp,lon,onOffLabel(lon)); }
+  var clearer=$('aiClearerBtn');
+  if(clearer) clearer.style.display=(aiEnabled() && aiApis().prompt)?'':'none';
+}
+async function aiAvailabilityOf(api){
+  try{
+    if(api && typeof api.availability==='function'){
+      var av=await api.availability();
+      return av!=='unavailable';
+    }
+  }catch(e){ return false; }
+  return true;
+}
+async function aiSummarizeUnread(){
+  if(!aiEnabled() || !aiApis().summarizer || !catchupCard) return false;
+  var since=catchupCard.since||0;
+  var lines=[];
+  (messages||[]).forEach(function(m){
+    if(!m || m.deleted || m.type==='notice' || m._undecryptable) return;
+    if((m.ts||0)<=since || m.fromId===myId) return;
+    if(keywordHiddenFor(currentGroupId,m)) return;
+    var t=(typeof searchTextOf==='function' ? searchTextOf(m) : '')||'';
+    t=String(t).replace(/\s+/g,' ').trim();
+    if(t) lines.push(senderDisplayName(currentGroupId,m)+': '+t.slice(0,300));
+  });
+  if(lines.length<3){ showToast(L('aiUnavailable')); return false; }
+  var input=lines.slice(-60).join('\n').slice(0,12000);
+  var box=$('aiSummaryBox');
+  if(box){ box.style.display='block'; box.textContent=L('aiWorking'); }
+  try{
+    if(!(await aiAvailabilityOf(Summarizer))) throw new Error('unavailable');
+    var s=await Summarizer.create({type:'key-points', format:'plain-text', length:'short',
+      sharedContext:'A group chat conversation. Summarise what was discussed and any decisions or plans.'});
+    var out=await s.summarize(input);
+    try{ if(s.destroy) s.destroy(); }catch(e){}
+    out=String(out||'').trim();
+    if(!out) throw new Error('empty');
+    if(box){
+      box.innerHTML='<div class="ai-summary-text">'+esc(out)+'</div>'
+        +'<div class="ai-summary-note">'+esc(L('aiSummaryNote'))+'</div>';
+    }
+    return true;
+  }catch(e){
+    if(box){ box.style.display='none'; box.textContent=''; }
+    showToast(L('aiUnavailable'));
+    return false;
+  }
+}
+var _smartReplyCache={key:'', chips:[]};
+async function aiPromptText(prompt, capMs){
+  if(!aiEnabled() || !aiApis().prompt) return null;
+  try{
+    if(!(await aiAvailabilityOf(LanguageModel))) return null;
+    var session=await LanguageModel.create();
+    var out=await Promise.race([
+      session.prompt(prompt),
+      new Promise(function(res){ setTimeout(function(){ res(null); }, capMs||20000); })
+    ]);
+    try{ if(session.destroy) session.destroy(); }catch(e){}
+    out=String(out||'').trim();
+    return out||null;
+  }catch(e){ return null; }
+}
+function renderSmartReplies(force){
+  var bar=$('smartReplyBar'); if(!bar) return;
+  function hide(){ bar.style.display='none'; bar.innerHTML=''; }
+  if(!aiEnabled() || !aiApis().prompt || isSavedRoom(currentGroupId)){ hide(); return; }
+  var inp=$('msgInput');
+  if(inp && inp.value.trim()){ hide(); return; }
+  var last=null;
+  for(var i=(messages||[]).length-1;i>=0;i--){
+    var m=messages[i];
+    if(m && !m.deleted && m.type==='text' && m.text){ last=m; break; }
+  }
+  if(!last || last.fromId===myId || keywordHiddenFor(currentGroupId,last)){ hide(); return; }
+  var key=currentGroupId+'\n'+last.id;
+  if(_smartReplyCache.key===key && _smartReplyCache.chips.length){
+    bar.innerHTML=_smartReplyCache.chips.map(function(c){
+      return '<button type="button" class="smart-chip" data-smart-reply="'+esc(c)+'">'+esc(c)+'</button>';
+    }).join('');
+    bar.style.display='flex';
+    return;
+  }
+  if(!force && _smartReplyCache.key===key){ hide(); return; }
+  _smartReplyCache={key:key, chips:[]};
+  hide();
+  var context=(messages||[]).slice(-6).filter(function(m){
+    return m && !m.deleted && m.type==='text' && m.text && !keywordHiddenFor(currentGroupId,m);
+  }).map(function(m){
+    return (m.fromId===myId?'Me':senderDisplayName(currentGroupId,m))+': '+String(m.text).slice(0,200);
+  }).join('\n');
+  aiPromptText('Suggest 3 short, natural replies I could send next in this chat. '
+    +'One reply per line, no numbering, no quotes, each under 8 words.\n\n'+context, 20000)
+    .then(function(out){
+      if(!out || _smartReplyCache.key!==key) return;
+      var chips=out.split('\n').map(function(s){
+        return s.replace(/^[\s\-*\d.)]+/,'').replace(/^["']|["']$/g,'').trim().slice(0,60);
+      }).filter(Boolean).slice(0,3);
+      if(!chips.length) return;
+      _smartReplyCache.chips=chips;
+      renderSmartReplies(true);
+    }).catch(function(){});
+}
+async function aiRewriteDraft(){
+  var inp=$('msgInput'); if(!inp) return false;
+  var draft=inp.value.trim();
+  if(!draft){ showToast(L('typeFirstSchedule')); return false; }
+  showToast(L('aiWorking'));
+  var out=await aiPromptText('Rewrite this chat message so it is clearer and friendly. '
+    +'Keep the same meaning and language. Reply with only the rewritten message.\n\n'+draft.slice(0,1000), 25000);
+  if(!out){ showToast(L('aiUnavailable')); return false; }
+  var old=$('aiRewriteBg'); if(old&&old.parentNode) old.parentNode.removeChild(old);
+  var bg=document.createElement('div'); bg.id='aiRewriteBg'; bg.className='modal-bg open';
+  bg.innerHTML='<div class="modal"><h3>'+esc(L('makeClearer'))+'</h3>'
+    +'<p class="small">'+esc(draft)+'</p><p>'+esc(out)+'</p>'
+    +'<div class="row" style="margin-top:12px;">'
+    +'<button type="button" class="btn primary" data-ai-use="1">'+esc(L('useThis'))+'</button>'
+    +'<button type="button" class="btn ghost" data-ai-discard="1">'+esc(L('cancel'))+'</button></div></div>';
+  document.body.appendChild(bg);
+  bg.addEventListener('click', function(e){
+    if(e.target===bg && bg.parentNode) bg.parentNode.removeChild(bg);
+  });
+  var use=bg.querySelector('[data-ai-use]'), dis=bg.querySelector('[data-ai-discard]');
+  if(use) use.addEventListener('click', function(){
+    inp.value=out.slice(0, MAX_TEXT_LEN);
+    try{ autoGrow(); saveComposerDraft(); inp.focus(); }catch(e){}
+    if(bg.parentNode) bg.parentNode.removeChild(bg);
+  });
+  if(dis) dis.addEventListener('click', function(){ if(bg.parentNode) bg.parentNode.removeChild(bg); });
+  return true;
+}
+async function aiDetectLang(text){
+  if(!aiEnabled() || !aiApis().detector) return '';
+  try{
+    if(!(await aiAvailabilityOf(LanguageDetector))) return '';
+    var d=await LanguageDetector.create();
+    var res=await d.detect(String(text||'').slice(0,500));
+    try{ if(d.destroy) d.destroy(); }catch(e){}
+    if(res && res[0] && res[0].detectedLanguage) return String(res[0].detectedLanguage);
+  }catch(e){}
+  return '';
+}
+
+/* ---- Link preview client (sender-side only) ----
+   Default ON with a Settings opt-out (documented choice: a
+   preview is what people expect when they share a link, and the
+   fetch goes to OUR server, which does the SSRF-guarded unfurl;
+   receivers never fetch anything — the card rides inside the
+   E2EE payload). Failures are silent: the plain link sends. */
+var LS_LINK_PREVIEW='gc_link_preview_v1';
+function linkPreviewsEnabled(){
+  try{ return localStorage.getItem(LS_LINK_PREVIEW)!=='0'; }catch(e){ return true; }
+}
+function firstUrlIn(text){
+  var m=/(https?:\/\/[^\s<>"']+)/i.exec(String(text||''));
+  if(!m) return '';
+  return m[1].replace(/[).,!?;:'"]+$/,'');
+}
+async function fetchLinkPreview(url){
+  if(!url || !linkPreviewsEnabled() || !serverApiOn()) return null;
+  try{
+    var r=await serverFetch('/unfurl', {
+      method:'POST',
+      headers:Object.assign({'Content-Type':'application/json'}, serverAuthHeaders()),
+      body:JSON.stringify({url:url})
+    }, 4000);
+    if(!r || !r.ok) return null;
+    var o=await r.json();
+    if(!o || o.ok!==true) return null;
+    var p=cleanLinkPreview({url:url, title:o.title, description:o.description, image:o.image});
+    return (p && (p.title||p.description)) ? p : null;
+  }catch(e){ return null; }
+}
+function cleanLinkPreview(p){
+  if(!p || typeof p!=='object') return null;
+  var url=validHttpsUrl(p.url);
+  if(!url) return null;
+  var image=validHttpsUrl(p.image);
+  var out={url:url, title:cleanCtl(p.title,200), description:cleanCtl(p.description,300)};
+  if(image) out.image=image;
+  if(!out.title && !out.description) return null;
+  return out;
+}
+function linkPreviewHtml(m){
+  if(!m || m.deleted || m.type!=='text') return '';
+  var p=cleanLinkPreview(m.linkPreview);
+  if(!p) return '';
+  var host=''; try{ host=new URL(p.url).hostname; }catch(e){}
+  var img='';
+  if(p.image && !(typeof dataSaverHides==='function' && dataSaverOn && !m._dsLoaded)){
+    img='<img class="link-preview-img" loading="lazy" decoding="async" src="'+esc(p.image)+'" alt="">';
+  }
+  return '<a class="link-preview" href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer">'
+    +img+'<span class="link-preview-body">'
+    +(p.title?'<span class="link-preview-title">'+esc(p.title)+'</span>':'')
+    +(p.description?'<span class="link-preview-desc">'+esc(p.description)+'</span>':'')
+    +(host?'<span class="link-preview-host">'+esc(host)+'</span>':'')
+    +'</span></a>';
+}
+
+/* ---- Voice waveform peaks + user-made stickers ---- */
+function peaksFromChannelData(data, count){
+  count=count||40;
+  var peaks=[], block=Math.max(1, Math.floor(data.length/count));
+  var max=0.0001, raw=[];
+  for(var i=0;i<count;i++){
+    var peak=0, start=i*block;
+    for(var j=0;j<block;j+=Math.max(1,Math.floor(block/64))){
+      var v=Math.abs(data[start+j]||0);
+      if(v>peak) peak=v;
+    }
+    raw.push(peak); if(peak>max) max=peak;
+  }
+  for(var k=0;k<count;k++) peaks.push(Math.max(4, Math.round(raw[k]/max*100)));
+  return peaks;
+}
+async function computeVoicePeaks(blob){
+  try{
+    var AC=(typeof window!=='undefined' && (window.AudioContext||window.webkitAudioContext)) || null;
+    if(!AC || !blob || !blob.arrayBuffer) return null;
+    var ctx=new AC();
+    var buf=await blob.arrayBuffer();
+    var audio=await Promise.race([
+      ctx.decodeAudioData(buf),
+      new Promise(function(res){ setTimeout(function(){ res(null); }, 2500); })
+    ]);
+    try{ if(ctx.close) ctx.close(); }catch(e){}
+    if(!audio || !audio.getChannelData) return null;
+    return peaksFromChannelData(audio.getChannelData(0), 40);
+  }catch(e){ return null; }
+}
+function cleanPeaks(p){
+  if(!Array.isArray(p) || !p.length) return null;
+  var out=p.slice(0,48).map(function(v){
+    var n=Math.round(Number(v));
+    return isFinite(n) ? Math.max(0, Math.min(100,n)) : 0;
+  });
+  return out.length>=8 ? out : null;
+}
+function voiceWaveHtml(m){
+  var peaks=cleanPeaks(m && m.peaks);
+  if(!peaks) peaks=[]; 
+  var bars='';
+  var n=peaks.length||40;
+  for(var i=0;i<n;i++){
+    var h=peaks.length?peaks[i]:18;
+    bars+='<span class="voice-bar" style="height:'+Math.max(8,h)+'%"></span>';
+  }
+  return '<span class="voice-wave" aria-hidden="true"><span class="voice-wave-fill"></span>'+bars+'</span>';
+}
+var LS_USER_STICKERS='gc_user_stickers_v1', USER_STICKERS_MAX=30;
+function loadUserStickers(){
+  try{
+    var a=JSON.parse(localStorage.getItem(LS_USER_STICKERS)||'[]');
+    if(!Array.isArray(a)) return [];
+    return a.filter(function(s){
+      return s && typeof s.id==='string' && typeof s.data==='string'
+        && /^data:image\/(png|jpeg|webp);base64,/.test(s.data) && s.data.length<=120000;
+    }).slice(0, USER_STICKERS_MAX);
+  }catch(e){ return []; }
+}
+function saveUserStickers(list){
+  try{ localStorage.setItem(LS_USER_STICKERS, JSON.stringify((list||[]).slice(0,USER_STICKERS_MAX))); return true; }
+  catch(e){ return false; }
+}
+function userStickerById(id){
+  var list=loadUserStickers();
+  for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i];
+  return null;
+}
+async function makeUserSticker(file){
+  if(!file) return null;
+  var list=loadUserStickers();
+  if(list.length>=USER_STICKERS_MAX){ showToast(L('stickerLimit')); return null; }
+  try{
+    var blob=await compressImage(file, 256, 0.8);
+    var data=await fileToDataUrl(blob);
+    if(!data || data.length>120000){
+      blob=await compressImage(file, 160, 0.6);
+      data=await fileToDataUrl(blob);
+    }
+    if(!data || data.length>120000) return null;
+    var st={id:'u_'+uid(), data:data, ts:Date.now()};
+    list.unshift(st);
+    if(!saveUserStickers(list)) return null;
+    renderUserStickers();
+    showToast(L('stickerSaved'));
+    return st;
+  }catch(e){ return null; }
+}
+function deleteUserSticker(id){
+  var list=loadUserStickers().filter(function(s){ return s.id!==id; });
+  saveUserStickers(list);
+  renderUserStickers();
+}
+function sendUserSticker(id){
+  var st=userStickerById(id); if(!st) return;
+  var p=$('emojiPanel'); if(p) p.classList.remove('open');
+  emojiPanelMode=null; rxnTarget=null;
+  /* The image rides in the message (E2EE like other media), so
+     receivers who do not have this sticker still see it. */
+  sendMessage({type:'sticker', stickerId:'user:'+st.id, data:st.data});
+}
+function renderUserStickers(){
+  var holder=$('userStickerGrid'); if(!holder) return;
+  var list=loadUserStickers();
+  var html='<button type="button" class="sticker-btn user-sticker-add" data-sticker-make="1" aria-label="'+esc(L('makeSticker'))+'" title="'+esc(L('makeSticker'))+'">+</button>';
+  list.forEach(function(st){
+    html+='<span class="user-sticker-wrap"><button type="button" class="sticker-btn" data-user-sticker="'+esc(st.id)+'">'
+      +'<img src="'+esc(st.data)+'" alt="'+esc(L('sticker'))+'"></button>'
+      +'<button type="button" class="user-sticker-del" data-user-sticker-del="'+esc(st.id)+'" aria-label="'+esc(L('deleteSticker'))+'">×</button></span>';
+  });
+  holder.innerHTML=html;
+  holder.style.display=(typeof emojiPanelTab!=='undefined' && emojiPanelTab==='stickers'
+    && emojiPanelMode!=='reaction') ? 'grid' : 'none';
+}
+
+/* Round 4a boot hooks: share-target landing, smart-reply chips. */
+try{ checkShareLanding(); }catch(e){}
+try{
+  var _srb=$('smartReplyBar');
+  if(_srb) _srb.addEventListener('click', function(e){
+    var t=e && e.target; if(!t || !t.closest) return;
+    var chip=t.closest('[data-smart-reply]');
+    if(!chip) return;
+    var inp=$('msgInput');
+    if(inp){ inp.value=chip.getAttribute('data-smart-reply')||''; try{ autoGrow(); saveComposerDraft(); inp.focus(); }catch(err){} }
+    _srb.style.display='none';
+  });
+  var _mi=$('msgInput');
+  if(_mi) _mi.addEventListener('input', function(){ try{ renderSmartReplies(); }catch(e){} });
+}catch(e){}
+
 /* Service worker: precaches the app shell so the app opens instantly
    on repeat visits. Guarded — browsers without a service worker skip
    it and the app works fine without it. The worker caches the shell

@@ -5824,6 +5824,12 @@ function navSameRoute(a, b){
 function navOverlay(){ return navLastRoute ? (navLastRoute.o||null) : null; }
 function navRoomKnown(r){
   if(!validRoomId(r)) return false;
+  /* Saved Messages is a real chat on this device but is deliberately
+     never in the groups registry (local-only, ax189) — without this
+     navRender "repaired" its chat route back to home, so tapping the
+     Saved row loaded the chat underneath while Home stayed on top
+     (live 12 Dec 2026). */
+  if(isSavedRoom(r)) return true;
   if(isDM(r)) return !!dmEntryByRoom(r);
   return !!groupEntry(r);
 }

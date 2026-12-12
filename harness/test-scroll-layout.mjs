@@ -139,7 +139,7 @@ function main() {
     const pre = scrollToPoll2(app, ctx, box);
     check('L0 setup: poll-2 at the top, video below it, not at latest',
       poll2Top(ctx) === 0 && ctx.atLatest === false);
-    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click();
+    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click(); bubble(ctx, 'hv1').querySelector('[data-expand-hosted]').click();
     check('L1a opening via tap does not move the scroll (real geometry)',
       box.scrollTop === pre && ctx.fsSavedScroll && ctx.fsSavedScroll.anchorId === 'poll-2' && ctx.fsSavedScroll.anchorOffset === 0);
     ctx.$('fsBack').click();
@@ -159,7 +159,7 @@ function main() {
     const { app, ctx, box } = setupApp();
     seed(ctx);
     const pre = scrollToPoll2(app, ctx, box);
-    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click();
+    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click(); bubble(ctx, 'hv1').querySelector('[data-expand-hosted]').click();
     ctx.$('fsBack').click();
     app.tick(5); app.tick(5); app.tick(5);
     check('L2a restore is exact before the late shift', box.scrollTop === pre && poll2Top(ctx) === 0);
@@ -174,7 +174,7 @@ function main() {
     const { app, ctx, box } = setupApp();
     seed(ctx);
     const pre = scrollToPoll2(app, ctx, box);
-    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click();
+    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click(); bubble(ctx, 'hv1').querySelector('[data-expand-hosted]').click();
     ctx.$('fsBack').click();
     app.tick(5); app.tick(5); app.tick(5);
     check('L2c restore is exact before the late shrink', box.scrollTop === pre && poll2Top(ctx) === 0);
@@ -190,7 +190,7 @@ function main() {
     const { app, ctx, box } = setupApp();
     seed(ctx);
     const pre = scrollToPoll2(app, ctx, box);
-    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click();
+    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click(); bubble(ctx, 'hv1').querySelector('[data-expand-hosted]').click();
     ctx.$('fsBack').click();
     app.tick(5); app.tick(5); app.tick(5);
     box.scrollTop = pre + 100; // the user scrolls after the close
@@ -205,7 +205,7 @@ function main() {
     const { app, ctx, box } = setupApp();
     seed(ctx);
     const pre = scrollToPoll2(app, ctx, box);
-    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click();
+    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click(); bubble(ctx, 'hv1').querySelector('[data-expand-hosted]').click();
     ctx.history.back();
     app.tick(5); app.tick(5); app.tick(5);
     check('L4 closing via browser Back restores the exact anchor (real geometry)',
@@ -250,7 +250,7 @@ function main() {
       ctx.document.documentElement.classList.contains('kb-open'));
     // the player close path while the keyboard is open must still
     // restore the exact anchor — the shell shrank, the list did not move
-    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click();
+    bubble(ctx, 'hv1').querySelector('[data-play-hosted]').click(); bubble(ctx, 'hv1').querySelector('[data-expand-hosted]').click();
     ctx.$('fsBack').click();
     app.tick(5); app.tick(5); app.tick(5);
     check('K2 closing the player while the keyboard is open restores the exact anchor',

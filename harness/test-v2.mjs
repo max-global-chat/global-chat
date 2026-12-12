@@ -2,7 +2,25 @@
 // Fullscreen player, back-button behaviour, click-to-play, playback-position
 // memory, upload pause/resume, gallery navigation, animations.
 // Run with: node test-v2.mjs   (base regression suite is test.mjs, 73 checks)
-import { loadApp } from './harness.mjs';
+import { loadApp as loadAppRaw } from './harness.mjs';
+/* Phase 1: no default group. This suite assumed boot bound group X;
+   open a real group instead, and map the old un-suffixed room keys
+   in seeds to that group's suffixed keys (real rooms unchanged). */
+function loadApp(opts = {}) {
+  const seed = { ...(opts.seedLocalStorage || {}) };
+  for (const base of ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_checklists_v1','gc_pending_checklists_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1','gc_invited_v1','gc_joinnoted_v1','gc_draft_v1','gc_failed_side_v1','gc_scroll_v1']) {
+    if (base in seed && !(base + ':gc-aaaaaaaaaa' in seed)) seed[base + ':gc-aaaaaaaaaa'] = seed[base];
+    delete seed[base];
+  }
+  if (!seed.gc_groups_v1) seed.gc_groups_v1 = JSON.stringify([{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 1 }]);
+  const app = loadAppRaw({ ...opts, seedLocalStorage: seed });
+  if (!opts.locationHash) {
+    app.ctx.ensureGroup('gc-aaaaaaaaaa', 'Alpha');
+    app.ctx.switchGroup('gc-aaaaaaaaaa');
+    if (opts.withHistory) app.ctx.showChatView();
+  }
+  return app;
+}
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -387,7 +405,7 @@ async function main() {
   const rq = xbubble(sent.id).querySelector('.quote');
   check('rp2 reply renders quote box with sender + snippet',
     !!rq && rq.textContent.includes('PeerOne') && rq.textContent.includes('original message text'));
-  const savedMsgs = JSON.parse(xapp.ls('gc_msgs_v1') || '[]');
+  const savedMsgs = JSON.parse(xapp.ls('gc_msgs_v1:gc-aaaaaaaaaa') || '[]');
   check('rp2b replyTo persists in localStorage history',
     savedMsgs.some((m) => m.id === sent.id && m.replyTo && m.replyTo.id === 'rp-orig'));
 
@@ -475,7 +493,7 @@ async function main() {
   check('rx7 reaction to an unknown message is applied when the message arrives',
     xbubble('rx-later').querySelectorAll('.rxn-chip').length === 1 &&
     xbubble('rx-later').textContent.includes('🔥 1'));
-  const savedRx = JSON.parse(xapp.ls('gc_reactions_v1') || '{}');
+  const savedRx = JSON.parse(xapp.ls('gc_reactions_v1:gc-aaaaaaaaaa') || '{}');
   check('rx8 reactions persist in localStorage',
     savedRx['rx-panel1'] && savedRx['rx-panel1']['peerA'] && savedRx['rx-panel1']['peerA'].emoji === '👍');
   xctx.applyReaction({ kind: 'reaction', v: 1, id: 'r-a2', targetId: 'rx-panel1', emoji: null, byId: 'peerA', byName: 'PeerA', ts: Date.now() });
@@ -528,7 +546,7 @@ async function main() {
   // Nostr channel routing: a reaction event arrives like any other relay event
   xctx.handleNostrEvent({
     kind: 1,
-    tags: [['g', 'max-global-chat-v1'], ['c', 'reaction']],
+    tags: [['g', 'gc-aaaaaaaaaa'], ['c', 'reaction']],
     content: JSON.stringify({ kind: 'reaction', v: 1, id: 'r-n1', targetId: 'rx-t1', emoji: '🔥', byId: 'peerN', byName: 'PeerN', ts: Date.now() }),
     created_at: Math.floor(Date.now() / 1000),
   });
@@ -628,7 +646,7 @@ async function main() {
   mctx.sendText();
   mapp.tick(300); // addMessage batches the DOM write (250ms); flush it before reading the bubble
   const lastMen = mctx.messages[mctx.messages.length - 1];
-  const savedMen = JSON.parse(mapp.ls('gc_msgs_v1') || '[]');
+  const savedMen = JSON.parse(mapp.ls('gc_msgs_v1:gc-aaaaaaaaaa') || '[]');
   check('mn11 a sent mention travels as plain text, renders highlighted and persists in history',
     lastMen && lastMen.text === 'hey @PeerOne, ping' &&
     savedMen.some((m) => m.id === lastMen.id && m.text === 'hey @PeerOne, ping') &&
@@ -665,7 +683,7 @@ async function main() {
     mctx.$('editBar').style.display === 'none' &&
     bubble(mctx, 'ed-own1').textContent.includes('my text, edited') &&
     bubble(mctx, 'ed-own1').querySelector('.edited-label') !== null);
-  const savedEd = JSON.parse(mapp.ls('gc_msgs_v1') || '[]');
+  const savedEd = JSON.parse(mapp.ls('gc_msgs_v1:gc-aaaaaaaaaa') || '[]');
   check('ed2c the edit persists in localStorage history',
     savedEd.some((m) => m.id === 'ed-own1' && m.text === 'my text, edited' && m.edited === true));
   check('ed2d an edit made while offline is queued for later (no transports in the harness)',
@@ -706,7 +724,7 @@ async function main() {
     !!bubble(mctx, 'ed-img1').querySelector('.deleted-msg') &&
     bubble(mctx, 'ed-img1').textContent.includes('This message was deleted') &&
     !bubble(mctx, 'ed-img1').querySelector('.chat-img'));
-  const savedDel = JSON.parse(mapp.ls('gc_msgs_v1') || '[]');
+  const savedDel = JSON.parse(mapp.ls('gc_msgs_v1:gc-aaaaaaaaaa') || '[]');
   check('ed5b the deletion persists in localStorage history',
     savedDel.some((m) => m.id === 'ed-img1' && m.deleted === true));
   check('ed5c a deleted placeholder offers no menu and no reaction chips',
@@ -722,7 +740,7 @@ async function main() {
   mctx.deleteLocally('ed-me1');
   check('ed6 delete-for-me removes the message locally and records it',
     !mctx.messages.some((m) => m.id === 'ed-me1') && !bubble(mctx, 'ed-me1') &&
-    JSON.parse(mapp.ls('gc_deleted_me_v1') || '{}')['ed-me1'] === true);
+    JSON.parse(mapp.ls('gc_deleted_me_v1:gc-aaaaaaaaaa') || '{}')['ed-me1'] === true);
   mctx.addMessage(textMsg(mctx, 'ed-me1', 'back again', mctx.myId));
   mapp.tick(300);
   check('ed6b a re-arriving copy of a delete-for-me message stays gone',
@@ -944,8 +962,8 @@ async function main() {
   // votes survive a reload (persisted in localStorage)
   plctx.saveHistory();   /* plshow bypasses addMessage, so persist explicitly first */
   const seedPoll = loadApp({ seedLocalStorage: {
-    gc_msgs_v1: plapp.ls('gc_msgs_v1'),
-    gc_poll_votes_v1: plapp.ls('gc_poll_votes_v1'),
+    gc_msgs_v1: plapp.ls('gc_msgs_v1:gc-aaaaaaaaaa'),
+    'gc_poll_votes_v1:gc-aaaaaaaaaa': plapp.ls('gc_poll_votes_v1:gc-aaaaaaaaaa'),
   } });
   seedPoll.ctx.renderAll();
   const reloaded = seedPoll.ctx.$('messages').querySelector('.msg[data-mid="poll-v3"]');
@@ -996,7 +1014,7 @@ async function main() {
   psctx.sendPin('ps-p1');
   check('ps1 pinning adds the pin indicator to the bubble and persists it',
     psctx.isPinned('ps-p1') && !!psbubble('ps-p1').querySelector('.marks') &&
-    JSON.parse(psapp.ls('gc_pins_v1') || '{}')['ps-p1'] !== undefined);
+    JSON.parse(psapp.ls('gc_pins_v1:gc-aaaaaaaaaa') || '{}')['ps-p1'] !== undefined);
 
   const p2 = textMsg(psctx, 'ps-p2', 'pin me from the menu');
   psshow(p2);
@@ -1069,8 +1087,8 @@ async function main() {
 
   psctx.saveHistory();
   const seedPs = loadApp({ seedLocalStorage: {
-    gc_msgs_v1: psapp.ls('gc_msgs_v1'),
-    gc_pins_v1: psapp.ls('gc_pins_v1'),
+    gc_msgs_v1: psapp.ls('gc_msgs_v1:gc-aaaaaaaaaa'),
+    'gc_pins_v1:gc-aaaaaaaaaa': psapp.ls('gc_pins_v1:gc-aaaaaaaaaa'),
     gc_pin_clock_v1: psapp.ls('gc_pin_clock_v1'),
   } });
   seedPs.ctx.renderAll();
@@ -1106,7 +1124,7 @@ async function main() {
   psctx.toggleStar(s1);
   check('ps7 starring adds the star indicator and persists locally',
     psctx.isStarred('ps-s1') && !!psbubble('ps-s1').querySelector('.marks') &&
-    JSON.parse(psapp.ls('gc_starred_v1') || '{}')['ps-s1'] !== undefined);
+    JSON.parse(psapp.ls('gc_starred_v1:gc-aaaaaaaaaa') || '{}')['ps-s1'] !== undefined);
   check('ps7b starring queues no sync event (stars live on this device only)',
     psctx.pendingPinsOut.length === pinsOutBefore);
   for (let i = 0; i < 55; i++) psctx.messages.push(textMsg(psctx, 'ps-fill-b' + i, 'filler ' + i));
@@ -1345,7 +1363,7 @@ async function main() {
     tsList.every((t, i) => i === 0 || tsList[i - 1] <= t));
 
   fwctx.saveHistory();
-  const seedFw = loadApp({ seedLocalStorage: { gc_msgs_v1: fwapp.ls('gc_msgs_v1') } });
+  const seedFw = loadApp({ seedLocalStorage: { gc_msgs_v1: fwapp.ls('gc_msgs_v1:gc-aaaaaaaaaa') } });
   seedFw.ctx.renderAll();
   const fwReloaded = seedFw.ctx.$('messages').querySelector('.msg[data-mid="' + fwd1.id + '"]');
   check('fw12 a forwarded message survives a reload with its label and attribution',
@@ -1446,7 +1464,7 @@ async function main() {
   // that stale copy wipe a live 24h setting room-wide within minutes, and
   // the joiner itself then rejected the real timer meta as "older".
   const now11 = dmctx.Date.now();
-  dmctx.handleNostrEvent({ kind: 1, tags: [['g', 'max-global-chat-v1'], ['c', 'meta']],
+  dmctx.handleNostrEvent({ kind: 1, tags: [['g', 'gc-aaaaaaaaaa'], ['c', 'meta']],
     content: JSON.stringify({ v: 1, name: 'X Group', logo: '', ts: now11 - 2 * DAY, disappear: 0 }),
     created_at: Math.floor((now11 + 60000) / 1000) });
   check('dm11 a stale Nostr meta republish with a fresh envelope time does not wipe a live timer',
@@ -1454,10 +1472,10 @@ async function main() {
 
   const seed11 = loadApp({ seedLocalStorage: { gc_meta_v1: JSON.stringify({ name: 'X Group', logo: '', ts: now11 - 2 * DAY, disappear: 0 }) } });
   const b11 = seed11.ctx;
-  b11.handleNostrEvent({ kind: 1, tags: [['g', 'max-global-chat-v1'], ['c', 'meta']],
+  b11.handleNostrEvent({ kind: 1, tags: [['g', 'gc-aaaaaaaaaa'], ['c', 'meta']],
     content: JSON.stringify({ v: 1, name: 'X Group', logo: '', ts: now11 - 2 * DAY, disappear: 0 }),
     created_at: Math.floor((now11 + 60000) / 1000) });
-  b11.handleNostrEvent({ kind: 1, tags: [['g', 'max-global-chat-v1'], ['c', 'meta']],
+  b11.handleNostrEvent({ kind: 1, tags: [['g', 'gc-aaaaaaaaaa'], ['c', 'meta']],
     content: JSON.stringify({ v: 1, name: 'X Group', logo: '', ts: now11, disappear: DAY, disappearTs: now11 }),
     created_at: Math.floor(now11 / 1000) });
   check('dm11b a joiner with stale saved meta still applies the live timer after its own republish echoes back',
@@ -1476,7 +1494,7 @@ async function main() {
   const set11 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   set11.ctx.setDisappearTimer(DAY);
   set11.tick(1200);
-  const reload11 = loadApp({ seedLocalStorage: { gc_meta_v1: set11.ls('gc_meta_v1') } });
+  const reload11 = loadApp({ seedLocalStorage: { gc_meta_v1: set11.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
   check('dm11e the timer survives a reload of the setter (saved meta carries disappearTs)',
     reload11.ctx.disappearMs === DAY && reload11.ctx.$('disappearBadge').style.display !== 'none');
 
@@ -1495,7 +1513,7 @@ async function main() {
   check('dm10 boot drops an expired message from saved history and keeps a live one',
     !seedDm.ctx.messages.find((m) => m.id === 'dm-boot-exp') && !!seedDm.ctx.messages.find((m) => m.id === 'dm-boot-live'));
   seedDm.ctx.saveHistory();
-  const seedDm2 = loadApp({ seedLocalStorage: { gc_msgs_v1: seedDm.ls('gc_msgs_v1') } });
+  const seedDm2 = loadApp({ seedLocalStorage: { gc_msgs_v1: seedDm.ls('gc_msgs_v1:gc-aaaaaaaaaa') } });
   check('dm10b the expired message does not come back on a second reload',
     !seedDm2.ctx.messages.find((m) => m.id === 'dm-boot-exp'));
 
@@ -1595,7 +1613,7 @@ async function main() {
     adctx.claimAdmin() === false && adctx.admins.length === 1);
 
   // the admin list rides in the saved meta, so a reload keeps it
-  const seedAd = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1') } });
+  const seedAd = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
   check('ad2 the admin list survives a reload from the saved meta',
     seedAd.ctx.admins.length === 1 && seedAd.ctx.admins[0].id === adctx.myId && seedAd.ctx.isAdminById(adctx.myId) === true);
 
@@ -1608,7 +1626,7 @@ async function main() {
     adctx.addAdmin('peer1', 'PeerOne') === false && adctx.admins.length === 2);
 
   // a non-admin client (fresh context with the same meta) cannot add or remove
-  const adapp2 = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1') } });
+  const adapp2 = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
   const ad2 = adapp2.ctx;
   check('ad4 a non-admin cannot add an admin',
     ad2.addAdmin('peer2', 'PeerTwo') === false && ad2.admins.length === 2);
@@ -1710,7 +1728,7 @@ async function main() {
   for (let i = 0; i < 40; i++) adctx.peers['bulk' + i] = { name: 'Bulk' + i, lastSeen: adNow };
   check('ad12b above 32 members seen, a non-admin cannot use @all',
     (() => {
-      const nonAdmin = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1') } });
+      const nonAdmin = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
       const nctx = nonAdmin.ctx;
       for (let i = 0; i < 40; i++) nctx.peers['bulk' + i] = { name: 'Bulk' + i, lastSeen: nctx.Date.now() };
       nctx.messages.push(textMsg(nctx, 'ad-b1', 'x', 'peer2'));
@@ -1724,7 +1742,7 @@ async function main() {
   check('ad12d the mention picker offers @all to an admin above 32 members',
     adctx.mentionList.some((c) => c.all === true));
   // the picker hides @all for a non-admin above 32 members
-  const naApp = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1') } });
+  const naApp = loadApp({ seedLocalStorage: { gc_meta_v1: adapp.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
   const naCtx = naApp.ctx;
   for (let i = 0; i < 40; i++) naCtx.peers['bulk' + i] = { name: 'Bulk' + i, lastSeen: naCtx.Date.now() };
   naCtx.$('msgInput').value = '@al';
@@ -1744,7 +1762,7 @@ async function main() {
     ectx.$('adminSection').textContent.includes('Admin') && ectx.$('adminSection').textContent.includes('Remove'));
   check('ad13c the timer select is enabled for an admin',
     ectx.$('disappearSelect').disabled === false);
-  const naApp2 = loadApp({ seedLocalStorage: { gc_meta_v1: emptyApp.ls('gc_meta_v1') } });
+  const naApp2 = loadApp({ seedLocalStorage: { gc_meta_v1: emptyApp.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
   const na2 = naApp2.ctx;
   na2.openMeta();
   check('ad13d the timer select is disabled for a non-admin once the room has admins',
@@ -1901,8 +1919,8 @@ async function main() {
   // RSVPs survive a reload (persisted in localStorage)
   evctx.saveHistory();
   const seedEv = loadApp({ seedLocalStorage: {
-    gc_msgs_v1: evapp.ls('gc_msgs_v1'),
-    gc_event_rsvps_v1: evapp.ls('gc_event_rsvps_v1'),
+    gc_msgs_v1: evapp.ls('gc_msgs_v1:gc-aaaaaaaaaa'),
+    'gc_event_rsvps_v1:gc-aaaaaaaaaa': evapp.ls('gc_event_rsvps_v1:gc-aaaaaaaaaa'),
   } });
   seedEv.ctx.renderAll();
   const reloadedEv = seedEv.ctx.$('messages').querySelector('.msg[data-mid="ev-1"]');
@@ -1985,7 +2003,7 @@ async function main() {
 
   // formatting survives a reload
   dctx.saveHistory();
-  const seedFm = loadApp({ seedLocalStorage: { gc_msgs_v1: dapp.ls('gc_msgs_v1') } });
+  const seedFm = loadApp({ seedLocalStorage: { gc_msgs_v1: dapp.ls('gc_msgs_v1:gc-aaaaaaaaaa') } });
   seedFm.ctx.renderAll();
   const reloadedFm = seedFm.ctx.$('messages').querySelector('.msg[data-mid="fm-1"]');
   check('fm11 formatting survives a reload', !!reloadedFm && reloadedFm.innerHTML.includes('<b>bold</b>'));
@@ -2126,7 +2144,7 @@ async function main() {
     return hpool;
   }
   function nostrEv(ctx, chan, obj) {
-    return { kind: 1, tags: [['g', 'max-global-chat-v1'], ['c', chan]], content: JSON.stringify(obj), created_at: Math.floor(ctx.Date.now() / 1000) };
+    return { kind: 1, tags: [['g', 'gc-aaaaaaaaaa'], ['c', chan]], content: JSON.stringify(obj), created_at: Math.floor(ctx.Date.now() / 1000) };
   }
   // rh1–rh3: connect subscribes per relay; status names a shortfall
   const happ = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
@@ -2256,7 +2274,7 @@ async function main() {
     const hb = (id) => ({
       kind: 1, pubkey: 'ff'.repeat(32),
       created_at: Math.floor(ctx.Date.now() / 1000),
-      tags: [['g', 'max-global-chat-v1'], ['c', 'presence']],
+      tags: [['g', 'gc-aaaaaaaaaa'], ['c', 'presence']],
       content: JSON.stringify({ id, name: 'Peer ' + id, ts: ctx.Date.now(), code: '', country: '' }),
     });
     for (let i = 0; i < 20; i++) ctx.handleNostrEvent(hb('s4-p' + i));
@@ -2376,7 +2394,7 @@ async function main() {
   function dlvBubble(ctx, id) { return ctx.$('messages').querySelector('.msg[data-mid="' + id + '"]'); }
   // Only message publishes count here: presence heartbeats and meta
   // share the same transports and would pollute a raw count.
-  function dlvMsgPubs(mq) { return mq.publishes.filter((p) => p.topic === 'max-global-chat-v1/messages'); }
+  function dlvMsgPubs(mq) { return mq.publishes.filter((p) => p.topic === 'gc-aaaaaaaaaa/messages'); }
   function dlvNostrMsgPubs(pool) {
     // A message attempt publishes to all seven relays at once; the
     // pre-existing per-relay retry queue re-publishes to one relay
@@ -2541,7 +2559,7 @@ async function main() {
     const ob = JSON.parse(app.ls('gc_outbox_v1') || '[]');
     const obId = (ob.find((x) => x.text === 'offline still') || {}).id;
     const app2 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true,
-      seedLocalStorage: { gc_uid: app.ls('gc_uid'), gc_msgs_v1: app.ls('gc_msgs_v1'), gc_outbox_v1: app.ls('gc_outbox_v1') } });
+      seedLocalStorage: { gc_uid: app.ls('gc_uid'), gc_msgs_v1: app.ls('gc_msgs_v1:gc-aaaaaaaaaa'), gc_outbox_v1: app.ls('gc_outbox_v1') } });
     const ctx2 = app2.ctx;
     app2.tick(300); await app2.flush();
     const m2 = ctx2.messages.find((x) => x.id === obId);
@@ -2591,8 +2609,8 @@ async function main() {
 
   check('th4 the shared wallpaper is set and rides in the meta',
     th.setSharedWallpaper('sky') === true && th.sharedWallpaper === 'sky' &&
-    JSON.parse(thapp.ls('gc_meta_v1')).wallpaper === 'sky' &&
-    typeof JSON.parse(thapp.ls('gc_meta_v1')).wallpaperTs === 'number');
+    JSON.parse(thapp.ls('gc_meta_v1:gc-aaaaaaaaaa')).wallpaper === 'sky' &&
+    typeof JSON.parse(thapp.ls('gc_meta_v1:gc-aaaaaaaaaa')).wallpaperTs === 'number');
   check('th4b my personal wallpaper still wins over the shared one',
     th.effectiveWallpaper() === 'sand');
   check('th4c following the group wallpaper shows the shared one',
@@ -2624,13 +2642,13 @@ async function main() {
     th.$('groupStatus').style.display === 'block' &&
     th.$('groupStatus').textContent.includes('Weekend hike on Sunday'));
   check('th7b the status rides in the saved meta with its own clock',
-    (() => { const m = JSON.parse(thapp.ls('gc_meta_v1')); return m.status && m.status.text === 'Weekend hike on Sunday' && typeof m.statusTs === 'number'; })());
+    (() => { const m = JSON.parse(thapp.ls('gc_meta_v1:gc-aaaaaaaaaa')); return m.status && m.status.text === 'Weekend hike on Sunday' && typeof m.statusTs === 'number'; })());
   check('th7c setting the same status text again at the same time does nothing',
     th.setGroupStatus('Weekend hike on Sunday') === false);
   th.closeMeta();
 
   // a second client seeded with that meta sees the status; stale and fresh metas behave
-  const thapp2 = loadApp({ seedLocalStorage: { gc_meta_v1: thapp.ls('gc_meta_v1') } });
+  const thapp2 = loadApp({ seedLocalStorage: { gc_meta_v1: thapp.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
   const th2 = thapp2.ctx;
   check('th8 a joiner loading the saved meta sees the group status',
     th2.groupStatus && th2.groupStatus.text === 'Weekend hike on Sunday' &&
@@ -2652,7 +2670,7 @@ async function main() {
 
   // a fresh status survives a reload while unexpired
   th.setGroupStatus('Fresh status — still live');
-  const thapp3 = loadApp({ seedLocalStorage: { gc_meta_v1: thapp.ls('gc_meta_v1') } });
+  const thapp3 = loadApp({ seedLocalStorage: { gc_meta_v1: thapp.ls('gc_meta_v1:gc-aaaaaaaaaa') } });
   check('th10 a live status survives a reload from the saved meta',
     thapp3.ctx.groupStatus && thapp3.ctx.groupStatus.text === 'Fresh status — still live' &&
     thapp3.ctx.$('groupStatus').style.display === 'block');
@@ -2662,7 +2680,7 @@ async function main() {
     th.setGroupStatus('') === true && th.groupStatus === null &&
     th.$('groupStatus').style.display === 'none' &&
     (() => {
-      thapp3.ctx.applyMeta(JSON.parse(thapp.ls('gc_meta_v1')), thapp3.ctx.Date.now());
+      thapp3.ctx.applyMeta(JSON.parse(thapp.ls('gc_meta_v1:gc-aaaaaaaaaa')), thapp3.ctx.Date.now());
       return thapp3.ctx.groupStatus === null && thapp3.ctx.$('groupStatus').style.display === 'none';
     })());
 
@@ -3014,8 +3032,8 @@ async function main() {
   check('ex1b a message with a future expiresAt survives even with an old ts (the field decides when present)',
     !!exctx.messages.find((m) => m.id === 'ex-future-exp'));
   check('ex1c the boot purge also removes the old messages from saved history',
-    !JSON.parse(exBoot.ls('gc_msgs_v1')).find((m) => m.id === 'ex-old') &&
-    !JSON.parse(exBoot.ls('gc_msgs_v1')).find((m) => m.id === 'ex-stamped'));
+    !JSON.parse(exBoot.ls('gc_msgs_v1:gc-aaaaaaaaaa')).find((m) => m.id === 'ex-old') &&
+    !JSON.parse(exBoot.ls('gc_msgs_v1:gc-aaaaaaaaaa')).find((m) => m.id === 'ex-stamped'));
   /* arrival: an already-expired message must never appear, live or backfilled */
   exctx.addMessage({ type: 'text', v: 1, id: 'ex-arrive', fromId: 'peer1', name: 'PeerOne', ts: nowEx - 40 * DAY, text: 'arrives already expired' });
   check('ex2 an arriving message already past 30 days never appears',
@@ -3040,8 +3058,8 @@ async function main() {
   check('ex3c the notice is not posted again on a reload with the same reset',
     (() => {
       const again = loadApp({ seedLocalStorage: {
-        gc_meta_v1: resetApp.ls('gc_meta_v1'),
-        gc_msgs_v1: resetApp.ls('gc_msgs_v1'),
+        gc_meta_v1: resetApp.ls('gc_meta_v1:gc-aaaaaaaaaa'),
+        gc_msgs_v1: resetApp.ls('gc_msgs_v1:gc-aaaaaaaaaa'),
         gc_reset_notice_v1: resetApp.ls('gc_reset_notice_v1'),
       } });
       return again.ctx.messages.filter((m) => m.type === 'notice' && m.text.indexOf('Chat history was cleared') === 0).length === 1;
@@ -3089,12 +3107,12 @@ async function main() {
     !!wipeM && Number(wipeM[1]) > 1796068800000);
   /* stored history wiped on load in the default group; meta, registry and identity survive */
   const wfApp = loadApp({ seedLocalStorage: {
-    gc_meta_v1: JSON.stringify({ name: 'X', logo: 'data:image/png;base64,AAA', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
+    gc_meta_v1: JSON.stringify({ name: 'Alpha', logo: 'data:image/png;base64,AAA', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
     gc_msgs_v1: JSON.stringify([
       { type: 'text', v: 1, id: 'wf-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 3600000, text: 'before the fresh start' },
       { type: 'text', v: 1, id: 'wf-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 3600000, text: 'after the fresh start' },
     ]),
-    gc_groups_v1: JSON.stringify([{ id: 'max-global-chat-v1', name: 'X', logo: '', joinedAt: WF_CUT - DAY }]),
+    gc_groups_v1: JSON.stringify([{ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: WF_CUT - DAY }]),
     gc_uid: 'u_wftest123',
     gc_display_name: 'WfName',
     gc_user_code_v1: JSON.stringify({ code: 'WFX1', seq: 123 }),
@@ -3104,10 +3122,10 @@ async function main() {
   check('wf1 boot wipes pre-cutoff stored history in the group and keeps a post-cutoff message',
     !wfctx.messages.find((m) => m.id === 'wf-old') && !!wfctx.messages.find((m) => m.id === 'wf-new'));
   check('wf1b the wipe also removes the old message from saved history',
-    !JSON.parse(wfApp.ls('gc_msgs_v1')).find((m) => m.id === 'wf-old'));
-  check('wf1c group meta (name "X", picture), the groups registry and the identity survive the wipe',
-    wfctx.groupName === 'X' && wfctx.groupLogo === 'data:image/png;base64,AAA' &&
-    JSON.parse(wfApp.ls('gc_groups_v1')).some((g) => g.id === 'max-global-chat-v1') &&
+    !JSON.parse(wfApp.ls('gc_msgs_v1:gc-aaaaaaaaaa')).find((m) => m.id === 'wf-old'));
+  check('wf1c group meta (name, picture), the groups registry and the identity survive the wipe',
+    wfctx.groupName === 'Alpha' && wfctx.groupLogo === 'data:image/png;base64,AAA' &&
+    JSON.parse(wfApp.ls('gc_groups_v1')).some((g) => g.id === 'gc-aaaaaaaaaa') &&
     wfctx.myName === 'WfName' && wfctx.myId === 'u_wftest123' && wfctx.UserCode.code() === 'WFX1');
   check('wf1d the wipe still posts the centred system notice once',
     wfctx.messages.filter((m) => m.type === 'notice' && m.text.indexOf('Chat history was cleared') === 0).length === 1);
@@ -3118,7 +3136,7 @@ async function main() {
     !wfctx.messages.find((m) => m.id === 'wf-live-old') && !!wfctx.messages.find((m) => m.id === 'wf-live-new'));
   /* the boot sweep purges a room the user never opens (stored array, not the open room) */
   const wfSweep = loadApp({ seedLocalStorage: {
-    gc_meta_v1: JSON.stringify({ name: 'X', logo: '', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
+    gc_meta_v1: JSON.stringify({ name: 'Alpha', logo: '', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
     'gc_msgs_v1:gc-sweep123': JSON.stringify([
       { type: 'text', v: 1, id: 'wf-sweep-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 3600000, text: 'old, never opened' },
       { type: 'text', v: 1, id: 'wf-sweep-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 3600000, text: 'new, never opened' },
@@ -3128,10 +3146,10 @@ async function main() {
     (() => { const a = JSON.parse(wfSweep.ls('gc_msgs_v1:gc-sweep123') || '[]'); return !a.find((m) => m.id === 'wf-sweep-old') && !!a.find((m) => m.id === 'wf-sweep-new'); })());
   /* outbox: pre-cutoff unsent entries are dropped at load and never re-send */
   const wfOb = loadApp({ seedLocalStorage: {
-    gc_meta_v1: JSON.stringify({ name: 'X', logo: '', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
+    gc_meta_v1: JSON.stringify({ name: 'Alpha', logo: '', ts: WF_CUT - 1800000, resetAt: WF_CUT, resetTs: WF_CUT }),
     gc_outbox_v1: JSON.stringify([
-      { type: 'text', v: 1, id: 'wf-ob-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 3600000, text: 'unsent before the fresh start', _room: 'max-global-chat-v1' },
-      { type: 'text', v: 1, id: 'wf-ob-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 3600000, text: 'unsent after the fresh start', _room: 'max-global-chat-v1' },
+      { type: 'text', v: 1, id: 'wf-ob-old', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT - 3600000, text: 'unsent before the fresh start', _room: 'gc-aaaaaaaaaa' },
+      { type: 'text', v: 1, id: 'wf-ob-new', fromId: 'peer1', name: 'PeerOne', ts: WF_CUT + 3600000, text: 'unsent after the fresh start', _room: 'gc-aaaaaaaaaa' },
     ]),
   } });
   check('wf4 the outbox drops pre-cutoff unsent entries at load and keeps post-cutoff ones',
@@ -3208,27 +3226,27 @@ async function main() {
     tag(/<meta name="apple-mobile-web-app-title" content="X Group">/));
   check('pwa-h5 OG tags present with the exact title/description and absolute JPG image URL',
     tag(/<meta property="og:type" content="website">/) &&
-    tag(/<meta property="og:site_name" content="X">/) &&
-    tag(/<meta property="og:title" content="X">/) &&
-    tag(/<meta property="og:description" content="">/) &&
+    tag(/<meta property="og:site_name" content="X Group">/) &&
+    tag(/<meta property="og:title" content="X Group">/) &&
+    tag(/<meta property="og:description" content="Group chats and direct messages\. No account, no phone number\.">/) &&
     tag(/<meta property="og:url" content="https:\/\/global-chat\.is-a\.dev\/">/) &&
     tag(/<meta property="og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/) &&
     tag(/<meta property="og:image:width" content="1200">/) &&
     tag(/<meta property="og:image:height" content="630">/) &&
     tag(/<meta property="og:image:type" content="image\/jpeg">/) &&
-    tag(/<meta property="og:image:alt" content="X">/));
+    tag(/<meta property="og:image:alt" content="X Group">/));
   check('pwa-h6 Twitter card tags present with absolute JPG image URL',
     tag(/<meta name="twitter:card" content="summary_large_image">/) &&
-    tag(/<meta name="twitter:title" content="X">/) &&
-    tag(/<meta name="twitter:description" content="">/) &&
+    tag(/<meta name="twitter:title" content="X Group">/) &&
+    tag(/<meta name="twitter:description" content="Group chats and direct messages\. No account, no phone number\.">/) &&
     tag(/<meta name="twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/));
   check('pwa-h7 no og-image.png reference remains in index.html',
     !HTML.includes('og-image.png'));
   /* manifest file: parses, fields match the spec, every icon src exists */
   const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
   check('pwa-m1 manifest name/short_name/description/start_url/scope/display/orientation/colours',
-    manifest.name === 'X Group' && manifest.short_name === 'X' &&
-    manifest.description === 'A public group chat — open it like an app, no account needed.' &&
+    manifest.name === 'X Group' && manifest.short_name === 'X Group' &&
+    manifest.description === 'Group chats and direct messages. No account, no phone number.' &&
     manifest.id === '/' && manifest.start_url === '/?source=pwa' && manifest.scope === '/' &&
     manifest.display === 'standalone' && manifest.orientation === 'portrait' &&
     manifest.background_color === '#ffffff' && manifest.theme_color === '#075E54');
@@ -3289,13 +3307,13 @@ async function main() {
      name must not appear in any user-visible string; the only
      'Global Chat' left in index.html is the backwards-compatible
      chat-backup import check (old backups still import). */
-  check('rename-a document title is "X Group — One Room, Everyone Welcome"',
-    tag(/<title>X Group — One Room, Everyone Welcome<\/title>/));
+  check('rename-a document title is "X Group" (phase 1: no One Room tagline)',
+    tag(/<title>X Group<\/title>/) && !HTML.includes('One Room, Everyone Welcome'));
   check('rename-b install banner and sheet say "Install X Group"',
     HTML.includes('<b>Install X Group</b>') && HTML.includes('aria-label="Install X Group"') &&
     HTML.includes('<h2 id="installSheetTitle">Install X Group</h2>'));
-  check('rename-c manifest name/short_name are "X Group"/"X"',
-    manifest.name === 'X Group' && manifest.short_name === 'X');
+  check('rename-c manifest name/short_name are "X Group"/"X Group"',
+    manifest.name === 'X Group' && manifest.short_name === 'X Group');
   check('rename-d About is composed as "X Group — build v9."',
     tag(/X Group — build/) && tag(/var APP_BUILD='v9';/));
   check('rename-e exactly one "Global Chat" remains in index.html: the old-backup import compat',
@@ -3394,7 +3412,7 @@ async function main() {
   andApp.ctx.$('installSheetCopyBtn').click();
   await andApp.flush();
   check('pwa-b17 the sheet Copy link button copies the link and shows the copied toast',
-    andApp.clipboardCalls.length === 1 && andApp.clipboardCalls[0] === 'https://x-group.is-a.dev/#g=max-global-chat-v1' &&
+    andApp.clipboardCalls.length === 1 && andApp.clipboardCalls[0] === 'https://x-group.is-a.dev/#g=gc-aaaaaaaaaa' &&
     andApp.ctx.$('toast').style.display !== 'none' && andApp.ctx.$('toast').textContent.includes('Link copied'));
   /* navigator.install() (Web Install API, desktop progressive
      enhancement) is tried first when present */
@@ -3428,12 +3446,12 @@ async function main() {
     swSrc.includes("'x-group-v10'") && !swSrc.includes("'global-chat-v9'"));
   check('dom4 no /global-chat/ path reference remains in index.html, manifest.webmanifest or sw.js',
     !HTML.includes('/global-chat/') && !manifestSrc.includes('/global-chat/') && !swSrc.includes('/global-chat/'));
-  check('dom5 og:title and og:site_name are the group name "X"; the app itself stays "X Group"',
-    tag(/<meta property="og:site_name" content="X">/) &&
-    tag(/<meta property="og:title" content="X">/) &&
-    tag(/<meta property="og:description" content="">/) &&
-    tag(/<title>X Group — One Room, Everyone Welcome<\/title>/) &&
-    manifest.name === 'X Group' && manifest.short_name === 'X');
+  check('dom5 og:title and og:site_name are "X Group" (phase 1: no default group)',
+    tag(/<meta property="og:site_name" content="X Group">/) &&
+    tag(/<meta property="og:title" content="X Group">/) &&
+    tag(/<meta property="og:description" content="Group chats and direct messages\. No account, no phone number\.">/) &&
+    tag(/<title>X Group<\/title>/) &&
+    manifest.name === 'X Group' && manifest.short_name === 'X Group');
   /* the share payload title follows the LIVE group name, not document.title */
   const domShareX = loadApp({ withWindowEvents: true, share: 'ok' });
   domShareX.ctx.applyMeta({ v: 1, name: 'X', logo: '', ts: domShareX.ctx.Date.now(), disappear: 0 }, domShareX.ctx.Date.now());
@@ -3450,15 +3468,15 @@ async function main() {
   const domShareDefault = loadApp({ withWindowEvents: true, share: 'ok' });
   domShareDefault.ctx.$('shareHeaderBtn').click();
   await domShareDefault.flush();
-  check('dom6c share title follows the default live name too ("X Group" before any meta arrives)',
-    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].title === 'X Group');
+  check('dom6c share title is the open group name before any meta arrives',
+    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].title === 'Alpha'); /* phase 1 */
   /* the share TEXT is just the live group name too, same rule as the title */
   check('dom6d share text is just the live group name: meta name "X" → text "X"',
     domShareX.shareCalls.length === 1 && domShareX.shareCalls[0].text === 'X');
   check('dom6e share text follows a later rename (not hardcoded to "X")',
     domShareRenamed.shareCalls.length === 1 && domShareRenamed.shareCalls[0].text === 'Renamed Group');
-  check('dom6f share text falls back to "X Group" before any meta arrives',
-    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].text === 'X Group');
+  check('dom6f share text is the open group name before any meta arrives',
+    domShareDefault.shareCalls.length === 1 && domShareDefault.shareCalls[0].text === 'Alpha');
   /* the invite modal's share text is just the group name + the link */
   domShareX.ctx.openInvite();
   check('dom6g invite modal share text is the group name + the link: meta name "X"',
@@ -3467,8 +3485,8 @@ async function main() {
   check('dom6h invite modal share text follows a later rename',
     domShareRenamed.ctx.$('shareText').textContent === 'Renamed Group\n' + domShareRenamed.ctx.inviteUrl());
   domShareDefault.ctx.openInvite();
-  check('dom6i invite modal share text falls back to "X Group" before any meta arrives',
-    domShareDefault.ctx.$('shareText').textContent === 'X Group\n' + domShareDefault.ctx.inviteUrl());
+  check('dom6i invite modal share text is the open group name before any meta arrives',
+    domShareDefault.ctx.$('shareText').textContent === 'Alpha\n' + domShareDefault.ctx.inviteUrl());
 
   // ------------------------------------------------ Share button (header) — 1 Dec 2026
   // The header's Share button is the ONE visible share action: the old
@@ -3491,8 +3509,8 @@ async function main() {
   await shareOkApp.flush();
   check('sh5 share sheet available: navigator.share called once with title/text/url, no clipboard, no toast',
     shareOkApp.shareCalls.length === 1 &&
-    shareOkApp.shareCalls[0].url === 'https://x-group.is-a.dev/#g=max-global-chat-v1' &&
-    shareOkApp.shareCalls[0].text === 'X Group' &&
+    shareOkApp.shareCalls[0].url === 'https://x-group.is-a.dev/#g=gc-aaaaaaaaaa' &&
+    shareOkApp.shareCalls[0].text === 'Alpha' && /* phase 1: open group name */
     shareOkApp.clipboardCalls.length === 0 && shareOkCtx.$('toast').style.display !== 'block');
   const shareAbortApp = loadApp({ withWindowEvents: true, share: 'abort' });
   shareAbortApp.ctx.$('shareHeaderBtn').click();
@@ -3505,7 +3523,7 @@ async function main() {
   await shareErrApp.flush();
   check('sh7 share fails for another reason: falls through to copy-link + "Link copied" toast',
     shareErrApp.shareCalls.length === 1 && shareErrApp.clipboardCalls.length === 1 &&
-    shareErrApp.clipboardCalls[0] === 'https://x-group.is-a.dev/#g=max-global-chat-v1' &&
+    shareErrApp.clipboardCalls[0] === 'https://x-group.is-a.dev/#g=gc-aaaaaaaaaa' &&
     shareErrApp.ctx.$('toast').textContent.includes('Link copied'));
   const noShareApp = loadApp({ withWindowEvents: true });
   noShareApp.ctx.$('shareHeaderBtn').click();
@@ -3517,10 +3535,10 @@ async function main() {
   copyFailApp.ctx.$('shareHeaderBtn').click();
   await copyFailApp.flush();
   check('sh9 copying fails too: toast shows the link itself and the invite modal opens with a selectable input',
-    copyFailApp.ctx.$('toast').textContent.includes('Copy this link: https://x-group.is-a.dev/#g=max-global-chat-v1') &&
+    copyFailApp.ctx.$('toast').textContent.includes('Copy this link: https://x-group.is-a.dev/#g=gc-aaaaaaaaaa') &&
     copyFailApp.ctx.$('inviteModalBg').classList.contains('open') &&
     copyFailApp.ctx.$('shareFallbackInput').style.display !== 'none' &&
-    copyFailApp.ctx.$('shareFallbackInput').value === 'https://x-group.is-a.dev/#g=max-global-chat-v1');
+    copyFailApp.ctx.$('shareFallbackInput').value === 'https://x-group.is-a.dev/#g=gc-aaaaaaaaaa');
   /* the modal's own Share… button uses the same shareChatLink flow */
   const modalShareApp = loadApp({ withWindowEvents: true, share: 'ok' });
   modalShareApp.ctx.$('shareBtn').click();
@@ -3713,7 +3731,7 @@ async function main() {
       ctx.messages.some((m) => m.text === 'hello offline' && m.pending === true));
     const obId = (ob.find((m) => m.text === 'hello offline') || {}).id;
     const app2 = loadApp({ seedLocalStorage: {
-      gc_uid: app.ls('gc_uid'), gc_msgs_v1: app.ls('gc_msgs_v1'), gc_outbox_v1: app.ls('gc_outbox_v1'),
+      gc_uid: app.ls('gc_uid'), gc_msgs_v1: app.ls('gc_msgs_v1:gc-aaaaaaaaaa'), gc_outbox_v1: app.ls('gc_outbox_v1'),
     } });
     const ctx2 = app2.ctx;
     app2.tick(300); await app2.flush();
@@ -3748,7 +3766,7 @@ async function main() {
     const ctx = app.ctx;
     let pubCalls = 0;
     ctx.publish = () => { pubCalls++; return true; };
-    const m = { id: 'x1', type: 'text', text: 'hi', fromId: ctx.myId, name: ctx.myName, ts: ctx.Date.now(), _room: 'gc-aaaaaaaaaa' };
+    const m = { id: 'x1', type: 'text', text: 'hi', fromId: ctx.myId, name: ctx.myName, ts: ctx.Date.now(), _room: 'gc-bbbbbbbbbb' }; /* phase 1: Alpha is the open room, so another room is Beta */
     ctx.publishMessage(m);
     check('r1g publishMessage refuses another room\'s message: nothing published, held visibly pending in the outbox',
       pubCalls === 0 && m.pending === true && ctx.outbox.some((o) => o.id === 'x1') &&
@@ -3770,9 +3788,9 @@ async function main() {
     if (typeof ctx.E2EE.noteFailedSideEvent === 'function') ctx.E2EE.noteFailedSideEvent({ targetId: 'm-side1' }, 'react');
     check('r1i a failed side event marks its target bubble with a visible note',
       !!ctx.$('messages').querySelector('.msg[data-mid="m-side1"] .side-failed-note') &&
-      JSON.parse(app.ls('gc_failed_side_v1') || '{}')['m-side1'] !== undefined);
+      JSON.parse(app.ls('gc_failed_side_v1:gc-aaaaaaaaaa') || '{}')['m-side1'] !== undefined);
     const app2 = loadApp({ seedLocalStorage: {
-      gc_msgs_v1: JSON.stringify([m1]), gc_failed_side_v1: JSON.stringify({ 'm-side1': { kind: 'react', ts: 1 } }),
+      gc_msgs_v1: JSON.stringify([m1]), 'gc_failed_side_v1:gc-aaaaaaaaaa': JSON.stringify({ 'm-side1': { kind: 'react', ts: 1 } }),
     } });
     const ctx2 = app2.ctx;
     app2.tick(300);
@@ -3787,16 +3805,16 @@ async function main() {
     inp.value = 'hello draft';
     inp.dispatch('input', {});
     check('r1k typing saves the composer draft per room',
-      app.ls('gc_draft_v1') === 'hello draft');
-    const app2 = loadApp({ seedLocalStorage: { gc_draft_v1: 'hello draft' } });
+      app.ls('gc_draft_v1:gc-aaaaaaaaaa') === 'hello draft');
+    const app2 = loadApp({ seedLocalStorage: { 'gc_draft_v1:gc-aaaaaaaaaa': 'hello draft' } });
     check('r1l the draft is restored after a reload',
       app2.ctx.$('msgInput').value === 'hello draft');
     if (typeof ctx.saveScrollAnchor === 'function') ctx.saveScrollAnchor();
     check('r1m the scroll anchor is persisted per room',
-      (() => { const v = JSON.parse(app.ls('gc_scroll_v1') || 'null'); return !!v && typeof v.scrollTop === 'number' && 'anchorId' in v; })());
+      (() => { const v = JSON.parse(app.ls('gc_scroll_v1:gc-aaaaaaaaaa') || 'null'); return !!v && typeof v.scrollTop === 'number' && 'anchorId' in v; })());
     const app3 = loadApp({ seedLocalStorage: {
       gc_msgs_v1: JSON.stringify([{ type: 'text', v: 1, id: 'm-anchor', fromId: 'peer1', name: 'PeerOne', ts: 1793000000000, text: 'anchored' }]),
-      gc_scroll_v1: JSON.stringify({ anchorId: 'm-anchor', anchorOffset: 0, distanceFromBottom: 500, scrollTop: 120, scrollHeight: 800 }),
+      'gc_scroll_v1:gc-aaaaaaaaaa': JSON.stringify({ anchorId: 'm-anchor', anchorOffset: 0, distanceFromBottom: 500, scrollTop: 120, scrollHeight: 800 }),
     } });
     app3.ctx.showChatView();
     check('r1n entering a chat opens at the latest message (no mid-history anchor restore)',
@@ -3872,7 +3890,7 @@ async function main() {
     const nostrPresence = (id, ageMs) => ({
       kind: 1, pubkey: 'ff'.repeat(32),
       created_at: Math.floor((ctx.Date.now() - ageMs) / 1000),
-      tags: [['g', 'max-global-chat-v1'], ['c', 'presence']],
+      tags: [['g', 'gc-aaaaaaaaaa'], ['c', 'presence']],
       content: JSON.stringify({ id, name: 'Nostr Peer', ts: ctx.Date.now() - ageMs, code: '', country: '' }),
     });
     ctx.handleNostrEvent(nostrPresence('peer-nostr-140', 140000));

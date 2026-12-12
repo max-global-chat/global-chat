@@ -383,10 +383,10 @@ async function main() {
   // Round 1: three lists (one per server), all empty.
   await answerRound(E, '[]', 0);
   await drainUntil(E, () => E.ctx.blossomFallbackLive === true);
-  check('bf5d a 200 list (even empty) proves the fallback: header becomes Live via Blossom (slow)',
+  check('bf5d a 200 list (even empty) proves the fallback: header Connected, plain slow-network tooltip (no transport jargon)',
     E.ctx.blossomFallbackLive === true &&
     E.ctx.$('connText').textContent === 'Connected' &&
-    (E.ctx.$('connDetail').textContent || '').indexOf('HTTPS') !== -1);
+    (E.ctx.$('groupSub').title || '') === 'Connected — messages may arrive slower on this network');
   // Empty round backs off: no new poll at 15 s, one at 30 s.
   E.app.tick(15000); await E.app.flush();
   check('bf5e after an empty round the next poll waits (not at 15 s)',

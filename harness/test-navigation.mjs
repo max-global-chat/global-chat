@@ -396,10 +396,10 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
     ctx.$('homeTitle').textContent.indexOf(ctx.myName) >= 0 &&
     ctx.$('homeTitle').textContent.indexOf(ctx.UserCode.code()) >= 0 &&
     ctx.$('homeTitle').textContent !== 'X Group');
-  check('d2 the header avatar shows my initials (no photo set)',
-    ctx.$('homeMyAvatar').textContent === ctx.initialsFor(ctx.myName));
-  ctx.$('homeMyProfileBtn').click();
-  check('d3 tapping my profile opens Settings as its own history entry',
+  check('d2 no duplicate initials avatar in the home header (name+code title and the gear are enough)',
+    !readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes('id="homeMyAvatar"'));
+  ctx.$('homeSettingsBtn').click();
+  check('d3 tapping the gear opens Settings as its own history entry',
     settingsOpen(ctx) && overlay(ctx) === 'settings' && ctx.history.length === 2);
   check('d4 Settings shows my name and code in the profile row',
     ctx.$('settingsProfileName').textContent === ctx.myName &&
@@ -473,27 +473,30 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
         !src.includes('What are the limits?') &&
         !src.includes('A message is locked?');
     })());
-  check('hr5b Settings has an Invite friends section with the group link filled in',
-    !!ctx.$('settingsInviteSection') && !!ctx.$('settingsInviteLink') &&
-    ctx.$('settingsInviteLink').textContent === ctx.inviteLinkFor('max-global-chat-v1'));
-  check('hr5c the "Copy link" button copies the invite link (toast confirms)',
+  check('hr5b Settings has NO invite block (group invite lives in the group only)',
     (() => {
-      ctx.$('settingsInviteCopyBtn').click();
-      return ctx.$('toast').textContent === 'Invite link copied';
+      const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+      return !src.includes('id="settingsInviteSection"') && !src.includes('id="settingsInviteBtn"');
     })());
-  check('hr5d the "Share invite link" button is wired (falls back to copy when native share is absent)',
-    (() => {
-      ctx.$('toast').textContent = '';
-      ctx.$('settingsInviteBtn').click();
-      return ctx.$('toast').textContent === 'Invite link copied';
-    })());
-  check('hr5f Settings > Invite friends shares the CURRENT group, not always X: after creating a new group, its link is the new group\'s own #g= link',
+  ctx.openInvite();
+  ctx.$('copyLinkBtn').click();
+  await new Promise((r) => setTimeout(r, 0));
+  check('hr5c the group invite sheet Copy button copies the invite link (button confirms, or the selectable fallback shows it)',
+    ctx.$('copyLinkBtn').textContent.indexOf('Copied') === 0 ||
+    ctx.$('shareFallbackInput').value === ctx.inviteLinkFor('max-global-chat-v1'));
+  ctx.$('toast').textContent = '';
+  ctx.$('shareBtn').click();
+  await new Promise((r) => setTimeout(r, 0));
+  check('hr5d the group invite sheet Share button is wired (falls back to copy when native share is absent)',
+    ctx.$('toast').textContent.indexOf('Link copied') === 0 ||
+    ctx.$('toast').textContent.indexOf('Copy this link:') === 0);
+  check('hr5f the invite sheet shares the CURRENT group, not always X: after creating a new group, its link is the new group\'s own #g= link',
     (() => {
       var newId = ctx.createGroup('TestGroup');
-      ctx.renderSettings();
+      ctx.refreshInviteUi();
       return !!newId && newId !== 'max-global-chat-v1' &&
-        ctx.$('settingsInviteLink').textContent === ctx.inviteLinkFor(newId) &&
-        ctx.$('settingsInviteLink').textContent !== ctx.inviteLinkFor('max-global-chat-v1');
+        ctx.$('inviteLink').textContent === ctx.inviteLinkFor(newId) &&
+        ctx.$('inviteLink').textContent !== ctx.inviteLinkFor('max-global-chat-v1');
     })());
   check('hr5e the sections are all still present (Help removed by the declutter)',
     (() => {
@@ -501,7 +504,7 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
       /* Profile has no label div — it is the profile row button. */
       return src.includes('id="settingsProfileRow"') &&
         ['Notifications', 'Chats', 'Privacy &amp; security', 'Storage', 'About']
-          .every((l) => src.includes('<div class="settings-label">' + l + '</div>')) && src.includes('id="settingsInviteTitle"');
+          .every((l) => src.includes('<div class="settings-label">' + l + '</div>')) && !src.includes('id="settingsInviteTitle"');
     })());
   /* L-5 (partial): Settings gains an opt-in identity export/import
      section. The warning is in the source next to the buttons; the

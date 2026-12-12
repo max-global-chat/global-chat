@@ -263,9 +263,19 @@ async function main() {
   check('r12 joinGroupById rejects a bad id', gctx.joinGroupById('not a valid id!!') === false);
   check('r13 invite links carry the group id — every real group has its own distinct #g= link, removed group shares plain root', gctx.inviteLinkFor('gc-aaaaaaaaaa').includes('#g=gc-aaaaaaaaaa') && gctx.inviteLinkFor('gc-bbbbbbbbbb').includes('#g=gc-bbbbbbbbbb') && gctx.inviteLinkFor('gc-aaaaaaaaaa') !== gctx.inviteLinkFor('gc-bbbbbbbbbb') && !gctx.inviteLinkFor('max-global-chat-v1').includes('#g='));
 
-  // Invite-link boot.
+  // Invite-link boot: Join Now landing first (12 Dec); Join opens it.
   const invApp = loadApp({ locationHash: '#g=gc-invite1234' });
-  check('r14 booting with #g= in the URL opens that group', invApp.ctx.currentGroupId === 'gc-invite1234');
+  const ictx = invApp.ctx;
+  const landed = ictx.currentGroupId === '' && ictx.inviteLanding
+    && ictx.inviteLanding.id === 'gc-invite1234' && !ictx.groupEntry('gc-invite1234');
+  (typeof ictx.applyInvitePreviewMeta==='function'?ictx.applyInvitePreviewMeta:function(){})('gc-invite1234', { name: 'Invited', memberCount: 5 });
+  ictx.$('inviteJoinBtn').click();
+  if (ictx.inviteLanding && ictx.inviteLanding.step === 'id') {
+    ictx.$('inviteIdName').value = 'Invit';
+    ictx.$('inviteIdForm').dispatch('submit', { preventDefault() {} });
+  }
+  check('r14 booting with #g= shows Join Now landing; joining opens that group',
+    landed && ictx.currentGroupId === 'gc-invite1234' && !!ictx.groupEntry('gc-invite1234'));
 
   // ------------------------------------------------ member search
   const memApp = loadApp();

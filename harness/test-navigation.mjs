@@ -398,12 +398,14 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
      The setup sheet itself is covered by test-login. */
   const app = navApp({ seedLocalStorage: { gc_display_name: 'NavUser' } });
   const ctx = app.ctx;
-  check('d1 the home header shows my name + code, not "X Group"',
-    ctx.$('homeTitle').textContent.indexOf(ctx.myName) >= 0 &&
-    ctx.$('homeTitle').textContent.indexOf(ctx.UserCode.code()) >= 0 &&
-    ctx.$('homeTitle').textContent !== 'X Group');
-  check('d2 no duplicate initials avatar in the home header (name+code title and the gear are enough)',
-    !readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes('id="homeMyAvatar"'));
+  check('d1 home header: app name left, my avatar+name+code chip right',
+    ctx.$('homeTitle').textContent === 'X Group' &&
+    ctx.$('homeProfileName').textContent.indexOf(ctx.myName) >= 0 &&
+    ctx.$('homeProfileCode').textContent.indexOf(ctx.UserCode.code()) >= 0 &&
+    !!ctx.$('homeProfileAvatar').innerHTML);
+  check('d2 no app logo in the home header; profile chip + gear are the header actions',
+    !readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes('id="homeLogo"') &&
+    !!ctx.$('homeProfileBtn') && !!ctx.$('homeSettingsBtn'));
   ctx.$('homeSettingsBtn').click();
   check('d3 tapping the gear opens Settings as its own history entry',
     settingsOpen(ctx) && overlay(ctx) === 'settings' && ctx.history.length === 2);
@@ -560,7 +562,7 @@ const settingsOpen = (ctx) => ctx.$('settingsView').classList.contains('open');
   ctx.$('myNameSaveBtn').click();
   check('d18 saving a new name updates the home header, not the group name',
     ctx.myName === 'Settings Test Name' &&
-    ctx.$('homeTitle').textContent.indexOf('Settings Test Name') >= 0 &&
+    ctx.$('homeProfileName').textContent.indexOf('Settings Test Name') >= 0 &&
     ctx.groupName === gName0);
   check('d19 after saving, Back returns to Settings (not home)',
     settingsOpen(ctx) && overlay(ctx) === 'settings' && !ctx.$('myNameModalBg').classList.contains('open'));

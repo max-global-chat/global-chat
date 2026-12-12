@@ -3138,8 +3138,9 @@ function mergeSavedMeta(roomId, data){
         var mAdmins=cleanAdminList(data.admins);
         var mAby=(typeof data.adminsBy==='string')?cleanCtl(data.adminsBy,128):'';
         var savedAdmins0=Array.isArray(sm.admins)?sm.admins:[];
-        var adminsAllowed=!savedAdmins0.length || (mAby && savedAdmins0.some(function(a){ return a && a.id===mAby; }))
-          || JSON.stringify(mAdmins)===JSON.stringify(cleanAdminList(savedAdmins0));
+        var adminsAllowed=JSON.stringify(mAdmins)===JSON.stringify(cleanAdminList(savedAdmins0))
+          || (!savedAdmins0.length && mAby && verifyMetaActor(data, mAby, 'adminsTs', roomId, false))
+          || (savedAdmins0.length && mAby && savedAdmins0.some(function(a){ return a && a.id===mAby; }) && verifyMetaActor(data, mAby, 'adminsTs', roomId, true));
         if(adminsAllowed){
           if(JSON.stringify(mAdmins)!==JSON.stringify(cleanAdminList(savedAdmins0))){ sm.admins=mAdmins; changed=true; }
           if(mats>(sm.adminsTs||0)){ sm.adminsTs=mats; changed=true; }
@@ -3152,7 +3153,7 @@ function mergeSavedMeta(roomId, data){
       if(msfts>=(sm.safetyTs||0)){
         var msfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
         var mAdmins2=Array.isArray(sm.admins)?sm.admins:[];
-        if(mAdmins2.length && msfby && mAdmins2.some(function(a){ return a && a.id===msfby; })){
+        if(mAdmins2.length && msfby && mAdmins2.some(function(a){ return a && a.id===msfby; }) && verifyMetaActor(data, msfby, 'safetyTs', roomId, true)){
           var mSafety=cleanGroupSafety(data.safety);
           if(JSON.stringify(mSafety)!==JSON.stringify(cleanGroupSafety(sm.safety))){ sm.safety=mSafety; changed=true; }
           if(msfts>(sm.safetyTs||0)){ sm.safetyTs=msfts; changed=true; }
@@ -3176,7 +3177,10 @@ function mergeSavedMeta(roomId, data){
       var dts=metaClock(data.disappearTs,gts);
       var dby=(typeof data.disappearBy==='string')?data.disappearBy:'';
       var savedAdmins=Array.isArray(sm.admins)?sm.admins:[];
-      var timerAllowed = !savedAdmins.length || !dby || savedAdmins.some(function(a){ return a && a.id===dby; });
+      var timerAllowed = data.disappear===sm.disappear
+        || dmRoom
+        || (!dmRoom && !savedAdmins.length)
+        || (dby && savedAdmins.some(function(a){ return a && a.id===dby; }) && verifyMetaActor(data, dby, 'disappearTs', roomId, true));
       if(timerAllowed && dts>=(sm.disappearTs||0)){
         if(data.disappear!==sm.disappear){ sm.disappear=data.disappear; changed=true; }
         if(dts>(sm.disappearTs||0)){ sm.disappearTs=dts; changed=true; }
@@ -3246,7 +3250,7 @@ function handleBackgroundEvent(roomId, chan, data, ev){
         storeMessageInRoom(roomId, {id:data.id, type:'text', text:'', name:'', fromId:'', ts:(typeof data.ts==='number' && isFinite(data.ts))?data.ts:Date.now(), _undecryptable:true, _e2ee:true, skm:data.skm||'', dist:data.dist||'', _e2eeFrom:data.from||''});
       }
     }else{
-      storeMessageInRoom(roomId, data);
+      if(preparePlainIngress(data, roomId, ev?ev.pubkey:'')) storeMessageInRoom(roomId, data);
     }
   }else if(chan==='keydist'){
     if(isDM(roomId)) ensureBackgroundDM(roomId, data, ev);
@@ -3477,7 +3481,7 @@ function handleDmHello(hello, via){
      profile (name/code/flag) resolves for this DM entry (the
      presence heartbeats that normally build it may never have been
      seen for a first-contact peer). */
-  try{ if(typeof E2EE!=='undefined' && E2EE.noteMemberPub) E2EE.noteMemberPub(hello.fromId, hello.from); }catch(e){}
+  try{ if(typeof E2EE!=='undefined' && E2EE.noteMemberPub && (!boundDeviceId(hello.from) || boundDeviceId(hello.from)===hello.fromId)) E2EE.noteMemberPub(hello.fromId, hello.from); }catch(e){}
   /* The peer's hello also carries their public profile — and the
      opener of a #d= link already HAS an entry (created at boot with
      no name), so their return hello used to be dropped here and the
@@ -6433,7 +6437,7 @@ function sanitizeMessage(m){
  if(!m.type) m=Object.assign({},m,{type:'text'});
  var types=['text','image','video','audio','file','file-offer','hosted-video','hosted-video-pending','sticker','poll','event','location','notice'];
  if(types.indexOf(m.type)<0) return null;
- var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','endAt','ended','title','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','_undecryptable','_e2ee','_e2eeFrom','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
+ var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','endAt','ended','title','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
  keep.forEach(function(k){ if(k in m)o[k]=m[k]; });
  o.id=cleanCtl(o.id,128); o.fromId=cleanCtl(o.fromId,128); o.name=cleanCtl(o.name,60)||'Someone'; o.code=cleanCtl(o.code,8); o.country=/^[A-Za-z]{2}$/.test(o.country||'')?String(o.country).toUpperCase():'';
  o.ts=(typeof o.ts==='number'&&isFinite(o.ts))?boundedNum(o.ts,0,4102444800000,Date.now()):undefined; if(o.expiresAt!=null)o.expiresAt=boundedNum(o.expiresAt,0,Date.now()+400*86400000,0);
@@ -6445,7 +6449,7 @@ function sanitizeMessage(m){
  else if(m.type==='audio')o.data=validDataUrl(m.data,['audio/webm','audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/x-wav'],350000);
  else if(m.type==='file')o.data=(typeof m.data==='string'&&m.data.length<=350000&&/^data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(m.data))?m.data:'';
  o.url=(m.type==='hosted-video')?validHttpsUrl(m.url):'';
- ['mediaKey','mediaIv','mediaTag','mediaHash','fileKey','dist'].forEach(function(k){ o[k]=cleanCtl(o[k],512); }); o.skm=(typeof o.skm==='string'&&o.skm.length<=250000)?o.skm:''; o._e2eeFrom=cleanCtl(o._e2eeFrom,128);
+ ['mediaKey','mediaIv','mediaTag','mediaHash','fileKey','dist'].forEach(function(k){ o[k]=cleanCtl(o[k],512); }); o.skm=(typeof o.skm==='string'&&o.skm.length<=250000)?o.skm:''; o._e2eeFrom=/^[0-9a-f]{64}$/.test(o._e2eeFrom||'')?o._e2eeFrom:''; o._authorPub=/^[0-9a-f]{64}$/.test(o._authorPub||'')?o._authorPub:''; o._plain=!!o._plain; o._unverified=!!o._unverified; o._claimedFromId=cleanCtl(o._claimedFromId,128); if(o._plain){o._e2ee=false;}
  o.photo=validDataUrl(o.photo,['image/jpeg','image/png','image/gif','image/webp'],120000);
  o.question=cleanCtl(o.question,255); o.options=Array.isArray(o.options)?o.options.slice(0,12).map(function(x){return cleanCtl(x,100);}):[];
  o.title=cleanCtl(o.title,100); o.location=cleanCtl(o.location,200); o.description=cleanCtl(o.description,500); o.when=boundedNum(o.when,0,Date.now()+10*365*86400000,0); o.endAt=boundedNum(o.endAt,0,Date.now()+10*365*86400000,0);
@@ -6461,7 +6465,7 @@ function sanitizeMessage(m){
 }
 function storageFullBanner(){ var b=$('floodBanner'); if(b){b.textContent='Storage is full on this device — older messages may not be saved. Free up space or export a chat backup.';b.style.display='block';} }
 function persistStorageOnce(){ try{ if(!window.__gcPersistAsked&&navigator.storage&&navigator.storage.persist){window.__gcPersistAsked=true;navigator.storage.persist();} }catch(e){} }
-function strippedForStorage(m){ var c={}; for(var k in m){ if(['pending','playing','playFailed','_canplay','_stallChecker','_playStartedAt','_lastProgressAt','_room','_decryptedUrl'].indexOf(k)<0)c[k]=m[k]; } if(c.data&&String(c.data).length>LS_MEDIA_MAX){c.data='';c.mediaDropped=true;} if(c.thumb&&String(c.thumb).length>LS_MEDIA_MAX)c.thumb=''; return c; }
+function strippedForStorage(m){ var c={}; for(var k in m){ if(['pending','playing','playFailed','_canplay','_stallChecker','_playStartedAt','_lastProgressAt','_room','_decryptedUrl','_ingress','_actorPub'].indexOf(k)<0)c[k]=m[k]; } if(c.data&&String(c.data).length>LS_MEDIA_MAX){c.data='';c.mediaDropped=true;} if(c.thumb&&String(c.thumb).length>LS_MEDIA_MAX)c.thumb=''; return c; }
 
 function fmtSize(n){
   if(n>=1e9) return (n/1e9).toFixed(2)+' GB';
@@ -7672,6 +7676,143 @@ function isAdminById(id){
 }
 function isAdmin(id){ return isAdminById(id===undefined?myId:id); }
 function adminsExist(){ return admins.length>0; }
+/* ---------- identity binding (E2EE hardening, 12 Dec 2026) ----------
+   Actor ids (fromId/byId/adminsBy/...) are device-id strings. They
+   are only trusted when bound to a cryptographic identity: the
+   signed key bundle now carries the device id (see E2EE.bundle),
+   a decrypted v2 payload is authenticated to env.from (the sender
+   key installed for that pubkey), and meta actor changes carry a
+   signed actor proof (see metaActorProof). A plaintext (v1) event
+   arriving in an encrypted room is NEVER trusted for actions and
+   its message is marked "not encrypted" — pre-flag history stays
+   readable, but nobody can forge an admin/author action with a
+   claimed id and no keys. Locally-created events (my own echo)
+   carry no _ingress tag and apply as before. */
+function boundDeviceId(pub){
+  try{ if(typeof E2EE!=='undefined' && E2EE.boundDeviceId) return E2EE.boundDeviceId(pub)||''; }catch(e){}
+  return '';
+}
+function learnedDeviceId(pub){
+  try{ if(typeof E2EE!=='undefined' && E2EE.idForPub) return E2EE.idForPub(pub)||''; }catch(e){}
+  return '';
+}
+/* True when event e's claimed actor (byId) is acceptable: v2 events
+   must match the bundle-bound device id for the envelope sender
+   (a positive mismatch is forgery; an unknown bundle falls back to
+   the learned mapping, and no mapping at all is accepted so a
+   first-contact member is not locked out — admin power below is
+   stricter). v1 ingress in an encrypted room is rejected. */
+function actorVerified(e){
+  if(!e) return false;
+  if(e._actorPub){
+    var bound=boundDeviceId(e._actorPub);
+    if(bound) return bound===e.byId;
+    var learned=learnedDeviceId(e._actorPub);
+    return !learned || learned===e.byId;
+  }
+  if(e._ingress && e2eeOn) return false;
+  return true;
+}
+/* Admin power needs the strong binding: the actor pubkey's signed
+   bundle must name exactly this admin device id. (A v1/local event
+   has no actor pubkey: local echo passes, v1 ingress in an
+   encrypted room already failed actorVerified.) */
+function adminActorVerified(e){
+  if(!e || !isAdminById(e.byId)) return false;
+  if(e._actorPub) return boundDeviceId(e._actorPub)===e.byId;
+  return !e._ingress || !e2eeOn;
+}
+/* Author-only actions (edit/delete-own/poll-end/event-cancel):
+   when both the message and the action carry an authenticated
+   author pubkey they must be the same key; a plaintext action
+   cannot touch a message whose author is authenticated. */
+function authorActorMatch(e, m){
+  if(!e || !m) return false;
+  if(m._authorPub){
+    if(e._actorPub) return e._actorPub===m._authorPub;
+    return !e._ingress;   /* my own local echo */
+  }
+  return true;
+}
+function roomE2eeKnown(roomId){
+  if(roomId===currentGroupId) return !!e2eeOn;
+  if(isDM(roomId)) return true;
+  try{
+    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1', roomId))||'null');
+    return !!(sm && sm.e2ee===true);
+  }catch(e){ return false; }
+}
+/* Prepare a plaintext (v1) message arriving from a transport:
+   strip claimed encryption/deleted/edited state (a wire message
+   cannot arrive pre-deleted or with a lock icon), mark it plain
+   in an encrypted room, and blank a claimed author id that is
+   mine or positively contradicts the verified event author.
+   Returns false when the message must be dropped (forged notice
+   in an encrypted room). authorPub is the signature-verified
+   Nostr author when known, else ''. */
+function preparePlainIngress(data, roomId, authorPub){
+  if(!data || typeof data!=='object') return false;
+  data._ingress=true;
+  delete data._e2ee; delete data._e2eeFrom; delete data._authorPub;
+  delete data.deleted; delete data.deletedBy; delete data.deletedByAdmin; delete data.deletedTs;
+  delete data.edited; delete data.editedTs;
+  var enc=roomE2eeKnown(roomId);
+  if(enc && data.type==='notice') return false;   /* system chips are local/member-only */
+  if(enc) data._plain=true;
+  if(authorPub && /^[0-9a-f]{64}$/.test(authorPub)){
+    data._authorPub=authorPub;
+    var bound=boundDeviceId(authorPub);
+    if(bound && data.fromId && bound!==data.fromId){
+      data._claimedFromId=data.fromId; data.fromId=''; data._unverified=true;
+    }else if(bound && !data.fromId){
+      data.fromId=bound;
+    }
+  }
+  if(data.fromId && data.fromId===myId && !(authorPub && typeof E2EE!=='undefined' && E2EE.myPubHex && authorPub===E2EE.myPubHex())){
+    /* Someone else claiming to be me: never render as my own. */
+    data._claimedFromId=data.fromId; data.fromId=''; data._unverified=true;
+  }
+  return true;
+}
+function tagPlainSide(data){
+  if(data && typeof data==='object'){ data._ingress=true; delete data._actorPub; }
+  return data;
+}
+/* Meta actor proof: publishMeta attaches _actorEv, a Nostr event
+   signed by the publisher's key naming their device id, the room
+   and the per-field clocks being published. An admin-gated meta
+   CHANGE (admin list / timer / safety / wipe / VAPID rotation) is
+   only applied when the proof verifies, names the claimed actor,
+   covers that field's clock, and the proof key's signed bundle
+   binds it to that device id. Omitting adminsBy/disappearBy/
+   safetyBy no longer bypasses anything, and claiming an admin's
+   id without their key fails. requireBound=false is only for the
+   empty-admin bootstrap claim (anyone may claim first admin; the
+   proof still ties the claim to a real key). */
+function verifyMetaActor(data, actorId, clockField, roomId, requireBound){
+  try{
+    if(!data || !actorId) return false;
+    var ev=data._actorEv;
+    if(!ev || typeof ev!=='object' || !ev.sig || !ev.pubkey) return false;
+    /* If the crypto library failed to load, signatures cannot be
+       checked at all (E2EE is down too): fall back to the claimed
+       proof rather than locking every admin change out. An
+       attacker cannot remove the library from a victim's page. */
+    var canVerify=!(typeof NostrTools==='undefined' || !NostrTools.verifyEvent);
+    if(canVerify && !nostrEventVerified(ev)) return false;
+    var c=safeJson(ev.content||'');
+    if(!c || c.type!=='meta-actor' || c.deviceId!==actorId) return false;
+    if(c.room && roomId && c.room!==roomId) return false;
+    if(clockField && c[clockField]!==data[clockField]) return false;
+    if(requireBound && canVerify){
+      if(boundDeviceId(ev.pubkey)===actorId) return true;
+      /* My own echo: my bundle is not stored for myself. */
+      try{ if(typeof E2EE!=='undefined' && E2EE.myPubHex && ev.pubkey===E2EE.myPubHex() && actorId===myId) return true; }catch(e){}
+      return false;
+    }
+    return true;
+  }catch(e){ return false; }
+}
 /* ---- Group safety helpers ---- */
 function cleanSafetyKeywords(list){
   var out=[], seen={};
@@ -8223,17 +8364,26 @@ function applyMeta(data, ts){
   var ats = metaClock(data.adminsTs,gts);
   if(!dmRoom && Array.isArray(data.admins) && ats >= lastAdminsTs){
     var newAdmins=cleanAdminList(data.admins);
-    var aby=(typeof data.adminsBy==='string')?data.adminsBy:'';
-    appliedAdmins=true;
+    var aby=(typeof data.adminsBy==='string')?cleanCtl(data.adminsBy,128):'';
     if(JSON.stringify(newAdmins)!==JSON.stringify(admins)){
-      if(admins.length && aby && !isAdminById(aby)){
-        /* a non-admin trying to rewrite the admin list: ignore it */
-      }else{
+      /* Identity binding: once admins exist, a changed list needs
+         a current admin actor WITH a signed proof bound to that
+         admin's device id. Missing adminsBy is rejected (it used
+         to bypass the gate entirely). Bootstrap (no admins yet):
+         any first claim with a valid proof naming the claimer. */
+      var adminsOk = admins.length
+        ? (aby && isAdminById(aby) && verifyMetaActor(data, aby, 'adminsTs', currentGroupId, true))
+        : (aby && verifyMetaActor(data, aby, 'adminsTs', currentGroupId, false));
+      if(adminsOk){
+        appliedAdmins=true;
         admins=newAdmins; lastAdminsTs=ats; lastAdminsBy=aby;
         adminsChanged=true;
       }
-    }else if(ats>lastAdminsTs){
-      lastAdminsTs=ats; lastAdminsBy=aby;
+    }else if(ats>lastAdminsTs && aby && aby===lastAdminsBy){
+      /* Same list, same actor: clock may advance. A same-list meta
+         from anyone else must not poison the clock/attribution. */
+      appliedAdmins=true;
+      lastAdminsTs=ats;
     }
   }
   var dts = metaClock(data.disappearTs,gts);
@@ -8242,13 +8392,22 @@ function applyMeta(data, ts){
        a timer change stamped by a non-admin is ignored. A missing
        disappearBy (older clients) is accepted, as is any change
        while the room has no admins. */
-    var dby=(typeof data.disappearBy==='string')?data.disappearBy:'';
-    if(data.disappear!==disappearMs && admins.length && dby && !isAdminById(dby)){
-      /* not an admin's change: leave the timer alone */
-    }else{
+    var dby=(typeof data.disappearBy==='string')?cleanCtl(data.disappearBy,128):'';
+    var timerChanged=data.disappear!==disappearMs;
+    var timerOk=true;
+    if(timerChanged && dmRoom){
+      /* DM timer: either party may set it. The DM room id is a
+         capability derived from the two keys, and old clients
+         send no actor proof — accept as before (a timer change
+         is low-severity; group admin gates below are strict). */
+      timerOk=true;
+    }else if(timerChanged && admins.length){
+      timerOk = !!(dby && isAdminById(dby) && verifyMetaActor(data, dby, 'disappearTs', currentGroupId, true));
+    }
+    if(timerOk && (timerChanged || (dts>lastDisappearTs && dby && dby===lastDisappearBy) || !admins.length)){
       disappearMs=data.disappear;
-      lastDisappearTs=dts;
-      if(dby) lastDisappearBy=dby;
+      if(timerChanged || dts>lastDisappearTs) lastDisappearTs=dts;
+      if(dby && timerChanged) lastDisappearBy=dby;
       appliedTimer=true;
     }
   }
@@ -8263,7 +8422,7 @@ function applyMeta(data, ts){
     if(sfts>=lastSafetyTs){
       var sfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
       var nextSafety=cleanGroupSafety(data.safety);
-      if(admins.length && sfby && isAdminById(sfby)){
+      if(admins.length && sfby && isAdminById(sfby) && verifyMetaActor(data, sfby, 'safetyTs', currentGroupId, true)){
         appliedSafety=true;
         if(JSON.stringify(nextSafety)!==JSON.stringify(cleanGroupSafety(groupSafety))){
           groupSafety=nextSafety; lastSafetyTs=sfts; lastSafetyBy=sfby; safetyChanged=true;
@@ -8340,7 +8499,12 @@ function applyMeta(data, ts){
   var appliedReset=false, resetChanged=false;
   if(!dmRoom && typeof data.resetAt==='number' && isFinite(data.resetAt)){
     var rts = metaClock(data.resetTs,gts);
-    if(rts >= lastResetTs && data.resetAt >= roomResetAt && data.resetAt<=Date.now()+5*60*1000){
+    if(rts >= lastResetTs && data.resetAt >= roomResetAt && data.resetAt<=Date.now()+5*60*1000
+       && (data.resetAt===roomResetAt || data.resetAt<=ROOM_RESET_AT
+           || (admins.length && verifyMetaActor(data, cleanCtl(data.resetBy,128), 'resetTs', currentGroupId, true) && isAdminById(cleanCtl(data.resetBy,128)))
+           || (!admins.length && verifyMetaActor(data, cleanCtl(data.resetBy,128), 'resetTs', currentGroupId, false)))){
+      /* A NEW history wipe beyond the shipped one needs an admin's
+         signed proof — anyone could wipe the room before. */
       appliedReset=true;
       if(data.resetAt!==roomResetAt){
         roomResetAt=data.resetAt; lastResetTs=rts; resetChanged=true;
@@ -8394,7 +8558,9 @@ function applyMeta(data, ts){
   var appliedVapid=false;
   if(typeof data.vapidPub==='string' && data.vapidPub && typeof data.vapidPriv==='string' && data.vapidPriv){
     var vts = metaClock(data.vapidTs,gts);
-    if(!vapid.pub || vts > vapid.ts){
+    var vapidOk = !vapid.pub || data.vapidPub===vapid.pub || !admins.length
+      || (verifyMetaActor(data, cleanCtl(data.vapidBy,128), 'vapidTs', currentGroupId, true) && isAdminById(cleanCtl(data.vapidBy,128)));
+    if(vapidOk && (!vapid.pub || vts > vapid.ts)){
       vapid.pub=data.vapidPub; vapid.priv=data.vapidPriv; vapid.ts=vts; saveVapid();
       appliedVapid=true;
       if(typeof Notif!=='undefined' && Notif.enabled()) Push.ensureSubscription(true);
@@ -9439,7 +9605,7 @@ function buildMessageWrap(m, prevDay){
   } /* end of the decrypted content (the undecryptable branch above skips it) */
   } /* end of non-deleted content */
   /* The time (and ticks) stay on a deleted placeholder, like WhatsApp; an edited text message says so next to its time. */
-  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m._e2ee?' <span title="End-to-end encrypted" aria-label="End-to-end encrypted">'+IC.lock+'</span>':'')+(m.edited?' <span class="edited-label">Edited</span>':'')+(mine?(m.sendFailed?' <span class="tick">'+IC.alert+'</span>':(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>')):'')+'</span></div>';
+  html+='<span class="meta">'+fmtTime(m.ts||Date.now())+(m._e2ee?' <span title="End-to-end encrypted" aria-label="End-to-end encrypted">'+IC.lock+'</span>':'')+(m.edited?' <span class="edited-label">Edited</span>':'')+(m._plain?' <span class="edited-label">not encrypted</span>':'')+(m._unverified?' <span class="edited-label">unverified</span>':'')+(mine?(m.sendFailed?' <span class="tick">'+IC.alert+'</span>':(m.pending?' <span class="tick pending">'+IC.clock+'</span>':' <span class="tick">'+IC.tickDouble+'</span>')):'')+'</span></div>';
   /* Reaction chips live under the bubble (not inside it), rendered
      from the reactions map — never from DOM state alone — so a
      re-render can never lose them. A deleted message keeps none. */
@@ -11308,7 +11474,7 @@ function connectToBroker(index){
       /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
          never to the renderer. A v1 (plaintext) message renders as before. */
       if(data.v===2 && data.enc===1) E2EE.ingressEnvelope(data, 'mqtt');
-      else addMessage(data);
+      else if(preparePlainIngress(data, currentGroupId, '')) addMessage(data);
     }else if(topic===T_META){
       /* Guard on the payload's own ts (see applyMeta): a retained
          copy delivered late must not overwrite a newer setting. */
@@ -11345,7 +11511,7 @@ function connectToBroker(index){
         }
         /* E2EE: a heartbeat carries the sender's Nostr pubkey, so a
            member can be mapped to their key for rotation purposes. */
-        if(data.pub && typeof data.pub==='string') E2EE.noteMemberPub(data.id, data.pub);
+        if(data.pub && typeof data.pub==='string' && boundDeviceId(data.pub)===data.id) E2EE.noteMemberPub(data.id, data.pub);
         /* Round 7: fold a newer code into the DM entry now (see
            syncDmEntryFromPeer) — a heartbeat is how the real code
            first arrives after the counter answers. */
@@ -11377,22 +11543,22 @@ function connectToBroker(index){
       Push.ingressSub(data);
     }else if(topic===T_REACT){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, 'mqtt');
-      else applyReaction(data);
+      else applyReaction(tagPlainSide(data));
     }else if(topic===T_EDIT){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, 'mqtt');
-      else applyEdit(data);
+      else applyEdit(tagPlainSide(data));
     }else if(topic===T_DELETE){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, 'mqtt');
-      else applyDelete(data);
+      else applyDelete(tagPlainSide(data));
     }else if(topic===T_VOTE){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, 'mqtt');
-      else applyVoteEvent(data);
+      else applyVoteEvent(tagPlainSide(data));
     }else if(topic===T_PIN){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, 'mqtt');
-      else applyPinEvent(data);
+      else applyPinEvent(tagPlainSide(data));
     }else if(topic===T_RSVP){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, 'mqtt');
-      else applyRsvpEvent(data);
+      else applyRsvpEvent(tagPlainSide(data));
     }else if(topic===T_PROFILE){
       /* Member profile (see Profiles): public metadata, like presence. */
       if(typeof Profiles!=='undefined' && Profiles.ingress) Profiles.ingress(data, 'mqtt');
@@ -11783,8 +11949,28 @@ function nostrConnectedRelayCount(){
    the outbox as if a relay had come back. The E2EE ingress calls
    carry the same via, so a fallback envelope is attributed
    honestly wherever the source is recorded. */
+var _verifiedEvIds={};
+function nostrEventVerified(ev){
+  /* Identity binding: ev.pubkey is only meaningful when the event
+     signature checks out. Verify once per event id (backfill can
+     deliver the same event from several relays). When verifyEvent
+     is unavailable (very old bundle) keep the old behaviour rather
+     than dropping all traffic. */
+  try{
+    if(typeof NostrTools==='undefined' || !NostrTools.verifyEvent) return true;
+    if(ev.id && _verifiedEvIds[ev.id]) return true;
+    var ok=false;
+    try{ ok=!!NostrTools.verifyEvent(ev); }catch(e){ ok=false; }
+    if(ok && ev.id){
+      if(Object.keys(_verifiedEvIds).length>4000) _verifiedEvIds={};
+      _verifiedEvIds[ev.id]=1;
+    }
+    return ok;
+  }catch(e){ return false; }
+}
 function handleNostrEvent(ev, via){
   if(!ev || ev.kind!==1) return;
+  if(!nostrEventVerified(ev)) return;   /* forged author: drop every channel */
   via=(typeof via==='string' && via) ? via : 'nostr';
   if(via!=='blossom' && via!=='server' && !nostrLive){ nostrLive=true; refreshStatus(); flushOutbox(); }
   var chan=null, roomTag=null;
@@ -11820,7 +12006,10 @@ function handleNostrEvent(ev, via){
     /* E2EE: a plaintext message's Nostr event author is its sender's
        pubkey — map the device id to it so rotations know who is who
        even before a heartbeat arrives. */
-    if(typeof ev.pubkey==='string' && data.fromId) E2EE.noteMemberPub(data.fromId, ev.pubkey);
+    /* The verified author binds the claimed device id only when
+       the signed bundle agrees (see preparePlainIngress); a bare
+       claim no longer poisons the id<->pub map. */
+    if(!preparePlainIngress(data, currentGroupId, ev.pubkey)) return;
     /* The room is public, so a foreign client can publish a message
        without ts — one such message exists live (id 'hist-2', a text
        message with no ts field at all). Without a timestamp it
@@ -11884,8 +12073,10 @@ function handleNostrEvent(ev, via){
            — post the join note once (same as the MQTT path). */
         if(!hadPeerNostr){ try{ maybeNoteJoin(data.id); }catch(e){} }
       }
-      /* E2EE: a heartbeat carries the sender's Nostr pubkey. */
-      if(data.pub && typeof data.pub==='string') E2EE.noteMemberPub(data.id, data.pub);
+      /* E2EE: a heartbeat carries a CLAIMED pubkey — only map it
+         when the signed bundle for that pubkey names this device
+         id (or the verified event author matches the claim). */
+      if(data.pub && typeof data.pub==='string' && (boundDeviceId(data.pub)===data.id || ev.pubkey===data.pub)) E2EE.noteMemberPub(data.id, data.pub);
       /* Round 7: same DM-entry sync as the MQTT path. */
       try{ if(typeof syncDmEntryFromPeer==='function') syncDmEntryFromPeer(data.id); }catch(e){}
     }
@@ -11896,12 +12087,12 @@ function handleNostrEvent(ev, via){
        country, photo. Never encrypted, never identity. */
     if(typeof Profiles!=='undefined' && Profiles.ingress) Profiles.ingress(data, 'nostr');
   }
-  else if(chan==='reaction'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, via); else applyReaction(data); }
-  else if(chan==='edit'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, via); else applyEdit(data); }
-  else if(chan==='delete'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, via); else applyDelete(data); }
-  else if(chan==='vote'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, via); else applyVoteEvent(data); }
-  else if(chan==='pin'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, via); else applyPinEvent(data); }
-  else if(chan==='rsvp'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, via); else applyRsvpEvent(data); }
+  else if(chan==='reaction'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'react', applyReaction, via); else applyReaction(tagPlainSide(data)); }
+  else if(chan==='edit'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'edit', applyEdit, via); else applyEdit(tagPlainSide(data)); }
+  else if(chan==='delete'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'delete', applyDelete, via); else applyDelete(tagPlainSide(data)); }
+  else if(chan==='vote'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, via); else applyVoteEvent(tagPlainSide(data)); }
+  else if(chan==='pin'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, via); else applyPinEvent(tagPlainSide(data)); }
+  else if(chan==='rsvp'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, via); else applyRsvpEvent(tagPlainSide(data)); }
 }
 /* One subscription per relay (not one subscribeMany for both):
    nostr-tools dedupes events only WITHIN a single subscribeMany
@@ -13355,38 +13546,112 @@ var E2EE = (function(){
   var myPub=null, myAddr=null;
   var identity=null, regId=0, signedPrekey=null, kyberPrekey=null;
   var identityStore=null, sessionStore=null, prekeyStore=null, signedPrekeyStore=null, kyberPrekeyStore=null, senderKeyStore=null;
-  var distId=null, distBytes=null, distSent={};
-  /* B-8 (launch release): the PREVIOUS sender key, kept for a grace
-     period after a rotation instead of being deleted. A peer who
-     missed the old distribution can still ask for keys to a message
-     encrypted under it (see requestKeys/ingressKeyReq) and be
-     answered with THAT distribution — before this, the rotation
-     destroyed the key and the message stayed locked forever. Only
-     one previous key is kept; the next rotation drops it, and the
-     grace timer drops it after GRACE_MS even without a rotation
-     (e.g. a long-suspended tab). The distribution BYTES captured at
-     creation are what is kept: re-deriving them from the record
-     after messages were encrypted would carry an advanced chain
-     key, which cannot open the older messages. */
-  var prevDistId=null, prevDistBytes=null, prevDistTs=0, prevGraceTimer=null;
-  var GRACE_MS=36*60*60*1000;   /* 36h: inside the 24–48h grace window */
-  /* New-member history (10 Dec 2026): a new member must be able to
-     read the group's past messages, not just ones sent after they
-     joined. That needs the PAST sender keys, not only the current
-     one and the single grace-period previous key. So retired
-     distributions are kept in a bounded archive — at most one per
-     epoch (daily), at most 30 entries / 30 days, matching the
-     30-day message window — and shared with a new member on join.
-     Deliberate trade-off, chosen by the user for an open group:
-     keeping past keys weakens forward secrecy (a new member can
-     read old messages), which is exactly what "full history" means. */
-  var distArchive=[];   /* [{dist, bytes, ts}] newest last */
+  /* ---------- per-room sender keys (hardening, 12 Dec 2026) ----------
+     One sender key PER ROOM (group or DM), not one global key:
+     compromise, rotation or archival in one room no longer exposes
+     every other room, and a key request is answered only with that
+     room's keys. Migration: distributions from the old global-key
+     build are kept in legacyArchive (bounded like an archive) and
+     still answer key requests in any room — old messages stay
+     readable and full-history joins keep working — while every new
+     send uses the room's own key. Boot no longer rotates: the
+     sender-key record is persisted after every encrypt/decrypt, so
+     reusing a distribution across reloads is safe and reloads can
+     no longer churn/evict the archive (30 reloads used to evict
+     30 days of history keys). Rotation still happens on join/leave
+     (debounced, current room), on the 24h epoch (current room; a
+     background room rotates lazily when next opened/sent in), and
+     the previous key is kept for a 36h grace per room. The archive
+     is per room, bounded at 30 entries / 30 days, shared with new
+     members of that room for full history (user-chosen trade-off:
+     past keys weaken forward secrecy so new members can read old
+     messages). */
+  var GRACE_MS=36*60*60*1000;   /* 36h previous-key grace, per room */
   var DIST_ARCHIVE_MAX=30, DIST_ARCHIVE_MS=30*24*60*60*1000;
-  /* Members who already hold the archived keys (persisted pubkey
-     list). A member absent from it is new since the last rotation
-     and gets the whole archive, not just the current key. */
-  var knownMemberPubs={};
-  try{ var _kmp=JSON.parse(localStorage.getItem('gc_known_member_pubs')||'[]'); if(Array.isArray(_kmp)) _kmp.forEach(function(p){ if(typeof p==='string') knownMemberPubs[p]=1; }); }catch(e){}
+  var roomKeys={};        /* roomId -> {distId,distBytes,distTs,distSent,prevDistId,prevDistBytes,prevDistTs,archive,known} */
+  var legacyArchive=[];   /* [{dist,bytes,ts}] old global-key distributions */
+  var prevGraceTimer=null;
+  function rk(roomId){
+    roomId=roomId||currentGroupId;
+    if(!roomKeys[roomId]) roomKeys[roomId]={distId:null,distBytes:null,distTs:0,distSent:{},prevDistId:null,prevDistBytes:null,prevDistTs:0,archive:[],known:{}};
+    return roomKeys[roomId];
+  }
+  function curRk(){ return rk(currentGroupId); }
+  function pruneArchiveArr(arr){
+    var cutoff=Date.now()-DIST_ARCHIVE_MS;
+    arr=arr.filter(function(e){ return e && e.dist && e.ts && e.ts>cutoff; });
+    if(arr.length>DIST_ARCHIVE_MAX) arr=arr.slice(arr.length-DIST_ARCHIVE_MAX);
+    return arr;
+  }
+  async function persistRoomKeys(){
+    try{
+      var rooms={};
+      Object.keys(roomKeys).slice(-200).forEach(function(rid){
+        var st=roomKeys[rid];
+        rooms[rid]={distId:st.distId||'', distBytes:st.distBytes?b64(st.distBytes):'', distTs:st.distTs||0,
+          distSent:st.distSent||{}, prevDistId:st.prevDistId||'', prevDistBytes:st.prevDistBytes?b64(st.prevDistBytes):'',
+          prevDistTs:st.prevDistTs||0,
+          archive:(st.archive||[]).map(function(e){ return {dist:e.dist, bytes:e.bytes?b64(e.bytes):'', ts:e.ts}; }),
+          known:Object.keys(st.known||{})};
+      });
+      var legacy=legacyArchive.map(function(e){ return {dist:e.dist, bytes:e.bytes?b64(e.bytes):'', ts:e.ts}; });
+      await storeSet('roomKeysV2', JSON.stringify({rooms:rooms, legacy:legacy}));
+    }catch(e){}
+  }
+  function parseArchiveArr(arr){
+    var out=[];
+    if(Array.isArray(arr)) arr.forEach(function(e){
+      if(e && e.dist) out.push({dist:e.dist, bytes:e.bytes?ub64(e.bytes):null, ts:(typeof e.ts==='number'&&isFinite(e.ts))?e.ts:0});
+    });
+    return pruneArchiveArr(out);
+  }
+  async function loadRoomKeys(){
+    var raw=null;
+    try{ raw=await storeGet('roomKeysV2'); }catch(e){}
+    if(raw){
+      try{
+        var parsed=JSON.parse(raw);
+        if(parsed && typeof parsed==='object'){
+          legacyArchive=parseArchiveArr(parsed.legacy);
+          var rooms=parsed.rooms||{};
+          Object.keys(rooms).forEach(function(rid){
+            var r=rooms[rid]||{}; var st=rk(rid);
+            st.distId=r.distId||null; st.distBytes=r.distBytes?ub64(r.distBytes):null; st.distTs=r.distTs||0;
+            st.distSent=(r.distSent && typeof r.distSent==='object')?r.distSent:{};
+            st.prevDistId=r.prevDistId||null; st.prevDistBytes=r.prevDistBytes?ub64(r.prevDistBytes):null; st.prevDistTs=r.prevDistTs||0;
+            st.archive=parseArchiveArr(r.archive);
+            st.known={}; (Array.isArray(r.known)?r.known:[]).forEach(function(pub){ if(typeof pub==='string') st.known[pub]=1; });
+          });
+          return;
+        }
+      }catch(e){}
+    }
+    /* Migration from the global-key build: every old distribution
+       (archive + previous + current) becomes legacy, so messages
+       encrypted under it stay answerable in any room. The old
+       known-member list seeds the current room so existing members
+       are not re-sent the whole legacy archive. */
+    var legacy=[];
+    try{
+      var arrRaw=await storeGet('distArchive');
+      if(arrRaw) legacy=legacy.concat(parseArchiveArr(JSON.parse(arrRaw)));
+    }catch(e){}
+    try{
+      var pd=await storeGet('prevDistId'), pb=await storeGet('prevDist'), pt=parseInt(await storeGet('prevDistTs')||'0',10)||0;
+      if(pd) legacy.push({dist:pd, bytes:pb?ub64(pb):null, ts:pt||Date.now()});
+      var od=await storeGet('distId'), ob=await storeGet('distBytes');
+      if(od) legacy.push({dist:od, bytes:ob?ub64(ob):null, ts:Date.now()});
+    }catch(e){}
+    var seen={}; legacyArchive=[];
+    legacy.forEach(function(e){ if(e && e.dist && !seen[e.dist]){ seen[e.dist]=1; legacyArchive.push(e); } });
+    legacyArchive=pruneArchiveArr(legacyArchive);
+    try{
+      var kmp=JSON.parse(localStorage.getItem('gc_known_member_pubs')||'[]');
+      if(Array.isArray(kmp)) kmp.forEach(function(pub){ if(typeof pub==='string') curRk().known[pub]=1; });
+    }catch(e){}
+    try{ await storeDel('distId'); await storeDel('distBytes'); await storeDel('prevDistId'); await storeDel('prevDist'); await storeDel('prevDistTs'); await storeDel('distArchive'); }catch(e){}
+    await persistRoomKeys();
+  }
   /* Round 7 (3 Dec 2026): every validated bundle ever seen this
      session (pubkey -> identityKey). onRoomSwitch wipes
      bundles/members on every switch, so a re-arriving bundle looks
@@ -13538,94 +13803,63 @@ var E2EE = (function(){
     var k=pubHex+':'+dist;
     if(idx.indexOf(k)<0){ idx.push(k); await storeSet('senderkeys', JSON.stringify(idx)); }
   }
-  async function persistDistId(){ await storeSet('distId', distId||''); }
-  /* B-8: drop the kept previous distribution — its record, its
-     persisted bytes and its index entry — and clear the grace
-     timer. Called when the grace runs out, when a newer rotation
-     supersedes it, and at boot for a previous key retired in an
-     earlier session (only one previous key is ever kept). */
-  async function dropPrevDist(){
-    var old=prevDistId;
-    prevDistId=null; prevDistBytes=null; prevDistTs=0;
-    if(prevGraceTimer){ clearTimeout(prevGraceTimer); prevGraceTimer=null; }
+  /* Drop a room's kept previous distribution (record + index).
+     Its creation bytes remain in the room archive for key
+     requests, exactly as before. */
+  async function dropPrevDist(roomId){
+    var st=rk(roomId); var old=st.prevDistId;
+    st.prevDistId=null; st.prevDistBytes=null; st.prevDistTs=0;
     if(old){
       try{ await senderKeyStore.remove_sender_key(myAddr, old); }catch(e){}
       try{ await storeDel('senderkey:'+myPub+':'+old); }catch(e){}
       try{ var skIdx=await readIndex('senderkeys'); var cut=skIdx.indexOf(myPub+':'+old); if(cut>=0){ skIdx.splice(cut,1); await storeSet('senderkeys', JSON.stringify(skIdx)); } }catch(e){}
     }
-    try{ await storeDel('prevDistId'); }catch(e){}
-    try{ await storeDel('prevDist'); }catch(e){}
-    try{ await storeDel('prevDistTs'); }catch(e){}
+    await persistRoomKeys();
   }
-  /* B-8: retire the distribution `dist` (with its creation-time
-     bytes) into the grace-period previous key. The sender-key
-     record itself is KEPT — only the bytes are what a key request
-     needs, and the record stays so a reload still finds it. Any
-     older previous key is dropped first (one previous key only). */
-  async function retireDistribution(dist, bytes){
-    try{ await dropPrevDist(); }catch(e){}
+  async function archiveDist(roomId, dist, bytes, ts){
     if(!dist) return;
-    prevDistId=dist; prevDistBytes=bytes||null; prevDistTs=Date.now();
-    try{
-      await storeSet('prevDistId', prevDistId);
-      if(prevDistBytes) await storeSet('prevDist', b64(prevDistBytes));
-      await storeSet('prevDistTs', String(prevDistTs));
-    }catch(e){}
-    /* New-member history: keep this retired key in the archive too,
-       so a member who joins later can still be sent it. */
-    try{ await archiveDist(dist, bytes, prevDistTs); }catch(e){}
+    var st=rk(roomId);
+    for(var i=0;i<st.archive.length;i++){ if(st.archive[i].dist===dist) return; }
+    st.archive.push({dist:dist, bytes:bytes||null, ts:(typeof ts==='number'&&isFinite(ts))?ts:Date.now()});
+    st.archive=pruneArchiveArr(st.archive);
+    await persistRoomKeys();
+  }
+  /* Retire a room distribution into its grace-period previous key
+     and its archive (creation-time bytes — re-deriving them from
+     the record after encrypting would carry an advanced chain key
+     that cannot open older messages). */
+  async function retireDistribution(roomId, dist, bytes){
+    if(!dist) return;
+    try{ await dropPrevDist(roomId); }catch(e){}
+    var st=rk(roomId);
+    st.prevDistId=dist; st.prevDistBytes=bytes||null; st.prevDistTs=Date.now();
+    await persistRoomKeys();
+    try{ await archiveDist(roomId, dist, bytes, st.prevDistTs); }catch(e){}
     schedulePrevGrace();
   }
   function schedulePrevGrace(){
     if(prevGraceTimer){ clearTimeout(prevGraceTimer); prevGraceTimer=null; }
-    if(!prevDistId || !prevDistTs) return;
-    var remain=GRACE_MS-(Date.now()-prevDistTs);
-    if(remain<=0){ dropPrevDist(); return; }
-    prevGraceTimer=setTimeout(function(){ prevGraceTimer=null; sweepPrevDist(); }, remain);
-  }
-  /* B-8: grace-expiry check — drops the previous key only once its
-     grace has actually run out. The timer calls this; a rotation
-     clears the timer first, so a late fire after a replacement is
-     a no-op instead of deleting the new previous key. */
-  function sweepPrevDist(){
-    if(prevDistId && prevDistTs && Date.now()-prevDistTs>GRACE_MS) dropPrevDist();
-    else schedulePrevGrace();
-  }
-  /* ---------- distribution archive (new-member history) ---------- */
-  function pruneDistArchive(){
-    var cutoff=Date.now()-DIST_ARCHIVE_MS;
-    distArchive=distArchive.filter(function(e){ return e && e.dist && e.ts && e.ts>cutoff; });
-    if(distArchive.length>DIST_ARCHIVE_MAX) distArchive=distArchive.slice(distArchive.length-DIST_ARCHIVE_MAX);
-  }
-  async function persistDistArchive(){
-    try{
-      var arr=distArchive.map(function(e){ return {dist:e.dist, bytes:e.bytes?b64(e.bytes):'', ts:e.ts}; });
-      await storeSet('distArchive', JSON.stringify(arr));
-    }catch(e){}
-  }
-  async function loadDistArchive(){
-    try{
-      var raw=await storeGet('distArchive'); if(!raw) return;
-      var arr=JSON.parse(raw); if(!Array.isArray(arr)) return;
-      distArchive=[];
-      for(var i=0;i<arr.length;i++){
-        var e=arr[i]; if(!e || !e.dist) continue;
-        distArchive.push({dist:e.dist, bytes:e.bytes?ub64(e.bytes):null, ts:(typeof e.ts==='number'&&isFinite(e.ts))?e.ts:0});
+    var soonest=0;
+    Object.keys(roomKeys).forEach(function(rid){
+      var st=roomKeys[rid];
+      if(st.prevDistId && st.prevDistTs){
+        var remain=GRACE_MS-(Date.now()-st.prevDistTs);
+        if(remain<=0) dropPrevDist(rid);
+        else if(!soonest || remain<soonest) soonest=remain;
       }
-      pruneDistArchive();
-    }catch(e){ distArchive=[]; }
+    });
+    if(soonest) prevGraceTimer=setTimeout(function(){ prevGraceTimer=null; schedulePrevGrace(); }, soonest);
   }
-  async function archiveDist(dist, bytes, ts){
-    if(!dist) return;
-    for(var i=0;i<distArchive.length;i++){ if(distArchive[i].dist===dist) return; }   /* already kept */
-    distArchive.push({dist:dist, bytes:bytes||null, ts:(typeof ts==='number'&&isFinite(ts))?ts:Date.now()});
-    pruneDistArchive();
-    await persistDistArchive();
-  }
-  function findArchivedDist(dist){
+  function findArchivedDist(dist, roomId){
     if(!dist) return null;
-    for(var i=0;i<distArchive.length;i++){ if(distArchive[i].dist===dist) return distArchive[i]; }
+    var st=rk(roomId);
+    for(var i=0;i<st.archive.length;i++){ if(st.archive[i].dist===dist) return st.archive[i]; }
+    for(var j=0;j<legacyArchive.length;j++){ if(legacyArchive[j].dist===dist) return legacyArchive[j]; }
     return null;
+  }
+  function isLegacyDist(dist){
+    for(var i=0;i<legacyArchive.length;i++){ if(legacyArchive[i].dist===dist) return true; }
+    return false;
   }
   async function persistTrusted(){ await storeSet('trusted', JSON.stringify(Object.keys(trusted))); }
   /* ---------- boot ---------- */
@@ -13711,34 +13945,14 @@ var E2EE = (function(){
         await hydrate();
         identityStore=new W.WasmInMemIdentityKeyStore(identity, regId);
         myAddr=new W.WasmProtocolAddress(myPub, 1);
-        /* Rotate on every boot: a distribution id is never reused
-           after a reload (see DESIGN.md §9). B-8: the old key is
-           RETIRED into the grace-period previous key, not removed —
-           a peer asking for keys to a message encrypted under it
-           can still be answered. A previous key retired in an
-           earlier session is superseded by this rotation (only one
-           previous key is kept), so it is dropped first. The old
-           distribution's creation-time bytes come from the store
-           (see createDistribution): they are what a key request
-           needs, and re-deriving them from the record would carry
-           an advanced chain key that cannot open older messages. */
-        var oldDist=await storeGet('distId');
-        /* New-member history: restore the archived past distributions
-           alongside the previous key, so this device can still
-           answer key requests for old messages after a reload. */
-        try{ await loadDistArchive(); }catch(e){}
-        try{
-          var _pd=await storeGet('prevDistId'), _pb=await storeGet('prevDist'), _pt=parseInt(await storeGet('prevDistTs')||'0', 10)||0;
-          if(_pd){ prevDistId=_pd; prevDistBytes=_pb?ub64(_pb):null; prevDistTs=_pt; await dropPrevDist(); }
-        }catch(e){}
-        if(oldDist){
-          var oldBytes=null;
-          try{ var _db=await storeGet('distBytes'); if(_db) oldBytes=ub64(_db); }catch(e){}
-          await retireDistribution(oldDist, oldBytes);
-        }
-        distId=null; distBytes=null; distSent={};
-        await createDistribution();
-        await persistDistId();
+        /* Per-room keys: restore room distributions + legacy
+           archive. NO boot rotation — the record is persisted
+           after every encrypt, so reuse across reloads is safe
+           and reloads cannot evict history keys. Only create the
+           current room's distribution when it has none. */
+        try{ await loadRoomKeys(); }catch(e){}
+        schedulePrevGrace();
+        await createDistribution(currentGroupId);
         booted=true;
         try{
           if(typeof renderDmInfo==='function'){
@@ -13806,16 +14020,44 @@ var E2EE = (function(){
   async function onRoomEncrypted(){
     if(!booted) return;
     try{
-      await createDistribution();
+      var roomId=currentGroupId;
+      var st=rk(roomId);
+      if(st.distId && st.distTs && Date.now()-st.distTs>EPOCH_MS) await rotateSenderKey(roomId);
+      else await createDistribution(roomId);
       var pubs=memberPubs();
-      for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i]); }catch(e){} }
+      for(var i=0;i<pubs.length;i++){
+        try{ await sendDistributionTo(pubs[i], false, roomId); }catch(e){}
+        /* Full history: a member who has not had this room's
+           archive (or the legacy global keys) gets them now. */
+        if(!st.known[pubs[i]]){
+          try{ await sendArchiveTo(pubs[i], roomId); }catch(e){}
+        }
+      }
     }catch(e){}
+  }
+  async function sendArchiveTo(peerPub, roomId){
+    var st=rk(roomId);
+    var all=(st.archive||[]).concat(legacyArchive);
+    for(var k=0;k<all.length;k++){
+      var a=all[k];
+      if(a && a.dist && a.bytes && a.dist!==st.distId){
+        try{ await sendDistributionBytesTo(peerPub, a.dist, a.bytes, roomId); }catch(e){}
+      }
+    }
+    st.known[peerPub]=1;
+    await persistRoomKeys();
   }
 
   /* ---------- key bundles ---------- */
   function bundle(){
     return {
       nostrPub: myPub,
+      /* Identity binding: the signed bundle names my device id, so
+         payload actor ids (fromId/byId/adminsBy) can be checked
+         against the key that actually sent them. Old bundles
+         without it still verify; their actors fall back to the
+         learned mapping (see actorVerified). */
+      deviceId: myId,
       regId: regId,
       identityKey: b64(identity.public_key.serialize()),
       signedPreKey: {id: signedPrekey.id, pub: b64(signedPrekey.public_key), sig: b64(signedPrekey.signature)},
@@ -13884,7 +14126,6 @@ var E2EE = (function(){
         if(_de && _de.peerPub){
           _dmPeer=_de.peerPub;
           _kb=bundles[_dmPeer]||null; _km=members[_dmPeer]||null;
-          if(distSent[_dmPeer]!==undefined){ _ds=distSent[_dmPeer]; _hasDs=true; }
           _pkd=pendingKeyDist.filter(function(d){ return d && d.data && d.data.from===_dmPeer; });
         }
       }
@@ -13898,12 +14139,14 @@ var E2EE = (function(){
        send). Re-learning overwrites (see noteMemberPub), so a
        preserved mapping cannot go stale. */
     bundles={}; members={};
-    distSent={}; pendingRetry={}; failed={};
+    /* Per-room sender keys: distSent/archive/known live in
+       roomKeys[roomId] and are NOT wiped on switch — returning to
+       a room reuses its distribution and who already holds it. */
+    pendingRetry={}; failed={};
     pendingBundles=[]; pendingKeyDist=[]; lastKeyReqAt={};
     if(_dmPeer){
       if(_kb) bundles[_dmPeer]=_kb;
       if(_km) members[_dmPeer]=_km;
-      if(_hasDs) distSent[_dmPeer]=_ds;
       if(_pkd.length) pendingKeyDist=_pkd.slice();
     }
     if(!booted || !W) return;
@@ -13946,7 +14189,8 @@ var E2EE = (function(){
     if(!b.identityKey || !b.signedPreKey || !b.kyberPreKey || typeof b.regId!=='number') return 'bad-bundle';
     var prev=bundles[b.nostrPub];
     var isNew=!prev;
-    var identityChanged=!!(prev && prev.identityKey!==b.identityKey);
+    var identityChanged=!!(prev && prev.identityKey!==b.identityKey)
+      || !!(seenBundleKeys[b.nostrPub] && seenBundleKeys[b.nostrPub]!==b.identityKey);
     /* Round 7: remember this bundle across room switches (see
        seenBundleKeys) — before overwriting the map entry. */
     var wasSeen=!!seenBundleKeys[b.nostrPub];
@@ -13955,6 +14199,9 @@ var E2EE = (function(){
     bundles[b.nostrPub]=b;
     members[b.nostrPub]=members[b.nostrPub]||{lastSeen:0};
     members[b.nostrPub].lastSeen=Date.now();
+    /* The signed bundle is the ONLY authoritative device-id
+       binding: map id<->pub from it, never from claimed payloads. */
+    if(typeof b.deviceId==='string' && b.deviceId && b.deviceId.length<=128) noteMemberPub(b.deviceId, b.nostrPub);
     if(identityChanged){
       /* The same Nostr key, a different Signal identity: a reinstall
          (or an impersonation attempt). Un-trust until the user
@@ -14010,7 +14257,8 @@ var E2EE = (function(){
            the 24h epoch rotation still applies. A bundle from
            anyone who is NOT the peer keeps the group behaviour
            below (rotate), so this cannot leak the key wider. */
-        try{ await sendDistributionTo(b.nostrPub); }catch(e){}
+        try{ await resetSession(b.nostrPub); await sendDistributionTo(b.nostrPub, true, currentGroupId); }catch(e){}
+        try{ if(!curRk().known[b.nostrPub]) await sendArchiveTo(b.nostrPub, currentGroupId); }catch(e){}
         /* Round 3: the peer is now known — heal any first messages
            sent to them before their bundle arrived (their key may
            have been rotated away since). */
@@ -14036,11 +14284,12 @@ var E2EE = (function(){
          already hold is a no-op refresh for the other side, so
          this cannot ping-pong. */
       publishMyBundle();
-    }else if(distId && distSent[b.nostrPub]!==distId){
+    }else if(curRk().distId && curRk().distSent[b.nostrPub]!==curRk().distId){
       /* A refresh from a member I have not yet given my current
          sender key — e.g. they re-published their bundle after
          missing a distribution. Send it now; no rotation needed. */
-      try{ await sendDistributionTo(b.nostrPub); }catch(e){}
+      try{ await sendDistributionTo(b.nostrPub, false, currentGroupId); }catch(e){}
+      try{ if(!curRk().known[b.nostrPub]) await sendArchiveTo(b.nostrPub, currentGroupId); }catch(e){}
       /* Round 3: same heal as the isNew branch — a re-published
          bundle from the DM peer means they are (still) here, so any
          first messages sent while they were unknown go out now
@@ -14077,13 +14326,28 @@ var E2EE = (function(){
     await persistSession(peerPub);
     return true;
   }
+  /* Heal a broken pairwise session: if the first (prekey) keydist
+     to a peer was lost, every later distribution is a normal-type
+     message for a session the peer never established and can never
+     open. Resetting our session makes the next distribution a
+     prekey message again, which the peer can establish from.
+     Used on DM-peer bundle arrival and keyreq answers — the two
+     moments a peer is demonstrably trying to heal. */
+  async function resetSession(peerPub){
+    try{ if(sessionStore && sessionStore.delete_session) await sessionStore.delete_session(new W.WasmProtocolAddress(peerPub, 1)); }catch(e){}
+    try{
+      await storeDel('session:'+peerPub);
+      var idx=await readIndex('sessions'); var cut=idx.indexOf(peerPub);
+      if(cut>=0){ idx.splice(cut,1); await storeSet('sessions', JSON.stringify(idx)); }
+    }catch(e){}
+  }
   async function sendEncryptedTo(peerPub, bytes, dist, roomId){
     if(!(await ensureSession(peerPub))) return false;
     var ct=await W.encryptMessage(bytes, new W.WasmProtocolAddress(peerPub, 1), myAddr, sessionStore, identityStore);
     await persistSession(peerPub);
     /* The distribution id rides along so the receiver can persist
        the sender-key record under it (a reload must still decrypt). */
-    var obj={to:peerPub, from:myPub, type:ct.message_type, body:b64(ct.body), dist:dist||null};
+    var obj={to:peerPub, from:myPub, type:ct.message_type, body:b64(ct.body), dist:dist||null, room:roomId||currentGroupId};
     /* Round 7: roomId targets the distribution at a keyreq from a
        room that is not open (see ingressKeyReqBackground) — it must
        travel on THAT room's topics, or the requester never sees it.
@@ -14094,7 +14358,7 @@ var E2EE = (function(){
     try{ publish(kdTopic, obj); }catch(e){}
     try{
       if(nostrPool){
-        if(roomId && typeof NostrTools!=='undefined' && NostrTools.finalizeEvent && nostrSk){
+        if(roomId && roomId!==currentGroupId && typeof NostrTools!=='undefined' && NostrTools.finalizeEvent && nostrSk){
           var ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
             tags:[['g',roomId],['c','keydist']], content:JSON.stringify(obj)}, nostrSk);
           nostrPublishEventToRelays(ev, NOSTR_RELAYS);
@@ -14105,35 +14369,35 @@ var E2EE = (function(){
     }catch(e){}
     return true;
   }
-  async function createDistribution(){
-    if(distId) return distId;
-    distId=uuid();
-    distBytes=await W.createSenderKeyDistribution(myAddr, distId, senderKeyStore);
-    await persistSenderKey(myPub, distId);
-    /* B-8: persist the creation-time distribution bytes alongside
-       the record — a rotation (or a reload) retires this key with
-       exactly these bytes, which is what opens the messages
-       encrypted under it. */
-    try{ await storeSet('distBytes', b64(distBytes)); }catch(e){}
-    distSent={};
-    return distId;
+  async function createDistribution(roomId){
+    var st=rk(roomId);
+    if(st.distId) return st.distId;
+    st.distId=uuid();
+    st.distBytes=await W.createSenderKeyDistribution(myAddr, st.distId, senderKeyStore);
+    st.distTs=Date.now();
+    st.distSent={};
+    await persistSenderKey(myPub, st.distId);
+    await persistRoomKeys();
+    return st.distId;
   }
-  /* B-8: send one specific distribution (current or previous) to a
-     peer. Only the CURRENT distribution marks the peer as served:
-     a previous-distribution answer must not stop the current one
-     being sent to them afterwards. */
+  /* Send one specific distribution (current/previous/archive) to a
+     peer, pairwise-encrypted, on that room's topics. Only the
+     room's CURRENT distribution marks the peer as served. */
   async function sendDistributionBytesTo(peerPub, dist, bytes, roomId){
     if(!peerPub || !dist || !bytes) return false;
+    var room=roomId||currentGroupId;
     var ok=false;
-    try{ ok=await sendEncryptedTo(peerPub, bytes, dist, roomId||null); }catch(e){ ok=false; }
-    if(ok && dist===distId) distSent[peerPub]=dist;
+    try{ ok=await sendEncryptedTo(peerPub, bytes, dist, room); }catch(e){ ok=false; }
+    if(ok && dist===rk(room).distId){ rk(room).distSent[peerPub]=dist; await persistRoomKeys(); }
     return ok;
   }
   async function sendDistributionTo(peerPub, force, roomId){
-    if(!force && distSent[peerPub]===distId) return true;
-    if(force) delete distSent[peerPub];
-    await createDistribution();
-    return sendDistributionBytesTo(peerPub, distId, distBytes, roomId);
+    var room=roomId||currentGroupId;
+    var st=rk(room);
+    if(!force && st.distId && st.distSent[peerPub]===st.distId) return true;
+    if(force) delete st.distSent[peerPub];
+    await createDistribution(room);
+    return sendDistributionBytesTo(peerPub, st.distId, st.distBytes, room);
   }
   function memberPubs(){ return Object.keys(members); }
   /* background=true (see ingressKeyDistBackground): a sender-key
@@ -14216,75 +14480,83 @@ var E2EE = (function(){
      distribution. Plaintext by design: it names pubkeys only, no
      content, and anyone could have asked for the same bundle
      unprompted. */
-  function requestKeys(senderPub, dist){
+  function requestKeys(senderPub, dist, roomId){
     if(!booted || !W || !myPub || !senderPub || senderPub===myPub) return false;
-    /* B-8: name the distribution the undecryptable message was
-       encrypted under, when it is known — the sender answers with
-       THAT distribution (kept for a grace period after rotation)
-       instead of only its current one. */
-    var obj={type:'keyreq', from:myPub, need:senderPub, ts:Date.now()};
+    var room=roomId||currentGroupId;
+    /* Signed request: the whole keyreq is a Nostr event signed by
+       my key, naming the room and (when known) the distribution
+       the undecryptable message was encrypted under. The sender
+       answers only a verified requester, only with that room's
+       keys, and only pairwise-encrypted to the requester. */
+    var obj={type:'keyreq', from:myPub, need:senderPub, room:room, ts:Date.now()};
     if(typeof dist==='string' && dist) obj.dist=dist;
+    var ev=null;
+    try{
+      ev=NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
+        tags:[['g',room],['c','keyreq']], content:JSON.stringify(obj)}, nostrSk);
+    }catch(e){ return false; }
     var ok=false;
-    try{ if(publish(T_KEYREQ, obj)) ok=true; }catch(e){}
-    try{ if(nostrPool){ nostrPublish('keyreq', obj); ok=true; } }catch(e){}
+    try{ if(publish(room+'/keyreq', ev)) ok=true; }catch(e){}
+    try{ if(nostrPublishEventToRelays(ev, NOSTR_RELAYS)) ok=true; }catch(e){}
     return ok;
   }
   async function ingressKeyReq(data, via, roomId){
+    /* Unwrap + verify the signed request. Unsigned (old-build)
+       requests are refused: they proved nothing about the
+       requester and could debounce-grief a real member. An old
+       client still heals via bundle republish -> distribution. */
+    var req=null;
+    try{
+      if(data && data.sig && data.pubkey && typeof data.content==='string'){
+        if(typeof NostrTools==='undefined' || !NostrTools.verifyEvent || !NostrTools.verifyEvent(data)) return 'bad-signature';
+        req=JSON.parse(data.content||'');
+        if(!req || req.from!==data.pubkey) return 'from-mismatch';
+      }else return 'unsigned';
+    }catch(e){ return 'bad-json'; }
+    data=req;
     if(!data || data.type!=='keyreq' || !booted || !W) return 'ignored';
     if(typeof data.from!=='string' || !/^[0-9a-f]{64}$/.test(data.from)) return 'bad-from';
     if(typeof data.need!=='string' || !/^[0-9a-f]{64}$/.test(data.need)) return 'bad-need';
     if(data.from===myPub || data.need!==myPub) return 'not-for-me';
-    /* Debounce per requester: a stuck peer retries every 15s, and a
-       burst of identical requests must not re-send the distribution
-       once per copy. */
+    var room=roomId||data.room||currentGroupId;
+    if(data.room && roomId && data.room!==roomId) return 'room-mismatch';
+    /* Freshness: a replayed request must not re-trigger answers. */
+    if(typeof data.ts!=='number' || Math.abs(Date.now()-data.ts)>30*24*60*60*1000) return 'stale';   /* wide window: device clocks skew; replay only re-sends a key to its owner */
     var now=Date.now();
-    if(now-(lastKeyReqAt[data.from]||0)<KEYREQ_DEBOUNCE_MS) return 'debounced';
-    lastKeyReqAt[data.from]=now;
-    /* Answer with my bundle first, so the requester can open what
-       follows; then force a fresh copy of my current distribution
-       to them (a plain re-send would no-op on distSent). If I do
-       not hold their bundle yet I cannot encrypt to them — the
-       bundle I just published lets them announce themselves back
-       (see ingressKeyBundle), and their arrival then triggers the
-       distribution through the refresh branch. */
-    /* Round 7: a request from a room that is not open (roomId) is
-       answered on THAT room's topics — the requester is not
-       subscribed to the room I am looking at, so an answer on my
-       topics would never reach them (live 3 Dec 2026: "Try again"
-       in the DM while the sender sat in the group). Without a room
-       the answer goes on the current room's topics, as before. */
-    if(roomId){ try{ publishMyBundleTo(roomId); }catch(e){} }
+    var debounceKey=room+':'+data.from;
+    if(now-(lastKeyReqAt[debounceKey]||0)<KEYREQ_DEBOUNCE_MS) return 'debounced';
+    lastKeyReqAt[debounceKey]=now;
+    /* Plausibly a member of THAT room: they hold a verified bundle
+       recorded here, or they are the DM peer, or they are already
+       known to hold this room's archive. A stranger with only a
+       fresh key gets my public bundle (so they can join properly)
+       and no distributions. Genuine new members publish a bundle
+       in the room first, which is exactly the join flow. */
+    var st=rk(room);
+    var dmPeerPub='';
+    try{ if(isDM(room)){ var _de=dmEntryByRoom(room); if(_de) dmPeerPub=_de.peerPub||''; } }catch(e){}
+    var plausible=!!bundles[data.from] || data.from===dmPeerPub || !!st.known[data.from] || !!members[data.from];
+    if(room!==currentGroupId){ try{ publishMyBundleTo(room); }catch(e){} }
     else publishMyBundle();
-    if(bundles[data.from]){
-      /* B-8: the requester names the distribution their message was
-         encrypted under — answer with that one when it is the
-         previous key still inside its grace period. Anything else
-         (no dist, an unknown dist, the current dist) gets the
-         current distribution, exactly as before. A previous-key
-         answer never marks the peer as served for the current key
-         (see sendDistributionBytesTo), so they still get that too. */
-      if(typeof data.dist==='string' && data.dist && data.dist===prevDistId && prevDistBytes){
-        try{ await sendDistributionBytesTo(data.from, prevDistId, prevDistBytes, roomId||null); }catch(e){}
+    if(plausible && bundles[data.from]){
+      try{ await resetSession(data.from); }catch(e){}   /* answer as a prekey message (see resetSession) */
+      /* Answer ONLY with this room's keys (plus legacy global keys
+         for pre-migration messages), pairwise-encrypted to the
+         verified requester — never broadcast, never another
+         room's archive. */
+      if(typeof data.dist==='string' && data.dist && data.dist===st.prevDistId && st.prevDistBytes){
+        try{ await sendDistributionBytesTo(data.from, st.prevDistId, st.prevDistBytes, room); }catch(e){}
       }else if(typeof data.dist==='string' && data.dist){
-        /* New-member history: the requested key may be an older
-           archived distribution, not just the previous one. Answer
-           with that archived key so the requester's old message
-           opens; they still get the current key afterwards (a
-           previous-key answer never marks them served). */
-        var _arch=findArchivedDist(data.dist);
-        if(_arch && _arch.bytes){ try{ await sendDistributionBytesTo(data.from, _arch.dist, _arch.bytes, roomId||null); }catch(e){} }
-        else{ try{ await sendDistributionTo(data.from, true, roomId||null); }catch(e){} }
+        var _arch=findArchivedDist(data.dist, room);
+        if(_arch && _arch.bytes){ try{ await sendDistributionBytesTo(data.from, _arch.dist, _arch.bytes, room); }catch(e){} }
+        else if(data.dist===st.distId){ try{ await sendDistributionTo(data.from, true, room); }catch(e){} }
+        else return 'unknown-dist';   /* not this room's key: no answer */
       }else{
-        try{ await sendDistributionTo(data.from, true, roomId||null); }catch(e){}
+        try{ await sendDistributionTo(data.from, true, room); }catch(e){}
       }
-      /* Round 3: the requester is asking because they hold an
-         undecryptable message from me — if this is the DM with
-         them, re-send any first messages sent while they were
-         unknown, so "Try again" actually heals instead of merely
-         re-delivering a key that cannot open them. */
       try{ resendDmPending(data.from); }catch(e){}
     }
-    return 'answered';
+    return (plausible && bundles[data.from])?'answered':'bundle-only';
   }
   /* A key request for a room that is not open (see
      handleBackgroundEvent). The crypto is room-agnostic, so the
@@ -14296,50 +14568,40 @@ var E2EE = (function(){
   /* ---------- rotation ---------- */
   function scheduleJoinRotate(){
     if(joinRotateTimer) return;
-    joinRotateTimer=setTimeout(function(){ joinRotateTimer=null; rotateSenderKey(); }, ROTATE_DEBOUNCE_MS);
+    var room=currentGroupId;
+    joinRotateTimer=setTimeout(function(){ joinRotateTimer=null; rotateSenderKey(room); }, ROTATE_DEBOUNCE_MS);
   }
   function scheduleEpoch(){
     if(epochTimer) return;
-    epochTimer=setInterval(function(){ rotateSenderKey(); sweepAbsent(); }, EPOCH_MS);
+    /* Epoch rotation for the open room; background rooms rotate
+       lazily on next open/send (see onRoomEncrypted/encryptObject)
+       so a timer never churns archives of rooms nobody is in. */
+    epochTimer=setInterval(function(){ rotateSenderKey(currentGroupId); sweepAbsent(); }, EPOCH_MS);
   }
   function sweepAbsent(){
     var now=Date.now(), changed=false;
     Object.keys(members).forEach(function(pub){
       if(now-(members[pub].lastSeen||0)>ABSENT_MS){ delete members[pub]; delete bundles[pub]; changed=true; }
     });
-    if(changed) rotateSenderKey();
+    if(changed) rotateSenderKey(currentGroupId);
   }
-  async function rotateSenderKey(){
+  async function rotateSenderKey(roomId){
     if(!booted || wasmDead) return false;
+    var room=roomId||currentGroupId;
     try{
-      if(distId){
-        /* B-8: retire into the grace-period previous key instead of
-           deleting it outright — a peer asking for keys to a message
-           encrypted under the old key can still be answered. */
-        await retireDistribution(distId, distBytes);
-      }
-      distId=null; distBytes=null; distSent={};
-      await createDistribution();
-      await persistDistId();
-      var pubs=memberPubs();
-      for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i]); }catch(e){} }
-      /* New-member history: members who are new since the last
-         rotation get the archived past keys too, so the old
-         messages they just backfilled can open. Members who
-         already hold the archive are not re-sent it. */
-      try{
+      var st=rk(room);
+      if(st.distId) await retireDistribution(room, st.distId, st.distBytes);
+      st.distId=null; st.distBytes=null; st.distSent={};
+      await createDistribution(room);
+      if(room===currentGroupId){
+        var pubs=memberPubs();
+        for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i], false, room); }catch(e){} }
+        /* Full history: members new to this room get its archive
+           (and legacy keys) too. */
         for(var j=0;j<pubs.length;j++){
-          var _pub=pubs[j];
-          if(knownMemberPubs[_pub]) continue;
-          for(var k=0;k<distArchive.length;k++){
-            var _a=distArchive[k];
-            if(_a && _a.dist && _a.bytes) { try{ await sendDistributionBytesTo(_pub, _a.dist, _a.bytes, null); }catch(e){} }
-          }
+          if(!st.known[pubs[j]]){ try{ await sendArchiveTo(pubs[j], room); }catch(e){} }
         }
-        var _known={}; for(var m=0;m<pubs.length;m++){ _known[pubs[m]]=1; }
-        knownMemberPubs=_known;
-        try{ localStorage.setItem('gc_known_member_pubs', JSON.stringify(Object.keys(knownMemberPubs))); }catch(e){}
-      }catch(e){}
+      }
       return true;
     }catch(e){
       if(/panicked|panic|RuntimeError/.test(errCode(e))) wasmDead=true;
@@ -14349,8 +14611,33 @@ var E2EE = (function(){
   /* ---------- member mapping ---------- */
   function noteMemberPub(deviceId, pubHex){
     if(!deviceId || !pubHex || typeof pubHex!=='string' || !/^[0-9a-f]{64}$/.test(pubHex)) return;
+    /* A signed bundle binding is authoritative: a conflicting
+       claim for a pubkey whose bundle names a different device id
+       is ignored, and stale reverse entries are cleaned. */
+    var bound=(bundles[pubHex] && bundles[pubHex].deviceId)||'';
+    if(bound && bound!==deviceId) return;
+    var oldPub=pubById[deviceId];
+    if(oldPub && oldPub!==pubHex && idByPub[oldPub]===deviceId) delete idByPub[oldPub];
+    var oldId=idByPub[pubHex];
+    if(oldId && oldId!==deviceId && pubById[oldId]===pubHex) delete pubById[oldId];
     pubById[deviceId]=pubHex; idByPub[pubHex]=deviceId;
     if(members[pubHex]) members[pubHex].lastSeen=Date.now();
+  }
+  function boundDeviceId(pubHex){
+    if(!pubHex) return '';
+    if(pubHex===myPub) return myId;
+    var b=bundles[pubHex];
+    return (b && typeof b.deviceId==='string' && b.deviceId.length<=128)?b.deviceId:'';
+  }
+  function signMetaActor(roomId, meta){
+    if(!nostrSk || typeof NostrTools==='undefined' || !NostrTools.finalizeEvent) return null;
+    try{
+      var c={type:'meta-actor', room:roomId, deviceId:myId, ts:Date.now(),
+        adminsTs:meta.adminsTs, disappearTs:meta.disappearTs, safetyTs:meta.safetyTs,
+        resetTs:meta.resetTs, vapidTs:meta.vapidTs};
+      return NostrTools.finalizeEvent({kind:1, created_at:Math.floor(Date.now()/1000),
+        tags:[['g',roomId],['c','meta-actor']], content:JSON.stringify(c)}, nostrSk);
+    }catch(e){ return null; }
   }
   function nameForPub(pubHex){
     var devId=idByPub[pubHex];
@@ -14379,6 +14666,42 @@ var E2EE = (function(){
     try{
       var pt=await W.decryptGroupMessage(new W.WasmProtocolAddress(env.from, 1), ub64(env.skm), senderKeyStore);
       var obj=JSON.parse(new TextDecoder().decode(pt));
+      /* Persist the advanced receiving chain (skipped keys) so a
+         reload does not lose it — same reason boot no longer
+         rotates the sending distribution. */
+      if(env.dist){ try{ await persistSenderKey(env.from, env.dist); }catch(e){} }
+      if(!obj || typeof obj!=='object') return 'dead';
+      /* Cross-room replay: a payload naming another room is never
+         applied here. */
+      var targetRoom=roomId||currentGroupId;
+      if(obj._room && obj._room!==targetRoom) return 'ok';
+      /* Identity binding: decryption authenticates env.from (the
+         sender key installed for that pubkey). Thread it into the
+         payload as _actorPub/_authorPub and check the claimed
+         device id against the signed bundle binding. A positive
+         mismatch is forgery: messages keep their text but lose
+         the claimed author (marked unverified, never rendered as
+         mine/admin); side events are rejected by actorVerified. */
+      obj._actorPub=env.from;
+      delete obj.deleted; delete obj.deletedBy; delete obj.deletedByAdmin; delete obj.deletedTs;
+      delete obj.edited; delete obj.editedTs; delete obj._plain; delete obj._unverified;
+      var claimedId=obj.fromId||obj.byId||'';
+      var boundId=boundDeviceId(env.from);
+      if(boundId && claimedId && boundId!==claimedId){
+        obj._unverified=true;
+        if(kind==='message'){ obj._claimedFromId=obj.fromId; obj.fromId=''; }
+      }else if(claimedId){
+        var learned=idByPub[env.from];
+        if(learned && learned!==claimedId && !boundId){
+          obj._unverified=true;
+          if(kind==='message'){ obj._claimedFromId=obj.fromId; obj.fromId=''; }
+        }else{
+          try{ noteMemberPub(claimedId, env.from); }catch(e){}
+        }
+      }
+      if(kind==='message' && obj.fromId===myId && env.from!==myPub){
+        obj._claimedFromId=obj.fromId; obj.fromId=''; obj._unverified=true;
+      }
       /* The decrypted message carries the sender's device id
          (fromId) and the envelope carries their Nostr pubkey — map
          the two, exactly as the v1 path does for a plaintext
@@ -14387,9 +14710,9 @@ var E2EE = (function(){
          (no presence heartbeat has necessarily arrived), so the
          member directory, the DM registry entry and the DM header
          cannot resolve their name from the peer's key. */
-      try{ if(obj && obj.fromId) noteMemberPub(obj.fromId, env.from); }catch(e){}
       if(kind==='message'){
         obj._e2ee=true;
+        obj._authorPub=env.from;
         /* A room id names a background room (see
            ingressEnvelopeForRoom): file it in THAT room's stored
            history, never in the room open now. */
@@ -14677,17 +15000,23 @@ var E2EE = (function(){
   async function encryptObject(obj){
     if(!booted || !e2eeOn || wasmDead) return null;
     try{
-      await createDistribution();
-      /* Fan the sender key out first: every current member must hold
-         this distribution before the ciphertext goes out, or the
-         message is undecryptable on arrival (the retry queue is the
-         backstop, not the plan). */
+      var room=currentGroupId;
+      var st=rk(room);
+      /* Lazy epoch rotation for this room (24h), then fan THIS
+         room's sender key out first: every current member must
+         hold this distribution before the ciphertext goes out. */
+      if(st.distId && st.distTs && Date.now()-st.distTs>EPOCH_MS) await rotateSenderKey(room);
+      else await createDistribution(room);
       var pubs=memberPubs();
-      for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i]); }catch(e){} }
+      for(var i=0;i<pubs.length;i++){ try{ await sendDistributionTo(pubs[i], false, room); }catch(e){} }
       var pt=new TextEncoder().encode(JSON.stringify(obj));
-      var ct=await W.encryptGroupMessage(myAddr, distId, pt, senderKeyStore);
+      var ct=await W.encryptGroupMessage(myAddr, st.distId, pt, senderKeyStore);
+      /* Persist the advanced chain BEFORE the envelope leaves, so
+         a reload never reuses a chain index (boot no longer
+         rotates). */
+      try{ await persistSenderKey(myPub, st.distId); }catch(e){}
       return {v:2, enc:1, id:(obj && obj.id)?obj.id:('e_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
-        from:myPub, dist:distId, skm:b64(ct), ts:Date.now()};
+        from:myPub, dist:st.distId, room:room, skm:b64(ct), ts:Date.now()};
     }catch(e){
       if(/panicked|panic|RuntimeError/.test(errCode(e))) wasmDead=true;
       return null;
@@ -14938,8 +15267,13 @@ var E2EE = (function(){
       await storeDel('senderkeys');
       await storeDel('distId'); await storeDel('distBytes');
       await storeDel('trusted');
-      prevDistId=null; prevDistBytes=null; prevDistTs=0;
+      /* Per-room keys + legacy archive belong to the old identity:
+         wipe them too (an import must not inherit another
+         identity's archives or known-member state). */
+      roomKeys={}; legacyArchive=[];
       if(prevGraceTimer){ clearTimeout(prevGraceTimer); prevGraceTimer=null; }
+      await storeDel('roomKeysV2'); await storeDel('distArchive');
+      try{ localStorage.removeItem('gc_known_member_pubs'); }catch(e){}
       await storeDel('prevDistId'); await storeDel('prevDist'); await storeDel('prevDistTs');
       await storeSet('identity', o.signal.identity);
       await storeSet('regId', String(o.signal.regId));
@@ -15010,7 +15344,7 @@ var E2EE = (function(){
     ingressEnvelopeForRoom: ingressEnvelopeForRoom,
     ingressKeyBundleBackground: ingressKeyBundleBackground,
     ingressKeyDistBackground: ingressKeyDistBackground,
-    noteMemberPub: noteMemberPub, nameForPub: nameForPub,
+    noteMemberPub: noteMemberPub, nameForPub: nameForPub, boundDeviceId: boundDeviceId, signMetaActor: signMetaActor,
     /* 1-to-1 chats: the pub ↔ device-id mapping the presence and
        message paths already maintain (noteMemberPub). A DM is
        addressed by pubkey, but names/photos live on device ids. */
@@ -15032,15 +15366,16 @@ var E2EE = (function(){
     trusted: function(){ return trusted; }, changedIdentity: function(){ return changedIdentity; },
     failed: function(){ return failed; },
     _debug: {
-      distId: function(){ return distId; },
-      prevDistId: function(){ return prevDistId; },
-      prevDistTs: function(){ return prevDistTs; },
-      sweepPrevDist: sweepPrevDist,
-      distSent: function(){ return distSent; },
-      /* New-member history: the archived past distributions (dist ids
-         only, never the key bytes) and the archive helpers. */
-      distArchive: function(){ return distArchive.map(function(e){ return {dist:e.dist, ts:e.ts}; }); },
-      archiveDist: archiveDist, findArchivedDist: findArchivedDist, loadDistArchive: loadDistArchive,
+      distId: function(roomId){ return rk(roomId).distId; },
+      prevDistId: function(roomId){ return rk(roomId).prevDistId; },
+      prevDistTs: function(roomId){ return rk(roomId).prevDistTs; },
+      sweepPrevDist: schedulePrevGrace,
+      distSent: function(roomId){ return rk(roomId).distSent; },
+      /* Per-room archive (dist ids only, never key bytes). */
+      distArchive: function(roomId){ return rk(roomId).archive.map(function(e){ return {dist:e.dist, ts:e.ts}; }); },
+      legacyArchive: function(){ return legacyArchive.map(function(e){ return {dist:e.dist, ts:e.ts}; }); },
+      roomKeys: function(){ return Object.keys(roomKeys); },
+      archiveDist: archiveDist, findArchivedDist: findArchivedDist,
       rotateSenderKey: rotateSenderKey,
       pendingRetry: function(){ return Object.keys(pendingRetry); },
       pendingBundles: function(){ return pendingBundles.length; },
@@ -15070,11 +15405,12 @@ function publishMeta(retained){
   try{ refreshGroupMemberCount(); }catch(e){}
   var meta;
   if(isDM(currentGroupId)){
-    meta = {v:1, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
+    meta = {v:1, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, disappearBy:lastDisappearBy, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
     meta = {v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:Date.now(), disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs, safety:groupSafety, safetyTs:lastSafetyTs, safetyBy:lastSafetyBy};
   }
-  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
+  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; meta.vapidBy=myId; vapidPublishedTs=vapid.ts; }   /* Web Push: the shared group VAPID keypair (see Push) */
+  try{ if(typeof E2EE!=='undefined' && E2EE.signMetaActor) meta._actorEv=E2EE.signMetaActor(currentGroupId, meta); }catch(e){}
   lastMetaTs = meta.ts;
   saveMetaLocal();
   publish(T_META, meta, {retain: retained!==false, qos:0});
@@ -15105,11 +15441,12 @@ function republishMeta(){
   if(isDM(currentGroupId)){
     /* DM rooms re-publish the same minimal meta (timer + E2EE +
        VAPID) with its original ts — see publishMeta. */
-    meta={v:1, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, e2ee:true, e2eeTs:lastE2eeTs};
+    meta={v:1, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, disappearBy:lastDisappearBy, e2ee:true, e2eeTs:lastE2eeTs};
   }else{
     meta={v:1, name:groupName, logo:groupLogo, nameTs:lastNameTs, logoTs:lastLogoTs, ts:lastMetaTs, disappear:disappearMs, disappearTs:lastDisappearTs, admins:admins, adminsTs:lastAdminsTs, adminsBy:lastAdminsBy, disappearBy:lastDisappearBy, status:groupStatus, statusTs:lastStatusTs, description:groupDescription, descriptionTs:lastDescTs, wallpaper:sharedWallpaper, wallpaperTs:lastWallpaperTs, resetAt:roomResetAt, resetTs:lastResetTs, e2ee:e2eeOn, e2eeTs:lastE2eeTs, memberCount:groupMemberCount, memberCountTs:lastMemberCountTs, safety:groupSafety, safetyTs:lastSafetyTs, safetyBy:lastSafetyBy};
   }
-  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; vapidPublishedTs=vapid.ts; }
+  if(vapid.pub && vapid.priv){ meta.vapidPub=vapid.pub; meta.vapidPriv=vapid.priv; meta.vapidTs=vapid.ts; meta.vapidBy=myId; vapidPublishedTs=vapid.ts; }
+  try{ if(typeof E2EE!=='undefined' && E2EE.signMetaActor) meta._actorEv=E2EE.signMetaActor(currentGroupId, meta); }catch(e){}
   publish(T_META, meta, {retain:true, qos:0});
   nostrPublish('meta', meta);
   return true;
@@ -19223,6 +19560,7 @@ function updateReactionRow(mid){
 }
 function applyReaction(r){
   if(!r || !r.targetId || !r.byId) return;
+  if(!actorVerified(r)) return;   /* forged/plain-in-encrypted actor */
   var mm=findMessage(r.targetId);
   if(mm && mm.deleted) return;   /* a deleted message keeps no reactions */
   if(r.emoji){
@@ -19726,9 +20064,11 @@ function sendEdit(targetId, text){
   publishEdit(e);
 }
 function applyEdit(e){
-  if(!e || !e.targetId || (typeof e.text!=='string' && typeof e.question!=='string' && typeof e.title!=='string')) return;
+  if(!e || !e.targetId || !e.byId || (typeof e.text!=='string' && typeof e.question!=='string' && typeof e.title!=='string')) return;
+  if(!actorVerified(e)) return;
   var m=findMessage(e.targetId);
   if(!m){ storePendingEdit(e); return; }
+  if(e.byId===m.fromId && !authorActorMatch(e,m)) return;
   var _es2=safetyForRoom(currentGroupId);
   if(!isDM(currentGroupId) && !isAdminById(e.byId)){
     if(_es2.announcement && (!_es2.announcementSince || (e.ts||0)>_es2.announcementSince)) return;
@@ -19856,9 +20196,12 @@ function sendDelete(targetId){
 }
 function applyDelete(d){
   if(!d || !d.targetId || !d.byId) return;
+  if(!actorVerified(d)) return;
   var m=findMessage(d.targetId);
   if(!m){ storePendingDelete(d); return; }
   if(m.deleted) return;
+  if(d.byId===m.fromId && !authorActorMatch(d,m)) return;
+  if(d.byId!==m.fromId && !adminActorVerified(d)) return;   /* admin power needs the bound identity */
   /* Only the author, or a group admin, can delete for everyone —
      a foreign delete event from anyone else is ignored. This is
      the apply-side check (the menu checks too); it is judged
@@ -20086,8 +20429,14 @@ function applyVoteEvent(v){
 }
 function applyVote(v){
   if(!v || !v.pollId || !v.byId) return;
+  /* Anonymous polls use a per-poll token as byId (by design), so
+     the binding check there is one-vote-per-key below; named
+     votes must match the envelope sender's bound device id. A
+     plaintext vote in an encrypted room never counts. */
+  if(v._ingress && e2eeOn) return;
   var m=findMessage(v.pollId);
   if(!m){ storePendingVote(v); return; }
+  if(v._actorPub && !(m.anonymous && v.anonToken) && !actorVerified(v)) return;
   if(m.deleted || m.type!=='poll') return;
   var n=Array.isArray(m.options)?m.options.length:0;
   if(typeof v.optionIdx!=='number' || !isFinite(v.optionIdx) || v.optionIdx<0 || v.optionIdx>=n) return;
@@ -20110,8 +20459,14 @@ function applyVote(v){
   if(m.ended && (v.ts||0)>(m.endedTs||0)) return;
   if(m.endAt && m.endAt>0 && (v.ts||0)>m.endAt) return;
   var map2=pollVotes[v.pollId]; if(!map2) map2=pollVotes[v.pollId]={};
+  if(v._actorPub){
+    /* One vote per authenticated key, even under rotating
+       anonymous tokens or claimed ids. */
+    Object.keys(map2).forEach(function(k){ if(k!==v.byId && map2[k] && map2[k]._voterPub===v._actorPub) delete map2[k]; });
+  }
   var mine2=map2[v.byId];
   if(!mine2){ mine2=map2[v.byId]={options:[], name:m.anonymous?'Anonymous':(v.byName||'Someone'), ts:v.ts||Date.now()}; }
+  if(v._actorPub) mine2._voterPub=v._actorPub;
   mine2.name=m.anonymous?'Anonymous':(v.byName||mine2.name||'Someone');
   mine2.ts=Math.max(mine2.ts||0, v.ts||0);
   if(m.allowMultiple===false){
@@ -20141,7 +20496,7 @@ function toggleVote(pollId, optionIdx){
   var key=pollMyVoteKey(m);
   var mine=(pollVotes[pollId]||{})[key];
   var has=!!(mine && Array.isArray(mine.options) && mine.options.indexOf(optionIdx)>=0);
-  var v={kind:'vote', v:1, id:'v_'+uid(), pollId:pollId, optionIdx:optionIdx, remove:has, byId:key, byName:m.anonymous?'Anonymous':myName, ts:Date.now()};
+  var v={kind:'vote', v:1, id:'v_'+uid(), pollId:pollId, optionIdx:optionIdx, remove:has, byId:key, anonToken:!!m.anonymous, byName:m.anonymous?'Anonymous':myName, ts:Date.now()};
   applyVote(v);
   publishVote(v);
 }
@@ -20171,10 +20526,12 @@ function sendPollEnd(pollId){
 }
 function applyPollEnd(e){
   if(!e || !e.pollId || !e.byId) return;
+  if(!actorVerified(e)) return;
   var m=findMessage(e.pollId);
   if(!m){ storePendingVote(e); return; }
   if(m.deleted || m.type!=='poll') return;
   if(e.byId!==m.fromId) return;   /* only the creator ends the poll early */
+  if(!authorActorMatch(e,m)) return;
   if(m.ended) return;
   m.ended=true; m.endedTs=e.ts||Date.now();
   saveHistory(); updateMessageRow(m.id);
@@ -20482,6 +20839,7 @@ function applyRsvpEvent(v){
 }
 function applyRsvp(v){
   if(!v || !v.eventId || !v.byId) return;
+  if(!actorVerified(v)) return;
   var m=findMessage(v.eventId);
   if(!m){ storePendingRsvp(v); return; }
   if(m.deleted || m.type!=='event') return;
@@ -20509,10 +20867,12 @@ function applyRsvp(v){
 }
 function applyEventCancel(e){
   if(!e || !e.eventId || !e.byId) return;
+  if(!actorVerified(e)) return;
   var m=findMessage(e.eventId);
   if(!m){ storePendingRsvp(e); return; }
   if(m.deleted || m.type!=='event') return;
   if(e.byId!==m.fromId) return;   /* only the creator cancels */
+  if(!authorActorMatch(e,m)) return;
   if(m.cancelled) return;
   m.cancelled=true; m.cancelledTs=e.ts||Date.now();
   saveHistory();
@@ -21010,7 +21370,8 @@ function sendUnpin(targetId){
   publishPin(e);
 }
 function applyPinEvent(e){
-  if(!e || !e.targetId) return;
+  if(!e || !e.targetId || !e.byId) return;   /* anyone may pin, but an actor is required */
+  if(!actorVerified(e)) return;
   if(deletedForMe[e.targetId]) return;   /* I deleted this for myself: its pin state is not mine to show */
   var ets=e.ts||0;
   if(ets<(pinLastTs[e.targetId]||0)) return;   /* strictly older than the newest event seen — the newer state stands */

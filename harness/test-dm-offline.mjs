@@ -32,7 +32,11 @@ import { webcrypto } from 'node:crypto';
 
 initSync({ module: readFileSync(new URL('../signal_wasm_bg.wasm', import.meta.url)) });
 
-const TOPIC = 'max-global-chat-v1';
+/* No default group (phase 1): boot lands on Home with no room
+   bound, so members explicitly join/open this real shared group —
+   the room every check below was written against when it was the
+   boot default. Assertions are unchanged. */
+const TOPIC = 'gc-testroom01';
 let pass = 0, fail = 0; const failures = [];
 function check(name, cond, extra = '') {
   if (cond) { pass++; console.log('PASS: ' + name); }
@@ -91,6 +95,7 @@ function makeMember(opts = {}) {
   const out = [];
   ctx.publish = (topic, obj) => { out.push({ via: 'mqtt', topic, obj }); return true; };
   ctx.nostrPublishEventToRelays = (ev, relays) => { relay.events.push(ev); out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+  ctx.switchGroup(TOPIC);   /* join/open the shared group (no boot default any more) */
   return { app, ctx, out, sk, pub: getPublicKey(sk) };
 }
 async function bootMember(m) {
@@ -119,6 +124,7 @@ function makeReloadedMember(seeds, sk) {
   const out = [];
   ctx.publish = (topic, obj) => { out.push({ via: 'mqtt', topic, obj }); return true; };
   ctx.nostrPublishEventToRelays = (ev, relays) => { relay.events.push(ev); out.push({ via: 'nostr-ev', ev }); return Promise.resolve([true]); };
+  ctx.switchGroup(TOPIC);   /* the reload re-opens the shared group (boot itself lands on Home) */
   return { app, ctx, out, sk, pub: getPublicKey(sk) };
 }
 // Take (and remove) only the MQTT items matching `topic`; the rest stay queued.
@@ -137,7 +143,7 @@ function takeKeydists(m) {
 function dmIdOf(a, b) { return a.ctx.dmRoomId(a.pub, b.pub); }
 // Stored history for a room, as read from localStorage.
 function roomHist(m, roomId) {
-  const key = roomId === TOPIC ? 'gc_msgs_v1' : 'gc_msgs_v1:' + roomId;
+  const key = 'gc_msgs_v1:' + roomId;   /* every real room suffixes; the un-suffixed keys were the removed default group's */
   try { const a = JSON.parse(m.app.ls(key) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
 }
 function decryptedCopies(arr, id, text) {

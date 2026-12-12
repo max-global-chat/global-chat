@@ -178,8 +178,8 @@ async function main() {
   if (de) { de.name = 'DmPeer'; de.code = 'DM01'; de.country = 'IN'; }
   D.ctx.openHeaderInfo();
   await D.drain();
-  check('pfe tapping the DM header opens the peer profile', D.ctx.$('profileModalBg').classList.contains('open') && String(D.ctx.$('profileName').textContent || '').indexOf('DmPeer') !== -1);
-  check('pfe the DM header no longer opens the DM info screen instead', !D.ctx.$('dmInfoModalBg').classList.contains('open'));
+  check('pfe tapping the DM header opens Chat info (WhatsApp-like), not the profile', D.ctx.$('dmInfoModalBg').classList.contains('open') && !D.ctx.$('profileModalBg').classList.contains('open'));
+  check('pfe the DM header title says Chat info', D.ctx.$('groupInfo').title === 'Chat info');
   D.ctx.closeProfileModal();
 
   // ---- (f) the Message button opens a 1-to-1 chat ------------------

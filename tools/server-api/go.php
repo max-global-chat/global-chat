@@ -13,8 +13,9 @@
  * it looks the group up in group_meta (published by the app via
  * POST /api/groups/meta whenever the name/logo changes) and serves
  * that group's name and logo as the og tags, then redirects the
- * browser to the app. A group with no row here falls back to the X
- * defaults (name "X", the site's og-image.jpg).
+ * browser to the app. A group with no row here falls back to the
+ * name "X" with no image (the removed default group is the
+ * exception below: app name only).
  *
  * The shared link for a group is this page:
  *   https://<api-site>/go.php?g=<roomId>[&exp=<expiry-ms>]
@@ -33,6 +34,17 @@
  *    advertised; a non-image falls back to the default.
  *  - nosniff + CSP + referrer headers; no inline script (meta
  *    refresh + a tappable link do the redirect).
+ *
+ * Removed default group (12 Dec 2026): the old default group
+ * 'max-global-chat-v1' (group X) has been removed. Its invite
+ * links may still be floating around, so they must not preview
+ * as a live group: go.php?g=max-global-chat-v1 serves og tags
+ * naming only the app ("X Group", no group image) and redirects
+ * to https://global-chat.is-a.dev/#g=max-global-chat-v1 — the
+ * hash form, NOT the bare app root, so the app itself can show
+ * its "this group was removed" screen for that room instead of
+ * silently landing the visitor on the home list. Every other
+ * group previews exactly as before.
  */
 require_once __DIR__ . '/api/lib.php';
 
@@ -53,10 +65,15 @@ if ($room === '' || !xg_valid_room($room) || xg_is_dm_room($room)) {
     exit;
 }
 
-$name = 'X';
+/* The removed default group: app-name-only preview, no group
+   name/logo lookup (see the header note). The redirect below
+   still carries #g=max-global-chat-v1 so the app shows its
+   removed-group screen. */
+$removed = ($room === 'max-global-chat-v1');
+$name = $removed ? 'X Group' : 'X';
 $logoUrl = XG_DEFAULT_OG_IMAGE;
 $hasLogo = false;
-try {
+if (!$removed) try {
     $pdo = xg_db();
     $st = $pdo->prepare('SELECT name, logo FROM group_meta WHERE room = ? LIMIT 1');
     $st->execute(array($room));
@@ -90,33 +107,41 @@ $appLink = XG_APP_DOMAIN . '/#g=' . rawurlencode($room) . ($exp !== '' ? '&exp='
 $escName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
 $escLogo = htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8');
 $escApp = htmlspecialchars($appLink, ENT_QUOTES, 'UTF-8');
+/* Removed group: the preview names only the app — no
+   "X Group — X Group", no group image (the og:image block
+   below now requires a real stored logo). */
+$escTitle = $removed ? 'X Group' : $escName . ' — X Group';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title><?php echo $escName; ?> — X Group</title>
+<title><?php echo $escTitle; ?></title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="<?php echo $escName; ?>">
 <meta property="og:title" content="<?php echo $escName; ?>">
 <meta property="og:description" content="">
 <meta property="og:url" content="<?php echo $escApp; ?>">
-<?php if ($hasLogo || $room === 'max-global-chat-v1') { ?>
+<?php if ($hasLogo) { ?>
 <meta property="og:image" content="<?php echo $escLogo; ?>">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <?php } ?>
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="<?php echo $hasLogo ? 'summary_large_image' : 'summary'; ?>">
 <meta name="twitter:title" content="<?php echo $escName; ?>">
 <meta name="twitter:description" content="">
-<?php if ($hasLogo || $room === 'max-global-chat-v1') { ?>
+<?php if ($hasLogo) { ?>
 <meta name="twitter:image" content="<?php echo $escLogo; ?>">
 <?php } ?>
 <meta http-equiv="refresh" content="0; url=<?php echo $escApp; ?>">
 <style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px 16px;color:#333} a{color:#0b7a4b}</style>
 </head>
 <body>
+<?php if ($removed) { ?>
+<p>Opening <strong>X Group</strong>…</p>
+<?php } else { ?>
 <p>Opening <strong><?php echo $escName; ?></strong> in X Group…</p>
+<?php } ?>
 <p><a href="<?php echo $escApp; ?>">Tap here if you are not redirected</a>.</p>
 </body>
 </html>

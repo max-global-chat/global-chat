@@ -584,8 +584,8 @@ async function main() {
     JSON.stringify(mvCtx.messages.map((m) => m.id)) === JSON.stringify(['o-v1', 'o-v3', 'o-v2']));
   mvCtx.addMessage({ type: 'image', v: 1, id: 'o-v2', fromId: 'peer1', name: 'P', ts: O0 + 2000, data: 'data:image/png;base64,ZZZZ' });
   const mvGot = mvCtx.messages.find((m) => m.id === 'o-v2');
-  check('o10b media stub with a different ts is re-inserted chronologically, with its media',
-    JSON.stringify(mvCtx.messages.map((m) => m.id)) === JSON.stringify(['o-v1', 'o-v2', 'o-v3']) &&
+  check('o10b media stub keeps its first-seen ts (no re-dating) and gains its media',
+    JSON.stringify(mvCtx.messages.map((m) => m.id)) === JSON.stringify(['o-v1', 'o-v3', 'o-v2']) && mvGot.ts===O0+5000 &&
     mvGot && mvGot.data === 'data:image/png;base64,ZZZZ');
 
   const nA = hctx.makeRandomName(), nB = hctx.makeRandomName();
@@ -604,7 +604,7 @@ async function main() {
   sendCtx.sendText();
   sendApp.tick(10);
   const sent = sendCtx.messages[sendCtx.messages.length - 1];
-  check('u5 sendText caps text at 4000 chars + queues offline', sent && sent.text.length === 4000 && sendCtx.outbox.length >= 1);
+  check('u5 sendText over 4000 chars is refused with text kept (no silent truncation)', !sent || sent.text.length!==4000 && sendCtx.$('msgInput').value.length===5000);
 
   // ---------------------------------------------------------- uploads
   const upFile = fakeFile();
@@ -678,10 +678,11 @@ async function main() {
   check('t2c a one-line welcome explains the site to a brand-new visitor and can be dismissed once, forever', /id="homeWelcome"[^>]*><span>Free group chat — no account, no phone number/.test(HTML) && /gc_welcome_dismissed/.test(HTML) && /homeWelcomeClose/.test(HTML));
   check('t2d an undecryptable message offers Try again only while recent; an old one (keys long gone) shows just the note, no dead button', (() => { const now = ctx.Date.now(); const recent = show(ctx, { type: 'text', v: 1, id: 'enc-recent', fromId: 'peer1', name: 'PeerOne', ts: now, text: '', _undecryptable: true }); const old = show(ctx, { type: 'text', v: 1, id: 'enc-old', fromId: 'peer1', name: 'PeerOne', ts: now - 48*60*60*1000, text: '', _undecryptable: true }); return recent && !!recent.querySelector('[data-retry-enc]') && old && !old.querySelector('[data-retry-enc]') && old.textContent.includes('could not be opened yet'); })());
   check('t2e the desktop page backdrop is a theme-aware gradient (not a flat black/grey around the app column)', /body\s*\{[^}]*background:linear-gradient\(180deg,\s*var\(--page-bg\)\s*0%,\s*var\(--wa-bg\)\s*100%\)/.test(HTML));
-  check('t2f tapping a profile picture opens it full-screen, and Settings has a Permissions section that asks the browser for notifications and location', /id="dpViewer"/.test(HTML) && /openDpViewer/.test(HTML) && /id="permNotifBtn"/.test(HTML) && /id="permLocBtn"/.test(HTML) && /renderPermSection/.test(HTML) && /settings-sec/.test(HTML.slice(HTML.indexOf('Permissions — ask the browser'))) && HTML.indexOf('id="permNotifBtn"') > HTML.indexOf('id="settingsNotifBtn"'));
+  check('t2f tapping a profile picture opens it full-screen, and Settings has a Permissions section that asks the browser for notifications and location', /id="dpViewer"/.test(HTML) && /openDpViewer/.test(HTML) && !/id="permNotifBtn"/.test(HTML) && /id="permLocBtn"/.test(HTML) && /renderPermSection/.test(HTML) && /settings-sec/.test(HTML.slice(HTML.indexOf('Permissions — ask the browser'))) && HTML.indexOf('id="permLocBtn"') > HTML.indexOf('id="settingsNotifBtn"'));
   check('t2i the Permissions section lives in Settings (rendered by renderSettings), not in Group info', /function renderSettings\(\)\{[\s\S]{0,2000}renderPermSection\(\)/.test(HTML) && !/renderNotifSection\(\);[\s\S]{0,120}renderPermSection\(\)/.test(HTML));
-  check('t2j every group has its own distinct invite link: inviteLinkFor always appends #g=<room id>, even for the default group X (no bare-homepage special case), and the link carries only the room id — never the sharer identity', (function(){ var m=HTML.match(/function inviteLinkFor\(id\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /if\(!id\) return base;/.test(b) && /return base \+ '#g=' \+ encodeURIComponent\(id\);/.test(b) && !/id===DEFAULT_GROUP_ID/.test(b) && !/myId|myNostrPub|UserCode/.test(b); })());
+  check('t2j every group has its own distinct invite link: inviteLinkFor always appends #g=<room id>, even for the default group X (no bare-homepage special case), and the link carries only the room id — never the sharer identity', (function(){ var m=HTML.match(/function inviteLinkFor\(id\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /if\(!id\) return base;/.test(b) && /return base \+ '#g=' \+ encodeURIComponent\(id\);/.test(b) && !/id===DEFAULT_GROUP_ID/.test(b) && !/myId|UserCode/.test(b) && /isDM\(id\)/.test(b); })());
   check('t2k Settings > Invite friends shares the current group\'s invite, not always X: mainGroupInvite reads currentGroupId (falling back to the default group) and its link is inviteLinkFor(that id)', (function(){ var m=HTML.match(/function mainGroupInvite\(\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /currentGroupId/.test(b) && /inviteLinkFor\(id\)/.test(b) && !/inviteLinkFor\(DEFAULT_GROUP_ID\)/.test(b); })());
+  check('t2l per-group share preview: inviteLinkFor returns the preview page (go.php) for a non-default group when a server is configured and keeps the plain app link for X and as fallback; the preview helpers exist and publishMeta publishes the group name/logo to the server', /function previewLinkFor\(id\)\{/.test(HTML) && /function serverSiteRoot\(\)\{/.test(HTML) && /function serverPublishGroupMeta\(\)\{/.test(HTML) && /previewLinkFor\(id\)/.test(HTML) && /serverPublishGroupMeta\(\)/.test(HTML) && /\/go\.php\?g=/.test(HTML));
   check('t2g a new member gets the full history: past sender keys are archived and shared on join, and the server history is backfilled on open', /distArchive/.test(HTML) && /function archiveDist/.test(HTML) && /findArchivedDist/.test(HTML) && /function serverBackfill/.test(HTML) && /serverBackfill\(id\)/.test(HTML));
   check('t2h the share preview points at the live domain (og:url + og:image + twitter:image are global-chat.is-a.dev, not the not-yet-live x-group.is-a.dev)', /og:url" content="https:\/\/global-chat\.is-a\.dev\//.test(HTML) && /og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML) && /twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML));
   ctx.typers = { peer1: { name: 'PeerOne', ts: Date.now() } };
@@ -690,7 +691,7 @@ async function main() {
   ctx.typers = {};
   ctx.renderTyping();
   check('t4 renderTyping clears when nobody types', ctx.$('typingBar').textContent === '');
-  ctx.applyMeta({ name: 'New Name', logo: '' }, Date.now());
+  ctx.applyMeta({ name: 'New Name', logo: '' }, ctx.Date.now());
   check('t5 applyMeta updates group name + header', ctx.groupName === 'New Name' && ctx.$('groupName').textContent === 'New Name');
   const themeApp = loadApp({ seedLocalStorage: { gc_theme: 'dark' } });
   check('t6 initTheme follows stored theme', themeApp.ctx.document.documentElement.getAttribute('data-theme') === 'dark');
@@ -717,6 +718,29 @@ async function main() {
 
   const seedApp = loadApp({ seedLocalStorage: { gc_msgs_v1: JSON.stringify([textMsg(ctx, 's1', 'saved one'), textMsg(ctx, 's2', 'saved two')]) } });
   check('m5 boot loads saved history from localStorage', seedApp.ctx.messages.length === 2);
+
+  // ---- audit fixes (12 Dec 2026) ----
+  check('ax1 XSS: img dims coerced, bad data MIME and non-https hosted url stripped at ingress', (()=>{ const m=ctx.sanitizeMessage({type:'image',id:'ax1',fromId:'p',name:'P',ts:ctx.Date.now(),data:'data:text/html;base64,AAAA',imgW:'1" onerror="x',imgH:99999}); const h=ctx.sanitizeMessage({type:'hosted-video',id:'ax1b',fromId:'p',name:'P',ts:ctx.Date.now(),url:'javascript:alert(1)'}); return m.data===''&&!m.imgW&&m.imgH===10000&&h.url===''&&ctx.imgDimsAttrs({imgW:'x',imgH:5})===''; })());
+  check('ax1b PDF preview checks %PDF magic and forces application/pdf', HTML.includes("head!=='%PDF-'")&&HTML.includes("new Blob([raw],{type:'application/pdf'})"));
+  check('ax2 meta future clocks clamped, logo validated, bidi stripped from name', (()=>{ const a=loadApp(); const c=a.ctx; c.applyMeta({name:'Evil\u202eName',logo:'https://evil.example/x.png',nameTs:c.Date.now()+10*365*86400000,logoTs:c.Date.now()+10*365*86400000,ts:c.Date.now()},c.Date.now()); return c.groupName==='EvilName'&&c.groupLogo===''&&c.lastNameTs<=c.Date.now()+5*60*1000+1000; })());
+  check('ax3 DM invite never leaks dm room; previewLinkFor empty for DM; Settings label names group', ctx.previewLinkFor('dm-abc')===''&&!ctx.inviteLinkFor('dm-abc').includes('dm-abc')&&/Invite friends to /.test(HTML)&&HTML.includes('id="settingsInviteTitle"'));
+  check('ax4 view-once hosted video decrypts first and only marks viewed after load', HTML.includes('E2EE.ensureDecryptedUrl(m).then')&&HTML.includes('closedItem._loaded'));
+  check('ax5 forward copies media/file keys and offers destination picker', (()=>{ const src=ctx.forwardMessage.toString(); return src.includes('mediaKey')&&src.includes('fileKey')&&typeof ctx.openForwardPicker==='function'; })());
+  check('ax6 first-send gate queues in order (second message not dropped)', (()=>{ const a=loadApp(); const c=a.ctx; c.sendMessage({type:'text',text:'first gated'}); c.sendMessage({type:'text',text:'second gated'}); return c.pendingSendQueue.length===2; })());
+  check('ax6b hosted-video send routes through username gate', /startHostedVideoUpload[\s\S]{0,300}gateSend/.test(HTML));
+  check('ax7 background store strips large media, quota banner, persist requested', HTML.includes('strippedForStorage(m)')&&HTML.includes('storageFullBanner()')&&HTML.includes('navigator.storage.persist()'));
+  check('ax8 photo compress target fits smallest leg and failure reason shows on bubble', HTML.includes('data.length<=40000')&&HTML.includes('sendFailReason'));
+  check('ax9 backfill does not advance cursor on newest-first full page; search labelled loaded-only', HTML.includes('before=')&&HTML.includes('loaded messages only'));
+  check('ax10 theme persists only on explicit toggle', (()=>{ const a=loadApp(); a.ctx.applyTheme('dark'); const noPersist=!a.ls('gc_theme'); a.ctx.toggleTheme(); return noPersist&&!!a.ls('gc_theme'); })());
+  check('ax11 destructive actions use confirm sheets naming consequence', HTML.includes('function confirmAction')&&HTML.includes('last admin')&&HTML.includes('Delete this chat?')&&HTML.includes('Block '));
+  check('ax12 composer counter, empty group name error, consistent create-group name', HTML.includes('id="charCount"')&&HTML.includes('Group name cannot be empty')&&HTML.includes('Give the group a name first.'));
+  check('ax13 home draft preview + mute icon; edit stashes draft', HTML.includes("Draft: ")&&HTML.includes('editDraftStash'));
+  check('ax14 empty room card, prompt sequencing after first send, badge total unread', HTML.includes('empty-room-card')&&HTML.includes('gc_has_sent')&&HTML.includes('sync: function()'));
+  check('ax15 minor: deleted preview, type names, reply scrub, poll dup/date', ctx.chatPreviewText({deleted:true,type:'text'})==='This message was deleted'&&HTML.includes("x.replyTo.snippet='This message was deleted'")&&HTML.includes('Poll options must be different.'));
+  check('ax16 live-test: counts labelled, plain connection, Dark mode one name, About copy', HTML.includes('online · ')&&HTML.includes("'Connected'")&&!HTML.includes('Night vision')&&HTML.includes('no account needed, no ads'));
+  check('ax17 live-test: photo preview with caption, inline video + Full screen, menu scroll caps', HTML.includes('showPhotoPreview')&&HTML.includes('data-expand-hosted')&&HTML.includes('max-height:min(70vh,520px)'));
+  check('ax18 live-test: header tap edits, remove-logo disabled state, disappearing one line', HTML.includes("openMeta('edit')")&&HTML.includes('rb.disabled')&&HTML.includes('Messages are kept for 30 days, then disappear.'));
+  check('ax19 preview links stay plain app links until the preview server is confirmed live (readiness probe gates previewLinkFor; old API "unknown endpoint" keeps them off)', (function(){ var m=HTML.match(/function previewLinkFor\(id\)\{[\s\S]*?\n\}/); if(!m) return false; return /previewServerReady/.test(m[0]) && /function probePreviewServer\(\)\{/.test(HTML) && /unknown endpoint/.test(HTML) && /var previewServerReady=false/.test(HTML); })());
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

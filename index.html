@@ -388,6 +388,23 @@
      and one compact Group info section. Theme variables only. */
   #safetyBar{flex:0 0 auto; display:none; background:var(--surface); border-top:1px solid var(--border); color:var(--wa-text); padding:10px 14px calc(10px + env(safe-area-inset-bottom)); font-size:14px; text-align:center;}
   #safetyBar.announcement{padding-top:14px; padding-bottom:calc(14px + env(safe-area-inset-bottom)); font-weight:600;}
+  /* Join approval waiting panel: replaces messages+composer while
+     this device is not approved in the open group. Theme vars only,
+     so dark mode follows the rest of the app. */
+  #joinWaitingPanel{flex:1 1 auto; min-height:0; overflow-y:auto; display:none; background:var(--wa-bg); color:var(--wa-text); padding:24px 16px calc(24px + env(safe-area-inset-bottom)); box-sizing:border-box;}
+  #app[data-join-waiting="1"] #joinWaitingPanel{display:flex; flex-direction:column; align-items:center; justify-content:center;}
+  #app[data-join-waiting="1"] #messages,#app[data-join-waiting="1"] #composer,#app[data-join-waiting="1"] #safetyBar,#app[data-join-waiting="1"] #searchBar,#app[data-join-waiting="1"] #searchResults,#app[data-join-waiting="1"] #typingBar,#app[data-join-waiting="1"] #pagerBar,#app[data-join-waiting="1"] #schedBar,#app[data-join-waiting="1"] #phantomBanner,#app[data-join-waiting="1"] #floodBanner{display:none !important;}
+  .join-waiting-card{max-width:360px; width:100%; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:28px 20px; box-sizing:border-box; text-align:center; box-shadow:var(--shadow);}
+  .join-waiting-card h3{margin:8px 0 6px; font-size:calc(19px * var(--font-scale)); overflow-wrap:anywhere;}
+  .join-waiting-text{font-size:calc(15px * var(--font-scale)); font-weight:600; line-height:1.45; margin:10px 0 6px;}
+  .join-waiting-note{font-size:calc(13px * var(--font-scale)); color:var(--text-dim); line-height:1.45; margin:0 0 16px;}
+  .join-waiting-actions{display:flex; flex-direction:column; gap:8px;}
+  .join-waiting-actions .btn{min-height:48px; width:100%;}
+  .join-request-row{display:flex; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--border); min-height:44px;}
+  .join-request-main{flex:1 1 auto; min-width:0;}
+  .join-request-name{font-weight:600; overflow-wrap:anywhere;}
+  .join-request-sub{font-size:12.5px; color:var(--text-dim);}
+  .join-request-row .btn{flex:0 0 auto; min-height:44px; padding:8px 12px;}
   .safety-row{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px;}
   .safety-row .small{flex:1 1 auto; margin:0;}
   .safety-row select{width:auto; flex:0 0 auto; max-width:46%;}
@@ -826,13 +843,15 @@
     max-height:120px; resize:none; font-family:inherit;
   }
   #threadInput:focus{border-color:var(--wa-green-light);}
-  .translation-box{margin-top:6px; border-top:1px dashed var(--border); padding-top:6px;}
-  .translation-text{white-space:pre-wrap; overflow-wrap:anywhere;}
+  .translation-box,.transcript-box{margin-top:6px; border-top:1px dashed var(--border); padding-top:6px; max-width:min(340px,78vw); box-sizing:border-box;}
+  .translation-text,.transcript-text{white-space:pre-wrap; overflow-wrap:anywhere; color:var(--wa-text); font-size:calc(14px * var(--font-scale)); line-height:1.4;}
   .translation-note{font-size:11.5px; color:var(--text-dim); margin-top:3px;}
-  .translate-toggle{
+  .translate-toggle,.transcript-toggle{
     border:none; background:none; color:var(--wa-green-light); font-size:12.5px; font-weight:600;
     cursor:pointer; padding:4px 2px; min-height:28px;
   }
+  .transcript-toggle{min-height:36px;}
+  .transcript-toggle:focus-visible{outline:2px solid var(--wa-green-light); outline-offset:2px;}
   .anon-badge{font-size:11px; color:var(--text-dim); font-weight:600;}
   #rxnPicker{
     max-height:min(50vh,320px); overflow-y:auto; flex-wrap:wrap; max-width:92vw;
@@ -1324,6 +1343,20 @@
     <span id="newCount"></span>
   </div>
   <div id="messages" aria-live="polite"></div>
+  <!-- ===== Join approval: shown instead of messages/composer while waiting ===== -->
+  <div id="joinWaitingPanel" role="status" aria-live="polite">
+    <div class="join-waiting-card">
+      <img class="logo-preview" id="joinWaitingLogoImg" style="display:none" alt="Group logo">
+      <div class="logo-fallback" id="joinWaitingLogoFallback">X</div>
+      <h3 id="joinWaitingName">Group</h3>
+      <p class="join-waiting-text" id="joinWaitingText">Waiting for an admin to approve you</p>
+      <p class="join-waiting-note" id="joinWaitingNote"></p>
+      <div class="join-waiting-actions">
+        <button class="btn primary" id="joinWaitingAgainBtn" type="button" style="display:none">Request again</button>
+        <button class="btn danger" id="joinWaitingLeaveBtn" type="button">Leave group</button>
+      </div>
+    </div>
+  </div>
   <div id="typingBar"></div>
 
   <!-- ===== In-chat search ===== -->
@@ -1452,6 +1485,10 @@
           <div class="safety-row"><span class="small">Anonymous questions</span>
             <button class="btn ghost switch-btn safety-toggle" id="safetyAnonBtn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button></div>
           <p class="small">Anonymous to members. Not hidden from the network.</p>
+          <div class="safety-row"><span class="small">Approve new members</span>
+            <button class="btn ghost switch-btn safety-toggle" id="safetyApproveJoinBtn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button></div>
+          <p class="small" id="safetyApproveNote">New members can't read messages until approved. They can still see the group name and picture.</p>
+          <div id="joinRequestList"></div>
           <label for="safetyKeywordsInput">Hidden words</label>
           <input type="text" id="safetyKeywordsInput" maxlength="840" placeholder="word, another word" autocomplete="off">
           <div class="row" style="margin-top:8px;"><button class="btn primary" id="safetyKeywordsSaveBtn" type="button">Save hidden words</button></div>
@@ -2149,6 +2186,10 @@
           <span class="settings-row-text">Dark mode<small>Dark background, easier on the eyes at night</small></span>
           <button id="settingsDarkBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
         </div>
+        <div class="settings-row">
+          <span class="settings-row-text">Transcribe my voice notes<small id="voiceTranscriptNote">Your browser may send the audio to its speech service to make the text.</small></span>
+          <button id="voiceTranscriptBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="false" role="switch" aria-checked="false">Off</button>
+        </div>
         <div class="settings-label2">My wallpaper — only on this device</div>
         <div class="swatches" id="settingsWallSwatches"></div>
         <div class="settings-label2">Bubble colour — only on this device</div>
@@ -2714,6 +2755,7 @@ var T_SIGNAL     = TOPIC_BASE + '/signal';
 var T_KEYBUNDLE  = TOPIC_BASE + '/keybundle';   /* E2EE: signed Signal key bundles (see the E2EE section) */
 var T_KEYDIST    = TOPIC_BASE + '/keydist';     /* E2EE: per-recipient sender-key distributions (see the E2EE section) */
 var T_KEYREQ     = TOPIC_BASE + '/keyreq';      /* E2EE: explicit key requests (see E2EE.requestKeys) */
+var T_JOINREQ    = TOPIC_BASE + '/joinreq';     /* Join approval: signed join requests (see publishJoinRequest) */
 var T_PUSHSUB    = TOPIC_BASE + '/pushsub';     /* Web Push: a member's push subscription (see Push.ingressSub) */
 /* Closed-app push, fixed 2 Dec 2026: a subscription published once
    on the SHARED pushsub topic is invisible to a late joiner (a
@@ -2736,7 +2778,7 @@ var T_PROFILE    = TOPIC_BASE + '/profile';     /* member profiles: name, code, 
    publish/subscribe name mismatch fails silently live). The
    pushsub '/#' wildcard receives every device's retained
    per-device subscription topic. */
-var MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_CHECKLIST, T_PROFILE];
+var MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_JOINREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_CHECKLIST, T_PROFILE];
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
@@ -2826,7 +2868,7 @@ function readGroups(){
     if(Array.isArray(arr)){
       var out=[], seen={};
       arr.forEach(function(g){
-        if(g && validGroupId(g.id) && !seen[g.id]){ seen[g.id]=true; var _ge={id:g.id, name:(typeof g.name==='string'&&g.name.trim())?g.name.trim().slice(0,40):'Group', logo:(typeof g.logo==='string')?g.logo:'', joinedAt:(typeof g.joinedAt==='number')?g.joinedAt:0}; if(g.createdByMe===true) _ge.createdByMe=true; out.push(_ge); }
+        if(g && validGroupId(g.id) && !seen[g.id]){ seen[g.id]=true; var _ge={id:g.id, name:(typeof g.name==='string'&&g.name.trim())?g.name.trim().slice(0,40):'Group', logo:(typeof g.logo==='string')?g.logo:'', joinedAt:(typeof g.joinedAt==='number')?g.joinedAt:0}; if(g.createdByMe===true) _ge.createdByMe=true; if(g.joinCheck===true) _ge.joinCheck=true; out.push(_ge); }
       });
       if(!seen[DEFAULT_GROUP_ID]) out.unshift(defaultGroupEntry());
       return out;
@@ -2926,7 +2968,9 @@ safetyNumbersNote:'Safety numbers live in a 1-to-1 chat\'s info.',identityMove:'
 serverAccount:'Server account (optional)',serverAccountShort:'Server account',notSignedIn:'Not signed in.',username:'Username',password:'Password',
 signIn:'Sign in',createAccount:'Create account',signOut:'Sign out',exportIdentity:'Export identity (file)',copyIdentity:'Copy identity',
 chooseIdentityFile:'Choose identity file…',importIdentity:'Import identity',storage:'Storage',dataSaver:'Data saver',
-dataSaverNote:'Photos and videos load only when tapped. Photos you send are smaller.',about:'About',inviteAnyone:'Anyone can join — no login.',
+dataSaverNote:'Photos and videos load only when tapped. Photos you send are smaller.',voiceTranscript:'Transcribe my voice notes',
+voiceTranscriptNote:'Your browser may send the audio to its speech service to make the text.',voiceTranscriptUnavailable:'Transcription is not available in this browser.',
+showTranscript:'Show transcript',hideTranscript:'Hide transcript',about:'About',inviteAnyone:'Anyone can join — no login.',
 linkExpires:'Link expires',never:'Never',in1Hour:'In 1 hour',in1Day:'In 1 day',in1Week:'In 1 week',
 expiryNote:'Expiry is checked by the app; an old link without expiry still works.',shareInviteLink:'Share invite link',copyLink:'Copy link',
 clearSaved:'Clear saved messages',noSavedMessages:'No saved messages on this device.',nobodyBlocked:'Nobody blocked.',unblock:'Unblock',block:'Block',blocked:'Blocked',
@@ -2964,6 +3008,7 @@ groupAlmostFull:'Almost full — {n} of 5,000 members.',groupSeenCount:'{n} tota
 slowModeWait:'Slow mode — you can send again in {n}s',newMemberHold:'New members can send text only for the first 24 hours',
 slowModeLine:'Slow mode: one message every {label}.',secondOne:'{n} second',secondMany:'{n} seconds',minuteOne:'{n} minute',minuteMany:'{n} minutes',
 hiddenWordsLineOne:'{n} hidden word in this group.',hiddenWordsLineMany:'{n} hidden words in this group.',
+approveNewMembers:'Approve new members',approveJoinNote:"New members can't read messages until approved. They can still see the group name and picture.",waitingToJoin:'Waiting to join',approveMember:'Approve',declineMember:'Decline',waitingApproval:'Waiting for approval',waitingApprovalText:'Waiting for an admin to approve you',waitingApprovalNote:'You can read and send messages once an admin approves you.',checkingJoinText:'Checking this group…',declinedJoinText:'An admin declined your request to join.',declinedJoinNote:'You can ask again after 24 hours.',requestAgain:'Request again',approveJoinLine:'New members need admin approval to join.',joinRequestSent:'Request sent again.',joinApprovedToast:'Approved — they can join now.',joinDeclinedToast:'Declined.',noJoinRequests:'No one is waiting to join.',
 copyInviteLink:'Copy invite link',shareDots:'Share…',addMembers:'Add members',sendInvites:'Send invite(s)',invited:'Invited ✓',reinvite:'Re-invite',invite:'Invite',
 noOneSeenInvite:'No one seen yet — share the invite link instead.',inviteLinkCopied:'Invite link copied',forwardedToast:'Forwarded',
 pinnedToast:'Pinned to top',unpinnedToast:'Unpinned',archivedToast:'Archived',unarchivedToast:'Moved back to chats',markedUnreadToast:'Marked as unread',markedReadToast:'Marked as read',
@@ -3091,7 +3136,9 @@ safetyNumbersNote:'सुरक्षा नंबर 1-to-1 चैट की �
 serverAccount:'सर्वर अकाउंट (वैकल्पिक)',serverAccountShort:'सर्वर अकाउंट',notSignedIn:'साइन इन नहीं है।',username:'यूज़रनेम',password:'पासवर्ड',
 signIn:'साइन इन करें',createAccount:'अकाउंट बनाएँ',signOut:'साइन आउट करें',exportIdentity:'पहचान एक्सपोर्ट करें (फ़ाइल)',copyIdentity:'पहचान कॉपी करें',
 chooseIdentityFile:'पहचान फ़ाइल चुनें…',importIdentity:'पहचान इंपोर्ट करें',storage:'स्टोरेज',dataSaver:'डेटा सेवर',
-dataSaverNote:'फ़ोटो और वीडियो दबाने पर ही लोड होते हैं। आपके भेजे फ़ोटो छोटे होते हैं।',about:'ऐप के बारे में',inviteAnyone:'कोई भी जुड़ सकता है — लॉगिन नहीं चाहिए।',
+dataSaverNote:'फ़ोटो और वीडियो दबाने पर ही लोड होते हैं। आपके भेजे फ़ोटो छोटे होते हैं।',voiceTranscript:'मेरे वॉइस नोट का टेक्स्ट बनाएँ',
+voiceTranscriptNote:'आपका ब्राउज़र टेक्स्ट बनाने के लिए ऑडियो अपनी स्पीच सेवा को भेज सकता है।',voiceTranscriptUnavailable:'इस ब्राउज़र में ट्रांसक्रिप्शन उपलब्ध नहीं है।',
+showTranscript:'ट्रांसक्रिप्ट दिखाएँ',hideTranscript:'ट्रांसक्रिप्ट छिपाएँ',about:'ऐप के बारे में',inviteAnyone:'कोई भी जुड़ सकता है — लॉगिन नहीं चाहिए।',
 linkExpires:'लिंक कब खत्म होगा',never:'कभी नहीं',in1Hour:'1 घंटे में',in1Day:'1 दिन में',in1Week:'1 हफ़्ते में',
 expiryNote:'खत्म होने का समय ऐप जाँचता है; बिना समय वाला पुराना लिंक फिर भी चलता है।',shareInviteLink:'इनवाइट लिंक शेयर करें',copyLink:'लिंक कॉपी करें',
 clearSaved:'सेव मैसेज साफ़ करें',noSavedMessages:'इस डिवाइस पर कोई सेव मैसेज नहीं है।',nobodyBlocked:'कोई ब्लॉक नहीं है।',unblock:'ब्लॉक हटाएँ',block:'ब्लॉक करें',blocked:'ब्लॉक है',
@@ -3129,6 +3176,7 @@ groupAlmostFull:'लगभग भर गया है — 5,000 में से
 slowModeWait:'स्लो मोड — {n} सेकंड बाद फिर भेज सकते हैं',newMemberHold:'नए सदस्य पहले 24 घंटे सिर्फ़ टेक्स्ट भेज सकते हैं',
 slowModeLine:'स्लो मोड: हर {label} में एक मैसेज।',secondOne:'{n} सेकंड',secondMany:'{n} सेकंड',minuteOne:'{n} मिनट',minuteMany:'{n} मिनट',
 hiddenWordsLineOne:'इस ग्रुप में {n} छिपा शब्द है।',hiddenWordsLineMany:'इस ग्रुप में {n} छिपे शब्द हैं।',
+approveNewMembers:'नए सदस्यों को मंज़ूरी दें',approveJoinNote:'मंज़ूरी मिलने तक नए सदस्य मैसेज नहीं पढ़ सकते। वे ग्रुप का नाम और तस्वीर फिर भी देख सकते हैं।',waitingToJoin:'जुड़ने का इंतज़ार कर रहे हैं',approveMember:'मंज़ूरी दें',declineMember:'मना करें',waitingApproval:'मंज़ूरी का इंतज़ार',waitingApprovalText:'एडमिन की मंज़ूरी का इंतज़ार है',waitingApprovalNote:'एडमिन की मंज़ूरी मिलने पर आप मैसेज पढ़ और भेज सकेंगे।',checkingJoinText:'इस ग्रुप की जाँच हो रही है…',declinedJoinText:'एडमिन ने जुड़ने का आपका अनुरोध मना कर दिया।',declinedJoinNote:'आप 24 घंटे बाद फिर पूछ सकते हैं।',requestAgain:'फिर अनुरोध करें',approveJoinLine:'नए सदस्यों को जुड़ने के लिए एडमिन की मंज़ूरी चाहिए।',joinRequestSent:'अनुरोध फिर भेज दिया गया।',joinApprovedToast:'मंज़ूरी मिल गई — अब वे जुड़ सकते हैं।',joinDeclinedToast:'मना कर दिया गया।',noJoinRequests:'कोई जुड़ने का इंतज़ार नहीं कर रहा है।',
 copyInviteLink:'इनवाइट लिंक कॉपी करें',shareDots:'शेयर…',addMembers:'सदस्य जोड़ें',sendInvites:'इनवाइट भेजें',invited:'बुलाया गया ✓',reinvite:'फिर बुलाएँ',invite:'बुलाएँ',
 noOneSeenInvite:'अभी कोई नहीं दिखा — इनवाइट लिंक शेयर करें।',inviteLinkCopied:'इनवाइट लिंक कॉपी हो गया',forwardedToast:'आगे भेज दिया',
 pinnedToast:'ऊपर पिन हो गया',unpinnedToast:'पिन हट गया',archivedToast:'आर्काइव हो गया',unarchivedToast:'चैट में वापस आ गया',markedUnreadToast:'बिना पढ़ा दिखाया गया',markedReadToast:'पढ़ा हुआ दिखाया गया',
@@ -3290,12 +3338,12 @@ function applyStaticI18n(){
     msgMenuReply:'reply',msgMenuReact:'react',msgMenuForward:'forward',msgMenuEdit:'edit',msgMenuDelete:'delete',msgMenuThread:'thread',msgMenuTranslate:'translate',
     homeFabNewGroupBtn:'newGroup',homeFabNewChatBtn:'newChat',metaEditBtn:'editNameLogo',metaInviteBtn:'invitePeople',
     statusSetBtn:'setStatus',statusClearBtn:'clear',descSetBtn:'setDescription',descClearBtn:'clear',welcomeSetBtn:'setWelcome',welcomeClearBtn:'clear',
-    safetyKeywordsSaveBtn:'saveHiddenWords',disappearSaveBtn:'saveTimer',myNameBtn:'changeMyDisplayName',metaPinnedBtn:'pinnedMessages',
+    safetyKeywordsSaveBtn:'saveHiddenWords',joinWaitingLeaveBtn:'leaveGroup',joinWaitingAgainBtn:'requestAgain',disappearSaveBtn:'saveTimer',myNameBtn:'changeMyDisplayName',metaPinnedBtn:'pinnedMessages',
     metaStarredBtn:'starredMessages',metaThemeBtn:'chatTheme',installAppBtn:'installApp',metaLeaveBtn:'leaveGroup',metaCloseBtn:'close',
     memberMoreBtn:'showMoreMembers',metaMembersBackBtn:'back',metaEditBackBtn:'back',logoChangeBtn:'changeLogo',logoRemoveBtn:'removeLogo',
     metaCancelBtn:'cancel',metaSaveBtn:'saveNameLogo',alertWordsSaveBtn:'saveAlertWords',settingsSafetyBtn:'safetyNumbers',
     settingsServerSigninBtn:'signIn',settingsServerCreateBtn:'createAccount',settingsServerToggleBtn:'serverAccountShort',settingsServerOutBtn:'signOut',
-    settingsIdentityExportBtn:'exportIdentity',settingsIdentityCopyBtn:'copyIdentity',settingsIdentityPickBtn:'chooseIdentityFile',settingsIdentityImportBtn:'importIdentity',
+    voiceTranscriptNote:'voiceTranscriptNote',settingsIdentityExportBtn:'exportIdentity',settingsIdentityCopyBtn:'copyIdentity',settingsIdentityPickBtn:'chooseIdentityFile',settingsIdentityImportBtn:'importIdentity',
     themeCloseBtn:'done',copyLinkBtn:'copyInviteLink',shareBtn:'shareDots',inviteCloseBtn:'close',newChatCloseBtn:'close',ncCreateGroupBtn:'createAGroup',ncJoinBtn:'joinGroupBtn',dmDeleteBtn:'deleteChat',dmInfoCloseBtn:'close',dmBlockBtn:'block',groupsCloseBtn:'close',createGroupBtn:'createAGroup',joinGroupBtn:'joinGroupBtn',pollCancelBtn:'cancel',pollCreateBtn:'createPoll',pollAddOptionBtn:'addOption',settingsBackupExportBtn:'exportChatFile',settingsBackupCopyBtn:'copyBackup',settingsBackupPickBtn:'chooseBackupFile',settingsBackupImportBtn:'importChatBackup',homeWelcomeOpenX:'openGroupX',homeWelcomeCreate:'createAGroup',homeWelcomeTitle:'welcomeTitle',homeWelcomeLine:'welcomeLine',schedCancelBtn:'cancel',remindCloseBtn:'cancel',checklistModalTitle:'createChecklist',checklistTitleLabel:'checklistTitle',
     checklistItemsLabel:'checklistItems',checklistAddItemBtn:'addItemPlus',checklistCancelBtn:'cancel',checklistCreateBtn:'createChecklist'
   };
@@ -3349,11 +3397,12 @@ function applyStaticI18n(){
     'Chat backup — this chat':'chatBackup','Blocked people — only on this device':'blockedPeople','Privacy & security':'privacySecurity',
     'Safety numbers live in a 1-to-1 chat\'s info.':'safetyNumbersNote','Your identity — move to another device':'identityMove','Your login':'yourLogin',
     'Server account (optional)':'serverAccount','Storage':'storage','Data saver':'dataSaver',
-    'Photos and videos load only when tapped. Photos you send are smaller.':'dataSaverNote','About':'about',
+    'Photos and videos load only when tapped. Photos you send are smaller.':'dataSaverNote','Transcribe my voice notes':'voiceTranscript',
+    'Your browser may send the audio to its speech service to make the text.':'voiceTranscriptNote','About':'about',
     'Anyone can join — no login.':'inviteAnyone','Link expires':'linkExpires','Expiry is checked by the app; an old link without expiry still works.':'expiryNote',
     'Tap to change your photo, name or country.':'profileTap','Only on this device':'onlyDevice','Group info':'groupInfo','Members':'members',
     'Group status':'groupStatus','Group description':'groupDescription','Welcome message':'welcomeMessage','Group admins':'groupAdmins',
-    'Group safety':'groupSafety','Slow mode':'slowMode','Only admins can send':'onlyAdminsSend','New members: text only for 24 hours':'newMembersTextOnly','Anonymous questions':'anonQuestions','Anonymous to members. Not hidden from the network.':'anonNote',
+    'Group safety':'groupSafety','Slow mode':'slowMode','Only admins can send':'onlyAdminsSend','New members: text only for 24 hours':'newMembersTextOnly','Anonymous questions':'anonQuestions','Anonymous to members. Not hidden from the network.':'anonNote','Approve new members':'approveNewMembers',"New members can't read messages until approved. They can still see the group name and picture.":'approveJoinNote','Waiting to join':'waitingToJoin',
     'Hidden words':'hiddenWords','Add people':'addPeople','Only people this device has already seen. Anyone with the invite link can join directly.':'addPeopleNote',
     'Disappearing messages':'disappearingMessages','End-to-end encryption':'e2ee','Notifications — only on this device':'notificationsDevice',
     'Get notified when someone writes in the group':'getNotified','Mute this chat — only on this device':'muteChatDevice',
@@ -3446,6 +3495,7 @@ function rerenderForLanguage(){
     if(typeof renderWelcomeSection==='function') renderWelcomeSection();
     if(typeof renderAdminSection==='function') renderAdminSection();
     if(typeof renderSafetySection==='function') renderSafetySection();
+    if(typeof renderJoinWaiting==='function') renderJoinWaiting();
     if(typeof renderAddPeople==='function') renderAddPeople();
     if(typeof renderE2EESection==='function') renderE2EESection();
     if(typeof renderNotifSection==='function') renderNotifSection();
@@ -3556,6 +3606,56 @@ function setDataSaver(on){
   return dataSaverOn;
 }
 
+/* ---- voice-note transcription (opt-in, default OFF) ----
+   When the sender turns this on, the browser's own speech
+   recognition runs alongside the mic recording and the final text
+   rides inside the voice-note message as `transcript`, so every
+   receiver can read it (hidden behind a Show transcript toggle).
+   It is OFF unless the user switches it on: some browsers send
+   the audio to their maker's speech service to make the text,
+   and the Settings note says exactly that. Attached audio files
+   are never transcribed (only notes recorded here), and a View
+   Once message never carries a transcript. */
+var LS_VOICE_TRANSCRIPT='gc_voice_transcript_v1';
+var TRANSCRIPT_MAX=1000;
+var voiceTranscriptOn=false;
+try{ voiceTranscriptOn=localStorage.getItem(LS_VOICE_TRANSCRIPT)==='1'; }catch(e){}
+var transcriptShown={};   /* msgId -> true while its transcript is open (default hidden) */
+function speechRecognitionCtor(){
+  try{
+    if(typeof SpeechRecognition!=='undefined' && SpeechRecognition) return SpeechRecognition;
+    if(typeof webkitSpeechRecognition!=='undefined' && webkitSpeechRecognition) return webkitSpeechRecognition;
+    if(typeof window!=='undefined' && window) return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }catch(e){}
+  return null;
+}
+function cleanTranscript(v){
+  return cleanCtl(v,TRANSCRIPT_MAX).replace(/\s+/g,' ').trim().slice(0,TRANSCRIPT_MAX).trim();
+}
+function setVoiceTranscript(on){
+  /* Never auto-enable, and never enable where recognition does
+     not exist — the switch is disabled there instead. */
+  voiceTranscriptOn=!!on && !!speechRecognitionCtor();
+  try{ localStorage.setItem(LS_VOICE_TRANSCRIPT,voiceTranscriptOn?'1':'0'); }catch(e){}
+  syncVoiceTranscriptSetting();
+  return voiceTranscriptOn;
+}
+function syncVoiceTranscriptSetting(){
+  try{
+    var supported=!!speechRecognitionCtor();
+    var btn=$('voiceTranscriptBtn');
+    if(btn){
+      setSwitch(btn,voiceTranscriptOn,onOffLabel(voiceTranscriptOn));
+      btn.disabled=!supported;
+      btn.setAttribute('aria-disabled',supported?'false':'true');
+    }
+    var note=$('voiceTranscriptNote');
+    if(note) note.textContent=supported ? L('voiceTranscriptNote')
+      : L('voiceTranscriptUnavailable')+' '+L('voiceTranscriptNote');
+  }catch(e){}
+}
+syncVoiceTranscriptSetting();
+
 /* ---- Accessibility (round 3b): text size + reduce motion ----
    Both are per-device personal settings, like dark mode: nothing
    here touches group state. Text size sets data-text-size on
@@ -3629,10 +3729,10 @@ function bindRoom(id){
   TOPIC_BASE=id;
   T_MSG=TOPIC_BASE+'/messages'; T_META=TOPIC_BASE+'/meta'; T_PRESENCE=TOPIC_BASE+'/presence';
   T_TYPING=TOPIC_BASE+'/typing'; T_SIGNAL=TOPIC_BASE+'/signal'; T_KEYBUNDLE=TOPIC_BASE+'/keybundle';
-  T_KEYDIST=TOPIC_BASE+'/keydist'; T_KEYREQ=TOPIC_BASE+'/keyreq'; T_PUSHSUB=TOPIC_BASE+'/pushsub';
+  T_KEYDIST=TOPIC_BASE+'/keydist'; T_KEYREQ=TOPIC_BASE+'/keyreq'; T_JOINREQ=TOPIC_BASE+'/joinreq'; T_PUSHSUB=TOPIC_BASE+'/pushsub';
   T_REACT=TOPIC_BASE+'/reactions'; T_EDIT=TOPIC_BASE+'/edits'; T_DELETE=TOPIC_BASE+'/deletes';
   T_VOTE=TOPIC_BASE+'/votes'; T_PIN=TOPIC_BASE+'/pins'; T_RSVP=TOPIC_BASE+'/rsvps'; T_CHECKLIST=TOPIC_BASE+'/checklists'; T_PROFILE=TOPIC_BASE+'/profile';
-  MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_CHECKLIST, T_PROFILE];
+  MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_JOINREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_CHECKLIST, T_PROFILE];
   LS_MSGS=roomKey('gc_msgs_v1'); LS_META=roomKey('gc_meta_v1');
   LS_DELETED_ME=roomKey('gc_deleted_me_v1'); LS_PENDING_EDITS=roomKey('gc_pending_edits_v1'); LS_PENDING_DELETES=roomKey('gc_pending_deletes_v1');
   LS_POLL_VOTES=roomKey('gc_poll_votes_v1'); LS_PENDING_VOTES=roomKey('gc_pending_votes_v1');
@@ -3782,13 +3882,18 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   if(kind==='group') resetRoomState(groupEntry(id));
   else resetRoomState(dmResetEntry(opts.peerPub));
   loadRoomState();
+  var waitingJoin=(kind==='group' && typeof isJoinWaiting==='function' && isJoinWaiting(id));
+  if(kind==='group'){
+    try{ joinWaitingState[id]=waitingJoin; }catch(e){}
+    if(!waitingJoin){ try{ clearJoinCheck(id); }catch(e){} }
+  }
   /* An upload interrupted by a reload comes back as "pick the file
      again" in ITS room: restore on every room entry, not just at
      boot (boot lands on Home, and entering the room reloads stored
      history over the boot-restored bubble — it silently vanished). */
-  try{ if(typeof restorePendingUploads==='function') restorePendingUploads(); }catch(e){}
+  try{ if(!waitingJoin && typeof restorePendingUploads==='function') restorePendingUploads(); }catch(e){}
   try{ if(typeof E2EE!=='undefined' && E2EE.loadFailedSide) E2EE.loadFailedSide(); }catch(e){}
-  try{ if(typeof E2EE!=='undefined' && E2EE.applyFailedSideNotes) E2EE.applyFailedSideNotes(); }catch(e){}
+  try{ if(!waitingJoin && typeof E2EE!=='undefined' && E2EE.applyFailedSideNotes) E2EE.applyFailedSideNotes(); }catch(e){}
   try{ reconcileOutboxWithRoom(); }catch(e){}
   if(kind==='message'){
     openSearchMessage(id, msgId, pub); return;
@@ -3804,7 +3909,7 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
      is open and the key exchange runs, retry those only. An
      unconditional retry on every switch would re-ask for the keys
      of the permanently-dead 1 Dec stubs on every open. */
-  if(typeof roomsWithBackgroundPlaceholders!=='undefined' && roomsWithBackgroundPlaceholders[currentGroupId]
+  if(!waitingJoin && typeof roomsWithBackgroundPlaceholders!=='undefined' && roomsWithBackgroundPlaceholders[currentGroupId]
      && typeof E2EE!=='undefined' && E2EE.retryStoredUndecryptable){
     try{ E2EE.retryStoredUndecryptable(); }catch(e){}
     try{ delete roomsWithBackgroundPlaceholders[currentGroupId]; }catch(e){}
@@ -3832,6 +3937,7 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   }catch(e){}
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
+  try{ renderJoinWaiting(); }catch(e){}
   try{ renderSchedBar(); }catch(e){}
   try{ renderSafetyComposer(); }catch(e){}
   try{ processTimed(); }catch(e){}
@@ -3850,8 +3956,8 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
      heartbeat when the transport comes up — and the early local
      entry leaks into member lists (an extra self row in the
      mention picker). Mid-session switches keep announcing. */
-  if((typeof client!=='undefined' && client && client.connected) || (typeof nostrLive!=='undefined' && nostrLive)){ try{ sendPresence(); }catch(e){} }
-  if(typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
+  if(!waitingJoin && ((typeof client!=='undefined' && client && client.connected) || (typeof nostrLive!=='undefined' && nostrLive))){ try{ sendPresence(); }catch(e){} }
+  if(!waitingJoin && typeof Profiles!=='undefined' && Profiles.publishMyProfile){ try{ Profiles.publishMyProfile(true); }catch(e){} }
   /* Blossom fallback (resilience #5): the room just changed while
      staying in the chat view — poll the new room's mailbox, not
      the old one's. */
@@ -3863,9 +3969,10 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
      synced from the server gets the room's stored history now
      (backfill), not one page per poll tick. Fire-and-forget — the
      backfill runs in the background and the chat stays usable. */
-  if(kind==='group'){
+  if(kind==='group' && !waitingJoin){
     try{ if(typeof serverBackfill==='function') serverBackfill(id); }catch(e){}
   }
+  if(waitingJoin){ try{ publishJoinRequest(id); }catch(e){} }
   return true;
 }
 /* Group switch — the public shape boot, the groups dialog,
@@ -3922,7 +4029,7 @@ function roomBgTopics(roomId){
      reached A in the group). Presence/typing/reactions stay
      current-room-only — they are UI state, not key material. */
   var chans=['messages','keybundle','keydist','keyreq','profile'];
-  if(!isDM(roomId)) chans.push('meta');
+  if(!isDM(roomId)){ chans.push('meta'); chans.push('joinreq'); }
   return chans.map(function(c){ return roomId+'/'+c; });
 }
 /* My DM inbox id: the first 24 hex of my Nostr pubkey. Read-only —
@@ -4016,6 +4123,7 @@ function refreshBackgroundSubscriptions(){
    the message was newly stored. */
 function storeMessageInRoom(roomId, m){
   m=sanitizeMessage(m); if(!roomId || !m) return false;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(roomId)) return false;
   if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)) return false;   /* Stream 3: blocked senders are never stored on this device */
   try{
     if(isExpired(m)) return false;
@@ -4152,16 +4260,23 @@ function mergeSavedMeta(roomId, data){
     }
     if(!dmRoom && 'safety' in data){
       var msfts=metaClock(data.safetyTs,gts);
-      if(msfts>=(sm.safetyTs||0)){
-        var msfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
-        var mAdmins2=Array.isArray(sm.admins)?sm.admins:[];
-        if(mAdmins2.length && msfby && mAdmins2.some(function(a){ return a && a.id===msfby; }) && verifyMetaActor(data, msfby, 'safetyTs', roomId, true)){
-          var mSafety=cleanGroupSafety(data.safety);
+      var msfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
+      var mAdmins2=Array.isArray(sm.admins)?sm.admins:[];
+      if(mAdmins2.length && msfby && mAdmins2.some(function(a){ return a && a.id===msfby; }) && verifyMetaActor(data, msfby, 'safetyTs', roomId, true)){
+        var mSafety=cleanGroupSafety(data.safety);
+        if(msfts>=(sm.safetyTs||0)){
+          /* Other safety fields are last-writer-wins, but approval
+             decisions merge per id so concurrent admins do not
+             overwrite each other's approve/decline. */
+          mergeSafetyDecisionsInto(mSafety,cleanGroupSafety(sm.safety));
           if(JSON.stringify(mSafety)!==JSON.stringify(cleanGroupSafety(sm.safety))){ sm.safety=mSafety; changed=true; }
           if(msfts>(sm.safetyTs||0)){ sm.safetyTs=msfts; changed=true; }
           sm.safetyBy=msfby;
-          try{ grandfatherSafetyMembers(roomId,mSafety); }catch(e){}
+        }else{
+          var mergedSafety=cleanGroupSafety(sm.safety);
+          if(mergeSafetyDecisionsInto(mergedSafety,mSafety)){ sm.safety=mergedSafety; changed=true; }
         }
+        try{ grandfatherSafetyMembers(roomId,cleanGroupSafety(sm.safety)); }catch(e){}
       }
     }
     if(!dmRoom && 'welcome' in data){
@@ -4216,6 +4331,7 @@ function mergeSavedMeta(roomId, data){
     if(gts>oldTs) sm.ts=gts;
     if(changed || gts>oldTs){ try{ localStorage.setItem(key, JSON.stringify(sm)); }catch(e){} }
     if(changed && !dmRoom) touchGroupEntry(roomId, {name:sm.name, logo:sm.logo});
+    if(!dmRoom){ try{ refreshJoinApproval(roomId); }catch(e){} }
     if(typeof currentView!=='undefined' && currentView==='home'){ try{ renderHomeList(); }catch(e){} }
   }catch(e){}
 }
@@ -4257,6 +4373,10 @@ function ensureBackgroundDM(roomId, data, ev){
    current-room UI state and is skipped — it backfills on open. */
 function handleBackgroundEvent(roomId, chan, data, ev){
   if(!roomId || !chan || !data) return;
+  /* Waiting for approval in a background room: only meta (which
+     can approve me) and join requests flow; nothing is stored. */
+  if(chan!=='meta' && chan!=='joinreq' && typeof isJoinWaiting==='function' && isJoinWaiting(roomId)) return;
+  if(chan==='joinreq'){ try{ ingressJoinRequest(roomId, data, ev); }catch(e){} return; }
   if(chan==='messages'){
     if(isDM(roomId)) ensureBackgroundDM(roomId, data, ev);
     if(data.v===2 && data.enc===1){
@@ -4271,7 +4391,7 @@ function handleBackgroundEvent(roomId, chan, data, ev){
     if(isDM(roomId)) ensureBackgroundDM(roomId, data, ev);
     if(typeof E2EE!=='undefined' && E2EE.ingressKeyDistBackground){ try{ E2EE.ingressKeyDistBackground(data, roomId); }catch(e){} }
   }else if(chan==='keybundle'){
-    if(typeof E2EE!=='undefined' && E2EE.ingressKeyBundleBackground){ try{ E2EE.ingressKeyBundleBackground(data, ev?'nostr':'mqtt', ev); }catch(e){} }
+    if(typeof E2EE!=='undefined' && E2EE.ingressKeyBundleBackground){ try{ E2EE.ingressKeyBundleBackground(data, ev?'nostr':'mqtt', ev, roomId); }catch(e){} }
   }else if(chan==='keyreq'){
     /* Round 7: a key request for a room that is not open — the
        sender sits in another room, so the answer must go back on
@@ -4659,8 +4779,15 @@ function joinGroupById(id){
      never appears in My groups. A registry entry means this device
      is already a member, and existing members are never locked out:
      rejoining a full group always works. */
-  if(!groupEntry(id) && groupIsFull(id)){ showToast('This group is full — it has 5,000 members.'); return false; }
+  var priorUse=hasPriorGroupUse(id);
+  if(!priorUse && groupIsFull(id)){ showToast('This group is full — it has 5,000 members.'); return false; }
   ensureGroup(id);
+  if(!priorUse){
+    /* New join: wait until the group's meta is known, in case the
+       group requires admin approval (see isJoinWaiting). */
+    var je=groupEntry(id);
+    if(je && !je.joinCheck){ je.joinCheck=true; saveGroups(); }
+  }
   return switchGroup(id);
 }
 /* Extract a group id from a pasted invite link (…#g=<id>) or a bare
@@ -4754,7 +4881,7 @@ function renderPhantomBanner(){
   var b=$('phantomBanner'); if(!b) return;
   /* Banners belong to the visible room only — never Home, never a
      background room. */
-  if(isDM(currentGroupId) || (typeof currentView!=='undefined' && currentView!=='chat')){ b.style.display='none'; return; }
+  if(isDM(currentGroupId) || (typeof currentView!=='undefined' && currentView!=='chat') || (typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId))){ b.style.display='none'; return; }
   var st=phantomGroupState(currentGroupId);
   if(st==='known'){ b.style.display='none'; return; }
   var t=$('phantomBannerText'), rm=$('phantomRemoveBtn');
@@ -4858,11 +4985,16 @@ function bootSwitch(){
   if(hashId){
     if(inviteExpiredFor(hashInvite)){
       setTimeout(function(){ try{ showExpiredInvite(); }catch(e){} },0);
-    }else if(!groupEntry(hashId) && groupIsFull(hashId)){
+    }else if(!hasPriorGroupUse(hashId) && groupIsFull(hashId)){
       /* A full group via deep link: refuse before creating the entry
          — the app opens into the current room instead. */
       try{ showToast('This group is full — it has 5,000 members.'); }catch(e){}
-    }else{ ensureGroup(hashId); target=hashId; }
+    }else{
+      var hashPrior=hasPriorGroupUse(hashId);
+      ensureGroup(hashId);
+      if(!hashPrior){ var he=groupEntry(hashId); if(he && !he.joinCheck){ he.joinCheck=true; saveGroups(); } }
+      target=hashId;
+    }
   }
   /* A personal chat link (#d=<pubkey>) opens straight into that
      1-to-1 chat — the DM room is derived from the two keys, so no
@@ -4998,7 +5130,7 @@ function renderGroupsList(){
     var initial=(g.name||'?').trim().charAt(0).toUpperCase()||'?';
     var logoHtml=g.logo?'<img src="'+esc(g.logo)+'" alt="">':esc(initial);
     var ph=phantomGroupState(g.id);
-    var phNote= ph==='waiting' ? L('waitingGroupInfo') : (ph==='timed-out' ? L('noGroupFound') : '');
+    var phNote= (typeof isJoinWaiting==='function' && isJoinWaiting(g.id)) ? L('waitingApproval') : (ph==='waiting' ? L('waitingGroupInfo') : (ph==='timed-out' ? L('noGroupFound') : ''));
     html+='<div class="group-row'+(g.id===currentGroupId?' current':'')+'" data-group="'+esc(g.id)+'">'+
       '<span class="group-logo">'+logoHtml+'</span>'+
       '<span class="group-main"><span class="group-name">'+esc(g.name)+'</span>'+
@@ -5040,7 +5172,7 @@ $('joinGroupBtn').addEventListener('click', function(){
     if(note){ note.style.display='block'; note.textContent='This invite link has expired'; }
     return;
   }
-  if(id && !groupEntry(id) && groupIsFull(id)){
+  if(id && !hasPriorGroupUse(id) && groupIsFull(id)){
     if(note){ note.style.display='block'; note.textContent='This group is full — it has 5,000 members.'; }
     return;
   }
@@ -5504,6 +5636,7 @@ function lastReadMap(){
 function saveLastRead(){ try{ localStorage.setItem(LS_LASTREAD, JSON.stringify(lastReadCache||{})); }catch(e){} }
 function markRoomRead(id){
   if(!validRoomId(id)) return;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(id)) return;
   var m=lastReadMap();
   var upto=Date.now();
   try{
@@ -5925,8 +6058,9 @@ if(window.addEventListener){
         if(id && (id!==currentGroupId || currentView!=='chat') && switchDM(dmPub)) showChatView();
         return;
       }
-      var gid=groupIdFromHash();
-      if(gid && (gid!==currentGroupId || currentView!=='chat') && switchGroup(gid)) showChatView();
+      var inv=inviteFromHash();
+      var gid=inv?inv.id:groupIdFromHash();
+      if(gid && (gid!==currentGroupId || currentView!=='chat') && joinGroupByInvite(location.hash)) showChatView();
     }catch(e){}
   });
 }
@@ -6062,8 +6196,9 @@ function mentionsMe(m){
    message, numeric unread (same rules as roomUnread) and unread
    mentions. */
 function roomHomeStats(id){
-  var out={last:null, unread:0, mentions:0};
+  var out={last:null, unread:0, mentions:0, waiting:false};
   if(!validRoomId(id)) return out;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(id)){ out.waiting=true; return out; }
   var since=lastReadMap()[id]||0;
   try{
     var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
@@ -6122,7 +6257,7 @@ function homeChats(){
   });
   list.forEach(function(c){
     var st=roomHomeStats(c.id);
-    c.last=st.last; c.unread=st.unread; c.mentionUnread=st.mentions;
+    c.last=st.last; c.unread=st.unread; c.mentionUnread=st.mentions; c.waiting=!!st.waiting;
     /* Activity: the last message time — or, for a chat with no
        messages yet, when it was created/joined or last opened, so
        a brand-new group sits at the TOP of the list instead of the
@@ -6130,7 +6265,7 @@ function homeChats(){
     c.ts=(st.last && st.last.ts) ? st.last.ts : Math.max(c.joinedAt||0, homeOrg.lastOpened[c.id]||0);
     c.pinned=isChatPinned(c.id);
     c.archived=isChatArchived(c.id);
-    c.markedUnread=isChatMarkedUnread(c.id);
+    c.markedUnread=!c.waiting && isChatMarkedUnread(c.id);
   });
   /* Pinned first, then newest activity; id breaks ties so the
      order is stable between renders. */
@@ -6180,7 +6315,7 @@ function homeChatRowHtml(c){
     ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
     : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
   var draft=''; try{draft=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE,c.id))||'';}catch(e){}
-  var pv = draft ? L('draft',{text:draft.replace(/\s+/g,' ').slice(0,80)}) : (c.last ? chatPreviewText(c.last,c.id) : L('noMessagesYet'));
+  var pv = c.waiting ? L('waitingApproval') : (draft ? L('draft',{text:draft.replace(/\s+/g,' ').slice(0,80)}) : (c.last ? chatPreviewText(c.last,c.id) : L('noMessagesYet')));
   var muteIcon=isRoomMuted(c.id)?'<span class="chat-mute" title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
   var pinIcon=c.pinned?'<span class="chat-pin" title="Pinned" aria-label="Pinned">'+IC.pin+'</span>':'';
   var tm = c.ts ? homeTime(c.ts) : '';
@@ -6296,6 +6431,7 @@ function searchMessageHas(m, kind){
   return false;
 }
 function storedMessagesForSearch(roomId){
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(roomId)) return [];
   var byId={}, out=[];
   try{
     var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', roomId))||'[]');
@@ -6333,6 +6469,7 @@ function searchStoredMessages(parsed, chats){
   if(!parsed || parsed.invalid) return [];
   var results=[];
   (chats||homeChats()).forEach(function(chat){
+    if(chat.waiting || (typeof isJoinWaiting==='function' && isJoinWaiting(chat.id))) return;
     var chatName=String(chat.name||'');
     /* Unquoted in: greedily eats following words (in:Family Group),
        which also swallows plain search words (in:VerifyWelcome
@@ -6692,6 +6829,8 @@ function markJoinNoted(peerId, groupId){
 function maybeNoteJoin(peerId, groupId){
   groupId=groupId||currentGroupId;
   if(!peerId || peerId===myId || isDM(groupId) || groupId!==currentGroupId) return false;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(groupId)) return false;
+  if(safetyForRoom(groupId).approveJoin && !isApprovedInRoom(groupId,peerId)) return false;
   var iv=invitedEntry(peerId, '', groupId);
   var linkJoin=false;
   if(!iv){
@@ -7371,7 +7510,7 @@ $('ncJoinBtn').addEventListener('click', function(){
     if(note){ note.style.display='block'; note.textContent='That does not look like a group invite link or id — paste the full link you were sent, or a group id like gc-xxxxxxxxxx.'; }
     return;
   }
-  if(!groupEntry(id) && groupIsFull(id)){
+  if(!hasPriorGroupUse(id) && groupIsFull(id)){
     if(note){ note.style.display='block'; note.textContent='This group is full — it has 5,000 members.'; }
     return;
   }
@@ -7828,11 +7967,18 @@ function sanitizeMessage(m){
  if(!m.type) m=Object.assign({},m,{type:'text'});
  var types=['text','image','video','audio','file','file-offer','hosted-video','hosted-video-pending','sticker','poll','event','checklist','location','notice'];
  if(types.indexOf(m.type)<0) return null;
- var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','voterVis','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','threadOf','anonQ','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
+ var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','transcript','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','voterVis','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','threadOf','anonQ','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
  keep.forEach(function(k){ if(k in m)o[k]=m[k]; });
  o.id=cleanCtl(o.id,128); o.fromId=cleanCtl(o.fromId,128); o.name=cleanCtl(o.name,60)||'Someone'; o.code=cleanCtl(o.code,8); o.country=/^[A-Za-z]{2}$/.test(o.country||'')?String(o.country).toUpperCase():'';
  o.ts=(typeof o.ts==='number'&&isFinite(o.ts))?boundedNum(o.ts,0,4102444800000,Date.now()):undefined; if(o.expiresAt!=null)o.expiresAt=boundedNum(o.expiresAt,0,Date.now()+400*86400000,0);
- o.text=cleanCtl(o.text,4000); o.fileName=cleanCtl(o.fileName,255); o.fileType=cleanCtl(o.fileType,100); o.fileSize=boundedNum(o.fileSize,0,2e12,0); o.duration=boundedNum(o.duration,0,86400,0);
+ o.text=cleanCtl(o.text,4000);
+ /* A transcript belongs only to a voice note (inline audio or a
+    large voice file-offer), never to a View Once or a deleted
+    placeholder, and is capped like other message text. Anything
+    else carrying one (a forged text/photo/file) loses it here. */
+ o.transcript=((m.type==='audio'||m.type==='file-offer') && !o.viewOnce && !o.deleted)
+   ? cleanCtl(o.transcript,1000).trim() : '';
+ if(!o.transcript) delete o.transcript; o.fileName=cleanCtl(o.fileName,255); o.fileType=cleanCtl(o.fileType,100); o.fileSize=boundedNum(o.fileSize,0,2e12,0); o.duration=boundedNum(o.duration,0,86400,0);
  o.imgW=Math.round(boundedNum(o.imgW,0,10000,0))||undefined; o.imgH=Math.round(boundedNum(o.imgH,0,10000,0))||undefined;
  o.data=''; o.thumb=validDataUrl(o.thumb,['image/jpeg','image/png','image/gif','image/webp'],120000);
  if(m.type==='image')o.data=validDataUrl(m.data,['image/jpeg','image/png','image/gif','image/webp'],250000);
@@ -9019,6 +9165,7 @@ var Profiles={
     return {v:1, id:myId, name:myName, code:UserCode.code(), prov:UserCode.isProvisional(), country:myCountry||'', photo:myPhoto||'', ts:Date.now()};
   },
   publishMyProfile:function(force){
+    if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
     var p=this.myProfile();
     var key=JSON.stringify([p.name, p.code, p.country, p.photo]);
     var now=Date.now();
@@ -9029,6 +9176,7 @@ var Profiles={
     return true;
   },
   ingress:function(data, via){
+    if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
     if(!data || typeof data.id!=='string' || !data.id || data.id===myId) return false;
     if(typeof data.name!=='string' || !data.name.trim()) return false;
     var code=(typeof data.code==='string' && /^[0-9A-Z]{4,5}$/.test(data.code)) ? data.code : '';
@@ -9128,7 +9276,7 @@ var lastDisappearBy='';      /* device id that set the current disappearing time
 var SAFETY_SLOW_OPTIONS=[0,10,30,60,300];
 var SAFETY_KEYWORD_MAX=20, SAFETY_KEYWORD_LEN=40;
 var NEW_MEMBER_HOLD_MS=24*60*60*1000;
-function defaultGroupSafety(){ return {slowSec:0, slowSince:0, announcement:false, announcementSince:0, newMemberHold:false, holdSince:0, keywords:[], anonQ:false, anonWindows:[]}; }
+function defaultGroupSafety(){ return {slowSec:0, slowSince:0, announcement:false, announcementSince:0, newMemberHold:false, holdSince:0, keywords:[], anonQ:false, anonWindows:[], grandfathered:{}, grandfatherSince:0, approveJoin:false, approveSince:0, approved:[], declined:[]}; }
 /* Anonymous-question windows: [since, until] pairs (until 0 = still
    on), capped at the last 10. A question's anon flag is honoured
    only when its send time falls inside a window an admin actually
@@ -9418,6 +9566,10 @@ function learnedDeviceId(pub){
    stricter). v1 ingress in an encrypted room is rejected. */
 function actorVerified(e){
   if(!e) return false;
+  var _actorId=e.byId||e.fromId||'';
+  if(_actorId && _actorId!==myId && !isDM(currentGroupId) && safetyForRoom(currentGroupId).approveJoin
+     && !isApprovedInRoom(currentGroupId,_actorId)
+     && ((typeof e.ts==='number' && isFinite(e.ts))?e.ts:Date.now())>(safetyForRoom(currentGroupId).approveSince||0)) return false;
   if(e._actorPub){
     var bound=boundDeviceId(e._actorPub);
     if(bound) return bound===e.byId;
@@ -9466,6 +9618,7 @@ function roomE2eeKnown(roomId){
    Nostr author when known, else ''. */
 function preparePlainIngress(data, roomId, authorPub){
   if(!data || typeof data!=='object') return false;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(roomId)) return false;
   data._ingress=true;
   delete data._e2ee; delete data._e2eeFrom; delete data._authorPub;
   delete data.deleted; delete data.deletedBy; delete data.deletedByAdmin; delete data.deletedTs;
@@ -9546,6 +9699,37 @@ function cleanSafetySince(v){
   if(n<0) return 0;
   return Math.min(n,Date.now()+5*60*1000);
 }
+function cleanDecisionList(list,cap){
+  var byId={};
+  if(Array.isArray(list)) list.forEach(function(e){
+    if(!Array.isArray(e) || e.length<2) return;
+    var id=(typeof e[0]==='string')?cleanCtl(e[0],128):'';
+    var at=(typeof e[1]==='number' && isFinite(e[1]))?Math.floor(e[1]):0;
+    if(!id || at<=0) return;
+    if(!byId[id] || at>byId[id]) byId[id]=at;
+  });
+  var out=Object.keys(byId).map(function(id){ return [id,byId[id]]; });
+  out.sort(function(a,b){ return a[1]-b[1] || (a[0]<b[0]?-1:1); });
+  return out.slice(-(cap||5000));
+}
+function resolveSafetyDecisionOverlap(sf){
+  var a={},d={};
+  (sf.approved||[]).forEach(function(e){ a[e[0]]=e[1]; });
+  (sf.declined||[]).forEach(function(e){ d[e[0]]=e[1]; });
+  /* Latest decision wins; a tie keeps the approval so an existing
+     member is never locked out by an ambiguous equal timestamp. */
+  sf.approved=(sf.approved||[]).filter(function(e){ return !(e[0] in d) || e[1]>=d[e[0]]; });
+  sf.declined=(sf.declined||[]).filter(function(e){ return !(e[0] in a) || e[1]>a[e[0]]; });
+  return sf;
+}
+function mergeSafetyDecisionsInto(target,source){
+  if(!target || !source) return false;
+  var before=JSON.stringify([target.approved||[],target.declined||[]]);
+  target.approved=cleanDecisionList((target.approved||[]).concat(source.approved||[]),5000);
+  target.declined=cleanDecisionList((target.declined||[]).concat(source.declined||[]),500);
+  resolveSafetyDecisionOverlap(target);
+  return JSON.stringify([target.approved,target.declined])!==before;
+}
 function cleanGroupSafety(v){
   var out=defaultGroupSafety();
   if(!v || typeof v!=='object' || Array.isArray(v)) return out;
@@ -9558,7 +9742,11 @@ function cleanGroupSafety(v){
   out.keywords=cleanSafetyKeywords(v.keywords);
   out.anonQ=v.anonQ===true;
   out.anonWindows=cleanAnonWindows(v.anonWindows);
-  return out;
+  out.approveJoin=v.approveJoin===true;
+  out.approveSince=out.approveJoin?cleanSafetySince(v.approveSince):0;
+  out.approved=cleanDecisionList(v.approved,5000);
+  out.declined=cleanDecisionList(v.declined,500);
+  return resolveSafetyDecisionOverlap(out);
 }
 function safetyForRoom(roomId){
   if(!roomId || isDM(roomId)) return defaultGroupSafety();
@@ -9574,6 +9762,288 @@ function adminsForRoom(roomId){
     var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1',roomId))||'null');
     return cleanAdminList(sm && sm.admins);
   }catch(e){ return []; }
+}
+
+/* ---- Join approval (admin approval for new members) ----
+   Honest limits: the transports are public, so group name/picture,
+   member metadata and any legacy plaintext (v1) messages remain
+   visible to anyone who knows the room id. End-to-end encrypted
+   content is protected only by withholding sender keys, and only
+   while members' clients run this gating — a modified or old-build
+   client can still hand keys or plaintext to an unapproved joiner,
+   and an old-build admin's safety publish (no approval fields) can
+   wipe approveJoin when it wins the safety clock, though the
+   per-id decision merge below preserves approved/declined lists.
+   A declined person can make a fresh identity (Sybil) and request
+   again; approval is per device identity, not per human. */
+var LS_JOIN_REQUESTS='gc_join_requests_v1';
+var JOIN_REQUEST_CAP=200;
+var JOIN_DECLINE_HOLD_MS=24*60*60*1000;
+var JOIN_REQUEST_THROTTLE_MS=60000;
+var JOIN_REQUEST_MAX_AGE_MS=7*24*60*60*1000;
+var joinWaitingState={};
+var joinRequestLastPublish={};
+function groupMetaKnown(roomId){
+  if(roomId===currentGroupId && lastMetaTs>0) return true;
+  try{ return groupMetaSeen(roomId); }catch(e){ return false; }
+}
+function safetyDecisionAt(sf,id){
+  var out={approved:0,declined:0};
+  (sf.approved||[]).forEach(function(e){ if(e[0]===id && e[1]>out.approved) out.approved=e[1]; });
+  (sf.declined||[]).forEach(function(e){ if(e[0]===id && e[1]>out.declined) out.declined=e[1]; });
+  return out;
+}
+function safetyApprovalState(roomId,id){
+  id=id||myId;
+  if(!roomId || isDM(roomId)) return 'approved';
+  var sf=safetyForRoom(roomId);
+  if(!sf.approveJoin){
+    if(id===myId){
+      var e=groupEntry(roomId);
+      if(e && e.joinCheck && !groupMetaKnown(roomId)) return 'checking';
+    }
+    return 'approved';
+  }
+  if(typeof isAdminInRoom==='function' && isAdminInRoom(roomId,id)) return 'approved';
+  var d=safetyDecisionAt(sf,id);
+  if(d.approved && d.approved>=d.declined) return 'approved';
+  if(d.declined && d.declined>d.approved) return 'declined';
+  return 'waiting';
+}
+function isApprovedInRoom(roomId,id){ return safetyApprovalState(roomId,id)==='approved'; }
+function isJoinWaiting(roomId){
+  if(!roomId || isDM(roomId)) return false;
+  return safetyApprovalState(roomId,myId)!=='approved';
+}
+function joinDeclinedAt(roomId,id){
+  if(!roomId || isDM(roomId)) return 0;
+  var sf=safetyForRoom(roomId);
+  if(!sf.approveJoin) return 0;
+  var d=safetyDecisionAt(sf,id||myId);
+  return (d.declined>d.approved)?d.declined:0;
+}
+function clearJoinCheck(roomId){
+  var e=groupEntry(roomId);
+  if(e && e.joinCheck){ delete e.joinCheck; saveGroups(); }
+}
+function readJoinRequests(){
+  try{
+    var raw=localStorage.getItem(LS_JOIN_REQUESTS);
+    var obj=raw?JSON.parse(raw):{};
+    return (obj && typeof obj==='object' && !Array.isArray(obj))?obj:{};
+  }catch(e){ return {}; }
+}
+function saveJoinRequests(obj){
+  try{ localStorage.setItem(LS_JOIN_REQUESTS,JSON.stringify(obj||{})); }catch(e){}
+}
+function joinRequestsForRoom(roomId){
+  var all=readJoinRequests();
+  var list=Array.isArray(all[roomId])?all[roomId]:[];
+  var sf=safetyForRoom(roomId);
+  return list.filter(function(r){
+    if(!r || !r.id) return false;
+    if(isApprovedInRoom(roomId,r.id)) return false;
+    var d=joinDeclinedAt(roomId,r.id);
+    /* A declined request stays hidden until a fresh request arrives
+       after the 24h hold — the old one must not reappear on its own. */
+    if(d && (r.ts||0)<=d+JOIN_DECLINE_HOLD_MS) return false;
+    return true;
+  }).sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+}
+function storeJoinRequest(roomId,req){
+  var all=readJoinRequests();
+  var list=Array.isArray(all[roomId])?all[roomId]:[];
+  list=list.filter(function(r){ return r && r.id!==req.id; });
+  list.push(req);
+  list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+  all[roomId]=list.slice(-JOIN_REQUEST_CAP);
+  /* Bound total rooms kept so a flood of room ids cannot grow this
+     store without limit. */
+  var rooms=Object.keys(all);
+  if(rooms.length>100){
+    rooms.sort(function(a,b){
+      var la=all[a].length?all[a][all[a].length-1].ts||0:0;
+      var lb=all[b].length?all[b][all[b].length-1].ts||0:0;
+      return la-lb;
+    });
+    rooms.slice(0,rooms.length-100).forEach(function(r){ delete all[r]; });
+  }
+  saveJoinRequests(all);
+}
+function ingressJoinRequest(roomId,data,ev){
+  try{
+    /* MQTT carries the same signed event object; Nostr carries it
+       as the event with the request JSON in content. */
+    if(data && data.kind===1 && typeof data.content==='string'){ ev=data; data=safeJson(data.content); }
+    if(!roomId || isDM(roomId) || !data || data.type!=='joinreq') return false;
+    var sf=safetyForRoom(roomId);
+    if(!sf.approveJoin) return false;
+    var from=(typeof data.from==='string')?data.from.toLowerCase():'';
+    var deviceId=(typeof data.deviceId==='string')?cleanCtl(data.deviceId,128):'';
+    var ts=(typeof data.ts==='number' && isFinite(data.ts))?Math.floor(data.ts):0;
+    if(data.room!==roomId || !/^[0-9a-f]{64}$/.test(from) || !deviceId || !ts) return false;
+    var now=Date.now();
+    if(ts<now-JOIN_REQUEST_MAX_AGE_MS || ts>now+60*60*1000) return false;
+    if(!ev || ev.pubkey!==from) return false;
+    if(typeof NostrTools==='undefined' || !NostrTools.verifyEvent || !NostrTools.verifyEvent(ev)) return false;
+    if(isApprovedInRoom(roomId,deviceId)) return false;
+    var declinedAt=joinDeclinedAt(roomId,deviceId);
+    if(declinedAt && ts<=declinedAt+JOIN_DECLINE_HOLD_MS) return false;
+    var name=cleanCtl(typeof data.name==='string'?data.name:'',30).trim()||L('someone');
+    var code=(typeof data.code==='string' && /^[0-9A-Z]{4,5}$/.test(data.code))?data.code:'';
+    var country=cleanCountryCode(data.country);
+    storeJoinRequest(roomId,{id:deviceId,pub:from,name:name,code:code,country:country,ts:ts});
+    if(roomId===currentGroupId && typeof renderSafetySection==='function') renderSafetySection();
+    return true;
+  }catch(e){ return false; }
+}
+function publishJoinRequest(roomId,force){
+  roomId=roomId||currentGroupId;
+  if(!roomId || isDM(roomId) || !isJoinWaiting(roomId)) return false;
+  var declinedAt=joinDeclinedAt(roomId,myId);
+  if(declinedAt && Date.now()<declinedAt+JOIN_DECLINE_HOLD_MS) return false;
+  var now=Date.now();
+  if(!force && joinRequestLastPublish[roomId] && now-joinRequestLastPublish[roomId]<JOIN_REQUEST_THROTTLE_MS) return false;
+  if(typeof NostrTools==='undefined' || !NostrTools.finalizeEvent || typeof nostrSk==='undefined' || !nostrSk) return false;
+  var pub='';
+  try{ pub=NostrTools.getPublicKey(nostrSk); }catch(e){ return false; }
+  if(!pub) return false;
+  var prof={};
+  try{ prof=(typeof Profiles!=='undefined' && Profiles.myProfile)?Profiles.myProfile():{}; }catch(e){}
+  var content={type:'joinreq',room:roomId,from:pub,deviceId:myId,
+    name:cleanCtl(myName||prof.name||'',30),code:(prof.code&&/^[0-9A-Z]{4,5}$/.test(prof.code))?prof.code:'',
+    country:cleanCountryCode(prof.country||myCountry||''),ts:now};
+  var ev;
+  try{
+    ev=NostrTools.finalizeEvent({kind:1,created_at:Math.floor(now/1000),
+      tags:[['g',roomId],['c','joinreq']],content:JSON.stringify(content)},nostrSk);
+  }catch(e){ return false; }
+  joinRequestLastPublish[roomId]=now;
+  try{ publish(roomId+'/joinreq',ev); }catch(e){}
+  try{ if(typeof nostrPublishEventToRelays==='function') nostrPublishEventToRelays(ev,NOSTR_RELAYS); }catch(e){}
+  return true;
+}
+function publishJoinRequestsForWaitingRooms(){
+  try{
+    readGroups().forEach(function(g){ if(isJoinWaiting(g.id)) publishJoinRequest(g.id); });
+  }catch(e){}
+}
+setInterval(function(){ try{ publishJoinRequestsForWaitingRooms(); }catch(e){} },60000);
+function renderJoinWaiting(){
+  var panel=$('joinWaitingPanel'); if(!panel) return;
+  var waiting=!isDM(currentGroupId) && isJoinWaiting(currentGroupId);
+  var app=$('app');
+  if(app) app.setAttribute('data-join-waiting',waiting?'1':'0');
+  if(!waiting) return;
+  var entry=groupEntry(currentGroupId);
+  var name=groupName||(entry&&entry.name)||'Group';
+  var logo=groupLogo||(entry&&entry.logo)||'';
+  var img=$('joinWaitingLogoImg'), fb=$('joinWaitingLogoFallback');
+  if(img && fb){
+    if(logo){ img.src=logo; img.style.display='block'; fb.style.display='none'; }
+    else{ img.style.display='none'; fb.style.display='flex'; fb.textContent=(name.trim().charAt(0)||'?').toUpperCase(); }
+  }
+  var nm=$('joinWaitingName'); if(nm) nm.textContent=name;
+  var state=safetyApprovalState(currentGroupId,myId);
+  var declinedAt=joinDeclinedAt(currentGroupId,myId);
+  var canAgain=state==='declined' && declinedAt && Date.now()>=declinedAt+JOIN_DECLINE_HOLD_MS;
+  var txt=$('joinWaitingText'), note=$('joinWaitingNote'), again=$('joinWaitingAgainBtn'), leave=$('joinWaitingLeaveBtn');
+  var phantomTimedOut=state==='checking' && typeof phantomGroupState==='function' && phantomGroupState(currentGroupId)==='timed-out';
+  if(state==='checking' && !phantomTimedOut && typeof PHANTOM_TIMEOUT_MS!=='undefined'){
+    setTimeout(function(){ try{ renderJoinWaiting(); }catch(e){} },PHANTOM_TIMEOUT_MS);
+  }
+  if(txt) txt.textContent=phantomTimedOut?L('noGroupFound'):((state==='checking')?L('checkingJoinText'):((state==='declined'&&!canAgain)?L('declinedJoinText'):L('waitingApprovalText')));
+  if(note) note.textContent=(state==='declined'&&!canAgain)?L('declinedJoinNote'):L('waitingApprovalNote');
+  if(again){ again.style.display=canAgain?'':'none'; again.textContent=L('requestAgain'); }
+  if(leave) leave.textContent=L('leaveGroup');
+  var mc=$('memberCount'); if(mc) mc.textContent=L('waitingApproval');
+}
+function activateRoomAfterJoin(roomId){
+  clearJoinCheck(roomId);
+  if(roomId!==currentGroupId){
+    /* Background room: transports are already subscribed and the
+       ingress gates lift with the state change. Publish my bundle
+       so admins serve keys; full presence/profile/backfill happen
+       when the room is opened. */
+    try{ if(typeof E2EE!=='undefined' && E2EE.publishMyBundleTo) E2EE.publishMyBundleTo(roomId); }catch(e){}
+    return;
+  }
+  try{ renderHeader(); }catch(e){}
+  try{ renderJoinWaiting(); }catch(e){}
+  try{ renderAll(); }catch(e){}
+  try{ renderSafetyComposer(); }catch(e){}
+  try{ renderSafetySection(); }catch(e){}
+  /* Re-join transports so relay backfill replays what arrived while
+     waiting (messages, bundles, distributions). */
+  try{ leaveRoomTransports(subscribedMqttTopics.slice()); }catch(e){}
+  try{ joinRoomTransports(); }catch(e){}
+  try{ if(typeof E2EE!=='undefined' && E2EE.onRoomSwitch) E2EE.onRoomSwitch(); }catch(e){}
+  try{ if(typeof Push!=='undefined' && Push.onRoomSwitch) Push.onRoomSwitch(); }catch(e){}
+  try{ if(mqttConnected || nostrLiveCount>0) sendPresence(); }catch(e){}
+  try{ if(typeof Profiles!=='undefined') Profiles.publishMyProfile(); }catch(e){}
+  try{ blossomPollSync(); }catch(e){}
+  try{ serverPollSync(); }catch(e){}
+  try{ serverBackfill(roomId); }catch(e){}
+  try{ if(typeof E2EE!=='undefined' && E2EE.retryStoredUndecryptable) E2EE.retryStoredUndecryptable(); }catch(e){}
+  try{ flushOutbox(); }catch(e){}
+  try{ if(typeof currentView!=='undefined' && currentView==='home') renderHomeList(); }catch(e){}
+}
+function refreshJoinApproval(roomId){
+  roomId=roomId||currentGroupId;
+  if(!roomId || isDM(roomId)) return false;
+  var waiting=isJoinWaiting(roomId);
+  var was=joinWaitingState[roomId];
+  joinWaitingState[roomId]=waiting;
+  if(!waiting) clearJoinCheck(roomId);
+  if(roomId===currentGroupId){
+    try{ renderJoinWaiting(); }catch(e){}
+    try{ renderSafetyComposer(); }catch(e){}
+  }
+  if(was===true && !waiting){
+    activateRoomAfterJoin(roomId);
+  }else if(waiting){
+    if(was!==true && roomId===currentGroupId){
+      try{ serverPollStop(); }catch(e){}
+      try{ blossomPollStop(); }catch(e){}
+      try{ renderAll(); }catch(e){}
+    }
+    publishJoinRequest(roomId);
+  }
+  try{ if(typeof currentView!=='undefined' && currentView==='home') renderHomeList(); }catch(e){}
+  return waiting;
+}
+function approveJoinMember(id){
+  if(!id || isDM(currentGroupId) || !isAdminById(myId)) return false;
+  var now=Date.now();
+  var approved=(groupSafety.approved||[]).filter(function(e){ return e[0]!==id; });
+  approved.push([id,now]);
+  var declined=(groupSafety.declined||[]).filter(function(e){ return e[0]!==id; });
+  var ok=setGroupSafety({approved:approved,declined:declined});
+  if(!ok) return false;
+  /* Serve current key + archive now if we know their pub/bundle;
+     otherwise their bundle arrival after approval serves it (see
+     ingressKeyBundle). */
+  try{
+    var reqs=joinRequestsForRoom(currentGroupId);
+    var pub='';
+    var all=readJoinRequests(); var list=Array.isArray(all[currentGroupId])?all[currentGroupId]:[];
+    for(var i=0;i<list.length;i++){ if(list[i] && list[i].id===id && list[i].pub) pub=list[i].pub; }
+    if(!pub && typeof E2EE!=='undefined' && E2EE.pubForId) pub=E2EE.pubForId(id)||'';
+    if(pub && typeof E2EE!=='undefined' && E2EE.serveApprovedMember) E2EE.serveApprovedMember(pub,id,currentGroupId);
+    if(typeof E2EE!=='undefined' && E2EE.publishMyBundle) E2EE.publishMyBundle();
+  }catch(e){}
+  showToast(L('joinApprovedToast'));
+  return true;
+}
+function declineJoinMember(id){
+  if(!id || isDM(currentGroupId) || !isAdminById(myId)) return false;
+  var now=Date.now();
+  var declined=(groupSafety.declined||[]).filter(function(e){ return e[0]!==id; });
+  declined.push([id,now]);
+  var approved=(groupSafety.approved||[]).filter(function(e){ return e[0]!==id; });
+  var ok=setGroupSafety({approved:approved,declined:declined});
+  if(ok) showToast(L('joinDeclinedToast'));
+  return ok;
 }
 function isAdminInRoom(roomId,id){
   if(!id) return false;
@@ -9683,11 +10153,16 @@ function safetyIngressAllowed(roomId,m,existing){
      messages from before a rule began are kept. Undecryptable stubs
      are kept: their sender/type are not known yet, and the healed
      replacement is judged when it decrypts. */
-  if(!roomId || isDM(roomId) || !m || m.type==='notice' || m._undecryptable) return true;
-  if(!m.fromId || m.fromId===myId) return true;
-  if(isAdminInRoom(roomId,m.fromId)) return true;
+  if(!roomId || isDM(roomId) || !m) return true;
   var safety=safetyForRoom(roomId);
   var ts=(typeof m.ts==='number' && isFinite(m.ts) && m.ts>0) ? m.ts : Date.now();
+  /* Join approval: an unapproved sender's messages (and known-
+     sender stubs/notices) after approval was switched on never
+     land. History from before approveSince is kept. */
+  if(safety.approveJoin && m.fromId && m.fromId!==myId && !isApprovedInRoom(roomId,m.fromId) && ts>=(safety.approveSince||0)) return false;
+  if(m.type==='notice' || m._undecryptable) return true;
+  if(!m.fromId || m.fromId===myId) return true;
+  if(isAdminInRoom(roomId,m.fromId)) return true;
   if(safety.announcement && (!safety.announcementSince || ts>safety.announcementSince)) return false;
   if(safety.newMemberHold && safetyBlocksContent(m)){
     var spokeBeforeHold=(existing||[]).some(function(x){ return x && x.fromId===m.fromId && x.type!=='notice' && (x.ts||0)>0 && (!safety.holdSince || x.ts<=safety.holdSince); });
@@ -9709,6 +10184,10 @@ function safetyIngressAllowed(roomId,m,existing){
 function keywordTextOf(m){
   if(!m) return '';
   var parts=[m.text,m.question,m.title,m.location,m.description,m.fileName];
+  /* A voice note's transcript is searchable/filterable text for
+     the group hidden-words filter and this device's alert words
+     (never for a View Once — it carries none). */
+  if(m.transcript && !m.viewOnce) parts.push(m.transcript);
   if(Array.isArray(m.options)) parts=parts.concat(m.options);
   if(typeof checklistTextOf==='function' && checklistTextOf(m)) parts.push(checklistTextOf(m));
   if(m.replyTo && m.replyTo.snippet) parts.push(m.replyTo.snippet);
@@ -9772,6 +10251,8 @@ function notificationDecision(roomId,m,when){
   if(!m || m.type==='notice'){ out.reason='notice'; return out; }
   if(!m.fromId || m.fromId===myId){ out.reason='own'; return out; }
   if(isBlockedSender(m.fromId)){ out.reason='blocked'; return out; }
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(roomId)){ out.reason='waiting-approval'; return out; }
+  if(!isDM(roomId) && safetyForRoom(roomId).approveJoin && !isApprovedInRoom(roomId,m.fromId)){ out.reason='unapproved-sender'; return out; }
   if(keywordHiddenFor(roomId,m)){ out.reason='hidden'; return out; }
   out.keyword=alertWordMatch(m);
   out.mention=mentionsMe(m);
@@ -9810,6 +10291,9 @@ function slowModeWaitMs(roomId,now){
 }
 function safetySendBlock(roomId,m){
   if(!roomId || isDM(roomId) || !m || m.type==='notice') return '';
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(roomId)){
+    return safetyApprovalState(roomId,myId)==='declined' ? L('declinedJoinText') : L('waitingApprovalText');
+  }
   if(isAdminInRoom(roomId,myId)) return '';
   var safety=safetyForRoom(roomId);
   if(safety.announcement) return L('onlyAdminsSendHere');
@@ -9823,8 +10307,25 @@ function safetySendBlock(roomId,m){
 function setGroupSafety(patch){
   if(isDM(currentGroupId)) return false;
   if(!admins.length || !isAdminById(myId)) return false;
-  var next=cleanGroupSafety(Object.assign({},groupSafety,patch||{}));
+  patch=Object.assign({},patch||{});
   var now=Date.now();
+  if(patch.approveJoin===true && !groupSafety.approveJoin){
+    /* Enabling approval: everyone already seen here (plus admins
+       and me) is grandfathered into the approved list, except ids
+       an admin previously declined. */
+    var declinedIds={};
+    (groupSafety.declined||[]).forEach(function(e){ declinedIds[e[0]]=1; });
+    var snap={};
+    try{ Object.keys(membersSeenIds(currentGroupId)).forEach(function(id){ snap[id]=1; }); }catch(e){}
+    admins.forEach(function(a){ if(a && a.id) snap[a.id]=1; });
+    snap[myId]=1;
+    var approved=(groupSafety.approved||[]).slice();
+    Object.keys(snap).forEach(function(id){ if(id && !declinedIds[id]) approved.push([id,now]); });
+    patch.approved=approved;
+    patch.approveSince=now;
+  }
+  if(patch.approveJoin===false && groupSafety.approveJoin) patch.approveSince=0;
+  var next=cleanGroupSafety(Object.assign({},groupSafety,patch));
   if(next.slowSec!==groupSafety.slowSec) next.slowSince=next.slowSec?now:0;
   if(next.announcement!==groupSafety.announcement) next.announcementSince=next.announcement?now:0;
   if(next.newMemberHold!==groupSafety.newMemberHold){
@@ -9847,11 +10348,13 @@ function setGroupSafety(patch){
   saveMetaLocal();
   renderSafetySection(); renderSafetyComposer(); renderAll();
   publishMeta(true);
+  try{ refreshJoinApproval(currentGroupId); }catch(e){}
   return true;
 }
 function safetyStateLines(safety){
   safety=cleanGroupSafety(safety);
   var lines=[];
+  if(safety.approveJoin) lines.push(L('approveJoinLine'));
   if(safety.announcement) lines.push(L('onlyAdminsSendHere'));
   if(safety.slowSec) lines.push(L('slowModeLine',{label:safety.slowSec>=60?L(safety.slowSec===60?'minuteOne':'minuteMany',{n:safety.slowSec/60}):L(safety.slowSec===1?'secondOne':'secondMany',{n:safety.slowSec})}));
   if(safety.newMemberHold) lines.push(L('newMemberHold'));
@@ -9881,10 +10384,36 @@ function renderSafetySection(){
   if(anonBtn){ setSwitch(anonBtn,groupSafety.anonQ,onOffLabel(groupSafety.anonQ)); }
   var kw=$('safetyKeywordsInput');
   if(kw && document.activeElement!==kw) kw.value=(groupSafety.keywords||[]).join(', ');
+  var appr=$('safetyApproveJoinBtn');
+  if(appr){ setSwitch(appr,groupSafety.approveJoin,onOffLabel(groupSafety.approveJoin)); }
+  var jr=$('joinRequestList');
+  if(jr){
+    if(!groupSafety.approveJoin){ jr.innerHTML=''; }
+    else{
+      var reqs=joinRequestsForRoom(currentGroupId);
+      var html='<p class="small" style="font-weight:700;margin-top:10px">'+esc(L('waitingToJoin'))+'</p>';
+      if(!reqs.length) html+='<p class="small">'+esc(L('noJoinRequests'))+'</p>';
+      reqs.forEach(function(r){
+        html+='<div class="join-request-row"><div class="join-request-main">'
+          +'<div class="join-request-name">'+esc(r.name||L('someone'))+' '+flagHtml(r.country||'')+'</div>'
+          +(r.code?'<div class="join-request-sub">'+esc(r.code)+'</div>':'')
+          +'</div>'
+          +'<button type="button" class="btn primary" data-join-approve="'+esc(r.id)+'">'+esc(L('approveMember'))+'</button>'
+          +'<button type="button" class="btn danger" data-join-decline="'+esc(r.id)+'">'+esc(L('declineMember'))+'</button>'
+          +'</div>';
+      });
+      jr.innerHTML=html;
+    }
+  }
 }
 function renderSafetyComposer(){
   var bar=$('safetyBar'), composer=$('composer');
   if(!bar || !composer) return;
+  if(!isDM(currentGroupId) && isJoinWaiting(currentGroupId)){
+    bar.textContent=''; bar.style.display='none';
+    try{ renderJoinWaiting(); }catch(e){}
+    return;
+  }
   var safety=isDM(currentGroupId)?defaultGroupSafety():cleanGroupSafety(groupSafety);
   try{ grandfatherSafetyMembers(currentGroupId,safety); }catch(e){}
   var meAdmin=isAdminById(myId);
@@ -9925,6 +10454,7 @@ function seenMembers(){
   var out=[], seen={};
   function add(id){
     if(!id || seen[id]) return;
+    if(id!==myId && !isDM(currentGroupId) && safetyForRoom(currentGroupId).approveJoin && !isApprovedInRoom(currentGroupId,id)) return;
     seen[id]=true; out.push(memberInfo(id));
   }
   var pids=Object.keys(peers||{});
@@ -9962,6 +10492,7 @@ function membersSeenCache(){
 }
 function noteMemberSeen(roomId, id){
   if(!roomId || !id || id===myId || isDM(roomId)) return;
+  if(safetyForRoom(roomId).approveJoin && !isApprovedInRoom(roomId,id)) return;
   try{ noteMemberFirstSeen(roomId,id,Date.now()); }catch(e){}
   try{
     var c=membersSeenCache();
@@ -9982,6 +10513,9 @@ function membersSeenIds(roomId){
     var a=c[id];
     if(Array.isArray(a)) a.forEach(function(x){ if(x) s[x]=true; });
   }catch(e){}
+  if(!isDM(id) && safetyForRoom(id).approveJoin){
+    Object.keys(s).forEach(function(x){ if(x!==myId && !isApprovedInRoom(id,x)) delete s[x]; });
+  }
   return s;
 }
 /* ---------- 5,000-member cap per group (DMs unaffected — a DM is 2 people) ----------
@@ -10180,15 +10714,24 @@ function applyMeta(data, ts){
   var appliedSafety=false, safetyChanged=false;
   if(!dmRoom && 'safety' in data){
     var sfts=metaClock(data.safetyTs,gts);
-    if(sfts>=lastSafetyTs){
-      var sfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
-      var nextSafety=cleanGroupSafety(data.safety);
-      if(admins.length && sfby && isAdminById(sfby) && verifyMetaActor(data, sfby, 'safetyTs', currentGroupId, true)){
-        appliedSafety=true;
+    var sfby=(typeof data.safetyBy==='string')?cleanCtl(data.safetyBy,128):'';
+    var nextSafety=cleanGroupSafety(data.safety);
+    if(admins.length && sfby && isAdminById(sfby) && verifyMetaActor(data, sfby, 'safetyTs', currentGroupId, true)){
+      appliedSafety=true;
+      if(sfts>=lastSafetyTs){
+        /* Other safety fields LWW; approval decisions merge per id
+           by latest timestamp (concurrent admins). */
+        mergeSafetyDecisionsInto(nextSafety,cleanGroupSafety(groupSafety));
         if(JSON.stringify(nextSafety)!==JSON.stringify(cleanGroupSafety(groupSafety))){
           groupSafety=nextSafety; lastSafetyTs=sfts; lastSafetyBy=sfby; safetyChanged=true;
           try{ grandfatherSafetyMembers(currentGroupId,groupSafety); }catch(e){}
         }else if(sfts>lastSafetyTs){ lastSafetyTs=sfts; lastSafetyBy=sfby; }
+      }else{
+        var mergedCur=cleanGroupSafety(groupSafety);
+        if(mergeSafetyDecisionsInto(mergedCur,nextSafety)){
+          groupSafety=mergedCur; safetyChanged=true;
+          try{ grandfatherSafetyMembers(currentGroupId,groupSafety); }catch(e){}
+        }
       }
     }
   }
@@ -10345,6 +10888,7 @@ function applyMeta(data, ts){
       if(typeof Notif!=='undefined' && Notif.enabled()) Push.ensureSubscription(true);
     }
   }
+  if(!dmRoom){ try{ refreshJoinApproval(currentGroupId); }catch(e){} }
   if(!appliedName && !appliedTimer && !appliedAdmins && !appliedSafety && !appliedWelcome && !appliedStatus && !appliedDescription && !appliedWallpaper && !appliedReset && !appliedE2ee && !appliedVapid && !appliedMemberCount) return;
   saveMetaLocal();
   renderHeader();
@@ -10556,6 +11100,21 @@ function voicePlayerHtml(m, src){
     + '<div class="voice-times"><span data-voice-elapsed="1">'+fmtDuration(cur)+'</span><span data-voice-total="1">'+(dur?fmtDuration(dur):'--:--')+'</span></div></div>'
     + '<button type="button" class="voice-rate" data-voice-rate="'+esc(m.id)+'" aria-label="Playback speed '+voiceRateLabel()+'. Tap to change.">'+voiceRateLabel()+'</button>'
     + '<audio class="voice-audio" data-voice-audio="'+esc(m.id)+'" src="'+esc(src)+'" preload="metadata"></audio></div>';
+}
+/* The transcript under a voice note: hidden until tapped, so the
+   bubble stays a voice note first. Plain escaped text — a spoken
+   URL or *word* is shown as spoken, never formatted or linked. */
+function transcriptHtml(m){
+  if(!m || m.deleted || m.viewOnce || (m.type!=='audio' && m.type!=='file-offer')) return '';
+  var tr=cleanTranscript(m.transcript);
+  if(!tr) return '';
+  if(!transcriptShown[m.id]){
+    return '<div class="transcript-box"><button type="button" class="transcript-toggle" data-transcript-toggle="'+esc(m.id)+'" aria-expanded="false">'
+      +esc(L('showTranscript'))+'</button></div>';
+  }
+  return '<div class="transcript-box"><div class="transcript-text">'+esc(tr)+'</div>'
+    +'<button type="button" class="transcript-toggle" data-transcript-toggle="'+esc(m.id)+'" aria-expanded="true">'
+    +esc(L('hideTranscript'))+'</button></div>';
 }
 function createVoicePlayer(m, url){
   var holder=document.createElement('div');
@@ -11010,7 +11569,7 @@ function renderHeader(){
        are up, so every render re-judges the clock). statusShown
        remembers what the header is showing, so the minute purge can
        tell the moment it flips to expired (see purgeExpired). */
-    var live=groupStatusLive();
+    var live=(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId))?null:groupStatusLive();
     statusShown=!!live;
     if(live){
       gs.textContent='“'+live.text+'”';
@@ -11025,7 +11584,7 @@ function renderHeader(){
     /* Stream 3: the group description, under the group name (below
        the status when both are set). Unlike the status it never
        expires — it shows whenever one is set. DMs have none. */
-    if(!isDM(currentGroupId) && groupDescription && groupDescription.text){
+    if(!isDM(currentGroupId) && !(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) && groupDescription && groupDescription.text){
       gd.textContent=groupDescription.text;
       gd.style.display='block';
       gd.title=L('groupDescription')+' — '+groupDescription.byName;
@@ -11038,9 +11597,13 @@ function renderHeader(){
 }
 function renderMembers(){
   var now = Date.now(), others = 0;
+  if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){
+    var _mc=$('memberCount'); if(_mc) _mc.textContent=L('waitingApproval');
+    return;
+  }
   for(var id in peers){
     if(id===myId) continue;
-    if(now - peers[id].lastSeen < PEER_EXPIRY_MS) others++;
+    if(now - peers[id].lastSeen < PEER_EXPIRY_MS){ if(isApprovedInRoom(currentGroupId,id)) others++; }
     else delete peers[id];   /* B-10: peers expire after 150s without a heartbeat — no stale counts */
   }
   /* Scale: the peer map is capped — in a room with a million members
@@ -11179,6 +11742,7 @@ function reinsertMessage(i, m){
 }
 function addMessage(m, opts){
   opts = opts || {};
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
   m=sanitizeMessage(m); if(!m) return;
   /* Diagnostics: every accepted message counts toward the room's
      receive rate (see Diag). Counted here — the single ingress
@@ -11450,6 +12014,9 @@ function buildMessageWrap(m, prevDay){
       html+=voicePlayerHtml(m,m.data);
       html+='<div><button class="dl-btn" data-dl="'+esc(m.id)+'">Download</button></div>';
     }
+    /* The transcript shows even on the not-stored stub: the text
+       is small and rides with the message itself. */
+    html+=transcriptHtml(m);
   }else if(m.type==='file'){
     /* A document bubble: file-type icon, name, size, Download — and
        a Preview button for PDFs, a thumbnail for images sent as
@@ -11480,6 +12047,7 @@ function buildMessageWrap(m, prevDay){
        The player replaces the thumbnail for video; the Download button
        in the file card below stays in the same bubble. */
     html+='<div class="offer-media"></div>';
+    html+=transcriptHtml(m);   /* a large voice note's transcript, under its player */
     html+=fileCardHtml(m.fileName, m.fileSize, 'p2p', m.id);
     html+='<div class="p2p-note">'+IC.swap+' Direct transfer — the sender must stay online while you download. For a permanent link, ask the sender to paste a Drive / Dropbox link.</div>';
   }else if(m.type==='hosted-video-pending'){
@@ -11670,6 +12238,12 @@ function catchupCardEl(){
    the whole store is what used to freeze the page. */
 function renderWindow(){
   var box=$('messages'); if(!box) return;
+  if(typeof isJoinWaiting==='function' && !isDM(currentGroupId) && isJoinWaiting(currentGroupId)){
+    box.innerHTML='';
+    try{ renderJoinWaiting(); }catch(e){}
+    try{ updatePager(); }catch(e){}
+    return;
+  }
   var start=Math.max(0, windowEnd-DOM_WINDOW);
   var slice=messages.slice(start, windowEnd);
   box.innerHTML='';
@@ -11983,6 +12557,13 @@ function wireMessageButtons(wrap, m){
   if(trTog) trTog.addEventListener('click', function(){
     if(justLongPressed()) return;
     translationShown[m.id]=translationShown[m.id]===false;
+    updateMessageRow(m.id);
+    if(threadRootId) renderThreadPanel();
+  });
+  var tsTog=wrap.querySelector('[data-transcript-toggle]');
+  if(tsTog) tsTog.addEventListener('click', function(){
+    if(justLongPressed()) return;
+    transcriptShown[m.id]=!transcriptShown[m.id];
     updateMessageRow(m.id);
     if(threadRootId) renderThreadPanel();
   });
@@ -13020,6 +13601,7 @@ function repickUpload(m){
 /* ---------------- typing ---------------- */
 var lastTypingSent=0;
 function sendTyping(){
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
   var now=Date.now();
   if(now-lastTypingSent<2000 || !client || !client.connected) return;
   lastTypingSent=now;
@@ -13029,7 +13611,7 @@ function renderTyping(){
   var now=Date.now(), names=[];
   for(var id in typers){
     if(id===myId) continue;
-    if(now-typers[id].ts<4000) names.push(typers[id].name);
+    if(now-typers[id].ts<4000){ if(isApprovedInRoom(currentGroupId,id)) names.push(typers[id].name); }
     else delete typers[id];
   }
   $('typingBar').textContent = names.length ? names.slice(0,3).join(', ')+(names.length>3?' and others':'')+(names.length===1?' is':' are')+' typing…' : '';
@@ -13462,6 +14044,7 @@ function connectToBroker(index){
        out now that MQTT is up (see flushPendingHellos) — without
        it the peer never learns the DM room exists. */
     try{ flushPendingHellos(); }catch(e){}
+    try{ publishJoinRequestsForWaitingRooms(); }catch(e){}
     /* E2EE: the bundle was (re-)published at boot, which usually
        runs BEFORE this connection exists (WASM loads in ~1s, a cold
        MQTT connect takes 7–21s) — so a boot-time publish silently
@@ -13525,7 +14108,10 @@ function connectToBroker(index){
       }
       return;
     }
-    if(topic===T_MSG){
+    if(topic!==T_META && topic!==T_JOINREQ && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
+    if(topic===T_JOINREQ){
+      try{ ingressJoinRequest(currentGroupId, data, null); }catch(e){}
+    }else if(topic===T_MSG){
       if(data.type==='file-offer' && data.fromId===myId){ /* own offer: render locally */ }
       /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
          never to the renderer. A v1 (plaintext) message renders as before. */
@@ -13547,7 +14133,7 @@ function connectToBroker(index){
         /* Cap: never grow the peer map past PEER_CAP — new arrivals
            are ignored until an old peer expires (renderMembers
            evicts the stalest first). */
-        if(presenceSampleAllow() && (peers[data.id] || Object.keys(peers).length<PEER_CAP)){
+        if(isApprovedInRoom(currentGroupId,data.id) && presenceSampleAllow() && (peers[data.id] || Object.keys(peers).length<PEER_CAP)){
           /* A heartbeat carries the sender's code + country (and
              photo via the profile channel) — the member directory
              and the flag next to the name come from here. */
@@ -13574,7 +14160,7 @@ function connectToBroker(index){
         try{ if(typeof syncDmEntryFromPeer==='function') syncDmEntryFromPeer(data.id); }catch(e){}
       }
     }else if(topic===T_TYPING){
-      if(data.id && data.id!==myId){
+      if(data.id && data.id!==myId && isApprovedInRoom(currentGroupId,data.id)){
         /* Cap the typers map: in a huge room thousands of typing
            events could arrive at once — keep at most 50, newest win. */
         if(typers[data.id] || Object.keys(typers).length<50){
@@ -14059,7 +14645,9 @@ function handleNostrEvent(ev, via){
     if(myRoomIds().indexOf(roomTag)>=0 || (chan==='messages' && isDMFormat(roomTag))){ try{ handleBackgroundEvent(roomTag, chan, data, ev); }catch(e){} }
     return;
   }
-  if(chan==='messages'){
+  if(chan!=='meta' && chan!=='joinreq' && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
+  if(chan==='joinreq'){ try{ ingressJoinRequest(currentGroupId, data, ev); }catch(e){} }
+  else if(chan==='messages'){
     /* E2EE: a v2 envelope is ciphertext — it goes to the decryptor,
        never to the renderer. A v1 (plaintext) message renders as before. */
     if(data.v===2 && data.enc===1){ E2EE.ingressEnvelope(data, via); return; }
@@ -14120,7 +14708,7 @@ function handleNostrEvent(ev, via){
       /* Stream 4: presence sampling — same shared per-second budget
          as the MQTT leg (see there). A skipped heartbeat still
          leaves the pubkey mapping and DM-entry sync below in place. */
-      if(presenceSampleAllow() && (peers[data.id] || Object.keys(peers).length<PEER_CAP)){
+      if(isApprovedInRoom(currentGroupId,data.id) && presenceSampleAllow() && (peers[data.id] || Object.keys(peers).length<PEER_CAP)){
         var hadPeerNostr=!!peers[data.id];
         /* Round 6: same prov rule as the MQTT path — a provisional
            code never overwrites a known real one. */
@@ -14191,6 +14779,7 @@ function nostrFilters(){
        its sender for keys by name. Ephemeral — a joiner needs
        none of the old ones, so the limit stays small. */
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['keyreq'], limit:20},
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['joinreq'], limit:50},
     /* Web Push subscriptions: one per member (endpoint + keys).
        Limit 20 is enough for a joiner to learn the current
        members' subscriptions; a member re-publishes its own on
@@ -14285,6 +14874,7 @@ function nostrFilters(){
       filters.push({kinds:[1], '#g':sharedBgRooms.slice(), '#c':[chan], limit:(chan==='messages'||chan==='keydist'||chan==='profile')?100:20});
     });
   }
+  if(bgGroupRooms.length) filters.push({kinds:[1], '#g':bgGroupRooms.slice(), '#c':['joinreq'], limit:50});
   /* My DM inbox: a peer who starts a DM with me sends a hello
      here (see publishDmHello / handleDmHello) — without it, a
      first-time DM can never arrive, because I am not subscribed
@@ -14322,6 +14912,7 @@ function onNostrRelayReady(url){
   /* DM hello: same story on the Nostr leg — a hello queued while
      the relays were down goes out now that one is back. */
   try{ flushPendingHellos(); }catch(e){}
+  try{ publishJoinRequestsForWaitingRooms(); }catch(e){}
 }
 function nostrSubscribeRelay(url){
   if(!nostrPool) return;
@@ -14861,6 +15452,7 @@ async function blossomFetchEvent(server, sha){
    cutoff and E2EE decryption all apply unchanged. Returns the
    number of new messages ingested. Never throws. */
 async function blossomPollTick(){
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return 0;
   var roomTag=null;
   try{ roomTag=(typeof TOPIC_BASE==='string' && TOPIC_BASE) ? TOPIC_BASE : ((typeof currentGroupId==='string' && currentGroupId) ? currentGroupId : null); }catch(e){}
   if(!roomTag) return 0;
@@ -14954,7 +15546,8 @@ function blossomPollStop(){
 function blossomPollSync(){
   try{
     var openRoom=(typeof currentView!=='undefined' && currentView==='chat') &&
-      (typeof currentGroupId==='string' && !!currentGroupId);
+      (typeof currentGroupId==='string' && !!currentGroupId) &&
+      !(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId));
     if(openRoom && blossomFallbackWssDown()) blossomPollStart();
     else blossomPollStop();
   }catch(e){}
@@ -15251,6 +15844,7 @@ function serverValidateEvent(ev){
    Returns the number of envelopes ingested. Never throws. */
 async function serverBackfill(room, force){
   if(!room || !serverApiOn() || serverPollBusy) return 0;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(room)) return 0;
   /* Already synced: nothing to backfill — unless forced (round 3b
      media-stub recovery: an old stub's full event may sit behind
      the cursor, so re-walk from the start once; ingest dedupes). */
@@ -15318,6 +15912,7 @@ async function serverPollTick(){
   var room=null;
   try{ room=(typeof currentGroupId==='string' && currentGroupId) ? currentGroupId : null; }catch(e){}
   if(!room || !serverApiOn()) return 0;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(room)) return 0;
   var since=serverLastSeenUp(room);
   var url='/messages?room='+encodeURIComponent(room)+'&since='+since+'&limit='+SERVER_POLL_MAX_MSGS;
   try{
@@ -15395,7 +15990,8 @@ function serverPollStop(){
 function serverPollSync(){
   try{
     var openRoom=(typeof currentView!=='undefined' && currentView==='chat') &&
-      (typeof currentGroupId==='string' && !!currentGroupId);
+      (typeof currentGroupId==='string' && !!currentGroupId) &&
+      !(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId));
     if(openRoom && serverApiOn()) serverPollStart();
     else serverPollStop();
   }catch(e){}
@@ -16072,8 +16668,36 @@ var E2EE = (function(){
      their OWN clocks (nameTs/logoTs, see applyMeta), and this publish
      carries the clocks this client knows, so a stale name/logo loses
      to the newer ones. One-way: applyMeta never flips it back. */
+  /* Join approval: is this peer allowed to receive this room's
+     sender keys? DMs and approval-off groups: everyone. Approval
+     on: only a peer whose bound/learned device id is approved.
+     An unknown id is withheld — a bundle without deviceId and no
+     learned mapping cannot prove approval. */
+  function peerApprovedForRoom(roomId, peerPub, peerId){
+    var room=roomId||currentGroupId;
+    if(!room || (typeof isDM==='function' && isDM(room))) return true;
+    var sf=(typeof safetyForRoom==='function')?safetyForRoom(room):null;
+    if(!sf || !sf.approveJoin) return true;
+    var id=peerId||boundDeviceId(peerPub)||idByPub[peerPub]||'';
+    if(!id) return false;
+    return (typeof isApprovedInRoom==='function') && isApprovedInRoom(room,id);
+  }
+  function waitingRoom(roomId){
+    return typeof isJoinWaiting==='function' && isJoinWaiting(roomId||currentGroupId);
+  }
+  async function serveApprovedMember(peerPub, peerId, roomId){
+    var room=roomId||currentGroupId;
+    if(!peerPub || waitingRoom(room)) return false;
+    if(!peerApprovedForRoom(room,peerPub,peerId)) return false;
+    if(!bundles[peerPub]) return false;
+    try{ await sendDistributionTo(peerPub, true, room); }catch(e){}
+    try{ if(!rk(room).known[peerPub]) await sendArchiveTo(peerPub, room); }catch(e){}
+    try{ publishMyBundleTo(room); }catch(e){}
+    return true;
+  }
   function flipE2ee(){
     if(e2eeOn || !booted) return;
+    if(waitingRoom(currentGroupId)) return;
     /* DMs are always encrypted — switchRoom sets e2eeOn directly, so
        there is no meta flag to flip here (and publishing a group meta
        in a DM room would be wrong). */
@@ -16087,6 +16711,7 @@ var E2EE = (function(){
   }
   async function onRoomEncrypted(){
     if(!booted) return;
+    if(waitingRoom(currentGroupId)) return;
     try{
       var roomId=currentGroupId;
       var st=rk(roomId);
@@ -16104,7 +16729,9 @@ var E2EE = (function(){
     }catch(e){}
   }
   async function sendArchiveTo(peerPub, roomId){
-    var st=rk(roomId);
+    var room=roomId||currentGroupId;
+    if(waitingRoom(room) || !peerApprovedForRoom(room,peerPub)) return false;
+    var st=rk(room);
     var all=(st.archive||[]).concat(legacyArchive);
     for(var k=0;k<all.length;k++){
       var a=all[k];
@@ -16114,6 +16741,7 @@ var E2EE = (function(){
     }
     st.known[peerPub]=1;
     await persistRoomKeys();
+    return true;
   }
 
   /* ---------- key bundles ---------- */
@@ -16141,6 +16769,7 @@ var E2EE = (function(){
      — actually receives it. */
   async function publishMyBundleTo(roomId){
     if(!booted || !W || !nostrSk) return false;
+    if(waitingRoom(roomId)) return false;
     try{
       /* ONE signed event, published verbatim on both transports, so
          verification is identical everywhere: the Nostr signature
@@ -16236,7 +16865,7 @@ var E2EE = (function(){
      ingressKeyBundleBackground): no join rotation, no bundle
      re-publish, no distribution and no keydist drain — those act
      on the room open now, which is a different room. */
-  async function ingressKeyBundle(data, via, ev, background){
+  async function ingressKeyBundle(data, via, ev, background, roomId){
     if(!booted || !W){ queueBundle(data, via, ev); return 'queued'; }
     var b=null, authorPub=null;
     try{
@@ -16270,6 +16899,12 @@ var E2EE = (function(){
     /* The signed bundle is the ONLY authoritative device-id
        binding: map id<->pub from it, never from claimed payloads. */
     if(typeof b.deviceId==='string' && b.deviceId && b.deviceId.length<=128) noteMemberPub(b.deviceId, b.nostrPub);
+    /* Join approval: binding recorded above; an unapproved peer
+       gets no rotation, distribution, archive or bundle answer,
+       and while I am waiting in this room nothing else happens. */
+    var bundleRoom=roomId||currentGroupId;
+    if(waitingRoom(bundleRoom)) return 'waiting';
+    if(!peerApprovedForRoom(bundleRoom,b.nostrPub,b.deviceId||'')) return 'unapproved';
     if(identityChanged){
       /* The same Nostr key, a different Signal identity: a reinstall
          (or an impersonation attempt). Un-trust until the user
@@ -16343,6 +16978,10 @@ var E2EE = (function(){
            not late). A newcomer still rotates; the 24h epoch still
            rotates. */
         scheduleJoinRotate();
+      }else if(!isDM(currentGroupId) && safetyForRoom(currentGroupId).approveJoin){
+        /* Bundle seen before (e.g. while unapproved): no join
+           rotation fires, so serve current key + archive now. */
+        try{ await serveApprovedMember(b.nostrPub, b.deviceId||'', currentGroupId); }catch(e){}
       }
       /* And announce myself back: the newcomer may have learned of
          me only through my key request (see requestKeys), so they
@@ -16372,8 +17011,8 @@ var E2EE = (function(){
      nothing more. The bundle is wiped with the rest of the
      in-memory peer state on the next room switch, and arrives
      again via backfill when the room is opened. */
-  async function ingressKeyBundleBackground(data, via, ev){
-    return ingressKeyBundle(data, via, ev, true);
+  async function ingressKeyBundleBackground(data, via, ev, roomId){
+    return ingressKeyBundle(data, via, ev, true, roomId);
   }
 
   /* ---------- pairwise sessions + sender-key distribution ---------- */
@@ -16454,6 +17093,7 @@ var E2EE = (function(){
   async function sendDistributionBytesTo(peerPub, dist, bytes, roomId){
     if(!peerPub || !dist || !bytes) return false;
     var room=roomId||currentGroupId;
+    if(waitingRoom(room) || !peerApprovedForRoom(room,peerPub)) return false;
     var ok=false;
     try{ ok=await sendEncryptedTo(peerPub, bytes, dist, room); }catch(e){ ok=false; }
     if(ok && dist===rk(room).distId){ rk(room).distSent[peerPub]=dist; await persistRoomKeys(); }
@@ -16467,7 +17107,9 @@ var E2EE = (function(){
     await createDistribution(room);
     return sendDistributionBytesTo(peerPub, st.distId, st.distBytes, room);
   }
-  function memberPubs(){ return Object.keys(members); }
+  function memberPubs(){
+    return Object.keys(members).filter(function(pub){ return peerApprovedForRoom(currentGroupId,pub); });
+  }
   /* background=true (see ingressKeyDistBackground): a sender-key
      distribution for a room that is not open. The crypto is
      room-agnostic, so it imports exactly like a foreground one —
@@ -16484,6 +17126,7 @@ var E2EE = (function(){
      retries belong to the room open now. */
   async function ingressKeyDist(data, via, background, roomId){
     if(!data || data.to!==myPub) return 'not-for-me';
+    if(waitingRoom(roomId||data.room||currentGroupId)) return 'waiting';
     if(!booted || !W){ queueKeyDist(data, roomId); return 'queued'; }
     if(!bundles[data.from]){ queueKeyDist(data, roomId); return 'no-bundle'; }
     try{
@@ -16551,6 +17194,8 @@ var E2EE = (function(){
   function requestKeys(senderPub, dist, roomId){
     if(!booted || !W || !myPub || !senderPub || senderPub===myPub) return false;
     var room=roomId||currentGroupId;
+    if(waitingRoom(room)) return false;
+    if(!isDM(room) && safetyForRoom(room).approveJoin && !peerApprovedForRoom(room,senderPub)) return false;
     /* Signed request: the whole keyreq is a Nostr event signed by
        my key, naming the room and (when known) the distribution
        the undecryptable message was encrypted under. The sender
@@ -16603,7 +17248,8 @@ var E2EE = (function(){
     var st=rk(room);
     var dmPeerPub='';
     try{ if(isDM(room)){ var _de=dmEntryByRoom(room); if(_de) dmPeerPub=_de.peerPub||''; } }catch(e){}
-    var plausible=!!bundles[data.from] || data.from===dmPeerPub || !!st.known[data.from] || !!members[data.from];
+    var plausible=(!!bundles[data.from] || data.from===dmPeerPub || !!st.known[data.from] || !!members[data.from])
+      && peerApprovedForRoom(room,data.from) && !waitingRoom(room);
     if(room!==currentGroupId){ try{ publishMyBundleTo(room); }catch(e){} }
     else publishMyBundle();
     if(plausible && bundles[data.from]){
@@ -16656,6 +17302,7 @@ var E2EE = (function(){
   async function rotateSenderKey(roomId){
     if(!booted || wasmDead) return false;
     var room=roomId||currentGroupId;
+    if(waitingRoom(room)) return false;
     try{
       var st=rk(room);
       if(st.distId) await retireDistribution(room, st.distId, st.distBytes);
@@ -16730,6 +17377,13 @@ var E2EE = (function(){
   async function decryptEnvelopeOnce(env, kind, applyFn, roomId){
     if(!env || env.v!==2 || env.enc!==1) return 'dead';
     if(env.from===myPub) return 'ok';   /* own envelope — the local echo already rendered */
+    var targetRoom0=roomId||currentGroupId;
+    if(waitingRoom(targetRoom0)) return 'waiting';
+    if(!isDM(targetRoom0) && safetyForRoom(targetRoom0).approveJoin){
+      var senderId0=boundDeviceId(env.from)||idByPub[env.from]||'';
+      var envTs=(typeof env.ts==='number' && isFinite(env.ts))?env.ts:Date.now();
+      if(senderId0 && !isApprovedInRoom(targetRoom0,senderId0) && envTs>(safetyForRoom(targetRoom0).approveSince||0)) return 'ok';
+    }
     if(!booted || !W || wasmDead) return 'retry';
     try{
       var pt=await W.decryptGroupMessage(new W.WasmProtocolAddress(env.from, 1), ub64(env.skm), senderKeyStore);
@@ -16778,6 +17432,11 @@ var E2EE = (function(){
          (no presence heartbeat has necessarily arrived), so the
          member directory, the DM registry entry and the DM header
          cannot resolve their name from the peer's key. */
+      if(!isDM(targetRoom) && safetyForRoom(targetRoom).approveJoin){
+        var actorId=obj.fromId||obj.byId||'';
+        var objTs=(typeof obj.ts==='number' && isFinite(obj.ts))?obj.ts:Date.now();
+        if(actorId && actorId!==myId && !isApprovedInRoom(targetRoom,actorId) && objTs>(safetyForRoom(targetRoom).approveSince||0)) return 'ok';
+      }
       if(kind==='message'){
         obj._e2ee=true;
         obj._authorPub=env.from;
@@ -16826,7 +17485,8 @@ var E2EE = (function(){
      (storeMessageInRoom dedups by id, so nothing duplicates). */
   async function retryRoomStubs(roomId){
     try{
-      if(!roomId || roomId===currentGroupId) return;   /* the open room uses retryStoredUndecryptable */
+      if(!roomId || roomId===currentGroupId) return;
+      if(waitingRoom(roomId)) return;   /* the open room uses retryStoredUndecryptable */
       var arr=[];
       try{ arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', roomId))||'[]'); if(!Array.isArray(arr)) arr=[]; }catch(e){ arr=[]; }
       var n=0;
@@ -16887,6 +17547,7 @@ var E2EE = (function(){
       skm:env.skm||'', dist:env.dist||'', _e2eeFrom:env.from||''});
   }
   function retryFailed(id){
+    if(waitingRoom(currentGroupId)) return false;
     var env=failed[id];
     if(!env){
       /* Reload-proof fallback: the in-memory map is empty after a
@@ -16915,6 +17576,7 @@ var E2EE = (function(){
      senders whose keys are gone for good. */
   function retryStoredUndecryptable(fromPub){
     try{
+      if(waitingRoom(currentGroupId)) return;
       if(!booted || typeof messages==='undefined' || !Array.isArray(messages)) return;
       for(var i=0;i<messages.length;i++){
         var m=messages[i];
@@ -17018,6 +17680,7 @@ var E2EE = (function(){
   function queueRetry(env, kind, applyFn){
     var id=env.id;
     if(!id || pendingRetry[id]) return;
+    if(waitingRoom(currentGroupId)) return;
     publishMyBundle();
     try{ requestKeys(env.from, env.dist); }catch(e){}
     var rec={env:env, kind:kind||'message', applyFn:applyFn||null, attempts:0, timer:null};
@@ -17033,7 +17696,7 @@ var E2EE = (function(){
   async function retryPending(rec){
     if(!pendingRetry[rec.env.id]) return;
     var r=await decryptEnvelopeOnce(rec.env, rec.kind, rec.applyFn);
-    if(r==='ok'){ delete pendingRetry[rec.env.id]; return; }
+    if(r==='ok' || r==='waiting'){ delete pendingRetry[rec.env.id]; return; }
     if(r==='dead' || rec.attempts>=RETRY_MAX){
       delete pendingRetry[rec.env.id];
       if(rec.kind==='message') showUndecryptable(rec.env);
@@ -17052,7 +17715,7 @@ var E2EE = (function(){
       var rec=pendingRetry[ids[i]];
       if(!rec) continue;
       var r=await decryptEnvelopeOnce(rec.env, rec.kind, rec.applyFn);
-      if(r==='ok'){ if(rec.timer) clearTimeout(rec.timer); delete pendingRetry[ids[i]]; }
+      if(r==='ok' || r==='waiting'){ if(rec.timer) clearTimeout(rec.timer); delete pendingRetry[ids[i]]; }
       else if(r==='dead'){
         if(rec.timer) clearTimeout(rec.timer);
         delete pendingRetry[ids[i]];
@@ -17067,6 +17730,7 @@ var E2EE = (function(){
   /* ---------- encrypt + publish ---------- */
   async function encryptObject(obj){
     if(!booted || !e2eeOn || wasmDead) return null;
+    if(waitingRoom(currentGroupId)) return null;
     try{
       var room=currentGroupId;
       var st=rk(room);
@@ -17140,6 +17804,7 @@ var E2EE = (function(){
   }
   async function sendEncrypted(obj, topic, chan){
     if(!booted || !e2eeOn) return false;
+    if(waitingRoom(currentGroupId)) return false;
     /* B-14: a side event / message for another room never encrypts
        under this room's keys — false lets the caller re-queue it. */
     if(obj && obj._room && obj._room!==currentGroupId) return false;
@@ -17421,7 +18086,7 @@ var E2EE = (function(){
     encryptObject: encryptObject, sendEncrypted: sendEncrypted, publishEnvelope: publishEnvelope,
     encryptMedia: encryptMedia, decryptMedia: decryptMedia,
     decryptHostedBlob: decryptHostedBlob, ensureDecryptedUrl: ensureDecryptedUrl,
-    rotateSenderKey: rotateSenderKey, publishMyBundle: publishMyBundle,
+    rotateSenderKey: rotateSenderKey, publishMyBundle: publishMyBundle, publishMyBundleTo: publishMyBundleTo, serveApprovedMember: serveApprovedMember,
     onTransportReady: onTransportReady, requestKeys: requestKeys, ingressKeyReq: ingressKeyReq, ingressKeyReqBackground: ingressKeyReqBackground,
     retryStoredUndecryptable: retryStoredUndecryptable, resendDmPending: resendDmPending,
     safetyNumber: safetyNumber, fingerprint: fingerprint, confirmIdentity: confirmIdentity,
@@ -17459,6 +18124,7 @@ var E2EE = (function(){
    harness does this with an injected module). */
 
 function publishMeta(retained){
+  if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
   /* ts lets receivers ignore an older copy arriving late. MQTT keeps
      it retained (new joiners get it on subscribe); Nostr carries the
      same object, and its meta-only history query returns it to new
@@ -17504,6 +18170,7 @@ function republishMeta(){
      payload's own ts, and per-field clocks guard the name, logo,
      timer, admins, status, wallpaper and VAPID key separately). */
   if(lastMetaTs<=0) return false;
+  if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
   var meta;
   try{ refreshGroupMemberCount(); }catch(e){}
   if(isDM(currentGroupId)){
@@ -17520,6 +18187,7 @@ function republishMeta(){
   return true;
 }
 function sendPresence(){
+  if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
   /* Record yourself locally first, so you count as 1 online even if
      this heartbeat cannot be published yet (offline / mid-failover). */
   peers[myId]={name:myName, lastSeen:Date.now()};
@@ -17641,6 +18309,7 @@ function publishMessage(m){
    outbox for a later retry (flushOutbox re-runs once E2EE boots). */
 async function publishMessageAsync(m){
   if(!m._room) m._room=currentGroupId;
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(m._room)){ outboxPush(m); renderAll(); return false; }
   /* B-14: same room assert as publishMessage — a queued message for
      another room never publishes on this room's topics or keys. */
   if(m._room!==currentGroupId){
@@ -17682,6 +18351,7 @@ async function publishMessageAsync(m){
    onFail, never sent as plaintext. Returns a Promise<boolean>;
    callers fire and forget, and re-queue on false. */
 function publishEvent(topic, chan, obj, onFail){
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ if(onFail) onFail(); return Promise.resolve(false); }
   if(e2eeOn){
     if(!E2EE.isBooted() || E2EE.needsReload()){ if(onFail) onFail(); return Promise.resolve(false); }
     return E2EE.sendEncrypted(obj, topic, chan).then(function(ok){ if(!ok && onFail) onFail(); return ok; });
@@ -18147,6 +18817,7 @@ function ingressSubInto(store, data){
 var Push={
   vapidPub: function(){ return vapid.pub; },
   ensureVapid: async function(){
+    if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
     if(vapid.pub && vapid.priv){ Push.ensureVapidPublished(); return true; }
     if(typeof crypto==='undefined' || !crypto.subtle || !crypto.subtle.generateKey) return false;
     /* Do NOT mint the moment we arrive: the room may already have a
@@ -18211,6 +18882,7 @@ var Push={
     return republishMeta();
   },
   publishSub: function(payload, opts){
+    if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
     /* Publish my push subscription so senders can wake me. MQTT:
        the shared topic (for older clients) AND my retained
        per-device topic (a late joiner learns every device's
@@ -18246,6 +18918,7 @@ var Push={
   },
   ensureSubscription: async function(force){
     try{
+      if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return null;
       if(!Notif.enabled()) return null;
       if(!vapid.pub){ await Push.ensureVapid(); if(!vapid.pub) return null; }
       if(typeof navigator==='undefined' || !navigator.serviceWorker || !navigator.serviceWorker.ready) return null;
@@ -18313,6 +18986,8 @@ var Push={
     }catch(e){ return null; }
   },
   ingressSub: function(data){
+    if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
+    if(data && data.id && !isDM(currentGroupId) && safetyForRoom(currentGroupId).approveJoin && !isApprovedInRoom(currentGroupId,data.id)) return;
     if(ingressSubInto(pushSubs, data)) savePushSubs();
   },
   ingressGlobalSub: function(data){
@@ -18414,6 +19089,7 @@ var Push={
           var s=store[ids[j]];
           if(!s || !s.endpoint) continue;
           if(s.muted && !s.alertWake) continue;   /* muted room: skip, unless the device asked for keyword-alert wake-ups (its worker drops non-alerts) */
+          if(storeName==='room' && !isDM(currentGroupId) && safetyForRoom(currentGroupId).approveJoin && !isApprovedInRoom(currentGroupId,ids[j])) continue;
           if(s.vk && s.vk!==keypair.pub) continue;   /* made under a different group key — I cannot sign for it */
           list.push({s:s, id:ids[j], pub:keypair.pub, priv:keypair.priv, store:storeName});
         }
@@ -19153,7 +19829,7 @@ function generateVideoThumb(file){
     setTimeout(function(){ fail(new Error('thumb timeout')); }, 8000);
   });
 }
-function offerFile(file, thumb){
+function offerFile(file, thumb, extra){
   var fileId='f_'+uid();
   offers[fileId]=file;
   /* The offer is a small JSON message, so it goes via MQTT when up
@@ -19161,6 +19837,15 @@ function offerFile(file, thumb){
      everyone and is still there for late joiners. The bytes move
      direct device-to-device only when someone taps Download. */
   var offer={type:'file-offer', fileId:fileId, fileName:file.name, fileSize:file.size, fileType:file.type||'application/octet-stream', thumb:thumb||''};
+  /* A large recorded voice note carries its duration (so the
+     receiver's player shows the length before download) and,
+     when the sender opted in, its transcript. Attached files
+     pass no extra, so they are never transcribed. */
+  if(extra && typeof extra==='object'){
+    if(extra.duration) offer.duration=extra.duration;
+    var _tr=cleanTranscript(extra.transcript);
+    if(_tr) offer.transcript=_tr;
+  }
   /* E2EE: a direct transfer over the public Nostr chunk path would
      expose the file bytes to the relays — so the offer carries a
      per-file AES key (inside the encrypted offer message, when the
@@ -20125,9 +20810,116 @@ async function pumpSender(state){
 
 /* ---------------- voice notes ---------------- */
 var mediaRecorder=null, audioChunks=[], recording=false, recordingStartedAt=0;
+var activeVoiceSession=null;   /* {transcription, stopPromise} for the note being recorded */
+/* Speech recognition alongside the recording (opt-in only — see
+   setVoiceTranscript). Collects FINAL results only, capped at
+   TRANSCRIPT_MAX. Chrome stops recognition by itself after a
+   pause, so while the mic is still recording an ended session
+   restarts (with a small, growing delay so an instant-error
+   loop cannot spin). Every failure is swallowed: a transcript
+   is a bonus, never a reason a voice note does not send. */
+function startVoiceTranscription(){
+  if(!voiceTranscriptOn) return null;
+  var Ctor=speechRecognitionCtor();
+  if(!Ctor) return null;
+  var session={rec:null, parts:[], stopping:false, fatal:false, ended:false,
+    restartTimer:null, restartDelay:250, startedAt:0, resolveEnd:null, endPromise:null};
+  session.endPromise=new Promise(function(res){ session.resolveEnd=res; });
+  function finish(){
+    if(session.ended) return;
+    session.ended=true;
+    if(session.restartTimer){ clearTimeout(session.restartTimer); session.restartTimer=null; }
+    session.resolveEnd();
+  }
+  function scheduleRestart(){
+    if(session.stopping || session.fatal){ finish(); return; }
+    /* An end that comes almost at once (a service error loop)
+       backs off; a normal pause-stop restarts promptly. */
+    if(Date.now()-session.startedAt<1000) session.restartDelay=Math.min(2000,session.restartDelay*2);
+    else session.restartDelay=250;
+    session.restartTimer=setTimeout(function(){
+      session.restartTimer=null;
+      if(!session.stopping && !session.fatal) launch();
+      else finish();
+    }, session.restartDelay);
+  }
+  function launch(){
+    if(session.stopping || session.fatal){ finish(); return; }
+    var rec=null;
+    try{ rec=new Ctor(); }catch(e){ finish(); return; }
+    session.rec=rec;
+    try{
+      rec.continuous=true;
+      rec.interimResults=true;
+      rec.lang=(appLang==='hi') ? 'hi-IN' : 'en-IN';
+      try{ rec.maxAlternatives=1; }catch(e2){}
+    }catch(e){}
+    rec.onresult=function(ev){
+      try{
+        var results=(ev && ev.results) || [];
+        for(var i=(ev && ev.resultIndex)||0;i<results.length;i++){
+          var r=results[i];
+          if(r && r.isFinal && r[0] && r[0].transcript) session.parts.push(String(r[0].transcript));
+        }
+        var joined=session.parts.join(' ');
+        if(joined.length>TRANSCRIPT_MAX) session.parts=[joined.slice(0,TRANSCRIPT_MAX)];
+      }catch(e){}
+    };
+    rec.onerror=function(ev){
+      /* Permission / service failures will not fix themselves by
+         restarting; silence and network blips may. Either way the
+         recording itself is untouched. */
+      var err=(ev && ev.error) || '';
+      if(err==='not-allowed' || err==='service-not-allowed' || err==='audio-capture' || err==='language-not-supported')
+        session.fatal=true;
+    };
+    rec.onend=function(){
+      if(session.rec===rec) session.rec=null;
+      if(session.stopping || session.fatal) finish();
+      else scheduleRestart();   /* Chrome auto-stop: keep listening while recording */
+    };
+    session.startedAt=Date.now();
+    try{ rec.start(); }catch(e){
+      if(session.rec===rec) session.rec=null;
+      scheduleRestart();
+    }
+  }
+  launch();
+  /* Stop recognition and wait briefly for its final words, so
+     the end of the sentence is not cut off. The wait is capped:
+     after ~1.2s the note sends with whatever text arrived. */
+  session.stopAndWait=function(){
+    session.stopping=true;
+    if(session.restartTimer){ clearTimeout(session.restartTimer); session.restartTimer=null; }
+    var rec=session.rec;
+    if(rec){
+      try{ rec.stop(); }
+      catch(e){
+        try{ if(rec.abort) rec.abort(); }catch(e2){}
+        finish();
+      }
+    }else finish();   /* between restarts: finals already collected */
+    var timeout=new Promise(function(res){
+      setTimeout(function(){
+        try{ if(rec && rec.abort) rec.abort(); }catch(e){}
+        res();
+      }, 1200);
+    });
+    return Promise.race([session.endPromise, timeout]).then(function(){
+      return cleanTranscript(session.parts.join(' '));
+    }, function(){ return cleanTranscript(session.parts.join(' ')); });
+  };
+  return session;
+}
 async function toggleMic(){
   var btn=$('micBtn');
   if(recording){
+    /* Stop recognition with the mic, in parallel with the
+       recorder stopping, so its final words land before send. */
+    var vs=activeVoiceSession;
+    if(vs && vs.transcription && !vs.stopPromise){
+      try{ vs.stopPromise=vs.transcription.stopAndWait(); }catch(e){ vs.stopPromise=null; }
+    }
     try{ mediaRecorder.stop(); }catch(e){}
     recording=false; btn.classList.remove('recording'); btn.innerHTML=IC.mic;
     return;
@@ -20137,22 +20929,53 @@ async function toggleMic(){
     audioChunks=[];
     mediaRecorder=new MediaRecorder(stream);
     mediaRecorder.ondataavailable=function(e){ if(e.data.size) audioChunks.push(e.data); };
+    /* Recognition starts only once the mic is granted and the
+       user has opted in; otherwise this is exactly the old flow. */
+    var voiceSession={transcription:startVoiceTranscription(), stopPromise:null};
+    activeVoiceSession=voiceSession;
     mediaRecorder.onstop=function(){
       stream.getTracks().forEach(function(t){ t.stop(); });
       var blob=new Blob(audioChunks, {type:mediaRecorder.mimeType||'audio/webm'});
       var duration=recordingStartedAt ? Math.max(0,Math.round((Date.now()-recordingStartedAt)/1000)) : 0;
       recordingStartedAt=0;
-      if(blob.size===0) return;
-      if(blob.size<=INLINE_FILE_MAX){
-        fileToDataUrl(blob).then(function(data){ sendMessage({type:'audio', data:data, fileName:'voice-note.webm', fileSize:blob.size, duration:duration}); });
-      }else{
-        offerFile(new File([blob], 'voice-note.webm', {type:blob.type}));
+      if(activeVoiceSession===voiceSession) activeVoiceSession=null;
+      if(blob.size===0){
+        if(voiceSession.transcription && !voiceSession.stopPromise){
+          try{ voiceSession.transcription.stopAndWait(); }catch(e){}
+        }
+        return;
       }
+      var send=function(transcript){
+        transcript=cleanTranscript(transcript);
+        if(blob.size<=INLINE_FILE_MAX){
+          fileToDataUrl(blob).then(function(data){
+            var payload={type:'audio', data:data, fileName:'voice-note.webm', fileSize:blob.size, duration:duration};
+            if(transcript) payload.transcript=transcript;
+            sendMessage(payload);
+          });
+        }else{
+          offerFile(new File([blob], 'voice-note.webm', {type:blob.type}), '',
+            {duration:duration, transcript:transcript});
+        }
+      };
+      var wait=voiceSession.stopPromise;
+      if(!wait && voiceSession.transcription){
+        try{ wait=voiceSession.transcription.stopAndWait(); }catch(e){ wait=null; }
+      }
+      if(wait && wait.then) wait.then(send, function(){ send(''); });
+      else send('');
     };
     recordingStartedAt=Date.now();
     mediaRecorder.start();
     recording=true; btn.classList.add('recording'); btn.innerHTML=IC.stop;
   }catch(e){
+    /* Recognition must never outlive a recording that failed
+       to start. */
+    try{
+      if(typeof voiceSession!=='undefined' && voiceSession && voiceSession.transcription)
+        voiceSession.transcription.stopAndWait();
+    }catch(e2){}
+    activeVoiceSession=null;
     showToast('Microphone is not available in this browser. You can still attach an audio file instead.');
   }
 }
@@ -20191,6 +21014,7 @@ function openMeta(page){
   /* In a 1-to-1 chat this opens the DM info modal instead — a DM has
      no group name/logo/admins to edit. */
   if(isDM(currentGroupId)){ openDmInfo(); return; }
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(L('waitingApprovalText')); return; }
   page=(page==='members'||page==='edit')?page:'groupinfo';
   if(!navRendering) navGo(navRouteFor(page));
   pendingMeta = groupLogo;
@@ -20329,6 +21153,35 @@ $('safetyNewMemberBtn').addEventListener('click', function(){
 $('safetyAnonBtn').addEventListener('click', function(){
   safetySaveNote(setGroupSafety({anonQ:!groupSafety.anonQ})?L('saved'):L('safetyAdminOnly'));
   renderSafetySection();
+});
+$('safetyApproveJoinBtn').addEventListener('click', function(){
+  safetySaveNote(setGroupSafety({approveJoin:!groupSafety.approveJoin})?L('saved'):L('safetyAdminOnly'));
+  renderSafetySection();
+});
+$('joinRequestList').addEventListener('click', function(e){
+  var t=e.target;
+  var ab=t && t.closest ? t.closest('[data-join-approve]') : null;
+  var db=t && t.closest ? t.closest('[data-join-decline]') : null;
+  if(ab){ approveJoinMember(ab.getAttribute('data-join-approve')); renderSafetySection(); }
+  else if(db){ declineJoinMember(db.getAttribute('data-join-decline')); renderSafetySection(); }
+});
+$('joinWaitingLeaveBtn').addEventListener('click', function(){
+  if(currentGroupId===DEFAULT_GROUP_ID){
+    /* X cannot be left, but a waiting invitee can abandon the
+       waiting screen: drop the join check and go home. If X
+       requires approval and they are not approved, reopening X
+       shows the waiting panel again. */
+    clearJoinCheck(currentGroupId);
+    try{ joinWaitingState[currentGroupId]=isJoinWaiting(currentGroupId); }catch(e){}
+    navReplace({v:'home'});
+    return;
+  }
+  var id=currentGroupId;
+  confirmLeaveGroup(id,function(){ navReplace({v:'home'}); });
+});
+$('joinWaitingAgainBtn').addEventListener('click', function(){
+  if(publishJoinRequest(currentGroupId,true)) showToast(L('joinRequestSent'));
+  renderJoinWaiting();
 });
 $('safetyKeywordsSaveBtn').addEventListener('click', function(){
   var raw=$('safetyKeywordsInput').value||'';
@@ -20929,6 +21782,7 @@ function renderSmartAlertSettings(){
   if(qx){ setSwitch(qx,smartAlerts.quietExceptions,onOffLabel(smartAlerts.quietExceptions)); }
   var ds=$('dataSaverBtn');
   if(ds){ setSwitch(ds,dataSaverOn,onOffLabel(dataSaverOn)); }
+  syncVoiceTranscriptSetting();
 }
 var _mediaSettingsRefresh=false;
 function renderA11ySettings(){
@@ -21076,6 +21930,11 @@ $('quietExceptionsBtn').addEventListener('click', function(){
 });
 $('dataSaverBtn').addEventListener('click', function(){
   setDataSaver(!dataSaverOn);
+  renderSettings();
+});
+$('voiceTranscriptBtn').addEventListener('click', function(){
+  if(!speechRecognitionCtor()){ syncVoiceTranscriptSetting(); return; }
+  setVoiceTranscript(!voiceTranscriptOn);
   renderSettings();
 });
 $('languageSelect').addEventListener('change', function(){
@@ -21633,6 +22492,7 @@ function refreshInviteUi(){
   }
 }
 function openInvite(){
+  if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(L('waitingApprovalText')); return; }
   if(!navRendering) navGo(navRouteFor('invite'));
   $('inviteModalBg').classList.add('open');
   refreshInviteUi();
@@ -22090,11 +22950,11 @@ function forwardMessage(m, destRoomId){
   if(m.type==='text'){ nm.type='text'; nm.text=m.text||''; }
   else if(m.type==='image'){ nm.type='image'; nm.data=m.data; nm.text=m.text||''; }
   else if(m.type==='video'){ nm.type='video'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.text=m.text||''; }
-  else if(m.type==='audio'){ nm.type='audio'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; }
+  else if(m.type==='audio'){ nm.type='audio'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.duration=m.duration; if(m.transcript && !m.viewOnce) nm.transcript=m.transcript; }
   else if(m.type==='file'){ nm.type='file'; nm.data=m.data; nm.fileName=m.fileName; nm.fileSize=m.fileSize; }
   else if(m.type==='sticker'){ nm.type='sticker'; nm.stickerId=m.stickerId; }
   else if(m.type==='file-offer'){
-    nm.type='file-offer'; nm.fileId=m.fileId; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.fileType=m.fileType; nm.thumb=m.thumb;
+    nm.type='file-offer'; nm.fileId=m.fileId; nm.fileName=m.fileName; nm.fileSize=m.fileSize; nm.fileType=m.fileType; nm.thumb=m.thumb; nm.duration=m.duration; if(m.transcript && !m.viewOnce) nm.transcript=m.transcript;
     /* The bytes stay with the ORIGINAL sender — the chunk/WebRTC
        request must still go to them, not to the forwarder (see
        offerHolderId). A second forward keeps the first holder. */
@@ -22530,6 +23390,7 @@ function applyDelete(d){
   m.deleted=true; m.deletedBy=d.byName||'Someone'; m.deletedByAdmin=byAdmin; m.deletedTs=d.ts||Date.now();
   /* Drop the content: a deleted bubble is only a placeholder. */
   m.text=''; m.data=''; m.thumb=''; m.url=''; m.fileName=''; m.fileSize=0; m.duration=0;
+  delete m.transcript; if(transcriptShown) delete transcriptShown[m.id];
   m.title=''; m.checkItems=[]; m.checkState={};
   if(checklistState[m.id]){ delete checklistState[m.id]; saveChecklistState(); }
   if(pendingChecklists[m.id]){ delete pendingChecklists[m.id]; savePendingChecklists(); }
@@ -24546,6 +25407,7 @@ function searchTextOf(m){
     checklistEffectiveItems(m).forEach(function(it){ if(it.text && !checklistItemKeywordHidden(it)) parts.push(it.text); });
   }
   if(m.text) parts.push(m.text);
+  if(m.transcript && !m.viewOnce) parts.push(m.transcript);
   if(m.fileName) parts.push(m.fileName);
   if(m.type==='location' && typeof m.lat==='number' && typeof m.lng==='number') parts.push('location '+m.lat+' '+m.lng);
   if(m.type==='sticker'){ var st=stickerById(m.stickerId); if(st) parts.push('sticker '+st.name); }
@@ -24569,6 +25431,7 @@ function closeSearch(){
   maybeShowInstallBanner();   /* the banner may come back once search is gone */
 }
 function runSearch(){
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ searchState.matches=[]; searchState.idx=-1; renderSearchResults(); return; }
   var inp=$('searchInput');
   var q=inp?String(inp.value||'').trim():'';
   searchState.q=q;
@@ -25130,6 +25993,8 @@ function stripViewOnceMedia(m){
      and the message itself stay. */
   if(!m) return;
   m.data=''; m.thumb=''; m.url=''; m.mediaDropped=true;
+  delete m.transcript;   /* a View Once never keeps a transcript */
+  if(transcriptShown) delete transcriptShown[m.id];
   /* Round 3b: View Once is never written to the media store; delete
      defensively so no earlier path can leave its bytes behind. */
   try{ mediaStoreDelete(currentGroupId, m.id); }catch(e){}

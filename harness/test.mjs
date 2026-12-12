@@ -2455,6 +2455,9 @@ async function main() {
     && HTML.includes('id="checklistModalBg"') && HTML.includes('id="homeSearchHint"')
     && HTML.includes('.check-card{') && HTML.includes('data-check-toggle')
     && HTML.includes('search-msg-row'));
+  check('ax121 unquoted in:/from: plus plain words: greedy leftover becomes plain search words (live-found 12 Dec)',
+    HTML.includes("wantIn.indexOf(nameLc+' ')===0") && HTML.includes("want.indexOf(senderLc+' ')===0")
+    && HTML.includes('var plainWords=parsed.plain.concat(msgExtra)'));
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

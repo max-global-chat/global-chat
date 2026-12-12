@@ -106,7 +106,7 @@
   html,body{height:100%; overflow:hidden;}
   html{height:100dvh;}
   body{
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Devanagari","Mangal",Helvetica,Arial,sans-serif;
     font-size:calc(16px * var(--font-scale));
     /* Desktop: the 900px app column sits on a subtle theme-aware
        gradient, so the sides read as a backdrop instead of dead
@@ -116,6 +116,7 @@
   }
   /* 16px+ inputs stop iOS Safari zooming in when the keyboard opens. */
   input,textarea,select{font-size:16px;}
+  button,input,textarea,select{font-family:inherit;}
   #app{
     /* Height stack, most-supported first: 100vh (fallback) ->
        -webkit-fill-available (older WebViews) -> 100dvh (tracks
@@ -294,6 +295,7 @@
     font-size:15px; background:var(--modal-bg); color:var(--wa-text); outline:none;
   }
   #homeSearchInput:focus{border-color:var(--wa-green-light);}
+  #homeSearchHint{padding:5px 14px 0; color:var(--text-dim); font-size:12px; line-height:1.35;}
   /* One-line welcome for a brand-new visitor (only while they have
      just the default group and have not dismissed it) — a single
      line, no essay. Dismissed once, it never comes back. */
@@ -328,6 +330,14 @@
   .chat-row .chat-code{font-size:12px; color:var(--text-dim); font-weight:600;}
   .chat-row .chat-mute{flex:0 0 auto; width:18px; height:18px; color:var(--text-dim); display:inline-flex; align-items:center; justify-content:center;}
   .chat-row .chat-mute svg{width:16px; height:16px; display:block;}
+  .search-msg-row{display:flex; align-items:center; gap:12px; width:100%; min-height:64px; border:none; background:none; color:var(--wa-text); text-align:left; cursor:pointer; padding:8px 12px; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none;}
+  .search-msg-row:hover{background:var(--surface-2);}
+  .search-msg-row .chat-avatar{width:48px; height:48px; min-width:48px; border-radius:50%; object-fit:cover; background:var(--wa-green-light); color:#fff; font-size:19px; font-weight:700; display:flex; align-items:center; justify-content:center;}
+  .search-msg-row .chat-main{flex:1 1 auto; min-width:0;}
+  .search-msg-row .chat-top{display:flex; align-items:baseline; gap:8px;}
+  .search-msg-row .chat-name{font-size:calc(16px * var(--font-scale)); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .search-msg-row .chat-time{font-size:12px; color:var(--text-dim); flex:0 0 auto; margin-left:auto;}
+  .search-msg-row .chat-preview{font-size:calc(13.5px * var(--font-scale)); color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:4px;}
   .empty-room-card{max-width:340px; margin:32px auto; padding:28px 20px; text-align:center; background:var(--surface-2); border:1px solid var(--border); border-radius:16px; box-sizing:border-box;}
   .empty-room-card h3{margin:4px 0 18px; overflow-wrap:anywhere;}
   .empty-room-card .empty-room-actions{display:flex; flex-wrap:wrap; gap:8px; justify-content:center;}
@@ -951,6 +961,21 @@
     cursor:pointer; padding:8px 4px; min-height:36px;
   }
   .poll-end-btn{color:var(--danger);}
+  .check-card{margin:2px 0; min-width:min(260px,72vw);}
+  .check-title{font-weight:700; font-size:15px; line-height:1.35; overflow-wrap:anywhere;}
+  .check-progress{font-size:12.5px; color:var(--text-dim); margin:2px 0 8px;}
+  .check-item{display:flex; align-items:flex-start; gap:9px; width:100%; text-align:left; border:1px solid var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:10px; padding:9px 10px; margin:0 0 7px; cursor:pointer; min-height:44px;}
+  .check-box{flex:0 0 auto; width:21px; height:21px; border:2px solid var(--text-dim); border-radius:6px; display:flex; align-items:center; justify-content:center; color:#fff; margin-top:1px;}
+  .check-item.done .check-box{background:var(--wa-green-light); border-color:var(--wa-green-light);}
+  .check-box svg{width:15px; height:15px; display:block;}
+  .check-main{flex:1 1 auto; min-width:0;}
+  .check-text{display:block; font-size:14.5px; line-height:1.35; overflow-wrap:anywhere;}
+  .check-item.done .check-text{text-decoration:line-through; color:var(--text-dim);}
+  .check-by{display:block; font-size:12px; color:var(--text-dim); margin-top:2px;}
+  .check-add{display:flex; gap:7px; align-items:center; margin-top:2px;}
+  .check-add input{flex:1 1 auto; min-width:0; border:1px solid var(--border); border-radius:10px; padding:9px 10px; background:var(--input-bg); color:var(--wa-text); outline:none;}
+  .check-add button{flex:0 0 auto; border:1px solid var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:10px; padding:9px 12px; font-weight:700; cursor:pointer; min-height:42px;}
+  .check-full{font-size:12px; color:var(--text-dim);}
   /* ---------- Events (WhatsApp parity) ---------- */
   .ev-card{margin:2px 0;}
   .ev-title{font-weight:700; font-size:15.5px; line-height:1.35; margin-bottom:6px; overflow-wrap:anywhere;}
@@ -1279,6 +1304,7 @@
     <button id="attachDocBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> Send a document</button>
     <button id="attachViewOnceBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> View once photo/video</button>
     <button id="attachPollBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Create a poll</button>
+    <button id="attachChecklistBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4"/><path d="m3 14 2 2 4-4"/><path d="M13 6h8"/><path d="M13 14h8"/><path d="M13 22h8"/></svg> Checklist</button>
     <button id="attachEventBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Create an event</button>
     <button id="attachLocBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Share location</button>
   </div>
@@ -1829,6 +1855,25 @@
     </div>
   </div>
 
+  <!-- ===== Create a shared checklist ===== -->
+  <div class="modal-bg" id="checklistModalBg">
+    <div class="modal">
+      <h2 id="checklistModalTitle">Create a checklist</h2>
+      <label for="checklistTitleInput" id="checklistTitleLabel">Title</label>
+      <input type="text" id="checklistTitleInput" maxlength="100" placeholder="Checklist title" autocomplete="off">
+      <label id="checklistItemsLabel">Items (up to 20)</label>
+      <div id="checklistItems"></div>
+      <div class="row" style="margin-top:0;">
+        <button class="btn ghost" id="checklistAddItemBtn" type="button">+ Add item</button>
+      </div>
+      <p class="small" id="checklistError" style="display:none;color:var(--danger);margin-top:12px;"></p>
+      <div class="row">
+        <button class="btn ghost" id="checklistCancelBtn" type="button">Cancel</button>
+        <button class="btn primary" id="checklistCreateBtn" type="button">Create checklist</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== Who voted (poll results) ===== -->
   <div class="modal-bg" id="voteModalBg">
     <div class="modal">
@@ -1924,6 +1969,7 @@
     <div id="homeSearchWrap">
       <input type="text" id="homeSearchInput" placeholder="Search chats, names and codes" autocomplete="off" aria-label="Search chats, names and codes">
     </div>
+    <div id="homeSearchHint">Try: from:"Ram" has:photo in:"Group name" before:2026-12-01</div>
     <div id="homeFilters" role="tablist" aria-label="Filter chats">
       <button type="button" class="home-filter active" data-home-filter="all" role="tab" aria-selected="true">All</button>
       <button type="button" class="home-filter" data-home-filter="unread" role="tab" aria-selected="false">Unread</button>
@@ -2015,6 +2061,13 @@
       </div>
       <div class="settings-sec">
         <div class="settings-label">Accessibility</div>
+        <div class="settings-row">
+          <span class="settings-row-text" id="languageLabel">Language<small id="languageNote">Only on this device</small></span>
+          <select id="languageSelect" aria-label="Language">
+            <option value="en">English</option>
+            <option value="hi">हिन्दी</option>
+          </select>
+        </div>
         <div class="settings-row">
           <span class="settings-row-text">Text size<small>Chat and screen text, only on this device</small></span>
           <select id="textSizeSelect" aria-label="Text size">
@@ -2602,13 +2655,14 @@ var T_PROFILE    = TOPIC_BASE + '/profile';     /* member profiles: name, code, 
    publish/subscribe name mismatch fails silently live). The
    pushsub '/#' wildcard receives every device's retained
    per-device subscription topic. */
-var MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_PROFILE];
+var MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_CHECKLIST, T_PROFILE];
 var T_REACT      = TOPIC_BASE + '/reactions';   /* reaction sync events (see sendReaction) */
 var T_EDIT       = TOPIC_BASE + '/edits';       /* edit sync events (see sendEdit) */
 var T_DELETE     = TOPIC_BASE + '/deletes';     /* delete-for-everyone sync events (see sendDelete) */
 var T_VOTE       = TOPIC_BASE + '/votes';       /* poll vote + poll-end sync events (see sendVote) */
 var T_PIN        = TOPIC_BASE + '/pins';        /* pin/unpin sync events (see sendPin) */
 var T_RSVP       = TOPIC_BASE + '/rsvps';       /* event RSVP + event-cancel sync events (see toggleRsvp) */
+var T_CHECKLIST  = TOPIC_BASE + '/checklists';  /* checklist tick + add-item sync events (see toggleChecklistItem) */
 /* ---- 4-char user codes: the counter on our own server (see UserCode) ----
    The code number comes from our own server API (POST /api/codes,
    tools/server-api/) so two people joining at the same moment
@@ -2736,6 +2790,414 @@ function touchGroupEntry(id, patch){
    un-suffixed keys (backward compatible); other rooms suffix. */
 function roomKey(base){ return currentGroupId===DEFAULT_GROUP_ID ? base : base+':'+currentGroupId; }
 function roomKeyFor(base, id){ return id===DEFAULT_GROUP_ID ? base : base+':'+id; }
+
+/* ---------------- Hindi language (improvement round 3c) ----------------
+   A small string table for the app's own words. User content, group
+   names and display names are never passed through L(), so they are
+   never translated. A missing Hindi string falls back to English,
+   never to a blank. The choice is per device; on first run Hindi is
+   chosen only when the browser language starts with "hi". */
+var LS_LANG='gc_lang_v1';
+var STRINGS={
+en:{
+language:'Language',languageNote:'Only on this device',chats:'Chats',chatOne:'{n} chat',chatMany:'{n} chats',
+searchPlaceholder:'Search chats, names and codes',searchHint:'Try: from:"Ram" has:photo in:"Group name" before:2026-12-01',
+filterAll:'All',filterUnread:'Unread',filterGroups:'Groups',filterMentions:'Mentions',archived:'Archived',
+archivedCountOne:'{n} chat',archivedCountMany:'{n} chats',backArchived:'‹ Archived',newGroup:'New group',newChat:'New chat',
+settings:'Settings',onlyDevice:'Only on this device',homeWelcome:'Free group chat — no account, no phone number. Open a group link to join, or tap ＋ to start your own.',
+noChatsYet:'No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.',noArchived:'No archived chats.',
+noUnread:'No unread chats.',noGroupsYet:'No groups yet.',noMentions:'No mentions yet.',noSearchMatch:'No chats or people match “{q}”.',
+searchInvalid:'Check the search words — try has:photo or before:2026-12-01.',people:'People',messagesSection:'Messages',
+tapStartChat:'Tap to start a 1-to-1 chat',chatLinkUnknown:'Chat link not known yet — they need to be online once',draft:'Draft: {text}',
+noMessagesYet:'No messages yet',muted:'Muted',pinned:'Pinned',markedUnread:'Marked unread',pinTop:'Pin to top',unpin:'Unpin',
+archive:'Archive',unarchive:'Unarchive',markUnread:'Mark as unread',markRead:'Mark as read',share:'Share',groupInfo:'Group info',
+chatInfo:'Chat info',invitePeople:'Invite people',allChats:'All chats',search:'Search',darkMode:'Dark mode',myDisplayName:'My display name',
+installApp:'Install app',on:'On',off:'Off',menu:'Menu',backAllChats:'Back to all chats',shareChat:'Share this chat',
+changeGroupNameLogo:'Change group name & logo',groupLogoTap:'Group logo — tap to edit name and logo',offlineBanner:'You’re offline — messages will send when you reconnect.',
+loadOlder:'↑ Load older messages',jumpLatest:'↓ Jump to latest',searchMessages:'Search messages',previousMatch:'Previous match',nextMatch:'Next match',
+closeSearch:'Close search',editing:'Editing',cancelReply:'Cancel reply',cancelEditing:'Cancel editing',attachFile:'Attach a file',
+sendDocument:'Send a document',viewOncePhotoVideo:'View once photo/video',createPoll:'Create a poll',createEvent:'Create an event',
+checklist:'Checklist',createChecklist:'Create a checklist',shareLocation:'Share location',messagePlaceholder:'Message',attach:'Attach a file',
+sendPhoto:'Send a photo',voiceNote:'Voice note',scheduleMessage:'Schedule message',send:'Send',sendLongPress:'Send (long-press to schedule)',
+reply:'Reply',remindMe:'Remind me',remindMeSet:'Remind me (set)',react:'React',forward:'Forward',pin:'Pin',star:'Star',unstar:'Unstar',
+keep:'Keep',unkeep:'Unkeep',edit:'Edit',delete:'Delete',connected:'Connected',offlineStatus:'Offline — messages will send when you reconnect',
+reconnecting:'Reconnecting…',connecting:'Connecting…',connectedSlow:'Connected — messages may arrive slower on this network',
+connectedEveryone:'Connected — messages go to everyone',online:'Online',lastSeenRecently:'Last seen recently',onlineCount:'{n} online',
+onlineApprox:'≈{n} online',onlinePlus:'{n}+ online',onlineSampled:'About {n} members online — the count is sampled because this room is busy, so it may miss a few people',
+someone:'Someone',you:'You',admin:'Admin',deletedMessage:'This message was deleted',deletedByAdmin:'This message was deleted by admin {name}',
+hiddenFilter:'Hidden by group filter',hiddenFilterTap:'Hidden by group filter — tap to view',encryptedMessage:'Encrypted message',newMessage:'New message',
+photo:'Photo',video:'Video',fileLabel:'File: {name}',pollLabel:'Poll: {title}',eventLabel:'Event: {title}',checklistLabel:'Checklist: {title}',
+sticker:'Sticker',location:'Location',viewOncePhoto:'View once photo',viewOnceVideo:'View once video',forwarded:'Forwarded',
+forwardedMany:'Forwarded many times',forwardedFrom:'Forwarded from {name}',shareInvite:'Share invite',shareMyChatLink:'Share my chat link',
+sendFirstMessage:'Send first message',welcomeTo:'Welcome to {name}',rules:'Rules: {text}',dismissWelcome:'Dismiss welcome message',dismiss:'Dismiss',
+profileTap:'Tap to change your photo, name or country.',notifications:'Notifications',messageNotifications:'Message notifications',
+alertWords:'Alert words',saveAlertWords:'Save alert words',alertWordsNote:'Up to 10 words. They stay on this device, and muted chats still alert for them.',
+quietHours:'Quiet hours',quietHoursNote:'Silence message notifications for part of every day',from:'From',to:'To',
+quietExceptions:'Allow keyword alerts and mentions',quietExceptionsNote:'Turn off for complete quiet',quietKeepNote:'Keyword alerts and mentions still notify during quiet hours.',
+permissions:'Permissions — ask the browser for what the app needs',allowLocation:'Allow location',allowed:'Allowed',
+locationAllowed:'Location: allowed — you can share it from the attach menu',locationBlocked:'Location: blocked — turn it on in your browser’s site settings to share it',
+locationUsed:'Location: used only when you share your location in a chat',chatsSection:'Chats',darkModeNote:'Dark background, easier on the eyes at night',
+myWallpaper:'My wallpaper — only on this device',bubbleColour:'Bubble colour — only on this device',accessibility:'Accessibility',
+textSize:'Text size',textSizeNote:'Chat and screen text, only on this device',small:'Small',normal:'Normal',large:'Large',extraLarge:'Extra large',
+reduceMotion:'Reduce motion',reduceMotionNote:'Stops animations and smooth scrolling',chatBackup:'Chat backup — this chat',
+blockedPeople:'Blocked people — only on this device',privacySecurity:'Privacy & security',safetyNumbers:'Safety numbers',
+safetyNumbersNote:'Safety numbers live in a 1-to-1 chat\'s info.',identityMove:'Your identity — move to another device',yourLogin:'Your login',
+serverAccount:'Server account (optional)',serverAccountShort:'Server account',notSignedIn:'Not signed in.',username:'Username',password:'Password',
+signIn:'Sign in',createAccount:'Create account',signOut:'Sign out',exportIdentity:'Export identity (file)',copyIdentity:'Copy identity',
+chooseIdentityFile:'Choose identity file…',importIdentity:'Import identity',storage:'Storage',dataSaver:'Data saver',
+dataSaverNote:'Photos and videos load only when tapped. Photos you send are smaller.',about:'About',inviteAnyone:'Anyone can join — no login.',
+linkExpires:'Link expires',never:'Never',in1Hour:'In 1 hour',in1Day:'In 1 day',in1Week:'In 1 week',
+expiryNote:'Expiry is checked by the app; an old link without expiry still works.',shareInviteLink:'Share invite link',copyLink:'Copy link',
+clearSaved:'Clear saved messages',noSavedMessages:'No saved messages on this device.',nobodyBlocked:'Nobody blocked.',unblock:'Unblock',block:'Block',blocked:'Blocked',
+codeLabel:'Code {code}',codeNotSet:'Code not set yet',notifBlocked:'Blocked for this site — turn notifications on in your browser’s site settings.',
+notifNotYet:'Not turned on yet — tap On to allow them.',notifUnsupported:'Notifications are not supported in this browser.',
+notifOnDevice:'On for this device',notifOffDevice:'Off for this device',e2eeOn:'Messages are end-to-end encrypted.',
+e2eeReady:'Encryption is ready on this device.',e2eeStarting:'Encryption is starting…',e2eeUnavailable:'Encryption is not available in this build.',
+storageInfo:'{n} saved message{s} (latest 100 per chat) · about {size} stored on this device.',storageRow:'{n} saved message{s} · about {size}',
+storageMore:'Showing the largest 10 of {n} chats. The total above includes all of them.',aboutInfo:'X Group — build {build}. Connection: {conn}.',
+inviteFriendsTo:'Invite friends to {name}',lastOpenedChat:'Last opened chat: {name} — {n} message{s} loaded on this device.',
+currentChat:'Current chat: {name} — {n} message{s} loaded on this device.',alertWordsSavedOne:'{n} alert word saved on this device.',
+alertWordsSavedMany:'{n} alert words saved on this device.',noAlertWords:'No alert words saved.',quietTimesToast:'Quiet hours need different From and To times.',
+editNameLogo:'Edit name & logo',members:'Members',membersButton:'Members ({live} online · {seen} seen)',groupStatus:'Group status',
+setStatus:'Set status',clear:'Clear',groupDescription:'Group description',setDescription:'Set description',welcomeMessage:'Welcome message',
+setWelcome:'Set welcome',groupAdmins:'Group admins',groupSafety:'Group safety',slowMode:'Slow mode',onlyAdminsSend:'Only admins can send',
+newMembersTextOnly:'New members: text only for 24 hours',hiddenWords:'Hidden words',saveHiddenWords:'Save hidden words',addPeople:'Add people',
+addPeopleNote:'Only people this device has already seen. Anyone with the invite link can join directly.',disappearingMessages:'Disappearing messages',
+saveTimer:'Save timer',e2ee:'End-to-end encryption',notificationsDevice:'Notifications — only on this device',
+getNotified:'Get notified when someone writes in the group',muteChatDevice:'Mute this chat — only on this device',
+mutedNote:'Muted chats stay quiet, except your alert words in Settings',unmuted:'Unmuted',changeMyDisplayName:'Change my display name',
+pinnedMessages:'Pinned messages',starredMessages:'Starred messages',chatTheme:'Chat theme',leaveGroup:'Leave group',close:'Close',
+searchMembers:'Search members by name or code',showMoreMembers:'Show more members',editGroup:'Edit group',changeLogo:'Change logo',
+removeLogo:'Remove logo',groupName:'Group name',cancel:'Cancel',saveNameLogo:'Save name & logo',back:'‹ Back',makeAdmin:'Make admin',
+youSuffix:'(you)',noMembersMatch:'No members match.',unknownMembers:'{n} members whose names are not known yet are shown as one “Someone”.',
+timerOffNote:'Messages are kept for 30 days, then disappear.',timerOnNote:'New messages disappear after {label}.',hours24:'24 hours',days7:'7 days',days90:'90 days',
+timerUnchanged:'Timer unchanged.',timerSaved:'Timer saved — a notice was posted in the chat.',timerAdminOnly:'Could not change the timer — once the room has admins, only admins can change it.',
+saved:'Saved.',safetyAdminOnly:'Only admins can change group safety.',hiddenWordsUnchanged:'Hidden words unchanged.',
+welcomeSaved:'Saved. Shown once to each member.',welcomeUnchanged:'Welcome unchanged.',welcomeAdminOnly:'Only admins can set the welcome message.',welcomeCleared:'Welcome cleared.',
+noWelcomeSet:'No welcome message set.',noAdminsYet:'No admins yet — the first member to claim it becomes an admin.',becomeAdmin:'Become an admin',
+remove:'Remove',addAdmin:'Add admin',someoneAdminFirst:'Someone else became an admin first.',removeAdmin:'Remove admin?',removeAdminLabel:'Remove admin',
+removeLastAdminSelf:'This is the last admin. Removing yourself leaves the group with no admins, so anyone can become an admin.',
+removeLastAdminThem:'This is the last admin. Removing them leaves the group with no admins, so anyone can become an admin.',
+removeAdminBody:'They will lose admin controls in this group.',groupFull:'This group is full — 5,000 members. New members cannot join.',
+groupAlmostFull:'Almost full — {n} of 5,000 members.',groupSeenCount:'{n} total member{s} seen',onlyAdminsSendHere:'Only admins can send messages here',
+slowModeWait:'Slow mode — you can send again in {n}s',newMemberHold:'New members can send text only for the first 24 hours',
+slowModeLine:'Slow mode: one message every {label}.',secondOne:'{n} second',secondMany:'{n} seconds',minuteOne:'{n} minute',minuteMany:'{n} minutes',
+hiddenWordsLineOne:'{n} hidden word in this group.',hiddenWordsLineMany:'{n} hidden words in this group.',
+copyInviteLink:'Copy invite link',shareDots:'Share…',addMembers:'Add members',sendInvites:'Send invite(s)',invited:'Invited ✓',reinvite:'Re-invite',invite:'Invite',
+noOneSeenInvite:'No one seen yet — share the invite link instead.',inviteLinkCopied:'Invite link copied',forwardedToast:'Forwarded',
+pinnedToast:'Pinned to top',unpinnedToast:'Unpinned',archivedToast:'Archived',unarchivedToast:'Moved back to chats',markedUnreadToast:'Marked as unread',markedReadToast:'Marked as read',
+couldNotOpenChat:'Could not open that chat.',chatLinkUnknownToast:'Chat link not known yet — they need to be online once with the current app, or share their chat link.',
+groupNameEmpty:'Group name cannot be empty.',clearSavedTitle:'Clear saved messages?',clearSavedBody:'This clears saved messages for {name} on this device only. Other people keep theirs, and history may load again when you open the chat. Your identity, keys and settings stay.',
+savedClearedToast:'Saved messages cleared on this device.',thisChat:'this chat',leaveGroupTitle:'Leave {name}?',
+leaveGroupBody:'This removes the group and its messages from this device. You can rejoin with an invite link. Copies on relays may remain.',
+blockTitle:'Block {name}?',blockBody:'Their messages will be hidden on this device only. They are not told, and you can unblock them later.',
+blockedToast:'Blocked — their messages are hidden on this device only.',unblockedToast:'Unblocked — their new messages will show again.',
+checklistTitle:'Title',checklistTitlePlaceholder:'Checklist title',checklistItems:'Items (up to 20)',addItem:'Add item',addItemPlus:'+ Add item',
+checklistProgress:'{done} of {total} done',doneBy:'Done by {name}',checklistFull:'This checklist is full (50 items).',
+checklistNeedTitle:'Add a title for the checklist.',checklistNeedItem:'Add at least one item.',checklistItemPlaceholder:'Item {n}',
+removeItem:'Remove item {n}',messageNotLoaded:'That message is not loaded on this device any more.',
+scheduleTitle:'Schedule message',scheduleNote:'Sends when the app is next open.',tonight:'Tonight',tomorrowMorning:'Tomorrow morning',schedule:'Schedule',
+remindNote:'Reminds you when the app is next open.',cancelReminder:'Cancel reminder',todayAt:'today {time}',tomorrowAt:'tomorrow {time}',
+deleteMessageTitle:'Delete message?',deleteForEveryone:'Delete for everyone',deleteForMe:'Delete for me',nothingHere:'Nothing here yet.',e2eeStopped:'Encryption stopped working — please reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.',e2eeStartingRoom:'Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.',e2eeStartingAuto:'Encryption is starting… it switches on automatically for the whole room once it is ready.',e2eeReadyAuto:'Encryption is ready on this device. It switches on automatically for the whole room.',event:'Event',file:'File',poll:'Poll',message:'Message',view:'View',finishEditing:'Finish editing first.',joinGroupText:'Join the {name} group on X Group',locationUnavailableToast:'Location is not available on this device.',locationAllowedToast:'Location allowed — you can share it from the attach menu.',locationDeniedToast:'Location was not allowed — you can still chat without it.',messageTooLong:'Message is too long — shorten it to {n} characters.',notifUnsupportedFull:'Notifications are not supported in this browser.',notifBlockedFull:'Notifications are blocked for this site — turn them on in your browser’s site settings to get them.',notifNotYetFull:'Notifications are not turned on yet — turn them on here.',pickFutureTime:'Pick a time in the future.',reminder:'Reminder',reminderBody:'Reminder: {body}',reminderCancelled:'Reminder cancelled.',reminderSet:'Reminder set for {when}.',scheduledCancelled:'Scheduled message cancelled.',scheduledFor:'Scheduled for {when} — sends when the app is next open.',stickerLabel:'Sticker: {name}',tapHiddenFirst:'Tap the hidden message to view it first.',thisGroup:'this group',thisPerson:'this person',tooManyReminders:'Too many reminders — cancel one first.',tooManyScheduled:'Too many scheduled messages — cancel one first.',typeFirstSchedule:'Type a message first, then schedule it.',aboutFree:'Free group chat on the web: no account needed, no ads.',aboutCap:'Groups hold up to 5,000 members.'
+},
+hi:{
+language:'भाषा',languageNote:'सिर्फ़ इस डिवाइस पर',chats:'चैट',chatOne:'{n} चैट',chatMany:'{n} चैट',
+searchPlaceholder:'चैट, नाम और कोड खोजें',searchHint:'ऐसे खोजें: from:"Ram" has:photo in:"Group name" before:2026-12-01',
+filterAll:'सभी',filterUnread:'बिना पढ़े',filterGroups:'ग्रुप',filterMentions:'मेंशन',archived:'आर्काइव',
+archivedCountOne:'{n} चैट',archivedCountMany:'{n} चैट',backArchived:'‹ आर्काइव',newGroup:'नया ग्रुप',newChat:'नई चैट',
+settings:'सेटिंग',onlyDevice:'सिर्फ़ इस डिवाइस पर',homeWelcome:'मुफ़्त ग्रुप चैट — कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं। ग्रुप लिंक खोलकर जुड़ें, या ＋ दबाकर अपना ग्रुप बनाएँ।',
+noChatsYet:'अभी कोई चैट नहीं है — अपना ग्रुप बनाएँ, या किसी जान-पहचान वाले से 1-to-1 चैट शुरू करें।',noArchived:'कोई आर्काइव चैट नहीं है।',
+noUnread:'कोई बिना पढ़ी चैट नहीं है।',noGroupsYet:'अभी कोई ग्रुप नहीं है।',noMentions:'अभी कोई मेंशन नहीं है।',noSearchMatch:'“{q}” से कोई चैट या व्यक्ति नहीं मिला।',
+searchInvalid:'खोज के शब्द जाँचें — has:photo या before:2026-12-01 जैसा लिखें।',people:'लोग',messagesSection:'मैसेज',
+tapStartChat:'1-to-1 चैट शुरू करने के लिए दबाएँ',chatLinkUnknown:'चैट लिंक अभी पता नहीं है — उन्हें एक बार ऑनलाइन आना होगा',draft:'ड्राफ्ट: {text}',
+noMessagesYet:'अभी कोई मैसेज नहीं',muted:'म्यूट',pinned:'पिन किया',markedUnread:'बिना पढ़ा दिखाया',pinTop:'ऊपर पिन करें',unpin:'पिन हटाएँ',
+archive:'आर्काइव करें',unarchive:'आर्काइव से निकालें',markUnread:'बिना पढ़ा दिखाएँ',markRead:'पढ़ा हुआ दिखाएँ',share:'शेयर',groupInfo:'ग्रुप जानकारी',
+chatInfo:'चैट जानकारी',invitePeople:'लोगों को बुलाएँ',allChats:'सभी चैट',search:'खोजें',darkMode:'डार्क मोड',myDisplayName:'मेरा दिखने वाला नाम',
+installApp:'ऐप इंस्टॉल करें',on:'चालू',off:'बंद',menu:'मेनू',backAllChats:'सभी चैट पर वापस',shareChat:'यह चैट शेयर करें',
+changeGroupNameLogo:'ग्रुप का नाम और लोगो बदलें',groupLogoTap:'ग्रुप लोगो — नाम और लोगो बदलने के लिए दबाएँ',offlineBanner:'आप ऑफ़लाइन हैं — कनेक्ट होते ही मैसेज भेज दिए जाएँगे।',
+loadOlder:'↑ पुराने मैसेज देखें',jumpLatest:'↓ सबसे नए पर जाएँ',searchMessages:'मैसेज खोजें',previousMatch:'पिछला मिला मैसेज',nextMatch:'अगला मिला मैसेज',
+closeSearch:'खोज बंद करें',editing:'बदल रहे हैं',cancelReply:'जवाब रद्द करें',cancelEditing:'बदलना रद्द करें',attachFile:'फ़ाइल जोड़ें',
+sendDocument:'दस्तावेज़ भेजें',viewOncePhotoVideo:'एक बार दिखने वाली फ़ोटो/वीडियो',createPoll:'पोल बनाएँ',createEvent:'इवेंट बनाएँ',
+checklist:'चेकलिस्ट',createChecklist:'चेकलिस्ट बनाएँ',shareLocation:'लोकेशन शेयर करें',messagePlaceholder:'मैसेज लिखें',attach:'फ़ाइल जोड़ें',
+sendPhoto:'फ़ोटो भेजें',voiceNote:'वॉइस नोट',scheduleMessage:'मैसेज बाद में भेजें',send:'भेजें',sendLongPress:'भेजें (बाद में भेजने के लिए दबाकर रखें)',
+reply:'जवाब दें',remindMe:'याद दिलाएँ',remindMeSet:'याद दिलाएँ (लग गया)',react:'रिएक्शन दें',forward:'आगे भेजें',pin:'पिन करें',star:'स्टार करें',unstar:'स्टार हटाएँ',
+keep:'रखें',unkeep:'रखना हटाएँ',edit:'बदलें',delete:'मिटाएँ',connected:'कनेक्ट हो गया',offlineStatus:'ऑफ़लाइन — कनेक्ट होते ही मैसेज भेज दिए जाएँगे',
+reconnecting:'फिर से कनेक्ट हो रहा है…',connecting:'कनेक्ट हो रहा है…',connectedSlow:'कनेक्ट है — इस नेटवर्क पर मैसेज धीरे आ सकते हैं',
+connectedEveryone:'कनेक्ट है — मैसेज सबको जाते हैं',online:'ऑनलाइन',lastSeenRecently:'कुछ देर पहले ऑनलाइन थे',onlineCount:'{n} ऑनलाइन',
+onlineApprox:'≈{n} ऑनलाइन',onlinePlus:'{n}+ ऑनलाइन',onlineSampled:'लगभग {n} सदस्य ऑनलाइन हैं — ग्रुप व्यस्त है, इसलिए गिनती कुछ लोगों को छोड़ सकती है',
+someone:'कोई',you:'आप',admin:'एडमिन',deletedMessage:'यह मैसेज मिटा दिया गया',deletedByAdmin:'एडमिन {name} ने यह मैसेज मिटाया',
+hiddenFilter:'ग्रुप फ़िल्टर से छिपा है',hiddenFilterTap:'ग्रुप फ़िल्टर से छिपा है — देखने के लिए दबाएँ',encryptedMessage:'एन्क्रिप्टेड मैसेज',newMessage:'नया मैसेज',
+photo:'फ़ोटो',video:'वीडियो',fileLabel:'फ़ाइल: {name}',pollLabel:'पोल: {title}',eventLabel:'इवेंट: {title}',checklistLabel:'चेकलिस्ट: {title}',
+sticker:'स्टिकर',location:'लोकेशन',viewOncePhoto:'एक बार दिखने वाली फ़ोटो',viewOnceVideo:'एक बार दिखने वाली वीडियो',forwarded:'आगे भेजा गया',
+forwardedMany:'कई बार आगे भेजा गया',forwardedFrom:'{name} से आगे भेजा गया',shareInvite:'इनवाइट शेयर करें',shareMyChatLink:'मेरा चैट लिंक शेयर करें',
+sendFirstMessage:'पहला मैसेज भेजें',welcomeTo:'{name} में आपका स्वागत है',rules:'नियम: {text}',dismissWelcome:'स्वागत मैसेज बंद करें',dismiss:'बंद करें',
+profileTap:'अपनी फ़ोटो, नाम या देश बदलने के लिए दबाएँ।',notifications:'नोटिफ़िकेशन',messageNotifications:'मैसेज नोटिफ़िकेशन',
+alertWords:'अलर्ट शब्द',saveAlertWords:'अलर्ट शब्द सेव करें',alertWordsNote:'10 शब्द तक। ये इसी डिवाइस पर रहते हैं, और म्यूट चैट में भी इन पर अलर्ट आता है।',
+quietHours:'शांत समय',quietHoursNote:'हर दिन कुछ समय के लिए मैसेज नोटिफ़िकेशन बंद रखें',from:'से',to:'तक',
+quietExceptions:'कीवर्ड अलर्ट और मेंशन आने दें',quietExceptionsNote:'पूरी शांति के लिए बंद करें',quietKeepNote:'शांत समय में भी कीवर्ड अलर्ट और मेंशन का नोटिफ़िकेशन आता है।',
+permissions:'अनुमति — ऐप को जो चाहिए, ब्राउज़र से माँगें',allowLocation:'लोकेशन की अनुमति दें',allowed:'अनुमति है',
+locationAllowed:'लोकेशन: अनुमति है — अटैच मेनू से शेयर कर सकते हैं',locationBlocked:'लोकेशन: बंद है — शेयर करने के लिए ब्राउज़र की साइट सेटिंग में चालू करें',
+locationUsed:'लोकेशन: सिर्फ़ तब इस्तेमाल होती है जब आप चैट में लोकेशन शेयर करते हैं',chatsSection:'चैट',darkModeNote:'रात में आँखों के लिए गहरा बैकग्राउंड',
+myWallpaper:'मेरा वॉलपेपर — सिर्फ़ इस डिवाइस पर',bubbleColour:'बबल का रंग — सिर्फ़ इस डिवाइस पर',accessibility:'सुविधाएँ',
+textSize:'अक्षरों का आकार',textSizeNote:'चैट और स्क्रीन के अक्षर, सिर्फ़ इस डिवाइस पर',small:'छोटा',normal:'सामान्य',large:'बड़ा',extraLarge:'बहुत बड़ा',
+reduceMotion:'मोशन कम करें',reduceMotionNote:'एनिमेशन और स्मूद स्क्रॉल बंद करता है',chatBackup:'चैट बैकअप — यह चैट',
+blockedPeople:'ब्लॉक किए लोग — सिर्फ़ इस डिवाइस पर',privacySecurity:'प्राइवेसी और सुरक्षा',safetyNumbers:'सुरक्षा नंबर',
+safetyNumbersNote:'सुरक्षा नंबर 1-to-1 चैट की जानकारी में मिलते हैं।',identityMove:'आपकी पहचान — दूसरे डिवाइस पर ले जाएँ',yourLogin:'आपका लॉगिन',
+serverAccount:'सर्वर अकाउंट (वैकल्पिक)',serverAccountShort:'सर्वर अकाउंट',notSignedIn:'साइन इन नहीं है।',username:'यूज़रनेम',password:'पासवर्ड',
+signIn:'साइन इन करें',createAccount:'अकाउंट बनाएँ',signOut:'साइन आउट करें',exportIdentity:'पहचान एक्सपोर्ट करें (फ़ाइल)',copyIdentity:'पहचान कॉपी करें',
+chooseIdentityFile:'पहचान फ़ाइल चुनें…',importIdentity:'पहचान इंपोर्ट करें',storage:'स्टोरेज',dataSaver:'डेटा सेवर',
+dataSaverNote:'फ़ोटो और वीडियो दबाने पर ही लोड होते हैं। आपके भेजे फ़ोटो छोटे होते हैं।',about:'ऐप के बारे में',inviteAnyone:'कोई भी जुड़ सकता है — लॉगिन नहीं चाहिए।',
+linkExpires:'लिंक कब खत्म होगा',never:'कभी नहीं',in1Hour:'1 घंटे में',in1Day:'1 दिन में',in1Week:'1 हफ़्ते में',
+expiryNote:'खत्म होने का समय ऐप जाँचता है; बिना समय वाला पुराना लिंक फिर भी चलता है।',shareInviteLink:'इनवाइट लिंक शेयर करें',copyLink:'लिंक कॉपी करें',
+clearSaved:'सेव मैसेज साफ़ करें',noSavedMessages:'इस डिवाइस पर कोई सेव मैसेज नहीं है।',nobodyBlocked:'कोई ब्लॉक नहीं है।',unblock:'ब्लॉक हटाएँ',block:'ब्लॉक करें',blocked:'ब्लॉक है',
+codeLabel:'कोड {code}',codeNotSet:'कोड अभी नहीं बना',notifBlocked:'इस साइट के लिए बंद है — ब्राउज़र की साइट सेटिंग में नोटिफ़िकेशन चालू करें।',
+notifNotYet:'अभी चालू नहीं है — अनुमति के लिए चालू दबाएँ।',notifUnsupported:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',
+notifOnDevice:'इस डिवाइस पर चालू',notifOffDevice:'इस डिवाइस पर बंद',e2eeOn:'मैसेज एंड-टू-एंड एन्क्रिप्टेड हैं।',
+e2eeReady:'इस डिवाइस पर एन्क्रिप्शन तैयार है।',e2eeStarting:'एन्क्रिप्शन शुरू हो रहा है…',e2eeUnavailable:'इस बिल्ड में एन्क्रिप्शन नहीं है।',
+storageInfo:'{n} सेव मैसेज (हर चैट के आख़िरी 100) · इस डिवाइस पर लगभग {size} सेव है।',storageRow:'{n} सेव मैसेज · लगभग {size}',
+storageMore:'{n} चैट में सबसे बड़ी 10 दिख रही हैं। ऊपर का कुल सबको मिलाकर है।',aboutInfo:'X Group — बिल्ड {build}। कनेक्शन: {conn}।',
+inviteFriendsTo:'{name} में दोस्तों को बुलाएँ',lastOpenedChat:'आख़िरी खुली चैट: {name} — इस डिवाइस पर {n} मैसेज लोड हैं।',
+currentChat:'अभी की चैट: {name} — इस डिवाइस पर {n} मैसेज लोड हैं।',alertWordsSavedOne:'{n} अलर्ट शब्द इस डिवाइस पर सेव हुआ।',
+alertWordsSavedMany:'{n} अलर्ट शब्द इस डिवाइस पर सेव हुए।',noAlertWords:'कोई अलर्ट शब्द सेव नहीं है।',quietTimesToast:'शांत समय के लिए से और तक का समय अलग होना चाहिए।',
+editNameLogo:'नाम और लोगो बदलें',members:'सदस्य',membersButton:'सदस्य ({live} ऑनलाइन · {seen} देखे गए)',groupStatus:'ग्रुप स्टेटस',
+setStatus:'स्टेटस लगाएँ',clear:'साफ़ करें',groupDescription:'ग्रुप जानकारी',setDescription:'जानकारी लगाएँ',welcomeMessage:'स्वागत मैसेज',
+setWelcome:'स्वागत मैसेज लगाएँ',groupAdmins:'ग्रुप एडमिन',groupSafety:'ग्रुप सुरक्षा',slowMode:'स्लो मोड',onlyAdminsSend:'सिर्फ़ एडमिन भेज सकते हैं',
+newMembersTextOnly:'नए सदस्य: 24 घंटे सिर्फ़ टेक्स्ट',hiddenWords:'छिपे शब्द',saveHiddenWords:'छिपे शब्द सेव करें',addPeople:'लोग जोड़ें',
+addPeopleNote:'सिर्फ़ वे लोग जिन्हें यह डिवाइस पहले देख चुका है। इनवाइट लिंक वाला कोई भी सीधे जुड़ सकता है।',disappearingMessages:'गायब होने वाले मैसेज',
+saveTimer:'टाइमर सेव करें',e2ee:'एंड-टू-एंड एन्क्रिप्शन',notificationsDevice:'नोटिफ़िकेशन — सिर्फ़ इस डिवाइस पर',
+getNotified:'ग्रुप में कोई लिखे तो नोटिफ़िकेशन पाएँ',muteChatDevice:'यह चैट म्यूट करें — सिर्फ़ इस डिवाइस पर',
+mutedNote:'म्यूट चैट शांत रहती है, सेटिंग के अलर्ट शब्दों को छोड़कर',unmuted:'म्यूट नहीं है',changeMyDisplayName:'मेरा दिखने वाला नाम बदलें',
+pinnedMessages:'पिन किए मैसेज',starredMessages:'स्टार किए मैसेज',chatTheme:'चैट थीम',leaveGroup:'ग्रुप छोड़ें',close:'बंद करें',
+searchMembers:'नाम या कोड से सदस्य खोजें',showMoreMembers:'और सदस्य देखें',editGroup:'ग्रुप बदलें',changeLogo:'लोगो बदलें',
+removeLogo:'लोगो हटाएँ',groupName:'ग्रुप का नाम',cancel:'रद्द करें',saveNameLogo:'नाम और लोगो सेव करें',back:'‹ वापस',makeAdmin:'एडमिन बनाएँ',
+youSuffix:'(आप)',noMembersMatch:'कोई सदस्य नहीं मिला।',unknownMembers:'{n} सदस्य जिनके नाम अभी पता नहीं हैं, एक “कोई” के रूप में दिख रहे हैं।',
+timerOffNote:'मैसेज 30 दिन रहते हैं, फिर गायब हो जाते हैं।',timerOnNote:'नए मैसेज {label} बाद गायब हो जाते हैं।',hours24:'24 घंटे',days7:'7 दिन',days90:'90 दिन',
+timerUnchanged:'टाइमर नहीं बदला।',timerSaved:'टाइमर सेव हुआ — चैट में सूचना लग गई।',timerAdminOnly:'टाइमर नहीं बदला जा सका — ग्रुप में एडमिन होने के बाद सिर्फ़ एडमिन बदल सकते हैं।',
+saved:'सेव हो गया।',safetyAdminOnly:'सिर्फ़ एडमिन ग्रुप सुरक्षा बदल सकते हैं।',hiddenWordsUnchanged:'छिपे शब्द नहीं बदले।',
+welcomeSaved:'सेव हो गया। हर सदस्य को एक बार दिखेगा।',welcomeUnchanged:'स्वागत मैसेज नहीं बदला।',welcomeAdminOnly:'सिर्फ़ एडमिन स्वागत मैसेज लगा सकते हैं।',welcomeCleared:'स्वागत मैसेज साफ़ हो गया।',
+noWelcomeSet:'कोई स्वागत मैसेज नहीं लगा है।',noAdminsYet:'अभी कोई एडमिन नहीं है — जो पहले दावा करेगा, वही एडमिन बनेगा।',becomeAdmin:'एडमिन बनें',
+remove:'हटाएँ',addAdmin:'एडमिन जोड़ें',someoneAdminFirst:'कोई और पहले एडमिन बन गया।',removeAdmin:'एडमिन हटाएँ?',removeAdminLabel:'एडमिन हटाएँ',
+removeLastAdminSelf:'यह आख़िरी एडमिन है। खुद को हटाने से ग्रुप में कोई एडमिन नहीं रहेगा, फिर कोई भी एडमिन बन सकेगा।',
+removeLastAdminThem:'यह आख़िरी एडमिन है। उन्हें हटाने से ग्रुप में कोई एडमिन नहीं रहेगा, फिर कोई भी एडमिन बन सकेगा।',
+removeAdminBody:'इस ग्रुप में उनके एडमिन अधिकार खत्म हो जाएँगे।',groupFull:'यह ग्रुप भर गया है — 5,000 सदस्य। नए सदस्य नहीं जुड़ सकते।',
+groupAlmostFull:'लगभग भर गया है — 5,000 में से {n} सदस्य।',groupSeenCount:'कुल {n} सदस्य देखे गए',onlyAdminsSendHere:'यहाँ सिर्फ़ एडमिन मैसेज भेज सकते हैं',
+slowModeWait:'स्लो मोड — {n} सेकंड बाद फिर भेज सकते हैं',newMemberHold:'नए सदस्य पहले 24 घंटे सिर्फ़ टेक्स्ट भेज सकते हैं',
+slowModeLine:'स्लो मोड: हर {label} में एक मैसेज।',secondOne:'{n} सेकंड',secondMany:'{n} सेकंड',minuteOne:'{n} मिनट',minuteMany:'{n} मिनट',
+hiddenWordsLineOne:'इस ग्रुप में {n} छिपा शब्द है।',hiddenWordsLineMany:'इस ग्रुप में {n} छिपे शब्द हैं।',
+copyInviteLink:'इनवाइट लिंक कॉपी करें',shareDots:'शेयर…',addMembers:'सदस्य जोड़ें',sendInvites:'इनवाइट भेजें',invited:'बुलाया गया ✓',reinvite:'फिर बुलाएँ',invite:'बुलाएँ',
+noOneSeenInvite:'अभी कोई नहीं दिखा — इनवाइट लिंक शेयर करें।',inviteLinkCopied:'इनवाइट लिंक कॉपी हो गया',forwardedToast:'आगे भेज दिया',
+pinnedToast:'ऊपर पिन हो गया',unpinnedToast:'पिन हट गया',archivedToast:'आर्काइव हो गया',unarchivedToast:'चैट में वापस आ गया',markedUnreadToast:'बिना पढ़ा दिखाया गया',markedReadToast:'पढ़ा हुआ दिखाया गया',
+couldNotOpenChat:'वह चैट नहीं खुल सकी।',chatLinkUnknownToast:'चैट लिंक अभी पता नहीं है — उन्हें नए ऐप के साथ एक बार ऑनलाइन आना होगा, या अपना चैट लिंक शेयर करना होगा।',
+groupNameEmpty:'ग्रुप का नाम खाली नहीं हो सकता।',clearSavedTitle:'सेव मैसेज साफ़ करें?',clearSavedBody:'इससे {name} के सेव मैसेज सिर्फ़ इस डिवाइस से साफ़ होंगे। बाकी लोगों के मैसेज रहेंगे, और चैट खोलने पर इतिहास फिर लोड हो सकता है। आपकी पहचान, चाबियाँ और सेटिंग रहेंगी।',
+savedClearedToast:'इस डिवाइस के सेव मैसेज साफ़ हो गए।',thisChat:'यह चैट',leaveGroupTitle:'{name} छोड़ें?',
+leaveGroupBody:'इससे ग्रुप और उसके मैसेज इस डिवाइस से हट जाएँगे। इनवाइट लिंक से फिर जुड़ सकते हैं। रिले पर कॉपी रह सकती है।',
+blockTitle:'{name} को ब्लॉक करें?',blockBody:'उनके मैसेज सिर्फ़ इस डिवाइस पर छिपेंगे। उन्हें पता नहीं चलेगा, और बाद में ब्लॉक हटा सकते हैं।',
+blockedToast:'ब्लॉक हो गया — उनके मैसेज सिर्फ़ इस डिवाइस पर छिपे हैं।',unblockedToast:'ब्लॉक हट गया — उनके नए मैसेज फिर दिखेंगे।',
+checklistTitle:'शीर्षक',checklistTitlePlaceholder:'चेकलिस्ट का शीर्षक',checklistItems:'आइटम (20 तक)',addItem:'आइटम जोड़ें',addItemPlus:'+ आइटम जोड़ें',
+checklistProgress:'{total} में से {done} हो गए',doneBy:'{name} ने किया',checklistFull:'यह चेकलिस्ट भर गई है (50 आइटम)।',
+checklistNeedTitle:'चेकलिस्ट का शीर्षक लिखें।',checklistNeedItem:'कम से कम एक आइटम जोड़ें।',checklistItemPlaceholder:'आइटम {n}',
+removeItem:'आइटम {n} हटाएँ',messageNotLoaded:'वह मैसेज अब इस डिवाइस पर लोड नहीं है।',
+scheduleTitle:'मैसेज बाद में भेजें',scheduleNote:'ऐप अगली बार खुलने पर भेजा जाएगा।',tonight:'आज रात',tomorrowMorning:'कल सुबह',schedule:'बाद में भेजें',
+remindNote:'ऐप अगली बार खुलने पर याद दिलाएगा।',cancelReminder:'रिमाइंडर रद्द करें',todayAt:'आज {time}',tomorrowAt:'कल {time}',
+deleteMessageTitle:'मैसेज मिटाएँ?',deleteForEveryone:'सबके लिए मिटाएँ',deleteForMe:'मेरे लिए मिटाएँ',nothingHere:'अभी यहाँ कुछ नहीं है।',e2eeStopped:'एन्क्रिप्शन काम करना बंद कर गया — ऐप फिर से लोड करें। मैसेज एन्क्रिप्ट ही रहेंगे; कुछ भी खुला नहीं भेजा गया।',e2eeStartingRoom:'एन्क्रिप्शन शुरू हो रहा है… तैयार होते ही आपके मैसेज एन्क्रिप्ट होंगे।',e2eeStartingAuto:'एन्क्रिप्शन शुरू हो रहा है… यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',e2eeReadyAuto:'इस डिवाइस पर एन्क्रिप्शन तैयार है। यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',event:'इवेंट',file:'फ़ाइल',poll:'पोल',message:'मैसेज',view:'देखें',finishEditing:'पहले बदलाव पूरा करें।',joinGroupText:'X Group पर {name} ग्रुप से जुड़ें',locationUnavailableToast:'इस डिवाइस पर लोकेशन उपलब्ध नहीं है।',locationAllowedToast:'लोकेशन की इजाज़त मिल गई — अटैच मेन्यू से साझा कर सकते हैं।',locationDeniedToast:'लोकेशन की इजाज़त नहीं मिली — बिना इसके भी चैट कर सकते हैं।',messageTooLong:'मैसेज बहुत लंबा है — {n} अक्षरों तक छोटा करें।',notifUnsupportedFull:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',notifBlockedFull:'इस साइट के नोटिफ़िकेशन बंद हैं — ब्राउज़र की साइट सेटिंग से चालू करें।',notifNotYetFull:'नोटिफ़िकेशन अभी चालू नहीं हैं — यहाँ से चालू करें।',pickFutureTime:'आगे का समय चुनें।',reminder:'रिमाइंडर',reminderBody:'रिमाइंडर: {body}',reminderCancelled:'रिमाइंडर रद्द हो गया।',reminderSet:'{when} के लिए रिमाइंडर लग गया।',scheduledCancelled:'बाद वाला मैसेज रद्द हो गया।',scheduledFor:'{when} के लिए तय हो गया — ऐप अगली बार खुलने पर भेजा जाएगा।',stickerLabel:'स्टिकर: {name}',tapHiddenFirst:'पहले छिपे मैसेज को दबाकर देखें।',thisGroup:'यह ग्रुप',thisPerson:'यह व्यक्ति',tooManyReminders:'बहुत ज़्यादा रिमाइंडर हैं — पहले एक रद्द करें।',tooManyScheduled:'बहुत ज़्यादा बाद वाले मैसेज हैं — पहले एक रद्द करें।',typeFirstSchedule:'पहले मैसेज लिखें, फिर बाद के लिए तय करें।',aboutFree:'वेब पर मुफ़्त ग्रुप चैट: कोई अकाउंट नहीं, कोई विज्ञापन नहीं।',aboutCap:'ग्रुप में 5,000 तक सदस्य हो सकते हैं।'
+}};
+function cleanLang(v){ return v==='hi' ? 'hi' : (v==='en' ? 'en' : ''); }
+function defaultLangFor(navLang){ return /^hi(?:[-_]|$)/i.test(String(navLang||'')) ? 'hi' : 'en'; }
+var appLang='en';
+try{
+  var _storedLang=cleanLang(localStorage.getItem(LS_LANG));
+  appLang=_storedLang || defaultLangFor(typeof navigator!=='undefined' ? navigator.language : '');
+}catch(e){ appLang='en'; }
+function L(key, vars){
+  var table=STRINGS[appLang]||{};
+  var text=table[key];
+  if(typeof text!=='string' || !text) text=(STRINGS.en||{})[key];
+  if(typeof text!=='string' || !text) text=String(key||'');
+  if(vars) text=text.replace(/\{([a-zA-Z0-9_]+)\}/g,function(all,name){
+    return Object.prototype.hasOwnProperty.call(vars,name) ? String(vars[name]) : all;
+  });
+  return text;
+}
+function onOffLabel(on){ return L(on?'on':'off'); }
+function setElLabel(el, text){
+  if(!el) return;
+  var label=el.querySelector ? el.querySelector('.menu-label') : null;
+  if(label){ label.textContent=text; return; }
+  var kids=el.childNodes||[];
+  for(var i=0;i<kids.length;i++){
+    if(kids[i].nodeType===3 && /[A-Za-z\u0900-\u097F]/.test(kids[i].textContent||'')){
+      kids[i].textContent=(i>0?' ':'')+text+(i<kids.length-1?' ':'');
+      return;
+    }
+  }
+  el.textContent=text;
+}
+function applyStaticI18n(){
+  try{ document.documentElement.setAttribute('lang', appLang==='hi'?'hi':'en'); }catch(e){}
+  try{ document.documentElement.setAttribute('data-lang', appLang); }catch(e){}
+  var byId={
+    homeSub:'chats',homeSearchHint:'searchHint',settingsTitle:'settings',languageLabel:'language',languageNote:'languageNote',
+    loadOlderBtn:'loadOlder',jumpLatestBtn:'jumpLatest',offlineBanner:'offlineBanner',
+    hdrMenuInfo:(typeof isDM==='function' && typeof currentGroupId!=='undefined' && isDM(currentGroupId))?'chatInfo':'groupInfo',
+    hdrMenuInvite:'invitePeople',hdrMenuGroups:'allChats',hdrMenuSearch:'search',hdrMenuNight:'darkMode',hdrMenuName:'myDisplayName',hdrMenuInstall:'installApp',
+    attachFileBtn:'attachFile',attachDocBtn:'sendDocument',attachViewOnceBtn:'viewOncePhotoVideo',attachPollBtn:'createPoll',
+    attachChecklistBtn:'checklist',attachEventBtn:'createEvent',attachLocBtn:'shareLocation',
+    msgMenuReply:'reply',msgMenuReact:'react',msgMenuForward:'forward',msgMenuEdit:'edit',msgMenuDelete:'delete',
+    homeFabNewGroupBtn:'newGroup',homeFabNewChatBtn:'newChat',metaEditBtn:'editNameLogo',metaInviteBtn:'invitePeople',
+    statusSetBtn:'setStatus',statusClearBtn:'clear',descSetBtn:'setDescription',descClearBtn:'clear',welcomeSetBtn:'setWelcome',welcomeClearBtn:'clear',
+    safetyKeywordsSaveBtn:'saveHiddenWords',disappearSaveBtn:'saveTimer',myNameBtn:'changeMyDisplayName',metaPinnedBtn:'pinnedMessages',
+    metaStarredBtn:'starredMessages',metaThemeBtn:'chatTheme',installAppBtn:'installApp',metaLeaveBtn:'leaveGroup',metaCloseBtn:'close',
+    memberMoreBtn:'showMoreMembers',metaMembersBackBtn:'back',metaEditBackBtn:'back',logoChangeBtn:'changeLogo',logoRemoveBtn:'removeLogo',
+    metaCancelBtn:'cancel',metaSaveBtn:'saveNameLogo',alertWordsSaveBtn:'saveAlertWords',settingsSafetyBtn:'safetyNumbers',
+    settingsServerSigninBtn:'signIn',settingsServerCreateBtn:'createAccount',settingsServerToggleBtn:'serverAccountShort',settingsServerOutBtn:'signOut',
+    settingsIdentityExportBtn:'exportIdentity',settingsIdentityCopyBtn:'copyIdentity',settingsIdentityPickBtn:'chooseIdentityFile',settingsIdentityImportBtn:'importIdentity',
+    settingsInviteBtn:'shareInviteLink',settingsInviteCopyBtn:'copyLink',checklistModalTitle:'createChecklist',checklistTitleLabel:'checklistTitle',
+    checklistItemsLabel:'checklistItems',checklistAddItemBtn:'addItemPlus',checklistCancelBtn:'cancel',checklistCreateBtn:'createChecklist'
+  };
+  Object.keys(byId).forEach(function(id){ var el=$(id); if(el) setElLabel(el,L(byId[id])); });
+  var shareLbl=document.querySelector ? document.querySelector('.lbl-share') : null;
+  if(shareLbl) shareLbl.textContent=L('share');
+  var placeholders={homeSearchInput:'searchPlaceholder',searchInput:'searchMessages',msgInput:'messagePlaceholder',
+    memberSearchInput:'searchMembers',checklistTitleInput:'checklistTitlePlaceholder',settingsServerUser:'username',settingsServerPass:'password'};
+  Object.keys(placeholders).forEach(function(id){ var el=$(id); if(el) el.placeholder=L(placeholders[id]); });
+  var titles={chatBackBtn:'allChats',groupLogoBtn:'changeGroupNameLogo',groupInfo:'changeGroupNameLogo',shareHeaderBtn:'shareChat',hdrMenuBtn:'menu',
+    homeSettingsBtn:'settings',attachBtn:'attach',cameraBtn:'sendPhoto',micBtn:'voiceNote',schedBtn:'scheduleMessage',sendBtn:'send',
+    searchPrevBtn:'previousMatch',searchNextBtn:'nextMatch',searchCloseBtn:'closeSearch',replyCancelBtn:'cancelReply',editCancelBtn:'cancelEditing'};
+  Object.keys(titles).forEach(function(id){ var el=$(id); if(el) el.title=L(titles[id]); });
+  var arias={chatBackBtn:'backAllChats',groupLogoBtn:'groupLogoTap',shareHeaderBtn:'shareChat',hdrMenuBtn:'menu',homeSearchInput:'searchPlaceholder',
+    searchInput:'searchMessages',schedBtn:'scheduleMessage',sendBtn:'sendLongPress',searchPrevBtn:'previousMatch',searchNextBtn:'nextMatch',
+    searchCloseBtn:'closeSearch',replyCancelBtn:'cancelReply',editCancelBtn:'cancelEditing',languageSelect:'language',textSizeSelect:'textSize',
+    homeFab:'newChat',homeList:'chats',homeFilters:'search',schedBar:'scheduleTitle'};
+  Object.keys(arias).forEach(function(id){ var el=$(id); if(el && el.setAttribute) el.setAttribute('aria-label',L(arias[id])); });
+  try{
+    var chips=document.querySelectorAll ? document.querySelectorAll('[data-home-filter]') : [];
+    for(var ci=0;ci<chips.length;ci++){
+      var f=chips[ci].getAttribute('data-home-filter');
+      chips[ci].textContent=L(f==='unread'?'filterUnread':(f==='groups'?'filterGroups':(f==='mentions'?'filterMentions':'filterAll')));
+    }
+  }catch(e){}
+  var optionKeys={
+    textSizeSelect:{small:'small',normal:'normal',large:'large',xl:'extraLarge'},
+    settingsInviteExpirySelect:{'0':'never','3600000':'in1Hour','86400000':'in1Day','604800000':'in1Week'},
+    disappearSelect:{'0':'off','86400000':'hours24','604800000':'days7','7776000000':'days90'},
+    safetySlowSelect:{'0':'off','10':'secondMany','30':'secondMany','60':'minuteOne','300':'minuteMany'}
+  };
+  Object.keys(optionKeys).forEach(function(id){
+    var sel=$(id); if(!sel || !sel.options) return;
+    for(var oi=0;oi<sel.options.length;oi++){
+      var opt=sel.options[oi], key=optionKeys[id][opt.value];
+      if(key) opt.textContent=L(key,{n:opt.value==='300'?5:(opt.value==='60'?1:opt.value)});
+    }
+  });
+  /* Static section labels have no ids (and their English markup is
+     part of older checks), so map the exact app-owned phrases. The
+     key is remembered on the element, making switching back exact.
+     User content never matches this closed list. */
+  var textKeys={
+    'Notifications':'notifications','Message notifications':'messageNotifications','Alert words':'alertWords','Quiet hours':'quietHours',
+    'Silence message notifications for part of every day':'quietHoursNote','Keyword alerts and mentions still notify during quiet hours.':'quietKeepNote',
+    'Allow keyword alerts and mentions':'quietExceptions','Turn off for complete quiet':'quietExceptionsNote',
+    'Permissions — ask the browser for what the app needs':'permissions','Chats':'chatsSection','Dark mode':'darkMode',
+    'Dark background, easier on the eyes at night':'darkModeNote','My wallpaper — only on this device':'myWallpaper',
+    'Bubble colour — only on this device':'bubbleColour','Accessibility':'accessibility','Text size':'textSize',
+    'Chat and screen text, only on this device':'textSizeNote','Reduce motion':'reduceMotion','Stops animations and smooth scrolling':'reduceMotionNote',
+    'Chat backup — this chat':'chatBackup','Blocked people — only on this device':'blockedPeople','Privacy & security':'privacySecurity',
+    'Safety numbers live in a 1-to-1 chat\'s info.':'safetyNumbersNote','Your identity — move to another device':'identityMove','Your login':'yourLogin',
+    'Server account (optional)':'serverAccount','Storage':'storage','Data saver':'dataSaver',
+    'Photos and videos load only when tapped. Photos you send are smaller.':'dataSaverNote','About':'about',
+    'Anyone can join — no login.':'inviteAnyone','Link expires':'linkExpires','Expiry is checked by the app; an old link without expiry still works.':'expiryNote',
+    'Tap to change your photo, name or country.':'profileTap','Only on this device':'onlyDevice','Group info':'groupInfo','Members':'members',
+    'Group status':'groupStatus','Group description':'groupDescription','Welcome message':'welcomeMessage','Group admins':'groupAdmins',
+    'Group safety':'groupSafety','Slow mode':'slowMode','Only admins can send':'onlyAdminsSend','New members: text only for 24 hours':'newMembersTextOnly',
+    'Hidden words':'hiddenWords','Add people':'addPeople','Only people this device has already seen. Anyone with the invite link can join directly.':'addPeopleNote',
+    'Disappearing messages':'disappearingMessages','End-to-end encryption':'e2ee','Notifications — only on this device':'notificationsDevice',
+    'Get notified when someone writes in the group':'getNotified','Mute this chat — only on this device':'muteChatDevice',
+    'Muted chats stay quiet, except your alert words in Settings':'mutedNote','Edit group':'editGroup','Group name':'groupName',
+    'Schedule message':'scheduleTitle','Sends when the app is next open.':'scheduleNote','In 1 hour':'in1Hour','Tonight':'tonight',
+    'Tomorrow morning':'tomorrowMorning','Schedule':'schedule','Remind me':'remindMe','Reminds you when the app is next open.':'remindNote',
+    'Cancel reminder':'cancelReminder','Delete message?':'deleteMessageTitle','Delete for everyone':'deleteForEveryone','Delete for me':'deleteForMe',
+    'Nothing here yet.':'nothingHere','Pinned messages':'pinnedMessages','Editing':'editing','From':'from','To':'to',
+    'Free group chat on the web: no account needed, no ads.':'aboutFree','Groups hold up to 5,000 members.':'aboutCap'
+  };
+  try{
+    var labelled=document.querySelectorAll ? document.querySelectorAll('.settings-label,.settings-label2,.settings-row-text,#metaModalBg label,#metaModalBg h2,#settingsView .settings-sub,#settingsView .small,#metaModalBg .small,#schedModalBg h2,#schedModalBg .small,#schedModalBg button,#remindModalBg h2,#remindModalBg .small,#remindModalBg button,#delModalBg h2,#delModalBg button,#savedModalBg h2,#savedModalBg .small,#savedModalBg button,.reply-bar-name') : [];
+    for(var li=0;li<labelled.length;li++){
+      var el2=labelled[li], key2=el2.getAttribute && el2.getAttribute('data-i18n-key');
+      if(!key2){
+        var raw=String(el2.textContent||'').trim();
+        key2=textKeys[raw]||'';
+        if(!key2){
+          /* Row labels carry a nested <small> note: match the
+             label's own first text node; the note is translated
+             as its own .small element. */
+          var kids2=el2.childNodes||[];
+          for(var ki=0;ki<kids2.length;ki++){
+            if(kids2[ki].nodeType===3 && /[A-Za-z]/.test(kids2[ki].textContent||'')){
+              key2=textKeys[String(kids2[ki].textContent||'').trim()]||'';
+              break;
+            }
+          }
+        }
+        if(key2 && el2.setAttribute) el2.setAttribute('data-i18n-key',key2);
+      }
+      if(key2) setElLabel(el2,L(key2));
+    }
+  }catch(e){}
+  var welcome=document.querySelector ? document.querySelector('#homeWelcome span') : null;
+  if(welcome) welcome.textContent=L('homeWelcome');
+  var langSel=$('languageSelect'); if(langSel) langSel.value=appLang;
+}
+function rerenderForLanguage(){
+  var msg=$('msgInput'), search=$('homeSearchInput'), box=$('messages');
+  var draft=msg?msg.value:'', query=search?search.value:'';
+  var active=document.activeElement||null;
+  var selStart=(msg && typeof msg.selectionStart==='number')?msg.selectionStart:null;
+  var selEnd=(msg && typeof msg.selectionEnd==='number')?msg.selectionEnd:null;
+  var scrollTop=box?box.scrollTop:0, wasLatest=(typeof atLatest!=='undefined')?atLatest:true;
+  var settingsBody=$('settingsBody'), settingsScroll=settingsBody?settingsBody.scrollTop:0;
+  var homeList=$('homeList'), homeScroll=homeList?homeList.scrollTop:0;
+  applyStaticI18n();
+  try{ if(typeof renderHomeHeader==='function') renderHomeHeader(); }catch(e){}
+  try{ if(typeof renderHomeList==='function') renderHomeList(); }catch(e){}
+  try{ if(typeof renderHeader==='function') renderHeader(); }catch(e){}
+  try{ if(typeof renderMembers==='function') renderMembers(); }catch(e){}
+  try{ if(typeof refreshStatus==='function') refreshStatus(); }catch(e){}
+  try{ if(typeof renderAll==='function') renderAll(); }catch(e){}
+  try{ if(typeof renderSafetyComposer==='function') renderSafetyComposer(); }catch(e){}
+  try{ if(typeof renderSchedBar==='function') renderSchedBar(); }catch(e){}
+  try{ if(typeof renderSettings==='function') renderSettings(); }catch(e){}
+  try{
+    if(typeof syncMetaInfoPage==='function') syncMetaInfoPage();
+    if(typeof renderDisappearNote==='function') renderDisappearNote();
+    if(typeof renderStatusSection==='function') renderStatusSection();
+    if(typeof renderDescSection==='function') renderDescSection();
+    if(typeof renderWelcomeSection==='function') renderWelcomeSection();
+    if(typeof renderAdminSection==='function') renderAdminSection();
+    if(typeof renderSafetySection==='function') renderSafetySection();
+    if(typeof renderAddPeople==='function') renderAddPeople();
+    if(typeof renderE2EESection==='function') renderE2EESection();
+    if(typeof renderNotifSection==='function') renderNotifSection();
+    if(typeof renderMemberList==='function') renderMemberList();
+    if(typeof renderGroupCapNote==='function') renderGroupCapNote();
+    if(typeof renderMuteButtons==='function') renderMuteButtons();
+  }catch(e){}
+  if(msg) msg.value=draft;
+  if(search) search.value=query;
+  if(box && !wasLatest) box.scrollTop=scrollTop;
+  if(settingsBody) settingsBody.scrollTop=settingsScroll;
+  if(homeList) homeList.scrollTop=homeScroll;
+  if(active && active.focus){ try{ active.focus(); }catch(e){} }
+  if(msg && active===msg && selStart!==null && msg.setSelectionRange){ try{ msg.setSelectionRange(selStart,selEnd); }catch(e){} }
+}
+function setLanguage(v){
+  var next=cleanLang(v);
+  if(!next) return appLang;
+  appLang=next;
+  try{ localStorage.setItem(LS_LANG,appLang); }catch(e){}
+  rerenderForLanguage();
+  return appLang;
+}
+applyStaticI18n();
 
 /* ---------------- improvement round 3a: device-local preferences ----
    Voice speed, smart alerts, data saver and welcome dismissal are
@@ -2897,12 +3359,13 @@ function bindRoom(id){
   T_TYPING=TOPIC_BASE+'/typing'; T_SIGNAL=TOPIC_BASE+'/signal'; T_KEYBUNDLE=TOPIC_BASE+'/keybundle';
   T_KEYDIST=TOPIC_BASE+'/keydist'; T_KEYREQ=TOPIC_BASE+'/keyreq'; T_PUSHSUB=TOPIC_BASE+'/pushsub';
   T_REACT=TOPIC_BASE+'/reactions'; T_EDIT=TOPIC_BASE+'/edits'; T_DELETE=TOPIC_BASE+'/deletes';
-  T_VOTE=TOPIC_BASE+'/votes'; T_PIN=TOPIC_BASE+'/pins'; T_RSVP=TOPIC_BASE+'/rsvps'; T_PROFILE=TOPIC_BASE+'/profile';
-  MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_PROFILE];
+  T_VOTE=TOPIC_BASE+'/votes'; T_PIN=TOPIC_BASE+'/pins'; T_RSVP=TOPIC_BASE+'/rsvps'; T_CHECKLIST=TOPIC_BASE+'/checklists'; T_PROFILE=TOPIC_BASE+'/profile';
+  MQTT_TOPICS=[T_MSG, T_META, T_PRESENCE, T_TYPING, T_SIGNAL, T_KEYBUNDLE, T_KEYDIST, T_KEYREQ, T_PUSHSUB, T_PUSHSUB+'/#', T_REACT, T_EDIT, T_DELETE, T_VOTE, T_PIN, T_RSVP, T_CHECKLIST, T_PROFILE];
   LS_MSGS=roomKey('gc_msgs_v1'); LS_META=roomKey('gc_meta_v1');
   LS_DELETED_ME=roomKey('gc_deleted_me_v1'); LS_PENDING_EDITS=roomKey('gc_pending_edits_v1'); LS_PENDING_DELETES=roomKey('gc_pending_deletes_v1');
   LS_POLL_VOTES=roomKey('gc_poll_votes_v1'); LS_PENDING_VOTES=roomKey('gc_pending_votes_v1');
   LS_EVENT_RSVPS=roomKey('gc_event_rsvps_v1'); LS_PENDING_RSVPS=roomKey('gc_pending_rsvps_v1');
+  LS_CHECKLISTS=roomKey('gc_checklists_v1'); LS_PENDING_CHECKLISTS=roomKey('gc_pending_checklists_v1');
   LS_PINS=roomKey('gc_pins_v1'); LS_PENDING_PINS=roomKey('gc_pending_pins_v1'); LS_PIN_CLOCK=roomKey('gc_pin_clock_v1');
   LS_STARRED=roomKey('gc_starred_v1'); LS_KEPT=roomKey('gc_kept_v1'); LS_VIEWONCE=roomKey('gc_viewonce_v1');
   LS_VAPID=roomKey('gc_vapid_v1'); LS_PUSHSUBS=roomKey('gc_pushsubs_v1'); LS_LAST_SUB=roomKey('gc_pushsub_last_v1');
@@ -2934,8 +3397,8 @@ function resetRoomState(entry){
   renderQueue=[]; if(renderTimer){ clearTimeout(renderTimer); renderTimer=null; }
   windowEnd=0; atLatest=true; lastDayLabel='';
   pins={}; pinLastTs={}; starred={}; kept={}; deletedForMe={};
-  pendingEdits={}; pendingDeletes={}; pendingVotes={}; pendingRsvps={}; pendingPins={};
-  pollVotes={}; eventRsvps={}; viewOnceViewed={}; reactions={};
+  pendingEdits={}; pendingDeletes={}; pendingVotes={}; pendingRsvps={}; pendingPins={}; pendingChecklists={};
+  pollVotes={}; eventRsvps={}; checklistState={}; viewOnceViewed={}; reactions={};
   vapidPublishedTs=0;
   try{ if(typeof Diag!=='undefined' && Diag.reset) Diag.reset(); }catch(e){}
 }
@@ -2944,7 +3407,7 @@ function resetRoomState(entry){
    room, in the same order. */
 function loadRoomState(){
   loadDeletedForMe(); loadPendingEdits(); loadPollVotes(); loadPendingVotes();
-  loadEventRsvps(); loadPendingRsvps(); loadPins(); loadPinClock(); loadPendingPins();
+  loadEventRsvps(); loadPendingRsvps(); loadChecklistState(); loadPendingChecklists(); loadPins(); loadPinClock(); loadPendingPins();
   loadStarred(); loadKept(); loadViewOnceViewed();
   loadSavedMeta(); loadRoomHistory(); loadReactions();
   if(typeof loadVapid==='function'){ try{ loadVapid(); }catch(e){} }
@@ -3055,6 +3518,9 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   try{ if(typeof E2EE!=='undefined' && E2EE.loadFailedSide) E2EE.loadFailedSide(); }catch(e){}
   try{ if(typeof E2EE!=='undefined' && E2EE.applyFailedSideNotes) E2EE.applyFailedSideNotes(); }catch(e){}
   try{ reconcileOutboxWithRoom(); }catch(e){}
+  if(kind==='message'){
+    openSearchMessage(id, msgId, pub); return;
+  }
   if(kind==='archived'){
     homeShowArchived=true; renderHomeList();
   }else if(kind==='dm'){ e2eeOn=true; lastE2eeTs=Date.now(); }   /* a DM is always encrypted — no meta flag needed */
@@ -3945,7 +4411,7 @@ function extractGroupId(raw){
 function confirmAction(title, body, label, fn){
   var old=$('confirmSheetBg'); if(old&&old.parentNode)old.parentNode.removeChild(old);
   var bg=document.createElement('div'); bg.id='confirmSheetBg'; bg.className='modal-bg open';
-  bg.innerHTML='<div class="modal"><h3>'+esc(title)+'</h3><p class="small">'+esc(body)+'</p><div class="row" style="margin-top:12px;"><button type="button" class="btn danger" data-confirm-yes="1">'+esc(label)+'</button><button type="button" class="btn ghost" data-confirm-no="1">Cancel</button></div></div>';
+  bg.innerHTML='<div class="modal"><h3>'+esc(title)+'</h3><p class="small">'+esc(body)+'</p><div class="row" style="margin-top:12px;"><button type="button" class="btn danger" data-confirm-yes="1">'+esc(label)+'</button><button type="button" class="btn ghost" data-confirm-no="1">'+esc(L('cancel'))+'</button></div></div>';
   document.body.appendChild(bg);
   bg.addEventListener('click',function(e){ if(e.target===bg&&bg.parentNode)bg.parentNode.removeChild(bg); });
   var cbtns=bg.querySelectorAll('[data-confirm-yes],[data-confirm-no]');
@@ -3954,7 +4420,7 @@ function confirmAction(title, body, label, fn){
 }
 function confirmLeaveGroup(id, after){
   var g=null; try{g=groups.filter(function(x){return x.id===id;})[0];}catch(e){}
-  confirmAction('Leave '+(g?g.name:'this group')+'?','This removes the group and its messages from this device. You can rejoin with an invite link. Copies on relays may remain.','Leave group',function(){ if(leaveGroup(id)&&after)after(); });
+  confirmAction(L('leaveGroupTitle',{name:g?g.name:L('thisGroup')}),L('leaveGroupBody'),L('leaveGroup'),function(){ if(leaveGroup(id)&&after)after(); });
 }
 function leaveGroup(id){
   if(!validGroupId(id) || id===DEFAULT_GROUP_ID) return false;
@@ -3968,7 +4434,7 @@ function leaveGroup(id){
 }
 function deleteRoomStorage(id){
   if(!validRoomId(id) || id===DEFAULT_GROUP_ID) return;
-  ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1','gc_invited_v1','gc_joinnoted_v1'].forEach(function(base){
+  ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_checklists_v1','gc_pending_checklists_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1','gc_invited_v1','gc_joinnoted_v1'].forEach(function(base){
     try{ localStorage.removeItem(roomKeyFor(base, id)); }catch(e){}
   });
   /* Leaving a chat also drops its scheduled messages, reminders and
@@ -4230,7 +4696,7 @@ $('memberList').addEventListener('click', function(e){
     var peerPub='';
     try{ if(typeof E2EE!=='undefined' && E2EE.pubForId) peerPub=E2EE.pubForId(blk.getAttribute('data-block'))||''; }catch(err){}
     var bid=blk.getAttribute('data-block'), bname=blk.getAttribute('data-block-name')||'this person';
-    confirmAction('Block '+bname+'?','Their messages will be hidden on this device only. They are not told, and you can unblock them later.','Block',function(){ if(blockMember(bid,bname,peerPub)) showToast('Blocked — their messages are hidden on this device only.'); });
+    confirmAction(L('blockTitle',{name:bname}),L('blockBody'),L('block'),function(){ if(blockMember(bid,bname,peerPub)) showToast(L('blockedToast')); });
     return;
   }
   var unb=e.target && e.target.closest ? e.target.closest('[data-unblock]') : null;
@@ -5023,6 +5489,7 @@ function navRender(route){
     if(o==='newchat') openNewChat(); else closeNewChat();
     if(o==='saved') openSavedList(route.t==='starred'?'starred':'pinned'); else closeSavedList();
     if(o==='poll') openPollModal(); else closePollModal();
+    if(o==='checklist') openChecklistModal(); else closeChecklistModal();
     if(o==='event') openEventModal(route.d?findMessage(route.d):null); else closeEventModal();
     if(o==='vote') openVotePanel(route.d, route.t); else closeVotePanel();
     if(o==='rsvp') openRsvpPanel(route.d, route.t); else closeRsvpPanel();
@@ -5158,20 +5625,21 @@ if(document.addEventListener){
 /* ---------- Home list ---------- */
 function chatPreviewText(m,roomId){
   if(!m) return '';
-  if(keywordHiddenFor(roomId||currentGroupId,m)) return 'Hidden by group filter';
-  if(m.deleted) return 'This message was deleted';
-  if(m._undecryptable) return 'Encrypted message';
-  if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
-  if(m.type==='photo'||m.type==='image') return m.viewOnce?'View once photo':'Photo';
-  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce?'View once video':'Video';
-  if(m.type==='voice'||m.type==='audio') return 'Voice note';
-  if(m.type==='file'||m.type==='file-offer'||m.type==='document') return 'File: '+(m.fileName||'file');
-  if(m.type==='poll') return 'Poll: '+String((m.poll&&m.poll.q)||m.question||'').replace(/\s+/g,' ').slice(0,80);
-  if(m.type==='event') return 'Event: '+String(m.title||'').replace(/\s+/g,' ').slice(0,80);
-  if(m.type==='sticker') return 'Sticker';
-  if(m.type==='location') return 'Location';
+  if(keywordHiddenFor(roomId||currentGroupId,m)) return L('hiddenFilter');
+  if(m.deleted) return L('deletedMessage');
+  if(m._undecryptable) return L('encryptedMessage');
+  if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || L('newMessage');
+  if(m.type==='photo'||m.type==='image') return m.viewOnce?L('viewOncePhoto'):L('photo');
+  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce?L('viewOnceVideo'):L('video');
+  if(m.type==='voice'||m.type==='audio') return L('voiceNote');
+  if(m.type==='file'||m.type==='file-offer'||m.type==='document') return L('fileLabel',{name:m.fileName||'file'});
+  if(m.type==='poll') return L('pollLabel',{title:String((m.poll&&m.poll.q)||m.question||'').replace(/\s+/g,' ').slice(0,80)});
+  if(m.type==='event') return L('eventLabel',{title:String(m.title||'').replace(/\s+/g,' ').slice(0,80)});
+  if(m.type==='checklist') return L('checklistLabel',{title:String(m.title||'').replace(/\s+/g,' ').slice(0,80)});
+  if(m.type==='sticker') return L('sticker');
+  if(m.type==='location') return L('location');
   if(m.type==='notice') return String(m.text||'');
-  return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
+  return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || L('newMessage');
 }
 function homeTime(ts){
   if(!ts) return '';
@@ -5218,7 +5686,7 @@ function noteChatOpened(id){
    longer name never counts. Own/deleted/undecryptable never count. */
 function mentionsMe(m){
   if(!m || m.deleted || m._undecryptable || !m.fromId || m.fromId===myId) return false;
-  var text=String(m.text||'')+' '+String(m.question||'');
+  var text=String(m.text||'')+' '+String(m.question||'')+' '+(typeof checklistTextOf==='function'?checklistTextOf(m):String(m.title||''));
   if(!text || text.indexOf('@')<0) return false;
   var names=[];
   if(typeof myName==='string' && myName.trim()) names.push(myName.trim());
@@ -5253,7 +5721,7 @@ function roomHomeStats(id){
     if(best){
       out.last={text:'', name:String(best.name||'Someone'), ts:(typeof best.ts==='number')?best.ts:0,
         _undecryptable:!!best._undecryptable, deleted:!!best.deleted, type:best.type||'',
-        fileName:best.fileName||'', question:best.question||'', title:best.title||'', viewOnce:!!best.viewOnce, id:best.id, fromId:best.fromId||'', options:Array.isArray(best.options)?best.options:[], description:best.description||'', location:best.location||'', text2:String(best.text||'')};
+        fileName:best.fileName||'', question:best.question||'', title:best.title||'', viewOnce:!!best.viewOnce, id:best.id, fromId:best.fromId||'', options:Array.isArray(best.options)?best.options:[], checkItems:Array.isArray(best.checkItems)?best.checkItems:[], description:best.description||'', location:best.location||'', text2:String(best.text||'')};
       out.last.text=out.last.text2; delete out.last.text2;
     }
   }catch(e){}
@@ -5351,21 +5819,223 @@ function homeChatRowHtml(c){
     ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
     : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
   var draft=''; try{draft=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE,c.id))||'';}catch(e){}
-  var pv = draft ? ('Draft: '+draft.replace(/\s+/g,' ').slice(0,80)) : (c.last ? chatPreviewText(c.last,c.id) : 'No messages yet');
+  var pv = draft ? L('draft',{text:draft.replace(/\s+/g,' ').slice(0,80)}) : (c.last ? chatPreviewText(c.last,c.id) : L('noMessagesYet'));
   var muteIcon=isRoomMuted(c.id)?'<span class="chat-mute" title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
   var pinIcon=c.pinned?'<span class="chat-pin" title="Pinned" aria-label="Pinned">'+IC.pin+'</span>':'';
   var tm = c.ts ? homeTime(c.ts) : '';
   var un = c.unread>0 ? '<span class="chat-unread">'+(c.unread>99?'99+':c.unread)+'</span>'
-    : (c.markedUnread ? '<span class="chat-unread-dot" title="Marked unread" aria-label="Marked unread"></span>' : '');
+    : (c.markedUnread ? '<span class="chat-unread-dot" title="'+esc(L('markedUnread'))+'" aria-label="'+esc(L('markedUnread'))+'"></span>' : '');
   var flag = (c.kind==='dm' && c.country) ? flagHtml(c.country) : '';
   var code = (c.kind==='dm' && c.code) ? ' <span class="chat-code">'+esc(c.code)+'</span>' : '';
-  var archTag = c.archived ? ' <span class="chat-archived-tag">Archived</span>' : '';
+  var archTag = c.archived ? ' <span class="chat-archived-tag">'+esc(L('archived'))+'</span>' : '';
   return '<button type="button" class="chat-row'+(c.markedUnread?' marked-unread':'')+'" data-kind="'+c.kind+'" data-id="'+esc(c.id)+'" data-pub="'+esc(c.peerPub||'')+'" role="listitem" aria-haspopup="menu">'
     + av
     + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(c.name)+code+'</span>'+archTag+'<span class="chat-time">'+esc(tm)+'</span></span>'
     + '<span class="chat-preview">'+flag+esc(pv)+'</span></span>'
     + pinIcon + muteIcon + un + '</button>';
 }
+/* ---- Find-anything search (improvement round 3c) ----
+   The home search box understands operators typed inline:
+     from:<name>  has:photo|video|voice|file|link
+     before:YYYY-MM-DD  after:YYYY-MM-DD  in:<group name>
+   combined with plain words (all must match). Quoted values carry
+   spaces — from:"Ram Kumar" — and an unquoted from:/in: value
+   greedily takes the following words until the next operator, so
+   in:Family Group works too. Search is LOCAL only: stored messages
+   on this device (plus the open room's in-memory copy), never a
+   server query. Hidden-by-filter messages and blocked senders are
+   excluded, exactly as in the chat itself. */
+function homeSearchTokens(raw){
+  var tokens=[], cur='', quoted=false;
+  String(raw||'').split('').forEach(function(ch){
+    if(ch==='"'){ quoted=!quoted; cur+=ch; }
+    else if(!quoted && /\s/.test(ch)){ if(cur){ tokens.push(cur); cur=''; } }
+    else cur+=ch;
+  });
+  if(cur) tokens.push(cur);
+  return tokens;
+}
+function homeSearchDate(value){
+  var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));
+  if(!m) return null;
+  var y=+m[1], mo=+m[2], d=+m[3];
+  var dt=new Date(y, mo-1, d);
+  if(dt.getFullYear()!==y || dt.getMonth()!==mo-1 || dt.getDate()!==d) return null;
+  return dt.getTime();
+}
+function parseHomeSearch(raw){
+  var out={plain:[], from:[], has:[], before:[], after:[], in:[], hasOperator:false, invalid:false};
+  var tokens=homeSearchTokens(raw);
+  function operatorOf(tok){
+    var m=/^(from|has|before|after|in):([\s\S]*)$/i.exec(tok);
+    return m ? {name:m[1].toLowerCase(), value:m[2]} : null;
+  }
+  function unquote(v){
+    v=String(v||'').trim();
+    if(v.length>=2 && v.charAt(0)==='"' && v.charAt(v.length-1)==='"') v=v.slice(1,-1);
+    return v.replace(/"/g,'').trim();
+  }
+  for(var i=0;i<tokens.length;i++){
+    var op=operatorOf(tokens[i]);
+    if(!op){
+      var word=unquote(tokens[i]).toLowerCase();
+      if(word) out.plain.push(word);
+      continue;
+    }
+    out.hasOperator=true;
+    var value=op.value;
+    if((op.name==='from' || op.name==='in') && value.charAt(0)!=='"'){
+      while(i+1<tokens.length && !operatorOf(tokens[i+1])){
+        i++; value+=' '+tokens[i];
+      }
+    }
+    value=unquote(value);
+    if(!value){ out.invalid=true; continue; }
+    if(op.name==='from') out.from.push(value.toLowerCase());
+    else if(op.name==='in') out.in.push(value.toLowerCase());
+    else if(op.name==='has'){
+      var kind=value.toLowerCase();
+      if(['photo','video','voice','file','link'].indexOf(kind)<0) out.invalid=true;
+      else out.has.push(kind);
+    }else if(op.name==='before' || op.name==='after'){
+      var day=homeSearchDate(value);
+      if(day===null) out.invalid=true;
+      else if(op.name==='before') out.before.push(day);
+      else out.after.push(day+24*60*60*1000);   /* after: = strictly after that day */
+    }
+  }
+  return out;
+}
+function searchMessageHas(m, kind){
+  if(!m) return false;
+  var fileType=String(m.fileType||'').toLowerCase();
+  var fileName=String(m.fileName||'').toLowerCase();
+  if(kind==='photo'){
+    return m.type==='image' || m.type==='photo' || /^image\//.test(fileType)
+      || /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/.test(fileName);
+  }
+  if(kind==='video'){
+    if(m.type==='audio' || m.type==='voice') return false;
+    return m.type==='video' || m.type==='hosted-video' || m.type==='hosted-video-pending'
+      || (typeof mediaTypeOf==='function' && mediaTypeOf(m)==='video');
+  }
+  if(kind==='voice'){
+    if(m.type==='video' || m.type==='hosted-video' || m.type==='hosted-video-pending') return false;
+    return m.type==='audio' || m.type==='voice'
+      || (typeof mediaTypeOf==='function' && mediaTypeOf(m)==='audio');
+  }
+  if(kind==='file'){
+    return m.type==='file' || m.type==='file-offer' || m.type==='document';
+  }
+  if(kind==='link'){
+    if(typeof messageHasLink==='function' && messageHasLink(m)) return true;
+    var text=(typeof searchTextOf==='function') ? searchTextOf(m) : '';
+    return /(https?:\/\/|www\.)[^\s]+/i.test(text);
+  }
+  return false;
+}
+function storedMessagesForSearch(roomId){
+  var byId={}, out=[];
+  try{
+    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', roomId))||'[]');
+    if(Array.isArray(arr)) arr.forEach(function(raw){
+      var m=sanitizeMessage(raw);
+      if(m && m.id && !byId[m.id]){ byId[m.id]=m; out.push(m); }
+    });
+  }catch(e){}
+  if(roomId===currentGroupId && typeof messages!=='undefined' && Array.isArray(messages)){
+    messages.forEach(function(m){
+      if(!m || !m.id) return;
+      if(byId[m.id]){
+        var idx=out.indexOf(byId[m.id]);
+        if(idx>=0) out[idx]=m;
+        byId[m.id]=m;
+      }else{ byId[m.id]=m; out.push(m); }
+    });
+  }
+  return out;
+}
+function searchSnippetFor(m, roomId, parsed){
+  var text=(typeof searchTextOf==='function') ? searchTextOf(m).replace(/\s+/g,' ').trim() : '';
+  if(text && parsed && parsed.plain.length){
+    var lower=text.toLowerCase(), at=-1;
+    parsed.plain.forEach(function(w){ var i=lower.indexOf(w); if(i>=0 && (at<0 || i<at)) at=i; });
+    if(at>=0){
+      var start=Math.max(0, at-40);
+      return (start>0?'…':'')+text.slice(start, start+120)+(start+120<text.length?'…':'');
+    }
+  }
+  if(text) return text.slice(0,120);
+  return chatPreviewText(m, roomId);
+}
+function searchStoredMessages(parsed, chats){
+  if(!parsed || parsed.invalid) return [];
+  var results=[];
+  (chats||homeChats()).forEach(function(chat){
+    var chatName=String(chat.name||'');
+    for(var ii=0;ii<parsed.in.length;ii++){
+      if(chatName.toLowerCase().indexOf(parsed.in[ii])<0) return;
+    }
+    storedMessagesForSearch(chat.id).forEach(function(m){
+      if(!m || !m.id || m.deleted || m._undecryptable || m.viewOnce || m.type==='notice') return;
+      if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)) return;
+      if(keywordHiddenFor(chat.id, m)) return;
+      try{ if(isExpired(m) || isPreReset(m)) return; }catch(e){}
+      var ts=(typeof m.ts==='number' && isFinite(m.ts)) ? m.ts : 0;
+      for(var b=0;b<parsed.before.length;b++){ if(!ts || ts>=parsed.before[b]) return; }
+      for(var a=0;a<parsed.after.length;a++){ if(!ts || ts<parsed.after[a]) return; }
+      for(var h=0;h<parsed.has.length;h++){ if(!searchMessageHas(m, parsed.has[h])) return; }
+      var sender=String(m.name||'Someone');
+      for(var f=0;f<parsed.from.length;f++){
+        var want=parsed.from[f];
+        var mine=m.fromId===myId;
+        var ok=(mine && (want==='me' || want==='you' || String(myName||'').toLowerCase().indexOf(want)>=0))
+          || sender.toLowerCase().indexOf(want)>=0
+          || String(m.code||'').toLowerCase()===want;
+        if(!ok) return;
+      }
+      if(parsed.plain.length){
+        var hay=((typeof searchTextOf==='function'?searchTextOf(m):'')+' '+sender+' '+chatName+' '
+          +String(m.fileName||'')+' '+String(m.type||'')+' '
+          +(searchMessageHas(m,'photo')?'photo ':'')+(searchMessageHas(m,'video')?'video ':'')
+          +(searchMessageHas(m,'voice')?'voice ':'')+(searchMessageHas(m,'file')?'file ':'')
+          +(searchMessageHas(m,'link')?'link':'')).toLowerCase();
+        for(var p=0;p<parsed.plain.length;p++){ if(hay.indexOf(parsed.plain[p])<0) return; }
+      }
+      results.push({roomId:chat.id, kind:chat.kind, peerPub:chat.peerPub||'', chatName:chatName,
+        logo:chat.logo||'', msgId:m.id, ts:ts, sender:sender,
+        snippet:searchSnippetFor(m, chat.id, parsed)});
+    });
+  });
+  results.sort(function(a,b){ return (b.ts-a.ts) || (a.msgId<b.msgId?-1:1); });
+  return results.slice(0,50);
+}
+function homeSearchMessageRowHtml(r){
+  var av=(typeof r.logo==='string' && r.logo.indexOf('data:image/')===0)
+    ? '<img class="chat-avatar" src="'+esc(r.logo)+'" alt="">'
+    : '<span class="chat-avatar" style="background:'+avatarColorFor(r.roomId)+'">'+esc(initialsFor(r.chatName))+'</span>';
+  var date=r.ts ? new Date(r.ts).toLocaleDateString([], {day:'numeric', month:'short', year:'numeric'}) : '';
+  return '<button type="button" class="search-msg-row" data-kind="message" data-id="'+esc(r.roomId)
+    +'" data-msg="'+esc(r.msgId)+'" data-pub="'+esc(r.peerPub||'')+'" role="listitem">'
+    + av
+    + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(r.chatName)+'</span>'
+    + '<span class="chat-time">'+esc(date)+'</span></span>'
+    + '<span class="chat-preview">'+esc(r.sender)+': '+esc(r.snippet)+'</span></span></button>';
+}
+function openSearchMessage(roomId, msgId, pub){
+  var opened=false;
+  if(isDM(roomId)) opened=!!(pub && switchDM(pub));
+  else opened=!!switchGroup(roomId);
+  if(!opened){ showToast(L('messageNotLoaded')); return false; }
+  showChatView();
+  setTimeout(function(){
+    var ok=false;
+    try{ ok=jumpToMessage(msgId); }catch(e){}
+    if(!ok) showToast(L('messageNotLoaded'));
+  }, 60);
+  return true;
+}
+
 function renderHomeList(){
   /* H3: while a press is in progress the list must not re-sort under
      the finger — a live arrival re-rendering mid-tap used to slide a
@@ -5373,32 +6043,39 @@ function renderHomeList(){
      ends (the pointerup handler re-renders if this flag was set). */
   if(typeof homePressActive!=='undefined' && homePressActive){ homeListDirty=true; return; }
   var listEl=$('homeList'); if(!listEl) return;
-  var q=(($('homeSearchInput')&&$('homeSearchInput').value)||'').trim().toLowerCase();
+  var qRaw=(($('homeSearchInput')&&$('homeSearchInput').value)||'').trim();
+  var q=qRaw.toLowerCase();
+  var parsed=q ? parseHomeSearch(qRaw) : null;
+  var plainQ=parsed ? parsed.plain.join(' ') : '';
   var all=homeChats();
   var archivedChats=all.filter(function(c){ return c.archived; });
   var chats;
   if(homeShowArchived && !q){
     chats=archivedChats;
   }else if(q){
-    /* Search finds archived chats too (labelled), like WhatsApp. */
-    chats=all.filter(function(c){ return (c.name||'').toLowerCase().indexOf(q)>=0 || (c.code||'').toLowerCase().indexOf(q)>=0; });
+    /* Search finds archived chats too (labelled), like WhatsApp.
+       With operators, chats/people match the plain words only;
+       an operator-only query is a message search. */
+    chats=plainQ ? all.filter(function(c){ return (c.name||'').toLowerCase().indexOf(plainQ)>=0 || (c.code||'').toLowerCase().indexOf(plainQ)>=0; }) : [];
   }else{
     chats=all.filter(function(c){ return !c.archived; });
     if(homeFilter==='unread') chats=chats.filter(function(c){ return c.unread>0 || c.markedUnread; });
     else if(homeFilter==='groups') chats=chats.filter(function(c){ return c.kind==='group'; });
     else if(homeFilter==='mentions') chats=chats.filter(function(c){ return c.mentionUnread>0; });
   }
-  var people = q ? searchKnownPeople(q) : [];
+  var people = plainQ ? searchKnownPeople(plainQ) : [];
+  var msgResults = (q && parsed && !parsed.invalid) ? searchStoredMessages(parsed, all) : [];
   var empty=$('homeEmptyNote');
   if(empty){
-    var showEmpty=!(chats.length || people.length || (archivedChats.length && !q && !homeShowArchived));
+    var showEmpty=!(chats.length || people.length || msgResults.length || (archivedChats.length && !q && !homeShowArchived));
     empty.style.display = showEmpty ? 'block' : 'none';
-    if(q) empty.textContent='No chats or people match \u201c'+q+'\u201d.';
-    else if(homeShowArchived) empty.textContent='No archived chats.';
-    else if(homeFilter==='unread') empty.textContent='No unread chats.';
-    else if(homeFilter==='groups') empty.textContent='No groups yet.';
-    else if(homeFilter==='mentions') empty.textContent='No mentions yet.';
-    else empty.textContent='No chats yet \u2014 create a group of your own, or start a 1-to-1 chat with someone you know.';
+    if(q && parsed && parsed.invalid) empty.textContent=L('searchInvalid');
+    else if(q) empty.textContent=L('noSearchMatch',{q:qRaw});
+    else if(homeShowArchived) empty.textContent=L('noArchived');
+    else if(homeFilter==='unread') empty.textContent=L('noUnread');
+    else if(homeFilter==='groups') empty.textContent=L('noGroupsYet');
+    else if(homeFilter==='mentions') empty.textContent=L('noMentions');
+    else empty.textContent=L('noChatsYet');
   }
   try{
     var hw=$('homeWelcome');
@@ -5419,13 +6096,13 @@ function renderHomeList(){
   }catch(e){}
   var html='';
   if(homeShowArchived && !q){
-    html+='<button type="button" class="archived-back" data-archived-back="1" aria-label="Back to chats">\u2039 Archived</button>';
+    html+='<button type="button" class="archived-back" data-archived-back="1" aria-label="'+esc(L('backAllChats'))+'">\u2039 '+esc(L('archived'))+'</button>';
   }else if(!q && homeFilter==='all' && archivedChats.length){
     var archUnread=0; archivedChats.forEach(function(c){ archUnread+=c.unread||0; });
     html+='<button type="button" class="chat-row archived-row" data-kind="archived" data-id="" data-pub="" role="listitem">'
       + '<span class="chat-avatar" aria-hidden="true">\u25a4</span>'
-      + '<span class="chat-main"><span class="chat-top"><span class="chat-name">Archived</span></span>'
-      + '<span class="chat-preview">'+archivedChats.length+' chat'+(archivedChats.length===1?'':'s')+'</span></span>'
+      + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(L('archived'))+'</span></span>'
+      + '<span class="chat-preview">'+esc(L(archivedChats.length===1?'archivedCountOne':'archivedCountMany',{n:archivedChats.length}))+'</span></span>'
       + (archUnread>0?'<span class="chat-unread">'+(archUnread>99?'99+':archUnread)+'</span>':'')
       + '</button>';
   }
@@ -5441,10 +6118,25 @@ function renderHomeList(){
     html += '<button type="button" class="chat-row chat-row-person" data-kind="person" data-id="'+esc(p.id)+'" data-pub="'+esc(p.peerPub||'')+'" role="listitem">'
       + av
       + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(p.name)+code+'</span></span>'
-      + '<span class="chat-preview">'+flag+esc(p.peerPub ? 'Tap to start a 1-to-1 chat' : 'Chat link not known yet \u2014 they need to be online once')+'</span></span>'
+      + '<span class="chat-preview">'+flag+esc(p.peerPub ? L('tapStartChat') : L('chatLinkUnknown'))+'</span></span>'
       + '</button>';
   });
+  if(q && msgResults.length){
+    html+='<div class="search-sec">Messages</div>';
+    msgResults.forEach(function(r){ html+=homeSearchMessageRowHtml(r); });
+  }
   listEl.innerHTML=html;
+  try{
+    var pinIcons=listEl.querySelectorAll('.chat-pin');
+    for(var pii=0;pii<pinIcons.length;pii++){ pinIcons[pii].title=L('pinned'); pinIcons[pii].setAttribute('aria-label',L('pinned')); }
+    var muteIcons=listEl.querySelectorAll('.chat-mute');
+    for(var mii=0;mii<muteIcons.length;mii++){ muteIcons[mii].title=L('muted'); muteIcons[mii].setAttribute('aria-label',L('muted')); }
+    var secs=listEl.querySelectorAll('.search-sec');
+    for(var sci=0;sci<secs.length;sci++){
+      var secText=secs[sci].textContent;
+      secs[sci].textContent=secText==='Chats'?L('chats'):(secText==='People'?L('people'):L('messagesSection'));
+    }
+  }catch(e){}
   renderHomeHeader();
 }
 /* ---- Home row menu (long-press / right-click a chat row) ---- */
@@ -5453,9 +6145,9 @@ function openHomeRowMenu(id, kind, pub, x, y){
   if(!validRoomId(id)) return;
   homeRowMenuTarget={id:id, kind:kind, pub:pub||''};
   var pin=$('homeRowPinBtn'), arch=$('homeRowArchiveBtn'), un=$('homeRowUnreadBtn');
-  if(pin){ var pl=pin.querySelector('.menu-label'); if(pl) pl.textContent=isChatPinned(id)?'Unpin':'Pin to top'; }
-  if(arch){ var al=arch.querySelector('.menu-label'); if(al) al.textContent=isChatArchived(id)?'Unarchive':'Archive'; }
-  if(un){ var ul=un.querySelector('.menu-label'); if(ul) ul.textContent=isChatMarkedUnread(id)?'Mark as read':'Mark as unread'; }
+  if(pin){ var pl=pin.querySelector('.menu-label'); if(pl) pl.textContent=isChatPinned(id)?L('unpin'):L('pinTop'); }
+  if(arch){ var al=arch.querySelector('.menu-label'); if(al) al.textContent=isChatArchived(id)?L('unarchive'):L('archive'); }
+  if(un){ var ul=un.querySelector('.menu-label'); if(ul) ul.textContent=isChatMarkedUnread(id)?L('markRead'):L('markUnread'); }
   var menu=$('homeRowMenu');
   if(menu){ menu.classList.add('open'); try{ positionPopup(menu, x, y); }catch(e){} }
 }
@@ -5478,7 +6170,7 @@ function renderHomeHeader(){
   if(sub){
     var n=0;
     try{ n=groups.length+dms.length; }catch(e){}
-    sub.innerHTML=(myCountry?flagHtml(myCountry):'')+esc(n ? (n+' chat'+(n===1?'':'s')) : 'Chats');
+    sub.innerHTML=(myCountry?flagHtml(myCountry):'')+esc(n ? L(n===1?'chatOne':'chatMany',{n:n}) : L('chats'));
   }
 }
 
@@ -5653,29 +6345,29 @@ function renderAddPeople(){
   var invitedById={}, invitedByPub={};
   invited.forEach(function(iv){ if(iv.peerId) invitedById[iv.peerId]=iv; if(iv.peerPub) invitedByPub[iv.peerPub]=iv; });
   var expChoice=inviteExpiryChoice();
-  var html='<div class="invite-expiry-row"><label for="apExpirySelect">Link expires</label><select id="apExpirySelect">'
-    +'<option value="0"'+(expChoice===0?' selected':'')+'>Never</option>'
-    +'<option value="3600000"'+(expChoice===3600000?' selected':'')+'>In 1 hour</option>'
-    +'<option value="86400000"'+(expChoice===86400000?' selected':'')+'>In 1 day</option>'
-    +'<option value="604800000"'+(expChoice===604800000?' selected':'')+'>In 1 week</option></select></div>'
-    +'<p class="small">Expiry is checked by the app; an old link without expiry still works.</p>'
+  var html='<div class="invite-expiry-row"><label for="apExpirySelect">'+esc(L('linkExpires'))+'</label><select id="apExpirySelect">'
+    +'<option value="0"'+(expChoice===0?' selected':'')+'>'+esc(L('never'))+'</option>'
+    +'<option value="3600000"'+(expChoice===3600000?' selected':'')+'>'+esc(L('in1Hour'))+'</option>'
+    +'<option value="86400000"'+(expChoice===86400000?' selected':'')+'>'+esc(L('in1Day'))+'</option>'
+    +'<option value="604800000"'+(expChoice===604800000?' selected':'')+'>'+esc(L('in1Week'))+'</option></select></div>'
+    +'<p class="small">'+esc(L('expiryNote'))+'</p>'
     +'<div class="invite-link">'+esc(link)+'</div>'
-    +'<div class="row" style="margin-top:8px;"><button class="btn ghost" id="apCopyBtn" type="button">Copy invite link</button>'
-    +'<button class="btn ghost" id="apShareBtn" type="button">Share…</button></div>'
-    +'<label style="margin-top:12px;">Add members</label>'
+    +'<div class="row" style="margin-top:8px;"><button class="btn ghost" id="apCopyBtn" type="button">'+esc(L('copyInviteLink'))+'</button>'
+    +'<button class="btn ghost" id="apShareBtn" type="button">'+esc(L('shareDots'))+'</button></div>'
+    +'<label style="margin-top:12px;">'+esc(L('addMembers'))+'</label>'
     +'<div id="apMemberList"></div>'
-    +'<div class="row" style="margin-top:8px;"><button class="btn primary" id="apSendBtn" type="button" data-send-invites>Send invite(s)</button></div>';
+    +'<div class="row" style="margin-top:8px;"><button class="btn primary" id="apSendBtn" type="button" data-send-invites>'+esc(L('sendInvites'))+'</button></div>';
   sec.innerHTML=html;
   var apExp=$('apExpirySelect');
   if(apExp) apExp.addEventListener('change', function(){ setInviteExpiryChoice(this.value); renderAddPeople(); refreshInviteUi(); });
   var cp=$('apCopyBtn');
-  if(cp) cp.addEventListener('click', function(){ try{ copyTextToClipboard(link); }catch(e){} showToast('Invite link copied'); });
+  if(cp) cp.addEventListener('click', function(){ try{ copyTextToClipboard(link); }catch(e){} showToast(L('inviteLinkCopied')); });
   var sh=$('apShareBtn');
   if(sh) sh.addEventListener('click', function(){
-    var txt='Join the '+groupName+' group on X Group';
+    var txt=L('joinGroupText',{name:groupName});
     try{
       if(navigator.share){ navigator.share({title:txt, text:txt, url:link}); }
-      else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(link); showToast('Invite link copied'); }
+      else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(link); showToast(L('inviteLinkCopied')); }
     }catch(e){}
   });
   var list=$('apMemberList');
@@ -6115,12 +6807,12 @@ var homePressActive=false, homePressedRow=null, homeListDirty=false;
 var homeLpTimer=null, homeLpFiredAt=0;
 function cancelHomeLp(){ if(homeLpTimer){ clearTimeout(homeLpTimer); homeLpTimer=null; } }
 $('homeList').addEventListener('pointerdown', function(e){
-  var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
-  homePressedRow = row ? {kind:row.getAttribute('data-kind'), id:row.getAttribute('data-id'), pub:row.getAttribute('data-pub')} : null;
+  var row=e.target && e.target.closest ? e.target.closest('.chat-row,.search-msg-row') : null;
+  homePressedRow = row ? {kind:row.getAttribute('data-kind'), id:row.getAttribute('data-id'), pub:row.getAttribute('data-pub'), msg:row.getAttribute('data-msg')} : null;
   homePressActive=true; homeListDirty=false;
   /* Long-press a chat row: pin / archive / mark unread. */
   cancelHomeLp();
-  if(row && homePressedRow && validRoomId(homePressedRow.id)){
+  if(row && homePressedRow && (homePressedRow.kind==='group' || homePressedRow.kind==='dm') && validRoomId(homePressedRow.id)){
     var lpRow=homePressedRow, lpX=e.clientX, lpY=e.clientY;
     homeLpTimer=setTimeout(function(){
       homeLpTimer=null; homeLpFiredAt=Date.now(); homePressedRow=null;
@@ -6130,8 +6822,10 @@ $('homeList').addEventListener('pointerdown', function(e){
 });
 $('homeList').addEventListener('pointermove', cancelHomeLp);
 $('homeList').addEventListener('contextmenu', function(e){
-  var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
+  var row=e.target && e.target.closest ? e.target.closest('.chat-row,.search-msg-row') : null;
   if(!row) return;
+  var rowKind=row.getAttribute('data-kind');
+  if(rowKind!=='group' && rowKind!=='dm') return;
   var id=row.getAttribute('data-id');
   if(!validRoomId(id)) return;
   if(e.preventDefault) e.preventDefault();
@@ -6158,16 +6852,16 @@ $('homeList').addEventListener('click', function(e){
   if(e.target && e.target.closest && e.target.closest('[data-archived-back]')){
     homeShowArchived=false; renderHomeList(); return;
   }
-  var kind='', id='', pub='';
+  var kind='', id='', pub='', msgId='';
   if(homePressedRow && homePressedRow.id){
     /* The row under the finger at press time wins over whichever row
        the list re-sorted under the pointer before the click. */
-    kind=homePressedRow.kind; id=homePressedRow.id; pub=homePressedRow.pub||'';
+    kind=homePressedRow.kind; id=homePressedRow.id; pub=homePressedRow.pub||''; msgId=homePressedRow.msg||'';
     homePressedRow=null;
   }else{
-    var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
+    var row=e.target && e.target.closest ? e.target.closest('.chat-row,.search-msg-row') : null;
     if(!row) return;
-    kind=row.getAttribute('data-kind'); id=row.getAttribute('data-id'); pub=row.getAttribute('data-pub')||'';
+    kind=row.getAttribute('data-kind'); id=row.getAttribute('data-id'); pub=row.getAttribute('data-pub')||''; msgId=row.getAttribute('data-msg')||'';
   }
   if(kind==='archived'){
     /* The Archived entry is a list view, not a room: open it here.
@@ -6181,7 +6875,7 @@ $('homeList').addEventListener('click', function(e){
     /* A known person with no chat row yet (from home search): open
        a 1-to-1 chat if their chat link is known, otherwise say so. */
     if(pub && switchDM(pub)) showChatView();
-    else showToast('Chat link not known yet — they need to be online once with the current app, or share their chat link.');
+    else showToast(L('chatLinkUnknownToast'));
   }else if(id){
     if(switchGroup(id)) showChatView();
   }
@@ -6200,17 +6894,17 @@ $('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });
 $('homeRowPinBtn').addEventListener('click', function(){
   var t=homeRowMenuTarget; closeHomeRowMenu(); if(!t) return;
   var on=!isChatPinned(t.id); homeOrgSet('pinned', t.id, on);
-  showToast(on?'Pinned to top':'Unpinned'); renderHomeList();
+  showToast(on?L('pinnedToast'):L('unpinnedToast')); renderHomeList();
 });
 $('homeRowArchiveBtn').addEventListener('click', function(){
   var t=homeRowMenuTarget; closeHomeRowMenu(); if(!t) return;
   var on=!isChatArchived(t.id); homeOrgSet('archived', t.id, on);
-  showToast(on?'Archived':'Moved back to chats'); renderHomeList();
+  showToast(on?L('archivedToast'):L('unarchivedToast')); renderHomeList();
 });
 $('homeRowUnreadBtn').addEventListener('click', function(){
   var t=homeRowMenuTarget; closeHomeRowMenu(); if(!t) return;
   var on=!isChatMarkedUnread(t.id); homeOrgSet('markedUnread', t.id, on);
-  showToast(on?'Marked as unread':'Marked as read'); renderHomeList();
+  showToast(on?L('markedUnreadToast'):L('markedReadToast')); renderHomeList();
 });
 if(typeof document!=='undefined' && document.addEventListener){
   document.addEventListener('click', function(e){
@@ -6340,7 +7034,7 @@ $('dmBlockBtn').addEventListener('click', function(){
   if(key && isBlockedId(key)){
     if(unblockMember(key)) showToast('Unblocked — their new messages will show again.');
   }else{
-    confirmAction('Block '+(e.name||'this person')+'?','Their messages will be hidden on this device only. They are not told, and you can unblock them later.','Block',function(){ if(blockMember(peerId,e.name,e.peerPub)) showToast('Blocked — their messages are hidden on this device only.'); renderDmInfo(); });
+    confirmAction(L('blockTitle',{name:e.name||L('thisPerson')}),L('blockBody'),L('block'),function(){ if(blockMember(peerId,e.name,e.peerPub)) showToast(L('blockedToast')); renderDmInfo(); });
     return;
   }
   renderDmInfo();
@@ -6388,6 +7082,13 @@ var pendingVotes={};   /* pollId -> [vote / poll-end events that arrived before 
 var LS_PENDING_VOTES='gc_pending_votes_v1';
 var pendingVotesOut=[];   /* vote / poll-end events made while offline — sent when Live again */
 var POLL_VOTES_MAX_POLLS=100;   /* polls remembered in the pending-votes map */
+/* Checklist state (declared here for the same boot-order reason:
+   the boot history load calls applyPendingChecklists). */
+var checklistState={};   /* checkId -> {added:{itemId:rec}, ticks:{itemId:tick}} */
+var LS_CHECKLISTS='gc_checklists_v1';
+var pendingChecklists={};   /* checkId -> [tick/add events that arrived before their checklist] */
+var LS_PENDING_CHECKLISTS='gc_pending_checklists_v1';
+var pendingChecklistsOut=[];   /* tick/add events made while offline — sent when Live again */
 /* ---- Stream 3: per-chat mute + local block (per device only) ----
    MUTE: mutedRooms is {roomId:true} in localStorage (LS_MUTED).
    A muted chat never notifies THIS device — local notifications
@@ -6434,9 +7135,9 @@ function setRoomMuted(id, on){
 }
 function renderMuteButtons(){
   var b=$('muteToggleBtn');
-  if(b){ var m=isRoomMuted(currentGroupId); b.textContent=m?'Muted':'Unmuted'; b.setAttribute('aria-pressed', m?'true':'false'); }
+  if(b){ var m=isRoomMuted(currentGroupId); b.textContent=m?L('muted'):L('unmuted'); b.setAttribute('aria-pressed', m?'true':'false'); }
   var d=$('dmMuteBtn');
-  if(d){ var dm=isRoomMuted(currentGroupId); d.textContent=dm?'Muted':'Unmuted'; d.setAttribute('aria-pressed', dm?'true':'false'); }
+  if(d){ var dm=isRoomMuted(currentGroupId); d.textContent=dm?L('muted'):L('unmuted'); d.setAttribute('aria-pressed', dm?'true':'false'); }
 }
 function blockKeyFor(id, pub){
   if(id && typeof id==='string' && id) return id;
@@ -6584,10 +7285,10 @@ var DISAPPEAR_MS=[0, 24*60*60*1000, 7*24*60*60*1000, 90*24*60*60*1000];
 var MSG_TTL=30*24*60*60*1000;   /* 30-day retention: every message expires 30 days after it was sent (see stampExpiry / isExpired) */
 var disappearMs=0;   /* current room timer (0 = off) */
 function disappearLabel(ms){
-  if(ms===DISAPPEAR_MS[1]) return '24 hours';
-  if(ms===DISAPPEAR_MS[2]) return '7 days';
-  if(ms===DISAPPEAR_MS[3]) return '90 days';
-  return 'off';
+  if(ms===DISAPPEAR_MS[1]) return L('hours24');
+  if(ms===DISAPPEAR_MS[2]) return L('days7');
+  if(ms===DISAPPEAR_MS[3]) return L('days90');
+  return L('off');
 }
 var kept={};
 var LS_KEPT='gc_kept_v1';
@@ -6734,9 +7435,9 @@ function metaClock(v,fallback){ var n=(typeof v==='number'&&isFinite(v))?v:fallb
 function sanitizeMessage(m){
  if(!m||typeof m!=='object'||typeof m.id!=='string'||!m.id||m.id.length>128) return null;
  if(!m.type) m=Object.assign({},m,{type:'text'});
- var types=['text','image','video','audio','file','file-offer','hosted-video','hosted-video-pending','sticker','poll','event','location','notice'];
+ var types=['text','image','video','audio','file','file-offer','hosted-video','hosted-video-pending','sticker','poll','event','checklist','location','notice'];
  if(types.indexOf(m.type)<0) return null;
- var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','endAt','ended','title','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
+ var o={}; var keep=['id','type','v','fromId','name','code','country','ts','expiresAt','text','data','thumb','url','fileName','fileSize','fileType','fileId','fileFromId','fileKey','mediaKey','mediaIv','mediaTag','mediaHash','duration','imgW','imgH','stickerId','question','options','allowMultiple','hideVoters','anonymous','endAt','ended','title','checkItems','checkState','when','location','description','cancelled','lat','lng','accuracy','viewOnce','deleted','deletedBy','deletedByAdmin','deletedTs','edited','editedTs','forwardOf','replyTo','_undecryptable','_e2ee','_e2eeFrom','_authorPub','_plain','_unverified','_claimedFromId','skm','dist','mediaDropped','hostedExpired','pending','sendFailed','sendFailReason','_room','photo'];
  keep.forEach(function(k){ if(k in m)o[k]=m[k]; });
  o.id=cleanCtl(o.id,128); o.fromId=cleanCtl(o.fromId,128); o.name=cleanCtl(o.name,60)||'Someone'; o.code=cleanCtl(o.code,8); o.country=/^[A-Za-z]{2}$/.test(o.country||'')?String(o.country).toUpperCase():'';
  o.ts=(typeof o.ts==='number'&&isFinite(o.ts))?boundedNum(o.ts,0,4102444800000,Date.now()):undefined; if(o.expiresAt!=null)o.expiresAt=boundedNum(o.expiresAt,0,Date.now()+400*86400000,0);
@@ -6751,7 +7452,10 @@ function sanitizeMessage(m){
  ['mediaKey','mediaIv','mediaTag','mediaHash','fileKey','dist'].forEach(function(k){ o[k]=cleanCtl(o[k],512); }); o.skm=(typeof o.skm==='string'&&o.skm.length<=250000)?o.skm:''; o._e2eeFrom=/^[0-9a-f]{64}$/.test(o._e2eeFrom||'')?o._e2eeFrom:''; o._authorPub=/^[0-9a-f]{64}$/.test(o._authorPub||'')?o._authorPub:''; o._plain=!!o._plain; o._unverified=!!o._unverified; o._claimedFromId=cleanCtl(o._claimedFromId,128); if(o._plain){o._e2ee=false;}
  o.photo=validDataUrl(o.photo,['image/jpeg','image/png','image/gif','image/webp'],120000);
  o.question=cleanCtl(o.question,255); o.options=Array.isArray(o.options)?o.options.slice(0,12).map(function(x){return cleanCtl(x,100);}):[];
- o.title=cleanCtl(o.title,100); o.location=cleanCtl(o.location,200); o.description=cleanCtl(o.description,500); o.when=boundedNum(o.when,0,Date.now()+10*365*86400000,0); o.endAt=boundedNum(o.endAt,0,Date.now()+10*365*86400000,0);
+ o.title=cleanCtl(o.title,100);
+ if(m.type==='checklist'){ o.checkItems=cleanCheckItems(o.checkItems,50); o.checkState=cleanCheckStateSnapshot(o.checkState,o.checkItems); }
+ else { delete o.checkItems; delete o.checkState; }
+ o.location=cleanCtl(o.location,200); o.description=cleanCtl(o.description,500); o.when=boundedNum(o.when,0,Date.now()+10*365*86400000,0); o.endAt=boundedNum(o.endAt,0,Date.now()+10*365*86400000,0);
  o.lat=boundedNum(o.lat,-90,90,0); o.lng=boundedNum(o.lng,-180,180,0); o.accuracy=boundedNum(o.accuracy,0,100000,0);
  if(o.replyTo&&typeof o.replyTo==='object')o.replyTo={id:cleanCtl(o.replyTo.id,128),sender:cleanCtl(o.replyTo.sender,60),snippet:cleanCtl(o.replyTo.snippet,240)}; else delete o.replyTo;
  if(o.forwardOf&&typeof o.forwardOf==='object')o.forwardOf={id:cleanCtl(o.forwardOf.id,128),fromName:cleanCtl(o.forwardOf.fromName,60),count:Math.round(boundedNum(o.forwardOf.count,1,1000000,1))}; else delete o.forwardOf;
@@ -8537,7 +9241,7 @@ function isNewMemberHeld(roomId,id,at,safety){
 }
 function messageHasLink(m){
   if(!m) return false;
-  var text=[m.text,m.question,m.title,m.location,m.description].concat(Array.isArray(m.options)?m.options:[]).join(' ');
+  var text=[m.text,m.question,m.title,m.location,m.description].concat(Array.isArray(m.options)?m.options:[]).join(' ')+' '+(typeof checklistTextOf==='function'?checklistTextOf(m):'');
   return /(https?:\/\/|www\.)[^\s]+/i.test(text)
     || /(^|\s)[a-z0-9-]+(?:\.[a-z0-9-]+)+\.(?:com|net|org|io|dev|in|co|me|app|xyz|info|site|online|link|gg|tv|ai|edu|gov)(?:\/[^\s]*)?/i.test(text)
     || /[#?&]g=[A-Za-z0-9_-]+/.test(text);
@@ -8581,6 +9285,7 @@ function keywordTextOf(m){
   if(!m) return '';
   var parts=[m.text,m.question,m.title,m.location,m.description,m.fileName];
   if(Array.isArray(m.options)) parts=parts.concat(m.options);
+  if(typeof checklistTextOf==='function' && checklistTextOf(m)) parts.push(checklistTextOf(m));
   if(m.replyTo && m.replyTo.snippet) parts.push(m.replyTo.snippet);
   return parts.filter(function(x){ return typeof x==='string' && x; }).join(' ');
 }
@@ -8682,11 +9387,11 @@ function safetySendBlock(roomId,m){
   if(!roomId || isDM(roomId) || !m || m.type==='notice') return '';
   if(isAdminInRoom(roomId,myId)) return '';
   var safety=safetyForRoom(roomId);
-  if(safety.announcement) return 'Only admins can send messages here';
+  if(safety.announcement) return L('onlyAdminsSendHere');
   var wait=slowModeWaitMs(roomId);
-  if(wait>0) return 'Slow mode — you can send again in '+Math.ceil(wait/1000)+'s';
+  if(wait>0) return L('slowModeWait',{n:Math.ceil(wait/1000)});
   if(safety.newMemberHold && safetyBlocksContent(m) && isNewMemberHeld(roomId,myId,Date.now(),safety)){
-    return 'New members can send text only for the first 24 hours';
+    return L('newMemberHold');
   }
   return '';
 }
@@ -8713,10 +9418,10 @@ function setGroupSafety(patch){
 function safetyStateLines(safety){
   safety=cleanGroupSafety(safety);
   var lines=[];
-  if(safety.announcement) lines.push('Only admins can send messages here.');
-  if(safety.slowSec) lines.push('Slow mode: one message every '+(safety.slowSec>=60?(safety.slowSec/60)+' minute'+(safety.slowSec===60?'':'s'):safety.slowSec+' seconds')+'.');
-  if(safety.newMemberHold) lines.push('New members can send text only for the first 24 hours.');
-  if(safety.keywords.length) lines.push(safety.keywords.length+' hidden word'+(safety.keywords.length===1?'':'s')+' in this group.');
+  if(safety.announcement) lines.push(L('onlyAdminsSendHere'));
+  if(safety.slowSec) lines.push(L('slowModeLine',{label:safety.slowSec>=60?L(safety.slowSec===60?'minuteOne':'minuteMany',{n:safety.slowSec/60}):L(safety.slowSec===1?'secondOne':'secondMany',{n:safety.slowSec})}));
+  if(safety.newMemberHold) lines.push(L('newMemberHold'));
+  if(safety.keywords.length) lines.push(L(safety.keywords.length===1?'hiddenWordsLineOne':'hiddenWordsLineMany',{n:safety.keywords.length}));
   return lines;
 }
 function renderSafetySection(){
@@ -8734,9 +9439,9 @@ function renderSafetySection(){
   if(!meAdmin) return;
   var slow=$('safetySlowSelect'); if(slow) slow.value=String(groupSafety.slowSec||0);
   var ann=$('safetyAnnouncementBtn');
-  if(ann){ ann.textContent=groupSafety.announcement?'On':'Off'; ann.setAttribute('aria-pressed',groupSafety.announcement?'true':'false'); }
+  if(ann){ ann.textContent=onOffLabel(groupSafety.announcement); ann.setAttribute('aria-pressed',groupSafety.announcement?'true':'false'); }
   var hold=$('safetyNewMemberBtn');
-  if(hold){ hold.textContent=groupSafety.newMemberHold?'On':'Off'; hold.setAttribute('aria-pressed',groupSafety.newMemberHold?'true':'false'); }
+  if(hold){ hold.textContent=onOffLabel(groupSafety.newMemberHold); hold.setAttribute('aria-pressed',groupSafety.newMemberHold?'true':'false'); }
   var kw=$('safetyKeywordsInput');
   if(kw && document.activeElement!==kw) kw.value=(groupSafety.keywords||[]).join(', ');
 }
@@ -8750,9 +9455,9 @@ function renderSafetyComposer(){
   var wait=announcement?0:slowModeWaitMs(currentGroupId);
   var held=!announcement && safety.newMemberHold && !meAdmin && isNewMemberHeld(currentGroupId,myId,Date.now(),safety);
   var text='';
-  if(announcement) text='Only admins can send messages here';
-  else if(wait>0) text='Slow mode — you can send again in '+Math.ceil(wait/1000)+'s';
-  else if(held) text='New members can send text only for the first 24 hours';
+  if(announcement) text=L('onlyAdminsSendHere');
+  else if(wait>0) text=L('slowModeWait',{n:Math.ceil(wait/1000)});
+  else if(held) text=L('newMemberHold');
   bar.textContent=text;
   bar.style.display=text?'block':'none';
   bar.classList.toggle('announcement',announcement);
@@ -9220,7 +9925,7 @@ function applyMeta(data, ts){
      Say so instead of leaving the button gone with no explanation.
      (Winning clears the flag silently: I am in the new list.) */
   if(adminClaimPending && appliedAdmins && adminsChanged){
-    if(admins.length && !isAdminById(myId)){ try{ showToast('Someone else became an admin first.'); }catch(e){} }
+    if(admins.length && !isAdminById(myId)){ try{ showToast(L('someoneAdminFirst')); }catch(e){} }
     adminClaimPending=false;
   }
   if(memberCountChanged){ try{ renderGroupCapNote(); }catch(e){} }
@@ -9538,6 +10243,8 @@ loadPollVotes();      /* poll results remembered on this device */
 loadPendingVotes();   /* poll votes that arrived before their poll */
 loadEventRsvps();     /* event RSVPs remembered on this device */
 loadPendingRsvps();   /* RSVPs that arrived before their event */
+loadChecklistState(); /* checklist ticks/adds remembered on this device */
+loadPendingChecklists(); /* checklist events that arrived before their checklist */
 loadPins();           /* group-shared pins remembered on this device */
 loadPinClock();       /* newest pin/unpin event seen per message */
 loadPendingPins();    /* pin/unpin events that arrived before their message */
@@ -9599,7 +10306,7 @@ try{
        localStorage) are applied to the messages they belong to now
        that the store is loaded — otherwise a pending edit would sit
        unapplied until the message happened to arrive again live. */
-    messages.forEach(function(m){ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); applyPendingRsvps(m); });
+    messages.forEach(function(m){ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); applyPendingRsvps(m); applyPendingChecklists(m); });
     /* Messages saved without their media (see saveHistory) are stubs:
        keep them, but let the live history backfill the media — the
        de-dupe in addMessage replaces a stub when the full event
@@ -9660,7 +10367,7 @@ function applyTheme(theme, persist){
   var night=$('hdrMenuNight');
   if(night) night.classList.toggle('active', theme==='dark');
   var st=$('hdrMenuNightState');
-  if(st) st.textContent = theme==='dark' ? 'On' : 'Off';
+  if(st) st.textContent = onOffLabel(theme==='dark');
   if(persist){ try{ localStorage.setItem(LS_THEME, theme); }catch(e){} }
 }
 function initTheme(){
@@ -9843,7 +10550,7 @@ function renderHeader(){
        header HTML stays icon-free. */
     db.innerHTML = IC.clock;
     db.style.display = disappearMs>0 ? 'inline-flex' : 'none';
-    db.title = disappearMs>0 ? ('Disappearing messages are on — new messages disappear after '+disappearLabel(disappearMs)) : '';
+    db.title = disappearMs>0 ? L('timerOnNote',{label:disappearLabel(disappearMs)}) : '';
   }
   var gs=$('groupStatus');
   if(gs){
@@ -9857,7 +10564,7 @@ function renderHeader(){
     if(live){
       gs.textContent='“'+live.text+'”';
       gs.style.display='block';
-      gs.title='Group status — set by '+live.byName+' · '+statusAgo(live.at);
+      gs.title=L('groupStatus')+' — '+live.byName+' · '+statusAgo(live.at);
     }else{
       gs.textContent=''; gs.style.display='none'; gs.title='';
     }
@@ -9870,7 +10577,7 @@ function renderHeader(){
     if(!isDM(currentGroupId) && groupDescription && groupDescription.text){
       gd.textContent=groupDescription.text;
       gd.style.display='block';
-      gd.title='Group description — set by '+groupDescription.byName;
+      gd.title=L('groupDescription')+' — '+groupDescription.byName;
     }else{
       gd.textContent=''; gd.style.display='none'; gd.title='';
     }
@@ -9900,7 +10607,7 @@ function renderMembers(){
   var n = 1 + others;
   if(isDM(currentGroupId)){
     /* A 1-to-1 chat shows the peer's presence, not a head count. */
-    $('memberCount').textContent = others>0 ? 'Online' : 'Last seen recently';
+    $('memberCount').textContent = others>0 ? L('online') : L('lastSeenRecently');
     /* A presence heartbeat is also how the peer's name first
        becomes known — resolve a still-blank DM header now. */
     refreshDmHeaderIfUnresolved();
@@ -9912,11 +10619,11 @@ function renderMembers(){
        The capped "N+ online" already signals a lower bound, so it
        is left as it is. */
     var approx=presenceSamplingActive();
-    $('memberCount').textContent = peersCapped ? (n + '+ online') : (approx ? ('≈' + n + ' online') : (n + ' online'));
-    try{ var mc=$('memberCount'); if(mc) mc.title = approx ? ('About ' + n + ' members online — the count is sampled because this room is busy, so it may miss a few people') : ''; }catch(e){}
+    $('memberCount').textContent = peersCapped ? L('onlinePlus',{n:n}) : (approx ? L('onlineApprox',{n:n}) : L('onlineCount',{n:n}));
+    try{ var mc=$('memberCount'); if(mc) mc.title = approx ? L('onlineSampled',{n:n}) : ''; }catch(e){}
   }
 }
-var plainConnStatus='Connecting…';
+var plainConnStatus=L('connecting');
 function setConn(live, text, detail){
   /* The header subtitle (connText) is the one place the connection
      status lives. Callers still pass transport-level text/detail
@@ -9928,10 +10635,10 @@ function setConn(live, text, detail){
   $('connDot').className = 'dot' + (live ? ' live' : '');
   var offline=/offline|blocking|No chat connection/i.test((text||'')+' '+(detail||''));
   var slow=live && /slow|HTTPS instead|arrive slower/i.test((text||'')+' '+(detail||''));
-  plainConnStatus=live?'Connected':(offline?'Offline — messages will send when you reconnect':'Reconnecting…');
+  plainConnStatus=live?L('connected'):(offline?L('offlineStatus'):L('reconnecting'));
   $('connText').textContent = plainConnStatus;
   try{
-    var tip=live?(slow?'Connected — messages may arrive slower on this network':'Connected — messages go to everyone'):plainConnStatus;
+    var tip=live?(slow?L('connectedSlow'):L('connectedEveryone')):plainConnStatus;
     var gs=$('groupSub'); if(gs) gs.title = tip;
     var cd=$('connDetail');
     if(cd){
@@ -10070,6 +10777,7 @@ function addMessage(m, opts){
       applyPendingVotes(messages[i]);
       applyPendingPins(messages[i]);
       applyPendingRsvps(messages[i]);
+      applyPendingChecklists(messages[i]);
       return;
     }
   }
@@ -10089,11 +10797,13 @@ function addMessage(m, opts){
     pruneReactions();   /* reactions for messages that just left the store go too */
     prunePollVotes();   /* votes for messages that just left the store go too */
     pruneEventRsvps();   /* RSVPs for events that just left the store go too */
+    pruneChecklists();   /* checklist state for messages that just left the store goes too */
   }
   applyPendingEdits(m);
   applyPendingVotes(m);
   applyPendingPins(m);
   applyPendingRsvps(m);
+  applyPendingChecklists(m);
   saveHistory();
   /* Home unread counts: a message arriving while its room is open
      is read on arrival (see noteMessageSeen) — the home row never
@@ -10202,7 +10912,7 @@ function buildMessageWrap(m, prevDay){
     }
   }
   if(!mine){
-    var _sName=esc(_dispName||'Someone')+flagHtml(_dispCountry || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">Admin</span>':'');
+    var _sName=esc(_dispName||'Someone')+flagHtml(_dispCountry || (memberInfo(m.fromId)||{}).country)+(isAdminById(m.fromId)?' <span class="admin-badge">'+esc(L('admin'))+'</span>':'');
     /* WhatsApp-style profiles: in a group, the sender's name opens
        their profile. In a 1-to-1 chat the DM header already does
        that, so the name there stays plain text. */
@@ -10217,9 +10927,9 @@ function buildMessageWrap(m, prevDay){
     /* A deleted message is only a placeholder — no quote, text,
        media, thumbnail or player is left behind, and no actions
        are offered for it. */
-    html+='<div class="deleted-msg">'+IC.trash+'<span>'+(m.deletedByAdmin?'This message was deleted by admin '+esc(m.deletedBy||'Someone'):'This message was deleted')+'</span></div>';
+    html+='<div class="deleted-msg">'+IC.trash+'<span>'+(m.deletedByAdmin?esc(L('deletedByAdmin',{name:m.deletedBy||L('someone')})):esc(L('deletedMessage')))+'</span></div>';
   }else if(keywordHiddenFor(currentGroupId,m)){
-    html+='<button type="button" class="keyword-hidden" data-keyword-reveal="'+esc(m.id)+'">Hidden by group filter — tap to view</button>';
+    html+='<button type="button" class="keyword-hidden" data-keyword-reveal="'+esc(m.id)+'">'+esc(L('hiddenFilterTap'))+'</button>';
   }else{
   if(m._undecryptable){
     /* E2EE: the keys for this message have not arrived (yet) — or
@@ -10393,6 +11103,8 @@ function buildMessageWrap(m, prevDay){
     html+=pollHtml(m);
   }else if(m.type==='event'){
     html+=eventHtml(m);
+  }else if(m.type==='checklist'){
+    html+=checklistHtml(m);
   }else if(m.type==='location'){
     /* A shared location: coordinates + a link to OpenStreetMap (no
        Google dependency — the link just opens in a new tab). */
@@ -10489,7 +11201,7 @@ function renderWindow(){
     if(welcomeEl) box.appendChild(welcomeEl);
     var card=document.createElement('div'); card.className='empty-room-card';
     var logoHtml=groupLogo?'<img class="logo-preview" src="'+esc(groupLogo)+'" alt="">':'<div class="logo-fallback">'+esc((groupName.trim().charAt(0)||'X').toUpperCase())+'</div>';
-    card.innerHTML=logoHtml+'<h3>'+esc(groupName)+'</h3><div class="empty-room-actions"><button type="button" class="btn primary" data-empty-share="1">'+(isDM(currentGroupId)?'Share my chat link':'Share invite')+'</button><button type="button" class="btn ghost" data-empty-send="1">Send first message</button></div>';
+    card.innerHTML=logoHtml+'<h3>'+esc(groupName)+'</h3><div class="empty-room-actions"><button type="button" class="btn primary" data-empty-share="1">'+esc(isDM(currentGroupId)?L('shareMyChatLink'):L('shareInvite'))+'</button><button type="button" class="btn ghost" data-empty-send="1">'+esc(L('sendFirstMessage'))+'</button></div>';
     card.addEventListener('click',function(e){ var t=e.target; if(t.getAttribute&&t.getAttribute('data-empty-share'))openInvite(); if(t.getAttribute&&t.getAttribute('data-empty-send')){var inp=$('msgInput'); if(inp)inp.focus();} });
     box.appendChild(card);
   }
@@ -10823,6 +11535,29 @@ function wireMessageButtons(wrap, m){
   if(eEdit) eEdit.addEventListener('click', function(){ var m2=findMessage(eEdit.getAttribute('data-event-edit')); if(m2) openEventModal(m2); });
   var eCancel=wrap.querySelector('[data-event-cancel]');
   if(eCancel) eCancel.addEventListener('click', function(){ sendEventCancel(eCancel.getAttribute('data-event-cancel')); });
+  /* ---- Checklists: tap an item to tick/untick, add-item row ---- */
+  var cOpts=wrap.querySelectorAll('[data-check-toggle]');
+  for(var coi=0; coi<cOpts.length; coi++){
+    (function(btn){
+      btn.addEventListener('click', function(){
+        if(justLongPressed()) return;
+        toggleChecklistItem(btn.getAttribute('data-check-toggle'), btn.getAttribute('data-check-item'));
+      });
+    })(cOpts[coi]);
+  }
+  var cInput=wrap.querySelector('[data-check-add-input]');
+  var cAdd=wrap.querySelector('[data-check-add]');
+  if(cInput){
+    cInput.addEventListener('input', function(){ checklistDrafts[m.id]=cInput.value; });
+    cInput.addEventListener('keydown', function(e){
+      if(e.key==='Enter'){ e.preventDefault(); if(addChecklistItem(m.id, cInput.value)) cInput.value=''; }
+    });
+    cInput.addEventListener('click', function(e){ if(e.stopPropagation) e.stopPropagation(); });
+  }
+  if(cAdd) cAdd.addEventListener('click', function(){
+    if(justLongPressed()) return;
+    if(cInput && addChecklistItem(m.id, cInput.value)) cInput.value='';
+  });
   var dl = wrap.querySelector('[data-dl]');
   if(dl) dl.addEventListener('click', function(){
     if(!m.data || !/^data:/.test(m.data)) return; var a=document.createElement('a'); a.href=m.data; a.download=cleanCtl(m.fileName,255)||'file'; a.click();
@@ -12380,6 +13115,9 @@ function connectToBroker(index){
     }else if(topic===T_RSVP){
       if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, 'mqtt');
       else applyRsvpEvent(tagPlainSide(data));
+    }else if(topic===T_CHECKLIST){
+      if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'checklist', applyChecklistEvent, 'mqtt');
+      else applyChecklistEvent(tagPlainSide(data));
     }else if(topic===T_PROFILE){
       /* Member profile (see Profiles): public metadata, like presence. */
       if(typeof Profiles!=='undefined' && Profiles.ingress) Profiles.ingress(data, 'mqtt');
@@ -12392,13 +13130,14 @@ function flushOutbox(){
      between attempts now (see dlvExpedite), before the outbox
      slice below re-offers the rest. */
   try{ dlvExpedite(); }catch(e){}
-  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length && !pendingPinsOut.length && !pendingRsvpsOut.length) return;
+  if(!outbox.length && !pendingReactions.length && !pendingEditsOut.length && !pendingDeletesOut.length && !pendingVotesOut.length && !pendingPinsOut.length && !pendingRsvpsOut.length && !pendingChecklistsOut.length) return;
   flushPendingReactions();   /* reactions queued while offline go out too */
   flushPendingEditsOut();
   flushPendingDeletesOut();
   flushPendingVotesOut();
   flushPendingPinsOut();
   flushPendingRsvpsOut();
+  flushPendingChecklistsOut();
   if(!outbox.length) return;
   var queued = outbox.slice(); outbox=[];
   /* Multi-group: only this room's queued messages go out — the rest
@@ -12914,6 +13653,7 @@ function handleNostrEvent(ev, via){
   else if(chan==='vote'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'vote', applyVoteEvent, via); else applyVoteEvent(tagPlainSide(data)); }
   else if(chan==='pin'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'pin', applyPinEvent, via); else applyPinEvent(tagPlainSide(data)); }
   else if(chan==='rsvp'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'rsvp', applyRsvpEvent, via); else applyRsvpEvent(tagPlainSide(data)); }
+  else if(chan==='checklist'){ if(data.v===2 && data.enc===1) E2EE.ingressSide(data, 'checklist', applyChecklistEvent, via); else applyChecklistEvent(tagPlainSide(data)); }
 }
 /* One subscription per relay (not one subscribeMany for both):
    nostr-tools dedupes events only WITHIN a single subscribeMany
@@ -12930,7 +13670,7 @@ function handleNostrEvent(ev, via){
    channel), merged by message id in addMessage — so a relay that
    comes back fills the gaps instead of leaving them. */
 function nostrFilters(){
-  /* The current room keeps its own 17 filters (below), untouched —
+  /* The current room keeps its own 18 filters (below), untouched —
      its backfill must never be crowded out by another room's events.
      Background-room and inbox filters are appended after the list. */
   var filters=[
@@ -12978,6 +13718,8 @@ function nostrFilters(){
        recent ones so the counts are already on the cards; live
        RSVPs stream in after. Same limit as votes. */
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['rsvp'], limit:100},
+    /* Checklist ticks/adds: same backfill pattern as votes/RSVPs. */
+    {kinds:[1], '#g':[TOPIC_BASE], '#c':['checklist'], limit:100},
     /* 'chunk' events carry the pieces of a file being fetched in
        small Nostr chunks (see startDownload). limit only bounds
        the initial history sync — live chunks stream in afterwards.
@@ -12994,7 +13736,7 @@ function nostrFilters(){
        the directory only ever renders the members actually seen. */
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['profile'], limit:100}
   ];
-  /* Background rooms: the room open now keeps its own 17 filters
+  /* Background rooms: the room open now keeps its own 18 filters
      above, untouched — its backfill must never be crowded out by
      another room's events (a shared limit:100 across rooms would
      starve the current room's history on a busy group). The other
@@ -13023,7 +13765,7 @@ function nostrFilters(){
      and its OWN keydist filter (limit 100), exactly like the room
      open now — the last ~100 per DM, on boot, on reconnect and on
      open (opening a room re-subscribes it as the current room, whose
-     own 17 filters fetch it properly). DMs past the tenth, and all
+     own 18 filters fetch it properly). DMs past the tenth, and all
      groups, keep riding the shared filters below — no worse than
      before. Keybundle/keyreq/profile/meta stay shared: bundles and
      key requests are re-published/retried by their senders, so the
@@ -16603,20 +17345,21 @@ function fmtCoord(v){ var n=Number(v); if(!isFinite(n)) return '0.00000'; return
    this device could not open never leaks its content — it shows
    "New message" (the sender's name is public anyway). */
 function notifPreview(m,roomId){
-  if(!m) return 'New message';
-  if(keywordHiddenFor(roomId||currentGroupId,m)) return 'Hidden by group filter';
-  if(m._undecryptable) return 'New message';
-  if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
-  if(m.type==='image') return m.viewOnce ? 'View once photo' : 'Photo';
-  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? 'View once video' : 'Video';
-  if(m.type==='audio') return 'Voice note';
-  if(m.type==='file'||m.type==='file-offer') return 'File: '+(m.fileName||'file');
-  if(m.type==='poll') return 'Poll: '+String(m.question||'').replace(/\s+/g,' ').slice(0,80);
-  if(m.type==='event') return 'Event: '+String(m.title||'').replace(/\s+/g,' ').slice(0,80);
-  if(m.type==='sticker') return 'Sticker';
-  if(m.type==='location') return 'Location';
+  if(!m) return L('newMessage');
+  if(keywordHiddenFor(roomId||currentGroupId,m)) return L('hiddenFilter');
+  if(m._undecryptable) return L('newMessage');
+  if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || L('newMessage');
+  if(m.type==='image') return m.viewOnce ? L('viewOncePhoto') : L('photo');
+  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? L('viewOnceVideo') : L('video');
+  if(m.type==='audio') return L('voiceNote');
+  if(m.type==='file'||m.type==='file-offer') return L('fileLabel',{name:m.fileName||'file'});
+  if(m.type==='poll') return L('pollLabel',{title:String(m.question||'').replace(/\s+/g,' ').slice(0,80)});
+  if(m.type==='event') return L('eventLabel',{title:String(m.title||'').replace(/\s+/g,' ').slice(0,80)});
+  if(m.type==='checklist') return L('checklistLabel',{title:String(m.title||'').replace(/\s+/g,' ').slice(0,80)});
+  if(m.type==='sticker') return L('sticker');
+  if(m.type==='location') return L('location');
   if(m.type==='notice') return '';
-  return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || 'New message';
+  return String(m.text||'').replace(/\s+/g,' ').slice(0,120) || L('newMessage');
 }
 var notifPrefs={enabled:true, dismissedAt:0};
 try{ var _np=JSON.parse(localStorage.getItem(LS_NOTIF)||'null'); if(_np && typeof _np==='object'){ if(typeof _np.enabled==='boolean') notifPrefs.enabled=!!_np.enabled; if(typeof _np.dismissedAt==='number') notifPrefs.dismissedAt=_np.dismissedAt; } }catch(e){}
@@ -16820,13 +17563,13 @@ function renderNotifSection(){
      on from before a denial (or before permission was ever asked)
      must not claim notifications are working. */
   var effective=notifPrefs.enabled && perm==='granted';
-  btn.textContent=effective ? 'On' : 'Off';
+  btn.textContent=onOffLabel(effective);
   btn.setAttribute('aria-pressed', effective ? 'true' : 'false');
   var note=$('notifSettingsNote');
   if(note){
-    if(perm==='unsupported'){ note.style.display='block'; note.textContent='Notifications are not supported in this browser.'; }
-    else if(perm==='denied'){ note.style.display='block'; note.textContent='Notifications are blocked for this site — turn them on in your browser\u2019s site settings to get them.'; }
-    else if(perm==='default'){ note.style.display='block'; note.textContent='Notifications are not turned on yet — turn them on here.'; }
+    if(perm==='unsupported'){ note.style.display='block'; note.textContent=L('notifUnsupportedFull'); }
+    else if(perm==='denied'){ note.style.display='block'; note.textContent=L('notifBlockedFull'); }
+    else if(perm==='default'){ note.style.display='block'; note.textContent=L('notifNotYetFull'); }
     else note.style.display='none';
   }
   /* Closed-app push diagnostics (see Push._debug): fan-out failures
@@ -16860,19 +17603,19 @@ function renderPermSection(){
   var ls=$('permLocState'); var lb=$('permLocBtn');
   if(ls && lb){
     var loc=''; try{ loc=localStorage.getItem('gc_loc_perm')||''; }catch(e){}
-    if(loc==='granted'){ ls.textContent='Location: allowed — you can share it from the attach menu'; lb.textContent='Allowed'; lb.disabled=true; }
-    else if(loc==='denied'){ ls.textContent='Location: blocked — turn it on in your browser\u2019s site settings to share it'; lb.textContent='Allow location'; lb.disabled=false; }
-    else { ls.textContent='Location: used only when you share your location in a chat'; lb.textContent='Allow location'; lb.disabled=false; }
+    if(loc==='granted'){ ls.textContent=L('locationAllowed'); lb.textContent=L('allowed'); lb.disabled=true; }
+    else if(loc==='denied'){ ls.textContent=L('locationBlocked'); lb.textContent=L('allowLocation'); lb.disabled=false; }
+    else { ls.textContent=L('locationUsed'); lb.textContent=L('allowLocation'); lb.disabled=false; }
   }
 }
 $('permLocBtn').addEventListener('click', function(){
-  if(typeof navigator==='undefined' || !navigator.geolocation){ showToast('Location is not available on this device.'); return; }
+  if(typeof navigator==='undefined' || !navigator.geolocation){ showToast(L('locationUnavailableToast')); return; }
   navigator.geolocation.getCurrentPosition(function(){
     try{ localStorage.setItem('gc_loc_perm','granted'); }catch(e){}
-    renderPermSection(); showToast('Location allowed — you can share it from the attach menu.');
+    renderPermSection(); showToast(L('locationAllowedToast'));
   }, function(){
     try{ localStorage.setItem('gc_loc_perm','denied'); }catch(e){}
-    renderPermSection(); showToast('Location was not allowed — you can still chat without it.');
+    renderPermSection(); showToast(L('locationDeniedToast'));
   }, {timeout:10000, maximumAge:60000});
 });
 /* ---- Layer 2: Web Push (closed-app wake-ups, no server) ---- */
@@ -17278,7 +18021,7 @@ var Push={
 function shareLocation(){
   var _sb=safetySendBlock(currentGroupId,{type:'location'}); if(_sb){ showToast(_sb); renderSafetyComposer(); return; }
   if(typeof navigator==='undefined' || !navigator.geolocation){
-    showToast('Location is not available on this device.');
+    showToast(L('locationUnavailableToast'));
     return;
   }
   navigator.geolocation.getCurrentPosition(function(pos){
@@ -17447,16 +18190,16 @@ function whenDueAt(kind, now){
 function fmtWhen(ts){
   var d=new Date(ts), now=new Date();
   var time=fmtTime(ts);
-  if(d.toDateString()===now.toDateString()) return 'today '+time;
+  if(d.toDateString()===now.toDateString()) return L('todayAt',{time:time});
   var t=new Date(now); t.setDate(now.getDate()+1);
-  if(d.toDateString()===t.toDateString()) return 'tomorrow '+time;
+  if(d.toDateString()===t.toDateString()) return L('tomorrowAt',{time:time});
   return d.toLocaleDateString([], {day:'numeric', month:'short'})+' '+time;
 }
 function scheduleMessage(text, dueAt, roomId){
   text=String(text||'').trim();
   if(!text || text.length>MAX_TEXT_LEN) return null;
   if(!validRoomId(roomId) || !(dueAt>Date.now())) return null;
-  if(scheduledMsgs.length>=SCHEDULED_MAX){ showToast('Too many scheduled messages — cancel one first.'); return null; }
+  if(scheduledMsgs.length>=SCHEDULED_MAX){ showToast(L('tooManyScheduled')); return null; }
   var item={id:'s_'+uid(), roomId:roomId, text:text, dueAt:dueAt, createdAt:Date.now()};
   if(replyTarget && roomId===currentGroupId) item.replyTo=takeReply();
   scheduledMsgs.push(item);
@@ -17482,7 +18225,7 @@ function renderSchedBar(){
   bar.innerHTML=mine.map(function(x){
     return '<div class="sched-row"><span class="sched-text">\u23f0 '+esc(x.text)+'</span>'
       + '<span class="sched-when">'+esc(fmtWhen(x.dueAt))+'</span>'
-      + '<button type="button" class="sched-cancel" data-sched-cancel="'+esc(x.id)+'">Cancel</button></div>';
+      + '<button type="button" class="sched-cancel" data-sched-cancel="'+esc(x.id)+'">'+esc(L('cancel'))+'</button></div>';
   }).join('');
 }
 var schedSending=false;
@@ -17543,9 +18286,9 @@ async function processDueScheduled(){
 function addReminder(m, dueAt){
   if(!m || !m.id || !(dueAt>Date.now())) return null;
   reminders=reminders.filter(function(x){ return !(x.roomId===currentGroupId && x.msgId===m.id); });
-  if(reminders.length>=REMINDERS_MAX){ showToast('Too many reminders — cancel one first.'); return null; }
+  if(reminders.length>=REMINDERS_MAX){ showToast(L('tooManyReminders')); return null; }
   var item={id:'r_'+uid(), roomId:currentGroupId, msgId:m.id, dueAt:dueAt,
-    snippet:replySnippet(m), sender:m.name||'Someone', createdAt:Date.now()};
+    snippet:replySnippet(m), sender:m.name||L('someone'), createdAt:Date.now()};
   reminders.push(item);
   reminders.sort(function(a,b){ return a.dueAt-b.dueAt; });
   saveReminders();
@@ -17573,10 +18316,10 @@ function openReminderTarget(r){
   setTimeout(function(){ try{ jumpToMessage(r.msgId); }catch(e){} }, 60);
 }
 function fireReminder(r){
-  var body=(r.sender?r.sender+': ':'')+(r.snippet||'Message');
+  var body=(r.sender?r.sender+': ':'')+(r.snippet||L('message'));
   try{
     if(typeof Notif!=='undefined' && Notif.enabled && Notif.enabled() && !quietHoursActiveAt()){
-      Notif.show('Reminder', body, 'gc-reminder-'+r.id);
+      Notif.show(L('reminder'), body, 'gc-reminder-'+r.id);
     }
   }catch(e){}
   /* Toast with a jump action (the plain toast is text-only). */
@@ -17584,9 +18327,9 @@ function fireReminder(r){
   if(t){
     t.innerHTML='';
     var span=document.createElement('span');
-    span.textContent='Reminder: '+body+' ';
+    span.textContent=L('reminderBody',{body:body})+' ';
     var btn=document.createElement('button');
-    btn.type='button'; btn.textContent='View';
+    btn.type='button'; btn.textContent=L('view');
     btn.setAttribute('style','border:none;background:none;color:#7ee2b8;font-weight:700;cursor:pointer;font-size:14px;padding:4px;');
     btn.addEventListener('click', function(){ t.style.display='none'; openReminderTarget(r); });
     t.appendChild(span); t.appendChild(btn);
@@ -17594,7 +18337,7 @@ function fireReminder(r){
     if(typeof _toastTimer!=='undefined' && _toastTimer) clearTimeout(_toastTimer);
     _toastTimer=setTimeout(function(){ t.style.display='none'; }, 8000);
   }else{
-    showToast('Reminder: '+body);
+    showToast(L('reminderBody',{body:body}));
   }
 }
 function processDueReminders(){
@@ -17620,28 +18363,28 @@ function startTimedChecks(){
 }
 /* ---- Schedule picker ---- */
 function openSchedModal(){
-  if(editTarget){ showToast('Finish editing first.'); return; }
+  if(editTarget){ showToast(L('finishEditing')); return; }
   var _ss=safetyForRoom(currentGroupId);
-  if(_ss.announcement && !isAdminById(myId)){ showToast('Only admins can send messages here'); return; }
+  if(_ss.announcement && !isAdminById(myId)){ showToast(L('onlyAdminsSendHere')); return; }
   var t=$('msgInput').value.trim();
-  if(!t){ showToast('Type a message first, then schedule it.'); return; }
-  if(t.length>MAX_TEXT_LEN){ showToast('Message is too long — shorten it to '+MAX_TEXT_LEN+' characters.'); return; }
+  if(!t){ showToast(L('typeFirstSchedule')); return; }
+  if(t.length>MAX_TEXT_LEN){ showToast(L('messageTooLong',{n:MAX_TEXT_LEN})); return; }
   var bg=$('schedModalBg'); if(bg) bg.classList.add('open');
 }
 function closeSchedModal(){ var bg=$('schedModalBg'); if(bg) bg.classList.remove('open'); }
 function confirmSchedule(dueAt){
   var t=$('msgInput').value.trim();
   if(!t){ closeSchedModal(); return; }
-  if(!(dueAt>Date.now())){ showToast('Pick a time in the future.'); return; }
+  if(!(dueAt>Date.now())){ showToast(L('pickFutureTime')); return; }
   var _ss2=safetyForRoom(currentGroupId);
-  if(_ss2.announcement && !isAdminById(myId)){ showToast('Only admins can send messages here'); return; }
-  if(_ss2.newMemberHold && messageHasLink({type:'text',text:t}) && isNewMemberHeld(currentGroupId,myId,Date.now(),_ss2)){ showToast('New members can send text only for the first 24 hours'); return; }
+  if(_ss2.announcement && !isAdminById(myId)){ showToast(L('onlyAdminsSendHere')); return; }
+  if(_ss2.newMemberHold && messageHasLink({type:'text',text:t}) && isNewMemberHeld(currentGroupId,myId,Date.now(),_ss2)){ showToast(L('newMemberHold')); return; }
   var roomId=currentGroupId;
   var doSchedule=function(){
     var item=scheduleMessage(t, dueAt, roomId);
     if(item){
       $('msgInput').value=''; autoGrow(); clearComposerDraft(); closeMentionPicker();
-      showToast('Scheduled for '+fmtWhen(dueAt)+' — sends when the app is next open.');
+      showToast(L('scheduledFor',{when:fmtWhen(dueAt)}));
     }
   };
   closeSchedModal();
@@ -17669,7 +18412,7 @@ function confirmReminder(dueAt){
   if(!m) return;
   var item=addReminder(m, dueAt);
   if(item){
-    showToast('Reminder set for '+fmtWhen(dueAt)+'.');
+    showToast(L('reminderSet',{when:fmtWhen(dueAt)}));
     try{
       if(typeof Notif!=='undefined' && Notif.permission && Notif.permission()==='default' && Notif.requestPermission){
         Notif.requestPermission();
@@ -18910,7 +19653,7 @@ function syncMetaInfoPage(){
   if(mb){
     var seen=0,live=1; try{ seen=Object.keys(membersSeenIds(currentGroupId)).length; }catch(e){}
     try{ var now=Date.now(); for(var pid in peers){ if(pid!==myId&&now-peers[pid].lastSeen<PEER_EXPIRY_MS)live++; } }catch(e){}
-    mb.textContent='Members ('+live+' online · '+Math.max(seen,live)+' seen)';
+    mb.textContent=L('membersButton',{live:live,seen:Math.max(seen,live)});
   }
 }
 function openMeta(page){
@@ -19004,7 +19747,7 @@ $('logoRemoveBtn').addEventListener('click', function(){
 });
 $('metaSaveBtn').addEventListener('click', function(){
   var name=cleanGroupName($('metaNameInput').value);
-  if(!name){ showToast('Group name cannot be empty.'); $('metaNameInput').focus(); return; }
+  if(!name){ showToast(L('groupNameEmpty')); $('metaNameInput').focus(); return; }
   if(name && name!==groupName){ groupName=name; lastNameTs=Date.now(); }   /* a name change stamps a fresh clock (see applyMeta) */
   if(pendingMeta!==null && pendingMeta!==undefined && pendingMeta!==groupLogo){ groupLogo=pendingMeta; lastLogoTs=Date.now(); }   /* a logo change stamps a fresh clock (see applyMeta) */
   logoRemovedPrev=null; ownMetaChange={at:Date.now(),name:groupName,logo:groupLogo};   /* Save commits the removal: Cancel can no longer restore it */
@@ -19021,8 +19764,8 @@ $('metaSaveBtn').addEventListener('click', function(){
    AND that messages still disappear after 30 days. */
 function renderDisappearNote(){
   var note=$('disappearNote'); if(!note) return;
-  var cur=disappearMs>0 ? disappearLabel(disappearMs) : 'Off';
-  note.textContent=disappearMs>0?('New messages disappear after '+cur+'.'):'Messages are kept for 30 days, then disappear.';
+  var cur=disappearMs>0 ? disappearLabel(disappearMs) : L('off');
+  note.textContent=disappearMs>0?L('timerOnNote',{label:cur}):L('timerOffNote');
 }
 $('disappearSaveBtn').addEventListener('click', function(){
   var sel=$('disappearSelect');
@@ -19030,9 +19773,9 @@ $('disappearSaveBtn').addEventListener('click', function(){
   var v=sel ? parseInt(sel.value, 10) : disappearMs;
   if(!(v>=0) || DISAPPEAR_MS.indexOf(v)<0) v=disappearMs;
   var msg='';
-  if(v===disappearMs) msg='Timer unchanged.';
-  else if(setDisappearTimer(v)) msg='Timer saved \u2014 a notice was posted in the chat.';
-  else msg='Could not change the timer \u2014 once the room has admins, only admins can change it.';
+  if(v===disappearMs) msg=L('timerUnchanged');
+  else if(setDisappearTimer(v)) msg=L('timerSaved');
+  else msg=L('timerAdminOnly');
   if(note){ note.style.display='block'; note.textContent=msg; }
   renderDisappearNote();
 });
@@ -19041,22 +19784,22 @@ $('disappearSaveBtn').addEventListener('click', function(){
 function safetySaveNote(msg){ var n=$('safetySaveNote'); if(n){ n.style.display=msg?'block':'none'; n.textContent=msg||''; } }
 $('safetySlowSelect').addEventListener('change', function(){
   var v=parseInt(this.value,10);
-  safetySaveNote(setGroupSafety({slowSec:v})?'Saved.':'Only admins can change group safety.');
+  safetySaveNote(setGroupSafety({slowSec:v})?L('saved'):L('safetyAdminOnly'));
   renderSafetySection();
 });
 $('safetyAnnouncementBtn').addEventListener('click', function(){
-  safetySaveNote(setGroupSafety({announcement:!groupSafety.announcement})?'Saved.':'Only admins can change group safety.');
+  safetySaveNote(setGroupSafety({announcement:!groupSafety.announcement})?L('saved'):L('safetyAdminOnly'));
   renderSafetySection();
 });
 $('safetyNewMemberBtn').addEventListener('click', function(){
-  safetySaveNote(setGroupSafety({newMemberHold:!groupSafety.newMemberHold})?'Saved.':'Only admins can change group safety.');
+  safetySaveNote(setGroupSafety({newMemberHold:!groupSafety.newMemberHold})?L('saved'):L('safetyAdminOnly'));
   renderSafetySection();
 });
 $('safetyKeywordsSaveBtn').addEventListener('click', function(){
   var raw=$('safetyKeywordsInput').value||'';
   var words=cleanSafetyKeywords(raw.split(/[,\n]/));
   var changed=setGroupSafety({keywords:words});
-  safetySaveNote(changed?'Saved.':(JSON.stringify(words)===JSON.stringify(groupSafety.keywords)?'Hidden words unchanged.':'Only admins can change group safety.'));
+  safetySaveNote(changed?L('saved'):(JSON.stringify(words)===JSON.stringify(groupSafety.keywords)?L('hiddenWordsUnchanged'):L('safetyAdminOnly')));
   renderSafetySection();
 });
 $('statusSetBtn').addEventListener('click', function(){ setGroupStatus($('statusInput').value); });
@@ -19066,7 +19809,7 @@ $('descClearBtn').addEventListener('click', function(){ $('descInput').value='';
 function welcomeSaveNote(text){ var n=$('welcomeSaveNote'); if(n){ n.textContent=text||''; n.style.display=text?'block':'none'; } }
 $('welcomeSetBtn').addEventListener('click', function(){
   var changed=setGroupWelcome($('welcomeInput').value);
-  welcomeSaveNote(changed?'Saved. Shown once to each member.':(cleanWelcomeText($('welcomeInput').value)===(groupWelcome?groupWelcome.text:'')?'Welcome unchanged.':'Only admins can set the welcome message.'));
+  welcomeSaveNote(changed?L('welcomeSaved'):(cleanWelcomeText($('welcomeInput').value)===(groupWelcome?groupWelcome.text:'')?L('welcomeUnchanged'):L('welcomeAdminOnly')));
   renderWelcomeSection();
 });
 $('welcomeClearBtn').addEventListener('click', function(){
@@ -19577,13 +20320,13 @@ function clearChatSavedMessages(roomId){
 }
 function confirmClearChatSavedMessages(roomId, name){
   if(!validRoomId(roomId)) return false;
-  confirmAction('Clear saved messages?',
-    'This clears saved messages for '+(name||'this chat')+' on this device only. Other people keep theirs, and history may load again when you open the chat. Your identity, keys and settings stay.',
-    'Clear saved messages',
+  confirmAction(L('clearSavedTitle'),
+    L('clearSavedBody',{name:name||L('thisChat')}),
+    L('clearSaved'),
     function(){
       if(clearChatSavedMessages(roomId)){
         renderSettings();
-        showToast('Saved messages cleared on this device.');
+        showToast(L('savedClearedToast'));
       }
     });
   return true;
@@ -19636,48 +20379,49 @@ function mainGroupInvite(){
     if(gg && gg.name) gname=gg.name;
     else if(id===currentGroupId && typeof groupName==='string' && groupName.trim()) gname=groupName.trim().slice(0,40);
   }catch(e){}
-  return {name:gname, id:id, label:'Invite friends to '+gname, url:inviteLinkFor(id)};
+  return {name:gname, id:id, label:L('inviteFriendsTo',{name:gname}), url:inviteLinkFor(id)};
 }
 function renderSmartAlertSettings(){
   var aw=$('alertWordsInput');
   if(aw && document.activeElement!==aw) aw.value=smartAlerts.words.join(', ');
   var awn=$('alertWordsNote');
-  if(awn) awn.textContent='Up to 10 words. They stay on this device, and muted chats still alert for them.';
+  if(awn) awn.textContent=L('alertWordsNote');
   var qh=$('quietHoursBtn');
-  if(qh){ qh.textContent=smartAlerts.quietEnabled?'On':'Off'; qh.setAttribute('aria-pressed',smartAlerts.quietEnabled?'true':'false'); }
+  if(qh){ qh.textContent=onOffLabel(smartAlerts.quietEnabled); qh.setAttribute('aria-pressed',smartAlerts.quietEnabled?'true':'false'); }
   var qs=$('quietStartInput'); if(qs && document.activeElement!==qs) qs.value=smartAlerts.quietStart;
   var qe=$('quietEndInput'); if(qe && document.activeElement!==qe) qe.value=smartAlerts.quietEnd;
   var qx=$('quietExceptionsBtn');
-  if(qx){ qx.textContent=smartAlerts.quietExceptions?'On':'Off'; qx.setAttribute('aria-pressed',smartAlerts.quietExceptions?'true':'false'); }
+  if(qx){ qx.textContent=onOffLabel(smartAlerts.quietExceptions); qx.setAttribute('aria-pressed',smartAlerts.quietExceptions?'true':'false'); }
   var ds=$('dataSaverBtn');
-  if(ds){ ds.textContent=dataSaverOn?'On':'Off'; ds.setAttribute('aria-pressed',dataSaverOn?'true':'false'); }
+  if(ds){ ds.textContent=onOffLabel(dataSaverOn); ds.setAttribute('aria-pressed',dataSaverOn?'true':'false'); }
 }
 var _mediaSettingsRefresh=false;
 function renderA11ySettings(){
+  var langSel=$('languageSelect'); if(langSel && document.activeElement!==langSel) langSel.value=appLang;
   var sel=$('textSizeSelect');
   if(sel && document.activeElement!==sel) sel.value=textSize;
   var rm=$('reduceMotionBtn');
-  if(rm){ var on=reduceMotionOn(); rm.textContent=on?'On':'Off'; rm.setAttribute('aria-pressed', on?'true':'false'); }
+  if(rm){ var on=reduceMotionOn(); rm.textContent=onOffLabel(on); rm.setAttribute('aria-pressed', on?'true':'false'); }
 }
 function renderSettings(){
   var av=$('settingsAvatar');
   if(av) av.innerHTML=avatarHtml(myId, myName, myPhoto);
   var nm=$('settingsProfileName');
-  if(nm) nm.textContent=(typeof myName==='string' && myName) ? myName : 'Someone';
+  if(nm) nm.textContent=(typeof myName==='string' && myName) ? myName : L('someone');
   var cd=$('settingsProfileCode');
   if(cd){
     var code=''; try{ code=UserCode.code(); }catch(e){}
-    cd.innerHTML=(myCountry?flagHtml(myCountry):'')+esc((code?('Code '+code):'Code not set yet')+(myCountry && COUNTRY_NAMES[myCountry] ? ' · '+COUNTRY_NAMES[myCountry] : ''));
+    cd.innerHTML=(myCountry?flagHtml(myCountry):'')+esc((code?L('codeLabel',{code:code}):L('codeNotSet'))+(myCountry && COUNTRY_NAMES[myCountry] ? ' · '+COUNTRY_NAMES[myCountry] : ''));
   }
   var nb=$('settingsNotifBtn');
-  if(nb){ nb.textContent=notifPrefs.enabled?'On':'Off'; nb.setAttribute('aria-pressed', notifPrefs.enabled?'true':'false'); }
+  if(nb){ nb.textContent=onOffLabel(notifPrefs.enabled); nb.setAttribute('aria-pressed', notifPrefs.enabled?'true':'false'); }
   var nn=$('settingsNotifNote');
   if(nn){
     var perm='unsupported'; try{ perm=Notif.permission(); }catch(e){}
-    nn.textContent = perm==='denied' ? 'Blocked for this site — turn notifications on in your browser’s site settings.'
-      : perm==='default' ? 'Not turned on yet — tap On to allow them.'
-      : perm==='unsupported' ? 'Notifications are not supported in this browser.'
-      : (notifPrefs.enabled ? 'On for this device' : 'Off for this device');
+    nn.textContent = perm==='denied' ? L('notifBlocked')
+      : perm==='default' ? L('notifNotYet')
+      : perm==='unsupported' ? L('notifUnsupported')
+      : (notifPrefs.enabled ? L('notifOnDevice') : L('notifOffDevice'));
   }
   renderSmartAlertSettings();
   renderA11ySettings();
@@ -19690,7 +20434,7 @@ function renderSettings(){
   renderPermSection();   /* Permissions section lives in Settings, not Group info */
   var dark=document.documentElement.getAttribute('data-theme')==='dark';
   var db=$('settingsDarkBtn');
-  if(db){ db.textContent=dark?'On':'Off'; db.setAttribute('aria-pressed', dark?'true':'false'); }
+  if(db){ db.textContent=onOffLabel(dark); db.setAttribute('aria-pressed', dark?'true':'false'); }
   renderSettingsSwatches();
   var ee=$('settingsE2eeNote');
   if(ee){
@@ -19701,45 +20445,46 @@ function renderSettings(){
       else encState='starting';
     }catch(e){}
     ee.textContent = encState==='on' ? 'Messages are end-to-end encrypted.'
-      : encState==='ready' ? 'Encryption is ready on this device.'
-      : encState==='starting' ? 'Encryption is starting…'
-      : 'Encryption is not available in this build.';
+      : encState==='ready' ? L('e2eeReady')
+      : encState==='starting' ? L('e2eeStarting')
+      : L('e2eeUnavailable');
+    if(encState==='on') ee.textContent=L('e2eeOn');
   }
   var st=settingsStorageInfo();
   var si=$('settingsStorageInfo');
-  if(si) si.textContent=st.messages+' saved message'+(st.messages===1?'':'s')+' (latest 100 per chat) · about '+fmtSettingsBytes(st.bytes)+' stored on this device.';
+  if(si) si.textContent=L('storageInfo',{n:st.messages,s:st.messages===1?'':'s',size:fmtSettingsBytes(st.bytes)});
   var sl=$('settingsStorageList');
   if(sl){
-    if(!st.chats.length || !st.bytes){ sl.innerHTML='<p class="small">No saved messages on this device.</p>'; }
+    if(!st.chats.length || !st.bytes){ sl.innerHTML='<p class="small">'+esc(L('noSavedMessages'))+'</p>'; }
     else{
       var shtml='';
       st.chats.slice(0,10).forEach(function(c){
         shtml+='<div class="storage-row"><span class="storage-main"><span class="storage-name">'+esc(c.name)+'</span>'
-          +'<span class="storage-meta" style="display:block;">'+c.messages+' saved message'+(c.messages===1?'':'s')+' · about '+fmtSettingsBytes(c.bytes)+'</span></span>'
-          +'<button class="btn ghost storage-clear" type="button" data-storage-clear="'+esc(c.id)+'" aria-label="Clear saved messages for '+esc(c.name)+' on this device"'+(c.bytes?'':' disabled')+'>Clear saved messages</button></div>';
+          +'<span class="storage-meta" style="display:block;">'+esc(L('storageRow',{n:c.messages,s:c.messages===1?'':'s',size:fmtSettingsBytes(c.bytes)}))+'</span></span>'
+          +'<button class="btn ghost storage-clear" type="button" data-storage-clear="'+esc(c.id)+'" aria-label="'+esc(L('clearSaved'))+' '+esc(c.name)+'"'+(c.bytes?'':' disabled')+'>'+esc(L('clearSaved'))+'</button></div>';
       });
-      if(st.chats.length>10) shtml+='<p class="small">Showing the largest 10 of '+st.chats.length+' chats. The total above includes all of them.</p>';
+      if(st.chats.length>10) shtml+='<p class="small">'+esc(L('storageMore',{n:st.chats.length}))+'</p>';
       sl.innerHTML=shtml;
     }
   }
   var ab=$('settingsAboutInfo');
-  if(ab){ var conn=(typeof plainConnStatus==='string' && plainConnStatus) ? plainConnStatus : 'Connecting…'; ab.textContent='X Group — build '+APP_BUILD+'. Connection: '+conn+'.'; }
+  if(ab){ var conn=(typeof plainConnStatus==='string' && plainConnStatus) ? plainConnStatus : L('connecting'); ab.textContent=L('aboutInfo',{build:APP_BUILD,conn:conn}); }
   var inv0=mainGroupInvite(); var it=$('settingsInviteTitle'); if(it) it.textContent=inv0.label; var il=$('settingsInviteLink');
   if(il) il.textContent=inv0.url;
   var sie=$('settingsInviteExpirySelect'); if(sie) sie.value=String(inviteExpiryChoice());
   var br=$('settingsBackupRoom');
   if(br){
     var n=(typeof messages!=='undefined' && Array.isArray(messages)) ? messages.length : 0;
-    br.textContent=(settingsFromHome?'Last opened chat: ':'Current chat: ')+(groupName||'X Group')+' — '+n+' message'+(n===1?'':'s')+' loaded on this device.';
+    br.textContent=L(settingsFromHome?'lastOpenedChat':'currentChat',{name:groupName||'X Group',n:n,s:n===1?'':'s'});
   }
   var bl=$('settingsBlockedList');
   if(bl){
     var list=blockedList();
-    if(!list.length){ bl.innerHTML='<p class="small">Nobody blocked.</p>'; }
+    if(!list.length){ bl.innerHTML='<p class="small">'+esc(L('nobodyBlocked'))+'</p>'; }
     else{
       var html='';
       list.forEach(function(b){
-        html+='<div class="row" style="align-items:center; justify-content:space-between;"><span class="small" style="margin:0; flex:1 1 auto;">'+esc(b.name)+'</span><button class="btn ghost" type="button" data-settings-unblock="'+esc(b.key)+'">Unblock</button></div>';
+        html+='<div class="row" style="align-items:center; justify-content:space-between;"><span class="small" style="margin:0; flex:1 1 auto;">'+esc(b.name)+'</span><button class="btn ghost" type="button" data-settings-unblock="'+esc(b.key)+'">'+esc(L('unblock'))+'</button></div>';
       });
       bl.innerHTML=html;
     }
@@ -19775,23 +20520,23 @@ $('alertWordsSaveBtn').addEventListener('click', function(){
   setSmartAlerts({words:words});
   renderSettings();
   var note=$('alertWordsNote');
-  if(note) note.textContent=words.length ? (words.length+' alert word'+(words.length===1?'':'s')+' saved on this device.') : 'No alert words saved.';
+  if(note) note.textContent=words.length ? L(words.length===1?'alertWordsSavedOne':'alertWordsSavedMany',{n:words.length}) : L('noAlertWords');
 });
 $('quietHoursBtn').addEventListener('click', function(){
   setSmartAlerts({quietEnabled:!smartAlerts.quietEnabled});
   renderSettings();
   if(smartAlerts.quietEnabled && smartAlerts.quietStart===smartAlerts.quietEnd)
-    showToast('Quiet hours need different From and To times.');
+    showToast(L('quietTimesToast'));
 });
 $('quietStartInput').addEventListener('change', function(){
   setSmartAlerts({quietStart:this.value}); renderSettings();
   if(smartAlerts.quietEnabled && smartAlerts.quietStart===smartAlerts.quietEnd)
-    showToast('Quiet hours need different From and To times.');
+    showToast(L('quietTimesToast'));
 });
 $('quietEndInput').addEventListener('change', function(){
   setSmartAlerts({quietEnd:this.value}); renderSettings();
   if(smartAlerts.quietEnabled && smartAlerts.quietStart===smartAlerts.quietEnd)
-    showToast('Quiet hours need different From and To times.');
+    showToast(L('quietTimesToast'));
 });
 $('quietExceptionsBtn').addEventListener('click', function(){
   setSmartAlerts({quietExceptions:!smartAlerts.quietExceptions});
@@ -19800,6 +20545,9 @@ $('quietExceptionsBtn').addEventListener('click', function(){
 $('dataSaverBtn').addEventListener('click', function(){
   setDataSaver(!dataSaverOn);
   renderSettings();
+});
+$('languageSelect').addEventListener('change', function(){
+  setLanguage(this.value);
 });
 $('textSizeSelect').addEventListener('change', function(){
   setTextSize(this.value);
@@ -19816,7 +20564,7 @@ $('settingsStorageList').addEventListener('click', function(e){
   var id=btn.getAttribute('data-storage-clear');
   var row=null;
   try{ row=settingsStorageInfo().chats.filter(function(c){ return c.id===id; })[0]||null; }catch(err){}
-  confirmClearChatSavedMessages(id, row?row.name:'this chat');
+  confirmClearChatSavedMessages(id, row?row.name:L('thisChat'));
 });
 $('settingsSafetyBtn').addEventListener('click', function(){
   /* Safety numbers live in a 1-to-1 chat's info (Group info no
@@ -19833,7 +20581,7 @@ $('settingsSafetyBtn').addEventListener('click', function(){
          other screen in the app. */
       openDmInfo();
     }else{
-      showToast('Could not open that chat.');
+      showToast(L('couldNotOpenChat'));
     }
     return;
   }
@@ -19844,13 +20592,13 @@ $('settingsInviteBtn').addEventListener('click', function(){
   var inv=mainGroupInvite();
   try{
     if(navigator.share){ navigator.share({title:inv.label, text:inv.label, url:inv.url}); }
-    else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(inv.url); showToast('Invite link copied'); }
+    else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(inv.url); showToast(L('inviteLinkCopied')); }
   }catch(e){}
 });
 $('settingsInviteCopyBtn').addEventListener('click', function(){
   var inv=mainGroupInvite();
   try{ copyTextToClipboard(inv.url); }catch(e){}
-  showToast('Invite link copied');
+  showToast(L('inviteLinkCopied'));
 });
 
 /* ---- Identity export / import (L-5 partial, opt-in only — see E2EE) ----
@@ -19903,7 +20651,7 @@ function importChatBackupText(text){
     if(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId)){ skipped++; return; }
     insertMessageSorted(m);
     noteSeen(m.id);
-    try{ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); applyPendingRsvps(m); }catch(e){}
+    try{ applyPendingEdits(m); applyPendingVotes(m); applyPendingPins(m); applyPendingRsvps(m); applyPendingChecklists(m); }catch(e){}
     imported++;
   });
   if(imported){ saveHistory(); renderAll(); }
@@ -20018,7 +20766,7 @@ $('settingsBackupImportBtn').addEventListener('click', function(){
 $('settingsBlockedList').addEventListener('click', function(e){
   var b=e.target && e.target.closest ? e.target.closest('[data-settings-unblock]') : null;
   if(!b) return;
-  if(unblockMember(b.getAttribute('data-settings-unblock'))) showToast('Unblocked — their new messages will show again.');
+  if(unblockMember(b.getAttribute('data-settings-unblock'))) showToast(L('unblockedToast'));
 });
 
 /* ---------------- header ⋮ menu ----------------
@@ -20033,7 +20781,8 @@ $('settingsBlockedList').addEventListener('click', function(e){
 function openHdrMenu(){
   var m=$('hdrMenu'); if(!m) return;
   var info=$('hdrMenuInfo');
-  try{ if(info && info.childNodes && info.childNodes.length){ var lbl=(typeof isDM==='function' && isDM(currentGroupId)) ? 'Chat info' : 'Group info'; info.childNodes[info.childNodes.length-1].textContent=' '+lbl; } }catch(e){}
+  try{ if(info && info.childNodes && info.childNodes.length){ var lblEn=(typeof isDM==='function' && isDM(currentGroupId)) ? 'Chat info' : 'Group info';
+    setElLabel(info, lblEn==='Chat info' ? L('chatInfo') : L('groupInfo')); } }catch(e){}
   m.classList.add('open');
   var b=$('hdrMenuBtn'); if(b) b.setAttribute('aria-expanded','true');
   hideInstallBanner();   /* the banner never covers the open menu */
@@ -20450,26 +21199,27 @@ var longPressFiredAt=0;
 function justLongPressed(){ return Date.now()-longPressFiredAt<700; }
 function replySnippet(m){
   if(!m) return '';
-  if(keywordHiddenFor(currentGroupId,m)) return 'Hidden by group filter';
-  if(m.type==='poll') return String(m.question||'Poll').replace(/\s+/g,' ').slice(0,120);
-  if(m.type==='event') return 'Event: '+String(m.title||'Event').replace(/\s+/g,' ').slice(0,120);
+  if(keywordHiddenFor(currentGroupId,m)) return L('hiddenFilter');
+  if(m.type==='poll') return String(m.question||L('poll')).replace(/\s+/g,' ').slice(0,120);
+  if(m.type==='event') return L('eventLabel',{title:String(m.title||L('event')).replace(/\s+/g,' ').slice(0,120)});
+  if(m.type==='checklist') return L('checklistLabel',{title:String(m.title||L('checklist')).replace(/\s+/g,' ').slice(0,120)});
   if(m.type==='text') return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
-  if(m.type==='image') return m.viewOnce ? 'View once photo' : 'Photo';
-  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? 'View once video' : (m.fileName||'Video');
-  if(m.type==='audio') return 'Voice note';
-  if(m.type==='sticker'){ var st2=stickerById(m.stickerId); return st2 ? ('Sticker: '+st2.name) : 'Sticker'; }
-  if(m.type==='file'||m.type==='file-offer') return m.fileName||'File';
-  if(m.type==='location') return 'Location';
+  if(m.type==='image') return m.viewOnce ? L('viewOncePhoto') : L('photo');
+  if(m.type==='video'||m.type==='hosted-video'||m.type==='hosted-video-pending') return m.viewOnce ? L('viewOnceVideo') : (m.fileName||L('video'));
+  if(m.type==='audio') return L('voiceNote');
+  if(m.type==='sticker'){ var st2=stickerById(m.stickerId); return st2 ? L('stickerLabel',{name:st2.name}) : L('sticker'); }
+  if(m.type==='file'||m.type==='file-offer') return m.fileName||L('file');
+  if(m.type==='location') return L('location');
   return String(m.text||'').replace(/\s+/g,' ').slice(0,120);
 }
 function quoteHtml(rt){
-  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||'Someone')+'</div><div class="quote-text">'+formatHtml(rt.snippet||'')+'</div></div>';
+  return '<div class="quote" data-quote="'+esc(rt.id||'')+'" role="button" tabindex="0"><div class="quote-name">'+esc(rt.sender||L('someone'))+'</div><div class="quote-text">'+formatHtml(rt.snippet||'')+'</div></div>';
 }
 function startReply(m){
   if(!m || !m.id) return;
-  if(keywordHiddenFor(currentGroupId,m)){ showToast('Tap the hidden message to view it first.'); return; }
+  if(keywordHiddenFor(currentGroupId,m)){ showToast(L('tapHiddenFirst')); return; }
   cancelEdit();   /* reply mode and edit mode never mix */
-  replyTarget={id:m.id, sender:m.name||'Someone', snippet:replySnippet(m)};
+  replyTarget={id:m.id, sender:m.name||L('someone'), snippet:replySnippet(m)};
   renderReplyBar();
   try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
 }
@@ -20668,23 +21418,23 @@ function openMsgMenu(m, x, y){
   if(fw) fw.style.display=canForwardMessage(m)?'':'none';
   if(pn){
     pn.style.display=pinnable?'':'none';
-    var pl=pn.querySelector('.menu-label'); if(pl) pl.textContent=isPinned(m.id)?'Unpin':'Pin';
-    pn.setAttribute('title', isPinned(m.id)?'Unpin':'Pin');   /* mirrors the label (tooltip, and the menu's state) */
+    var pl=pn.querySelector('.menu-label'); if(pl) pl.textContent=isPinned(m.id)?L('unpin'):L('pin');
+    pn.setAttribute('title', isPinned(m.id)?L('unpin'):L('pin'));   /* mirrors the label (tooltip, and the menu's state) */
   }
   if(st){
     /* WhatsApp: a View Once can never be starred — a star would
        keep a copy past the single view. */
     st.style.display=(pinnable && !m.viewOnce)?'':'none';
-    var sl=st.querySelector('.menu-label'); if(sl) sl.textContent=isStarred(m.id)?'Unstar':'Star';
-    st.setAttribute('title', isStarred(m.id)?'Unstar':'Star');
+    var sl=st.querySelector('.menu-label'); if(sl) sl.textContent=isStarred(m.id)?L('unstar'):L('star');
+    st.setAttribute('title', isStarred(m.id)?L('unstar'):L('star'));
   }
   /* Keep is offered on any published message (not a pending upload);
      the label flips to Unkeep when the message is already kept. */
   var kp=$('msgMenuKeep');
   if(kp){
     kp.style.display=pinnable?'':'none';
-    var kl=kp.querySelector('.menu-label'); if(kl) kl.textContent=isKept(m.id)?'Unkeep':'Keep';
-    kp.setAttribute('title', isKept(m.id)?'Unkeep':'Keep');
+    var kl=kp.querySelector('.menu-label'); if(kl) kl.textContent=isKept(m.id)?L('unkeep'):L('keep');
+    kp.setAttribute('title', isKept(m.id)?L('unkeep'):L('keep'));
   }
   /* Remind me: any readable message (not a pending upload or an
      undecryptable stub — there is nothing to remind about). */
@@ -20692,7 +21442,7 @@ function openMsgMenu(m, x, y){
   if(rm){
     rm.style.display=(pinnable && !m._undecryptable)?'':'none';
     var rl=rm.querySelector('.menu-label');
-    if(rl) rl.textContent=reminderFor(currentGroupId, m.id)?'Remind me (set)':'Remind me';
+    if(rl) rl.textContent=reminderFor(currentGroupId, m.id)?L('remindMeSet'):L('remindMe');
   }
   positionPopup(menu, x, y);
   menu.classList.add('open');
@@ -20766,9 +21516,9 @@ function forwardHtml(m){
   var f=m.forwardOf; if(!f) return '';
   var many=(f.count||1)>=FWD_MANY;
   var icon=many?IC.forwardMany:IC.forward;
-  var label=many?'Forwarded many times':'Forwarded';
+  var label=many?L('forwardedMany'):L('forwarded');
   return '<div class="fwd-label">'+icon+'<span>'+esc(label)+'</span></div>'+
-         '<div class="fwd-from">Forwarded from '+esc(f.fromName||'Someone')+'</div>';
+         '<div class="fwd-from">'+esc(L('forwardedFrom',{name:f.fromName||L('someone')}))+'</div>';
 }
 function canForwardMessage(m){
   if(!m || !m.id || m.deleted) return false;
@@ -20783,7 +21533,7 @@ function canForwardMessage(m){
   return true;
 }
 function forwardMessage(m, destRoomId){
-  if(keywordHiddenFor(currentGroupId,m)){ showToast('Tap the hidden message to view it first.'); return null; }
+  if(keywordHiddenFor(currentGroupId,m)){ showToast(L('tapHiddenFirst')); return null; }
   if(!canForwardMessage(m)) return null;
   /* The counter lives inside the message and keeps counting up the
      chain: forwarding an already-forwarded copy increments it and
@@ -20819,6 +21569,13 @@ function forwardMessage(m, destRoomId){
        RSVPs belong to the original event, keyed by its id. */
     nm.type='event'; nm.title=m.title; nm.when=m.when; nm.location=m.location||''; nm.description=m.description||''; nm.cancelled=false;
     if(m.editedTs) nm.editedTs=m.editedTs;
+  }
+  else if(m.type==='checklist'){
+    /* A forwarded checklist copies its CURRENT state: effective
+       items (initial + added) plus the tick snapshot, so the copy
+       shows the same progress and who ticked. */
+    var snap=checklistSnapshotForForward(m);
+    nm.type='checklist'; nm.title=m.title; nm.checkItems=snap.items; nm.checkState=snap.state;
   }
   else if(m.type==='location'){
     /* A forwarded location is just the same coordinates — no
@@ -20948,7 +21705,7 @@ function renderRxnPanel(){
     d.appendChild(em); d.appendChild(nm);
     if(row.by===myId){
       var rm=document.createElement('button');
-      rm.type='button'; rm.className='rxn-remove'; rm.textContent='Remove';
+      rm.type='button'; rm.className='rxn-remove'; rm.textContent=L('remove');
       rm.addEventListener('click', function(){ sendReaction(rxnPanelMsgId, null); });
       d.appendChild(rm);
     }
@@ -21055,8 +21812,8 @@ function confirmEdit(){
   var m=editTarget; if(!m){ cancelEdit(); return; }
   var t=$('msgInput').value.trim();
   var _es=safetyForRoom(currentGroupId);
-  if(!isAdminById(myId) && _es.announcement){ showToast('Only admins can send messages here'); return; }
-  if(!isAdminById(myId) && _es.newMemberHold && messageHasLink({type:'text',text:t}) && isNewMemberHeld(currentGroupId,myId,Date.now(),_es)){ showToast('New members can send text only for the first 24 hours'); return; }
+  if(!isAdminById(myId) && _es.announcement){ showToast(L('onlyAdminsSendHere')); return; }
+  if(!isAdminById(myId) && _es.newMemberHold && messageHasLink({type:'text',text:t}) && isNewMemberHeld(currentGroupId,myId,Date.now(),_es)){ showToast(L('newMemberHold')); return; }
   $('msgInput').value=editDraftStash||''; editDraftStash=null; autoGrow(); closeMentionPicker(); saveComposerDraft();
   emojiPanelMode=null; rxnTarget=null;
   cancelEdit();
@@ -21227,6 +21984,9 @@ function applyDelete(d){
   m.deleted=true; m.deletedBy=d.byName||'Someone'; m.deletedByAdmin=byAdmin; m.deletedTs=d.ts||Date.now();
   /* Drop the content: a deleted bubble is only a placeholder. */
   m.text=''; m.data=''; m.thumb=''; m.url=''; m.fileName=''; m.fileSize=0; m.duration=0;
+  m.title=''; m.checkItems=[]; m.checkState={};
+  if(checklistState[m.id]){ delete checklistState[m.id]; saveChecklistState(); }
+  if(pendingChecklists[m.id]){ delete pendingChecklists[m.id]; savePendingChecklists(); }
   m.edited=false; m.editedTs=null;
   if(reactions[m.id]){ delete reactions[m.id]; saveReactions(); }
   /* A deleted message has nothing left to pin or star: its pin is
@@ -21271,6 +22031,8 @@ function deleteLocally(id){
   if(kept[id]){ delete kept[id]; saveKept(); }   /* same for a kept message: it is gone, so the keep goes too */
   if(pendingEdits[id]){ delete pendingEdits[id]; savePendingEdits(); }
   if(pendingDeletes[id]){ delete pendingDeletes[id]; savePendingDeletes(); }
+  if(checklistState[id]){ delete checklistState[id]; saveChecklistState(); }
+  if(pendingChecklists[id]){ delete pendingChecklists[id]; savePendingChecklists(); }
   saveHistory();
   renderAll();
 }
@@ -21740,6 +22502,392 @@ $('attachViewOnceBtn').addEventListener('click', function(){
   closeAttachMenu(); viewOnceNext=true; $('fileInput').click();
 });
 $('attachPollBtn').addEventListener('click', function(){ openPollModal(); });
+
+/* ---------------- Shared checklists (improvement round 3c) ----------------
+   A checklist is a normal message (type 'checklist', title + initial
+   items with stable ids) so creation syncs live, into history and
+   through E2EE exactly like a poll. Ticks and added items are small
+   side events on their own channel (MQTT .../checklists + Nostr
+   'checklist'), applied locally first, persisted per room, stored
+   when they arrive before their checklist, queued while offline,
+   and actor-bound like votes/RSVPs: a plaintext tick in an encrypted
+   room never counts, and a tick claiming someone else's device id
+   without their key is rejected. Anyone in the chat may tick/untick
+   and add items (total cap 50); the tick shows who ticked. Safety
+   rules (announcement-only / slow mode / new-member hold) apply to
+   CREATION through safetySendBlock, like polls; ticking an existing
+   list stays open to everyone. Forwarding copies the current state:
+   the forwarded message embeds the effective items plus a tick
+   snapshot, which receivers seed their state from. */
+var CHECKLIST_INITIAL_MAX=20;
+var CHECKLIST_TOTAL_MAX=50;
+var CHECKLIST_ITEM_MAX=160;
+var CHECKLIST_ADDED_STORE_MAX=200;   /* add candidates kept per list; effective items are the earliest 50 */
+var CHECKLIST_TICKS_STORE_MAX=100;
+var CHECKLISTS_MAX=100;              /* checklists remembered in the pending map */
+var checklistDrafts={};              /* checkId -> half-typed add-item text, survives re-renders */
+function cleanCheckItemId(v){
+  v=cleanCtl(v,128);
+  return /^[A-Za-z0-9_-]{1,128}$/.test(v)?v:'';
+}
+function cleanCheckItems(raw, cap){
+  if(!Array.isArray(raw)) return [];
+  var out=[], seen={};
+  for(var i=0;i<raw.length && out.length<(cap||CHECKLIST_TOTAL_MAX);i++){
+    var it=raw[i]; if(!it || typeof it!=='object') continue;
+    var id=cleanCheckItemId(it.id); if(!id || seen[id]) continue;
+    var text=cleanCtl(it.text,CHECKLIST_ITEM_MAX).trim(); if(!text) continue;
+    seen[id]=true; out.push({id:id, text:text});
+  }
+  return out;
+}
+function cleanCheckTick(raw){
+  if(!raw || typeof raw!=='object') return null;
+  var ts=(typeof raw.ts==='number' && isFinite(raw.ts)) ? Math.min(Math.max(raw.ts,0), Date.now()+5*60*1000) : 0;
+  return {done:!!raw.done, byId:cleanCtl(raw.byId,128), byName:cleanCtl(raw.byName,60)||'Someone',
+    ts:ts, eventId:cleanCtl(raw.eventId,128)};
+}
+function cleanCheckStateSnapshot(raw, items){
+  var out={};
+  if(!raw || typeof raw!=='object' || Array.isArray(raw)) return out;
+  var known={}; (items||[]).forEach(function(it){ known[it.id]=true; });
+  Object.keys(raw).slice(0,CHECKLIST_TOTAL_MAX).forEach(function(itemId){
+    var id=cleanCheckItemId(itemId); if(!id || !known[id]) return;
+    var tick=cleanCheckTick(raw[itemId]); if(tick) out[id]=tick;
+  });
+  return out;
+}
+function checklistTextOf(m){
+  if(!m || m.type!=='checklist') return '';
+  var parts=[m.title||''];
+  cleanCheckItems(m.checkItems,CHECKLIST_TOTAL_MAX).forEach(function(it){ parts.push(it.text); });
+  return parts.join(' ');
+}
+function loadChecklistState(){
+  try{
+    var raw=localStorage.getItem(LS_CHECKLISTS);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object' && !Array.isArray(o)) checklistState=o; }
+  }catch(e){}
+}
+function saveChecklistState(){
+  try{ localStorage.setItem(LS_CHECKLISTS, JSON.stringify(checklistState)); }catch(e){}
+}
+function loadPendingChecklists(){
+  try{
+    var raw=localStorage.getItem(LS_PENDING_CHECKLISTS);
+    if(raw){ var o=JSON.parse(raw); if(o && typeof o==='object' && !Array.isArray(o)) pendingChecklists=o; }
+  }catch(e){}
+}
+function savePendingChecklists(){
+  try{ localStorage.setItem(LS_PENDING_CHECKLISTS, JSON.stringify(pendingChecklists)); }catch(e){}
+}
+function pruneChecklists(){
+  var ids={}; messages.forEach(function(m){ if(m && m.id) ids[m.id]=1; });
+  for(var cid in checklistState){ if(!ids[cid]) delete checklistState[cid]; }
+  for(var pid in pendingChecklists){ if(!ids[pid]) delete pendingChecklists[pid]; }
+  saveChecklistState(); savePendingChecklists();
+}
+function checklistEntry(checkId){
+  var e=checklistState[checkId];
+  if(!e || typeof e!=='object' || Array.isArray(e)) e=checklistState[checkId]={added:{},ticks:{}};
+  if(!e.added || typeof e.added!=='object' || Array.isArray(e.added)) e.added={};
+  if(!e.ticks || typeof e.ticks!=='object' || Array.isArray(e.ticks)) e.ticks={};
+  return e;
+}
+function checklistEffectiveItems(m){
+  if(!m || m.type!=='checklist') return [];
+  var out=cleanCheckItems(m.checkItems,CHECKLIST_TOTAL_MAX);
+  var seen={}; out.forEach(function(it){ seen[it.id]=true; });
+  var entry=checklistState[m.id];
+  var added=[];
+  if(entry && entry.added && typeof entry.added==='object'){
+    Object.keys(entry.added).forEach(function(itemId){
+      var a=entry.added[itemId]; if(!a || typeof a!=='object') return;
+      var id=cleanCheckItemId(a.id||itemId); if(!id || seen[id]) return;
+      var text=cleanCtl(a.text,CHECKLIST_ITEM_MAX).trim(); if(!text) return;
+      added.push({id:id, text:text, byId:cleanCtl(a.byId,128), byName:cleanCtl(a.byName,60),
+        ts:(typeof a.ts==='number'&&isFinite(a.ts))?a.ts:0, eventId:cleanCtl(a.eventId,128)});
+    });
+  }
+  added.sort(function(a,b){
+    return (a.ts-b.ts) || (a.eventId<b.eventId?-1:(a.eventId>b.eventId?1:0)) || (a.id<b.id?-1:(a.id>b.id?1:0));
+  });
+  for(var i=0;i<added.length && out.length<CHECKLIST_TOTAL_MAX;i++){
+    if(seen[added[i].id]) continue;
+    seen[added[i].id]=true; out.push(added[i]);
+  }
+  return out;
+}
+function checklistTicks(m){
+  var entry=m ? checklistState[m.id] : null;
+  return (entry && entry.ticks && typeof entry.ticks==='object') ? entry.ticks : {};
+}
+function checklistProgress(m){
+  var items=checklistEffectiveItems(m), ticks=checklistTicks(m), done=0;
+  items.forEach(function(it){ if(ticks[it.id] && ticks[it.id].done) done++; });
+  return {done:done, total:items.length, items:items, ticks:ticks};
+}
+function checklistItemKeywordHidden(item){
+  if(!item || !item.byId || item.byId===myId) return false;
+  try{ return messageMatchesKeywords({type:'text', text:item.text}, groupSafety); }catch(e){ return false; }
+}
+function checklistHtml(m){
+  var prog=checklistProgress(m);
+  var html='<div class="check-card" data-checklist="'+esc(m.id)+'">';
+  html+='<div class="check-title">'+esc(m.title||L('checklist'))+'</div>';
+  html+='<div class="check-progress">'+esc(L('checklistProgress',{done:prog.done,total:prog.total}))+'</div>';
+  prog.items.forEach(function(it){
+    var tick=prog.ticks[it.id];
+    var done=!!(tick && tick.done);
+    var hidden=checklistItemKeywordHidden(it);
+    html+='<button type="button" class="check-item'+(done?' done':'')+'" data-check-toggle="'+esc(m.id)+'" data-check-item="'+esc(it.id)+'" aria-pressed="'+(done?'true':'false')+'" aria-label="'+esc(hidden?L('hiddenFilter'):it.text)+'">';
+    html+='<span class="check-box">'+(done?IC.check:'')+'</span>';
+    html+='<span class="check-main"><span class="check-text">'+esc(hidden?L('hiddenFilter'):it.text)+'</span>';
+    if(done && !hidden) html+='<span class="check-by">'+esc(L('doneBy',{name:(tick.byName||L('someone'))}))+'</span>';
+    html+='</span></button>';
+  });
+  if(prog.total<CHECKLIST_TOTAL_MAX){
+    html+='<div class="check-add"><input type="text" data-check-add-input="'+esc(m.id)+'" maxlength="'+CHECKLIST_ITEM_MAX+'" placeholder="'+esc(L('addItem'))+'" aria-label="'+esc(L('addItem'))+'" value="'+esc(checklistDrafts[m.id]||'')+'">'
+      +'<button type="button" data-check-add="'+esc(m.id)+'">'+esc(L('addItem'))+'</button></div>';
+  }else{
+    html+='<div class="check-full">'+esc(L('checklistFull'))+'</div>';
+  }
+  html+='</div>';
+  return html;
+}
+function cleanChecklistEvent(e){
+  if(!e || typeof e!=='object') return null;
+  if(e.kind!=='checklist-tick' && e.kind!=='checklist-add') return null;
+  var out={kind:e.kind, v:1, id:cleanCtl(e.id,128), checkId:cleanCtl(e.checkId,128),
+    itemId:cleanCheckItemId(e.itemId), byId:cleanCtl(e.byId,128),
+    byName:cleanCtl(e.byName,60)||'Someone',
+    ts:(typeof e.ts==='number'&&isFinite(e.ts))?Math.min(Math.max(e.ts,0),Date.now()+5*60*1000):Date.now()};
+  if(!out.id || !out.checkId || !out.itemId || !out.byId) return null;
+  if(e.kind==='checklist-tick') out.done=!!e.done;
+  else{
+    out.text=cleanCtl(e.text,CHECKLIST_ITEM_MAX).trim();
+    if(!out.text) return null;
+  }
+  if(e._actorPub) out._actorPub=e._actorPub;
+  if(e._ingress) out._ingress=true;
+  if(e._room) out._room=e._room;
+  return out;
+}
+function checklistEventNewer(incoming, existing){
+  if(!existing) return true;
+  var its=incoming.ts||0, ets=existing.ts||0;
+  if(its!==ets) return its>ets;
+  return String(incoming.eventId||incoming.id||'')>String(existing.eventId||'');
+}
+function seedChecklistSnapshot(m){
+  if(!m || m.type!=='checklist' || m.deleted) return;
+  var items=cleanCheckItems(m.checkItems,CHECKLIST_TOTAL_MAX);
+  var snap=cleanCheckStateSnapshot(m.checkState, items);
+  var ids=Object.keys(snap); if(!ids.length) return;
+  var entry=checklistEntry(m.id), changed=false;
+  ids.forEach(function(itemId){
+    var tick=snap[itemId];
+    if(!tick.eventId) tick.eventId='snapshot:'+m.id+':'+itemId;
+    if(checklistEventNewer(tick, entry.ticks[itemId])){ entry.ticks[itemId]=tick; changed=true; }
+  });
+  if(changed) saveChecklistState();
+}
+function applyChecklistEvent(raw){
+  var e=cleanChecklistEvent(raw); if(!e) return false;
+  if(e._room && e._room!==currentGroupId) return false;   /* cross-room replay */
+  if(e.byId!==myId && isBlockedSender(e.byId)) return false;
+  if(!actorVerified(e)) return false;   /* forged actor / plaintext in an encrypted room */
+  var m=findMessage(e.checkId);
+  if(!m){ storePendingChecklist(e); return false; }
+  if(m.deleted || m.type!=='checklist') return false;
+  seedChecklistSnapshot(m);
+  var entry=checklistEntry(e.checkId), changed=false;
+  if(e.kind==='checklist-tick'){
+    var tick={done:e.done, byId:e.byId, byName:e.byName, ts:e.ts, eventId:e.id};
+    if(checklistEventNewer(tick, entry.ticks[e.itemId])){
+      if(!entry.ticks[e.itemId] && Object.keys(entry.ticks).length>=CHECKLIST_TICKS_STORE_MAX) return false;
+      entry.ticks[e.itemId]=tick; changed=true;
+    }
+  }else{
+    var initial=cleanCheckItems(m.checkItems,CHECKLIST_TOTAL_MAX);
+    for(var i=0;i<initial.length;i++){ if(initial[i].id===e.itemId) return false; }
+    var rec={id:e.itemId, text:e.text, byId:e.byId, byName:e.byName, ts:e.ts, eventId:e.id};
+    var existing=entry.added[e.itemId];
+    if(!existing){
+      var keys=Object.keys(entry.added);
+      if(keys.length>=CHECKLIST_ADDED_STORE_MAX){
+        /* Keep the earliest candidates so every client converges on
+           the same effective 50 even under concurrent adds. */
+        var latestKey=null, latest=null;
+        keys.forEach(function(k){
+          var a=entry.added[k];
+          if(!latest || (a.ts||0)>(latest.ts||0) || ((a.ts||0)===(latest.ts||0) && String(a.eventId||'')>String(latest.eventId||''))){
+            latest=a; latestKey=k;
+          }
+        });
+        if(latest && !checklistEventNewer(latest, rec)) return false;
+        if(latestKey) delete entry.added[latestKey];
+      }
+      entry.added[e.itemId]=rec; changed=true;
+    }else if(checklistEventNewer(existing, rec)){
+      entry.added[e.itemId]=rec; changed=true;   /* earlier add wins a duplicate id */
+    }
+  }
+  if(changed){ saveChecklistState(); updateMessageRow(e.checkId); }
+  return changed;
+}
+function storePendingChecklist(e){
+  var q=pendingChecklists[e.checkId]; if(!q) q=pendingChecklists[e.checkId]=[];
+  for(var i=0;i<q.length;i++){ if(q[i].id===e.id) return; }
+  if(q.length>=100) return;
+  q.push(e);
+  var ks=Object.keys(pendingChecklists);
+  if(ks.length>CHECKLISTS_MAX) delete pendingChecklists[ks[0]];
+  savePendingChecklists();
+}
+function applyPendingChecklists(m){
+  if(!m || !m.id) return;
+  if(m.deleted){
+    if(checklistState[m.id]){ delete checklistState[m.id]; saveChecklistState(); }
+    if(pendingChecklists[m.id]){ delete pendingChecklists[m.id]; savePendingChecklists(); }
+    return;
+  }
+  if(m.type!=='checklist') return;
+  seedChecklistSnapshot(m);
+  var q=pendingChecklists[m.id];
+  if(q && q.length){ delete pendingChecklists[m.id]; savePendingChecklists(); q.forEach(function(e){ applyChecklistEvent(e); }); }
+}
+function publishChecklistEvent(e){
+  publishEvent(T_CHECKLIST, 'checklist', e, function(){ queuePendingChecklistOut(e); });
+}
+function queuePendingChecklistOut(e){
+  if(pendingChecklistsOut.length>=50) return;
+  for(var i=0;i<pendingChecklistsOut.length;i++){ if(pendingChecklistsOut[i].id===e.id) return; }
+  e._room=currentGroupId;
+  pendingChecklistsOut.push(e);
+}
+function flushPendingChecklistsOut(){
+  if(!pendingChecklistsOut.length) return;
+  var q=pendingChecklistsOut.slice(); pendingChecklistsOut=[];
+  var mine=[], other=[];
+  q.forEach(function(e){ if(!e._room || e._room===currentGroupId) mine.push(e); else other.push(e); });
+  pendingChecklistsOut=pendingChecklistsOut.concat(other);
+  mine.forEach(function(e){ publishChecklistEvent(e); });
+}
+function toggleChecklistItem(checkId, itemId){
+  var m=findMessage(checkId); if(!m || m.deleted || m.type!=='checklist') return false;
+  var items=checklistEffectiveItems(m), found=false;
+  items.forEach(function(it){ if(it.id===itemId) found=true; });
+  if(!found) return false;
+  var tick=checklistTicks(m)[itemId];
+  var e={kind:'checklist-tick', v:1, id:'ct_'+uid(), checkId:checkId, itemId:itemId,
+    done:!(tick && tick.done), byId:myId, byName:myName,
+    ts:Math.max(Date.now(), tick ? (tick.ts||0)+1 : 0)};   /* same-ms untick must still win */
+  applyChecklistEvent(e);
+  publishChecklistEvent(e);
+  return true;
+}
+function addChecklistItem(checkId, text){
+  var m=findMessage(checkId); if(!m || m.deleted || m.type!=='checklist') return false;
+  text=cleanCtl(text,CHECKLIST_ITEM_MAX).trim();
+  if(!text) return false;
+  if(checklistEffectiveItems(m).length>=CHECKLIST_TOTAL_MAX){ showToast(L('checklistFull')); return false; }
+  var e={kind:'checklist-add', v:1, id:'ca_'+uid(), checkId:checkId, itemId:'ci_'+uid(),
+    text:text, byId:myId, byName:myName, ts:Date.now()};
+  applyChecklistEvent(e);
+  publishChecklistEvent(e);
+  delete checklistDrafts[checkId];
+  return true;
+}
+function checklistSnapshotForForward(m){
+  var prog=checklistProgress(m), snap={};
+  prog.items.forEach(function(it){
+    var tick=prog.ticks[it.id];
+    if(tick) snap[it.id]={done:!!tick.done, byId:tick.byId||'', byName:tick.byName||'Someone',
+      ts:tick.ts||0, eventId:tick.eventId||''};
+  });
+  return {items:prog.items.map(function(it){ return {id:it.id, text:it.text}; }), state:snap};
+}
+/* ---- checklist creator modal ---- */
+function openChecklistModal(){
+  closeAttachMenu();
+  if(!navRendering) navGo(navRouteFor('checklist'));
+  $('checklistTitleInput').value='';
+  var err=$('checklistError'); if(err) err.style.display='none';
+  renderChecklistItemInputs(['','','']);
+  updateChecklistCreateBtn();
+  $('checklistModalBg').classList.add('open');
+  try{ $('checklistTitleInput').focus(); }catch(e){}
+}
+function closeChecklistModal(){
+  if(navOverlay()==='checklist' && !navRendering){ navBack(); return; }
+  $('checklistModalBg').classList.remove('open');
+}
+function checklistItemInputs(){ return Array.prototype.slice.call($('checklistItems').querySelectorAll('input')); }
+function checklistItemValues(){ return checklistItemInputs().map(function(inp){ return inp.value; }); }
+function renderChecklistItemInputs(values){
+  var box=$('checklistItems'); if(!box) return;
+  box.innerHTML='';
+  values.forEach(function(val, i){
+    var row=document.createElement('div'); row.className='poll-opt-row2';
+    var inp=document.createElement('input');
+    inp.type='text'; inp.maxLength=CHECKLIST_ITEM_MAX;
+    inp.placeholder=L('checklistItemPlaceholder',{n:i+1}); inp.value=val||'';
+    inp.setAttribute('aria-label',L('checklistItemPlaceholder',{n:i+1}));
+    inp.addEventListener('input', updateChecklistCreateBtn);
+    row.appendChild(inp);
+    if(values.length>1){
+      var rm=document.createElement('button');
+      rm.type='button'; rm.className='poll-opt-remove';
+      rm.setAttribute('aria-label',L('removeItem',{n:i+1}));
+      rm.innerHTML=IC.close;
+      rm.addEventListener('click', function(){
+        var cur=checklistItemValues(); cur.splice(i,1); renderChecklistItemInputs(cur); updateChecklistCreateBtn();
+      });
+      row.appendChild(rm);
+    }
+    box.appendChild(row);
+  });
+  var add=$('checklistAddItemBtn'); if(add) add.disabled=values.length>=CHECKLIST_INITIAL_MAX;
+}
+function checklistFormValues(){
+  var title=$('checklistTitleInput').value.trim().slice(0,100);
+  var items=checklistItemValues().map(function(s){ return String(s||'').trim().slice(0,CHECKLIST_ITEM_MAX); })
+    .filter(function(s){ return s.length>0; }).slice(0,CHECKLIST_INITIAL_MAX);
+  return {title:title, items:items};
+}
+function updateChecklistCreateBtn(){
+  var v=checklistFormValues();
+  var btn=$('checklistCreateBtn'); if(btn) btn.disabled=!(v.title && v.items.length>=1);
+  var err=$('checklistError'); if(err) err.style.display='none';
+}
+function showChecklistError(t){ var e=$('checklistError'); if(e){ e.textContent=t; e.style.display='block'; } }
+function createChecklist(){
+  var v=checklistFormValues();
+  if(!v.title){ showChecklistError(L('checklistNeedTitle')); return; }
+  if(v.items.length<1){ showChecklistError(L('checklistNeedItem')); return; }
+  var m={type:'checklist', title:v.title,
+    checkItems:v.items.map(function(text){ return {id:'ci_'+uid(), text:text}; }),
+    checkState:{}};
+  var block=safetySendBlock(currentGroupId,m);
+  if(block){ showChecklistError(block); renderSafetyComposer(); return; }
+  closeChecklistModal();
+  sendMessage(m);
+}
+$('checklistAddItemBtn').addEventListener('click', function(){
+  var cur=checklistItemValues();
+  if(cur.length>=CHECKLIST_INITIAL_MAX) return;
+  cur.push('');
+  renderChecklistItemInputs(cur);
+  updateChecklistCreateBtn();
+  var inputs=checklistItemInputs(); var last=inputs[inputs.length-1];
+  if(last){ try{ last.focus(); }catch(e){} }
+});
+$('checklistTitleInput').addEventListener('input', updateChecklistCreateBtn);
+$('checklistCreateBtn').addEventListener('click', createChecklist);
+$('checklistCancelBtn').addEventListener('click', closeChecklistModal);
+$('attachChecklistBtn').addEventListener('click', function(){ openChecklistModal(); });
+
 
 /* ---------------- events ----------------
    WhatsApp behaviour: an event is a normal message (type:'event')
@@ -22528,6 +23676,10 @@ function searchTextOf(m){
     if(m.location) parts.push(m.location);
     if(m.description) parts.push(m.description);
   }
+  if(m.type==='checklist'){
+    if(m.title) parts.push(m.title);
+    checklistEffectiveItems(m).forEach(function(it){ if(it.text && !checklistItemKeywordHidden(it)) parts.push(it.text); });
+  }
   if(m.text) parts.push(m.text);
   if(m.fileName) parts.push(m.fileName);
   if(m.type==='location' && typeof m.lat==='number' && typeof m.lng==='number') parts.push('location '+m.lat+' '+m.lng);
@@ -22803,6 +23955,7 @@ function purgeExpired(){
     pruneReactions();   /* reactions for messages that just left the store go too */
     prunePollVotes();   /* votes for messages that just left the store go too */
     pruneEventRsvps();   /* RSVPs for events that just left the store go too */
+    pruneChecklists();   /* checklist state for messages that just left the store goes too */
     saveHistory();
     renderAll();
   }
@@ -22938,7 +24091,7 @@ function renderWelcomeSection(){
     nowEl.textContent='“'+groupWelcome.text+'” — '+groupWelcome.byName;
   }else{
     nowEl.style.display='block';
-    nowEl.textContent='No welcome message set.';
+    nowEl.textContent=L('noWelcomeSet');
   }
   if(input && document.activeElement!==input) input.value=groupWelcome?groupWelcome.text:'';
 }
@@ -22947,14 +24100,15 @@ function welcomeCardEl(){
   var card=document.createElement('div');
   card.className='welcome-card';
   card.setAttribute('role','region');
-  card.setAttribute('aria-label','Welcome message');
+  card.setAttribute('aria-label',L('welcomeMessage'));
   var html='<button type="button" class="welcome-dismiss" data-welcome-dismiss="1" aria-label="Dismiss welcome message">\u00d7</button>'
-    + '<h3>Welcome to '+esc(groupName)+'</h3>'
+    + '<h3>'+esc(L('welcomeTo',{name:groupName}))+'</h3>'
     + '<div class="welcome-text">'+esc(groupWelcome.text)+'</div>';
   if(groupDescription && groupDescription.text)
-    html+='<div class="welcome-rules">Rules: '+esc(groupDescription.text)+'</div>';
+    html+='<div class="welcome-rules">'+esc(L('rules',{text:groupDescription.text}))+'</div>';
   card.innerHTML=html;
   var btn=card.querySelector('[data-welcome-dismiss]');
+  if(btn) btn.setAttribute('aria-label',L('dismissWelcome'));
   if(btn) btn.addEventListener('click', function(){
     dismissWelcome(currentGroupId,lastWelcomeTs);
     renderAll();
@@ -23000,15 +24154,15 @@ function renderAdminSection(){
   var meAdmin=isAdminById(myId);
   if(!admins.length){
     var p=document.createElement('p'); p.className='small';
-    p.textContent='No admins yet — the first member to claim it becomes an admin.';
+    p.textContent=L('noAdminsYet');
     sec.appendChild(p);
     var b=document.createElement('button'); b.type='button'; b.className='btn primary';
-    b.textContent='Become an admin';
+    b.textContent=L('becomeAdmin');
     b.addEventListener('click', function(){
       /* P-4: if the seat is already taken by the time the click lands
          (a rival meta arrived first), say so — the button just
          vanishing into an admin list without me is silent. */
-      if(!claimAdmin() && admins.length) showToast('Someone else became an admin first.');
+      if(!claimAdmin() && admins.length) showToast(L('someoneAdminFirst'));
     });
     sec.appendChild(b);
     return;
@@ -23016,16 +24170,16 @@ function renderAdminSection(){
   admins.forEach(function(a){
     var row=document.createElement('div'); row.className='admin-row';
     var nm=document.createElement('span'); nm.className='admin-name'; nm.textContent=a.name||'Someone';
-    if(a.id===myId){ var you=document.createElement('span'); you.className='admin-you'; you.textContent=' (you)'; nm.appendChild(you); }
+    if(a.id===myId){ var you=document.createElement('span'); you.className='admin-you'; you.textContent=' ('+L('you')+')'; nm.appendChild(you); }
     row.appendChild(nm);
-    var badge=document.createElement('span'); badge.className='admin-badge'; badge.textContent='Admin';
+    var badge=document.createElement('span'); badge.className='admin-badge'; badge.textContent=L('admin');
     row.appendChild(badge);
     if(meAdmin){
-      var rm=document.createElement('button'); rm.type='button'; rm.className='btn ghost'; rm.textContent='Remove';
+      var rm=document.createElement('button'); rm.type='button'; rm.className='btn ghost'; rm.textContent=L('remove');
       rm.addEventListener('click', function(){
         var last=admins.length===1, self=a.id===myId;
-        var body=last?'This is the last admin. Removing '+(self?'yourself':'them')+' leaves the group with no admins, so anyone can become an admin.':'They will lose admin controls in this group.';
-        confirmAction('Remove admin?',body,'Remove admin',function(){ removeAdmin(a.id); });
+        var body=last?L(self?'removeLastAdminSelf':'removeLastAdminThem'):L('removeAdminBody');
+        confirmAction(L('removeAdmin'),body,L('removeAdminLabel'),function(){ removeAdmin(a.id); });
       });
       row.appendChild(rm);
     }
@@ -23036,7 +24190,7 @@ function renderAdminSection(){
     if(cands.length){
       var sel=document.createElement('select'); sel.id='adminAddSelect';
       cands.forEach(function(m){ var o=document.createElement('option'); o.value=m.id; o.textContent=m.name; sel.appendChild(o); });
-      var add=document.createElement('button'); add.type='button'; add.className='btn ghost'; add.textContent='Add admin';
+      var add=document.createElement('button'); add.type='button'; add.className='btn ghost'; add.textContent=L('addAdmin');
       add.addEventListener('click', function(){
         var id=sel.value, m=null;
         for(var i=0;i<cands.length;i++){ if(cands[i].id===id) m=cands[i]; }
@@ -23060,21 +24214,24 @@ function renderE2EESection(){
   var el=$('e2eeSection'); if(!el) return;
   var h='';
   if(typeof E2EE==='undefined'){
-    el.innerHTML='<div class="small">Encryption is not available in this build.</div>';
+    el.innerHTML='<div class="small">'+esc(L('e2eeUnavailable'))+'</div>';
     return;
   }
   if(E2EE.needsReload()){
-    h+='<div class="small">Encryption stopped working — please reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.</div>';
+    h+='<div class="small">'+esc(L('e2eeStopped'))+'</div>';
   }else if(!E2EE.isBooted()){
     h+= e2eeOn
-      ? '<div class="small">Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.</div>'
-      : '<div class="small">Encryption is starting… it switches on automatically for the whole room once it is ready.</div>';
+      ? '<div class="small">'+esc(L('e2eeStartingRoom'))+'</div>'
+      : '<div class="small">'+esc(L('e2eeStartingAuto'))+'</div>';
   }else if(e2eeOn){
     h+='<div class="small">Messages are end-to-end encrypted.</div>';
   }else{
-    h+='<div class="small">Encryption is ready on this device. It switches on automatically for the whole room.</div>';
+    h+='<div class="small">'+esc(L('e2eeReadyAuto'))+'</div>';
   }
   el.innerHTML=h;
+  if(e2eeOn && E2EE.isBooted()){
+    var line=el.querySelector('.small'); if(line) line.textContent=L('e2eeOn');
+  }
 }
 /* ---- kept messages: personal, like stars ---- */
 function isKept(id){ return !!kept[id]; }
@@ -23503,7 +24660,7 @@ $('schedBtn').addEventListener('click', openSchedModal);
 $('schedPickBtn').addEventListener('click', function(){
   var v=$('schedPickInput').value;
   var dueAt=v ? new Date(v).getTime() : 0;
-  if(!dueAt || !(dueAt>Date.now())){ showToast('Pick a time in the future.'); return; }
+  if(!dueAt || !(dueAt>Date.now())){ showToast(L('pickFutureTime')); return; }
   confirmSchedule(dueAt);
 });
 $('schedCancelBtn').addEventListener('click', closeSchedModal);
@@ -23512,12 +24669,12 @@ $('remindCancelExistingBtn').addEventListener('click', function(){
   var m=remindTargetMsg;
   var existing=m ? reminderFor(currentGroupId, m.id) : null;
   closeRemindModal();
-  if(existing && cancelReminder(existing.id)) showToast('Reminder cancelled.');
+  if(existing && cancelReminder(existing.id)) showToast(L('reminderCancelled'));
 });
 $('schedBar').addEventListener('click', function(e){
   var b=e.target && e.target.closest ? e.target.closest('[data-sched-cancel]') : null;
   if(!b) return;
-  if(cancelScheduled(b.getAttribute('data-sched-cancel'))) showToast('Scheduled message cancelled.');
+  if(cancelScheduled(b.getAttribute('data-sched-cancel'))) showToast(L('scheduledCancelled'));
 });
 $('attachBtn').addEventListener('click', function(){
   var menu=$('attachMenu');
@@ -23548,7 +24705,7 @@ var NAV_MODAL_CLOSE={
   dmInfoModalBg: closeDmInfo, themeModalBg: closeThemeModal, myNameModalBg: closeMyName,
   profileModalBg: closeProfileModal,
   inviteModalBg: closeInvite, savedModalBg: closeSavedList, pollModalBg: closePollModal,
-  eventModalBg: closeEventModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
+  eventModalBg: closeEventModal, checklistModalBg: closeChecklistModal, voteModalBg: closeVotePanel, rsvpModalBg: closeRsvpPanel,
   rxnModalBg: closeRxnPanel, installSheetBg: closeInstallSheet,
   setupSheetBg: cancelSetupSheet
 };

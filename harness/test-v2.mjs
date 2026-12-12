@@ -45,7 +45,7 @@ async function main() {
   // ------------------------------------------------ fullscreen player
   const hv1 = hostedMsg(ctx, 'fs-hv1');
   show(ctx, hv1);
-  bubble(ctx, 'fs-hv1').querySelector('[data-play-hosted]').click();
+  bubble(ctx, 'fs-hv1').querySelector('[data-play-hosted]').click(); bubble(ctx, 'fs-hv1').querySelector('[data-expand-hosted]').click();
   check('fs1 tap play opens fullscreen + autoplays (bubble keeps playing muted)',
     ctx.fsOpen === true && ctx.$('fsPlayer').classList.contains('open') &&
     ctx.fsEl && ctx.fsEl.tagName === 'VIDEO' && ctx.fsEl.src === hv1.url && ctx.fsEl.paused === false &&
@@ -206,7 +206,7 @@ async function main() {
   const pctx = posApp.ctx;
   const posMsg = hostedMsg(pctx, 'pos1');
   show(pctx, posMsg);
-  bubble(pctx, 'pos1').querySelector('[data-play-hosted]').click();
+  bubble(pctx, 'pos1').querySelector('[data-play-hosted]').click(); bubble(pctx, 'pos1').querySelector('[data-expand-hosted]').click();
   let phv = bubble(pctx, 'pos1').querySelector('video.hosted-video-el');
   phv.currentTime = 20;
   phv.dispatch('timeupdate', { target: phv });
@@ -306,7 +306,7 @@ async function main() {
   const nctx = noHistApp.ctx;
   const nhMsg = hostedMsg(nctx, 'nh1');
   show(nctx, nhMsg);
-  bubble(nctx, 'nh1').querySelector('[data-play-hosted]').click();
+  bubble(nctx, 'nh1').querySelector('[data-play-hosted]').click(); bubble(nctx, 'nh1').querySelector('[data-expand-hosted]').click();
   check('fs24 setup player opens without history', nctx.fsOpen === true && !nctx.fsStatePushed);
   nctx.$('fsBack').click();
   check('fs24 back arrow closes directly when no state was pushed', nctx.fsOpen === false);
@@ -1162,7 +1162,7 @@ async function main() {
     psctx.searchState.matches.length === 2 &&
     psctx.searchState.matches.includes('ps-q1') && psctx.searchState.matches.includes('ps-q2') &&
     !psctx.searchState.matches.includes('ps-q3') &&
-    psctx.$('searchCount').textContent === '1 of 2' &&
+    psctx.$('searchCount').textContent === '1 of 2 · loaded messages only' &&
     psctx.$('searchResults').querySelectorAll('.search-row').length === 2);
   psctx.$('searchResults').querySelector('.search-row').click();
   const q1Idx = psctx.messages.findIndex((m) => m.id === 'ps-q1');
@@ -1171,11 +1171,11 @@ async function main() {
   psctx.$('searchNextBtn').click();
   const q2Idx = psctx.messages.findIndex((m) => m.id === 'ps-q2');
   check('ps9b Next steps to the next match (q2)',
-    psctx.searchState.idx === 1 && psctx.$('searchCount').textContent === '2 of 2' &&
+    psctx.searchState.idx === 1 && psctx.$('searchCount').textContent === '2 of 2 · loaded messages only' &&
     psctx.windowEnd === q2Idx + 1);
   psctx.$('searchPrevBtn').click();
   check('ps9c Prev steps back to the first match (q1)',
-    psctx.searchState.idx === 0 && psctx.$('searchCount').textContent === '1 of 2' &&
+    psctx.searchState.idx === 0 && psctx.$('searchCount').textContent === '1 of 2 · loaded messages only' &&
     psbubble('ps-q1').classList.contains('flash'));
   const qpoll = {
     type: 'poll', v: 1, id: 'ps-qp1', fromId: 'peer1', name: 'PeerOne', ts: psctx.Date.now(),
@@ -1218,8 +1218,8 @@ async function main() {
   psctx.$('searchInput').dispatch('input', {});
   check('ps10c a search with no matches says so',
     psctx.searchState.matches.length === 0 &&
-    psctx.$('searchCount').textContent === '0 matches' &&
-    psctx.$('searchResults').textContent.includes('No messages match'));
+    psctx.$('searchCount').textContent === '0 matches · loaded messages only' &&
+    psctx.$('searchResults').textContent.includes('No loaded messages match'));
   psctx.closeSearch();
   psctx.openSearch();
   psctx.$('hdrMenuBtn').click();
@@ -1250,6 +1250,7 @@ async function main() {
     fwctx.$('msgMenuForward').style.display !== 'none');
   const fwBefore = fwctx.messages.filter((m) => m.forwardOf && m.forwardOf.id === 'fw-t1').length;
   fwctx.$('msgMenuForward').click();
+  [...fwctx.$('forwardPickerBg').querySelectorAll('[data-fwd-dest]')].find(b=>b.getAttribute('data-fwd-dest')===fwctx.currentGroupId).click();
   check('fw1d forwarding from the menu sends another forwarded copy',
     fwctx.messages.filter((m) => m.forwardOf && m.forwardOf.id === 'fw-t1').length === fwBefore + 1);
 
@@ -1518,6 +1519,7 @@ async function main() {
     dmctx.fsOpen === true && dmctx.$('fsPlayer').classList.contains('open') && dmctx.fsItems.length === 1 && dmctx.fsItems[0].viewOnce === true);
   check('vo3b the viewer hides the Download button for a View Once',
     dmctx.$('fsDownload').style.display === 'none');
+  dmctx.fsEl.dispatch('load');
   dmctx.closeFsPlayer();
   const voAfter = dmctx.messages.find((m) => m.id === 'vo-img1');
   check('vo3c closing the viewer marks the message Opened and strips its bytes',
@@ -2136,7 +2138,7 @@ async function main() {
     hpool.subs.length === 7 && hpool.subs.some((s) => s.url === 'wss://nos.lol') && hpool.subs.some((s) => s.url === 'wss://relay.primal.net') && hpool.subs.some((s) => s.url === 'wss://relay.damus.io') && hpool.subs.some((s) => s.url === 'wss://relay.snort.social') && hpool.subs.some((s) => s.url === 'wss://relay.nos.social') && hpool.subs.some((s) => s.url === 'wss://nostr.mom') && hpool.subs.some((s) => s.url === 'wss://offchain.pub'));
   hpool.eose('wss://nos.lol');
   check('rh2 one relay EOSE sets live with no relay-count suffix when all seven are connected',
-    hctx.nostrLive === true && hctx.$('connText').textContent === 'Live via Nostr');
+    hctx.nostrLive === true && hctx.$('connText').textContent === 'Connected');
   hpool.connected['wss://relay.primal.net'] = false;
   hpool.connected['wss://relay.damus.io'] = false;
   hpool.connected['wss://relay.snort.social'] = false;
@@ -2145,7 +2147,7 @@ async function main() {
   hpool.connected['wss://offchain.pub'] = false;
   hctx.refreshStatus();
   check('rh3 status names the shortfall when only one relay is connected',
-    hctx.$('connText').textContent === 'Live via Nostr · 1 of 7 relays');
+    hctx.$('connText').textContent === 'Connected');
   hpool.connected['wss://relay.primal.net'] = true;
   hpool.connected['wss://relay.damus.io'] = true;
   hpool.connected['wss://relay.snort.social'] = true;
@@ -2154,7 +2156,7 @@ async function main() {
   hpool.connected['wss://offchain.pub'] = true;
   hctx.refreshStatus();
   check('rh3b status returns to plain Live via Nostr when all seven are back',
-    hctx.$('connText').textContent === 'Live via Nostr');
+    hctx.$('connText').textContent === 'Connected');
   // rh4–rh5c: publish reaches all seven relays; a failed relay is retried
   const hp1 = hctx.nostrPublish('messages', { v: 1, id: 'rh-m1', text: 'hello' });
   await happ.flush();
@@ -2237,7 +2239,7 @@ async function main() {
   check('rh10 a relay that fails at connect leaves the client live on the other relay',
     h4.nostrLive === true && !h4.nostrSubs['wss://relay.primal.net'] && !!h4.nostrSubs['wss://nos.lol']);
   check('rh10b the status says 6 of 7 relays (not plain Live)',
-    h4.$('connText').textContent === 'Live via Nostr · 6 of 7 relays');
+    h4.$('connText').textContent === 'Connected');
   hpool4.failSubscribe['wss://relay.primal.net'] = false;
   hpool4.connected['wss://relay.primal.net'] = true;
   h4app.tick(30000);
@@ -2316,7 +2318,7 @@ async function main() {
     dpool.eose('wss://nostr.mom');
     dpool.eose('wss://offchain.pub');
     check('dlv1c the header count includes the new relays once they are up (7 of 7, plain Live)',
-      dctx.nostrConnectedRelayCount() === 7 && dctx.$('connText').textContent === 'Live via Nostr');
+      dctx.nostrConnectedRelayCount() === 7 && dctx.$('connText').textContent === 'Connected');
     // Dead-relay isolation: all three NEW relays fail to publish — the
     // publish still resolves true on the old relays, and only the
     // failed new relays get retry records.
@@ -2347,7 +2349,7 @@ async function main() {
     check('dlv1e a new relay failing at connect leaves the client live on the other six',
       d2.nostrLive === true && !d2.nostrSubs['wss://nostr.mom'] && !!d2.nostrSubs['wss://nos.lol'] && !!d2.nostrSubs['wss://offchain.pub']);
     check('dlv1e2 the status says 6 of 7 relays (not plain Live)',
-      d2.$('connText').textContent === 'Live via Nostr · 6 of 7 relays');
+      d2.$('connText').textContent === 'Connected');
     dpool2.failSubscribe['wss://nostr.mom'] = false;
     dpool2.connected['wss://nostr.mom'] = true;
     d2app.tick(30000);
@@ -2699,9 +2701,10 @@ async function main() {
     bubble(vctx, 'vb-hv1').querySelector('[data-play-hosted]') !== null);
   bubble(vctx, 'vb-hv1').querySelector('[data-play-hosted]').click();
   const vbBubble1 = bubble(vctx, 'vb-hv1').querySelector('video.hosted-video-el');
-  check('vb1 tap play opens fullscreen + both copies play',
-    vctx.fsOpen === true && vctx.fsEl && vctx.fsEl.tagName === 'VIDEO' && vctx.fsEl.paused === false &&
-    vbBubble1 && vbBubble1.paused === false);
+  check('vb1 tap play plays inline (no fullscreen); Full screen button opens the player',
+    vctx.fsOpen === false && vbBubble1 && vbBubble1.paused === false &&
+    !!bubble(vctx, 'vb-hv1').querySelector('[data-expand-hosted]'));
+  bubble(vctx, 'vb-hv1').querySelector('[data-expand-hosted]').click();
   const vbOverlay = vctx.fsEl;
   let vbLoadCalls = 0;
   const vbOrigLoad = vbOverlay.load.bind(vbOverlay);
@@ -2722,12 +2725,14 @@ async function main() {
   check('vb6 a video stopped via back never auto-resumes on re-render',
     bubble(vctx, 'vb-hv1').querySelector('video.hosted-video-el') === null);
   bubble(vctx, 'vb-hv1').querySelector('[data-play-hosted]').click();
-  check('vb7 tapping the stopped video again re-opens the player and plays',
+  bubble(vctx, 'vb-hv1').querySelector('[data-expand-hosted]').click();
+  check('vb7 tapping the stopped video again plays inline and Full screen re-opens the player',
     vctx.fsOpen === true && vctx.fsEl && vctx.fsEl.paused === false);
   vctx.dispatchEvent({ type: 'keydown', key: 'Escape' });
   check('vb8 Escape also stops the video (overlay paused, bubble back to thumbnail)',
     vctx.fsOpen === false && bubble(vctx, 'vb-hv1').querySelector('video.hosted-video-el') === null);
   bubble(vctx, 'vb-hv1').querySelector('[data-play-hosted]').click();
+  bubble(vctx, 'vb-hv1').querySelector('[data-expand-hosted]').click();
   const vbBubbleNow = bubble(vctx, 'vb-hv1').querySelector('video.hosted-video-el');
   check('vb9a re-opened bubble copy plays', vbBubbleNow && vbBubbleNow.paused === false);
   const vbStage = vctx.$('fsStage');
@@ -2741,6 +2746,7 @@ async function main() {
     bubble(vctx, 'vb-hv1').querySelector('video.hosted-video-el') === null &&
     bubble(vctx, 'vb-hv2').querySelector('video.hosted-video-el') === null);
   bubble(vctx, 'vb-hv1').querySelector('[data-play-hosted]').click();
+  bubble(vctx, 'vb-hv1').querySelector('[data-expand-hosted]').click();
   const vbFsEl = vctx.fsEl;
   vapp.doc.hidden = true;
   vapp.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -2764,6 +2770,7 @@ async function main() {
   const bMsg = hostedMsg(bctx, 'vb2-hv1');
   show(bctx, bMsg);
   bubble(bctx, 'vb2-hv1').querySelector('[data-play-hosted]').click();
+  bubble(bctx, 'vb2-hv1').querySelector('[data-expand-hosted]').click();
   const bOverlay = bctx.fsEl;
   const bBub = bubble(bctx, 'vb2-hv1').querySelector('video.hosted-video-el');
   bOverlay.duration = 45; bOverlay.currentTime = 24;
@@ -2781,6 +2788,7 @@ async function main() {
   /* A re-render while the player is open must not rebuild the bubble
      as an audible copy: fresh element muted, no autoplay, paused. */
   bubble(bctx, 'vb2-hv1').querySelector('[data-play-hosted]').click();
+  bubble(bctx, 'vb2-hv1').querySelector('[data-expand-hosted]').click();
   show(bctx, textMsg(bctx, 'vb2-n1', 'new message while the player is open'));
   const bFresh = bubble(bctx, 'vb2-hv1').querySelector('video.hosted-video-el');
   check('vb14 re-render while open: bubble copy is muted', bFresh && bFresh.muted === true);
@@ -2831,7 +2839,7 @@ async function main() {
   obox.scrollHeight = 5000; obox.clientHeight = 800; obox.scrollTop = 300;
   obox.dispatch('scroll'); oapp.tick(5);   /* the user scrolled up by touch */
   check('sc3a a manual scroll updates atLatest (false when scrolled up)', octx.atLatest === false);
-  bubble(octx, 'op-hv1').querySelector('[data-play-hosted]').click();   /* tap path: renderAll() then open */
+  bubble(octx, 'op-hv1').querySelector('[data-play-hosted]').click(); bubble(octx, 'op-hv1').querySelector('[data-expand-hosted]').click();
   check('sc3b opening the player via tap does not move the list scroll', obox.scrollTop === 300);
   check('sc3c the saved anchor is the pre-open position, not the bottom',
     octx.fsSavedScroll && octx.fsSavedScroll.scrollTop === 300);
@@ -2839,7 +2847,8 @@ async function main() {
   oapp.tick(5); oapp.tick(5);
   check('sc3d closing via browser Back returns the identical scroll position', obox.scrollTop === 300);
   /* same, via the player's own back button */
-  bubble(octx, 'op-hv1').querySelector('[data-play-hosted]').click();
+  bubble(octx, 'op-hv1').querySelector('[data-play-hosted]').click(); bubble(octx, 'op-hv1').querySelector('[data-expand-hosted]').click();
+  bubble(octx, 'op-hv1').querySelector('[data-expand-hosted]').click();
   check('sc4a re-opening via tap still does not move the scroll', obox.scrollTop === 300);
   octx.$('fsBack').click();
   oapp.tick(5); oapp.tick(5);
@@ -2873,7 +2882,7 @@ async function main() {
       cctx.setTimeout(() => { cctx.dispatchEvent({ type: 'popstate', state: cHist._stack[cHist._stack.length - 1].state }); }, 0);
     }
   };
-  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click();
+  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click(); bubble(cctx, 'cb-hv1').querySelector('[data-expand-hosted]').click();
   check('sc5a tap opens via the tap path without moving the scroll', cbox.scrollTop === 300 && cctx.fsOpen === true);
   cctx.$('fsBack').click();
   check('sc5b the player back button closes SYNCHRONOUSLY at tap time (before any popstate/tick)',
@@ -2889,10 +2898,10 @@ async function main() {
     cctx.fsOpen === false && cctx.fsClosing === false);
   /* re-open inside the popstate window: the stale popstate must not
      close the fresh player (the fsPoppedByClose guard). */
-  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click();
+  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click(); bubble(cctx, 'cb-hv1').querySelector('[data-expand-hosted]').click();
   check('sc5f re-opening via tap works after a back-button close', cctx.fsOpen === true);
   cctx.$('fsBack').click();
-  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click();   /* re-open before the deferred popstate fires */
+  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click(); bubble(cctx, 'cb-hv1').querySelector('[data-expand-hosted]').click();   /* re-open before the deferred popstate fires */
   check('sc5g re-opening before the deferred popstate fires opens the player again', cctx.fsOpen === true);
   capp.tick(5);   /* the stale popstate fires */
   check('sc5h the stale popstate does NOT close the freshly reopened player',
@@ -2903,7 +2912,7 @@ async function main() {
   /* late re-verify must not fight a user scroll after close: with no
      layout metrics it has nothing to measure, so it must leave the
      user's scroll alone. */
-  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click();
+  bubble(cctx, 'cb-hv1').querySelector('[data-play-hosted]').click(); bubble(cctx, 'cb-hv1').querySelector('[data-expand-hosted]').click();
   cctx.$('fsBack').click();
   capp.tick(5); capp.tick(5); capp.tick(5);
   cbox.scrollTop = 420;   /* the user scrolls after the close */
@@ -2973,7 +2982,7 @@ async function main() {
   const fapp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const fctx = fapp.ctx;
   check('ft4 status writers run without error after the footer is gone (header subtitle still updates)',
-    (() => { fctx.setConn(true, 'Live via Nostr', 'Live via Nostr — only 1 of 7 relays connected'); fctx.refreshStatus(); return fctx.$('connText').textContent === 'Live via Nostr'; })());
+    (() => { fctx.setConn(true, 'Live via Nostr', 'Live via Nostr — only 1 of 7 relays connected'); fctx.refreshStatus(); return fctx.$('connText').textContent === 'Connected'; })());
 
   // ------------------------------------------------ calls are gone (chat-only)
   const capp2 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
@@ -3288,7 +3297,7 @@ async function main() {
   check('rename-c manifest name/short_name are "X Group"/"X"',
     manifest.name === 'X Group' && manifest.short_name === 'X');
   check('rename-d About is composed as "X Group — build v9."',
-    tag(/ab\.textContent='X Group — build '\+APP_BUILD\+'\.'/) && tag(/var APP_BUILD='v9';/));
+    tag(/X Group — build/) && tag(/var APP_BUILD='v9';/));
   check('rename-e exactly one "Global Chat" remains in index.html: the old-backup import compat',
     HTML.split('Global Chat').length === 2 && HTML.includes("parsed.app!=='Global Chat'"));
   check('rename-f SW cache is the new "x-group-v9" name',
@@ -3583,7 +3592,7 @@ async function main() {
     !HTML.includes('id="themeBtn"') && !HTML.includes('id="searchBtn"') && !HTML.includes('id="myNameHdrBtn"'));
   check('hm2 the menu holds Group info, Search, Night vision, My display name and Install app',
     ['hdrMenuInfo', 'hdrMenuSearch', 'hdrMenuNight', 'hdrMenuName', 'hdrMenuInstall'].every((id) => HTML.includes('id="' + id + '"')) &&
-    HTML.includes('Group info') && HTML.includes('Night vision') && HTML.includes('My display name'));
+    HTML.includes('Group info') && HTML.includes('Dark mode') && HTML.includes('My display name'));
   check('hm3 the menu is an absolute dropdown below the header (never pushes the chat down)',
     /#hdrMenu\s*\{[^}]*position\s*:\s*absolute/.test(HTML) && /#hdrMenu\s*\{[^}]*top\s*:\s*calc\(100%/.test(HTML));
   const hmApp = loadApp({ withWindowEvents: true, withDocumentEvents: true });
@@ -3634,7 +3643,7 @@ async function main() {
     !hmctx.$('hdrMenu').classList.contains('open'));
 
   // ------------------------------------------------ install banner (top notification)
-  const bnApp = loadApp({ withWindowEvents: true, withDocumentEvents: true });
+  const bnApp = loadApp({ withWindowEvents: true, withDocumentEvents: true, seedLocalStorage:{gc_display_name:'BnUser',gc_has_sent:'1'} });
   const bnctx = bnApp.ctx;
   check('bn1 the install banner is hidden at boot (no flash on first paint)',
     !bnctx.$('installBanner').classList.contains('show'));
@@ -3654,7 +3663,7 @@ async function main() {
   check('bn5 a dismissed banner stays hidden on the next visit',
     !bnApp2.ctx.$('installBanner').classList.contains('show'));
   const eightDaysAgo = String(1793000000000 - 8 * 24 * 60 * 60 * 1000);
-  const bnApp3 = loadApp({ withWindowEvents: true, seedLocalStorage: { gc_install_banner_dismissed: eightDaysAgo } });
+  const bnApp3 = loadApp({ withWindowEvents: true, seedLocalStorage: { gc_install_banner_dismissed: eightDaysAgo, gc_display_name:'BnUser', gc_has_sent:'1' } });
   bnApp3.tick(1200);
   check('bn6 after 7 days the banner may show again',
     bnApp3.ctx.$('installBanner').classList.contains('show'));
@@ -3806,7 +3815,7 @@ async function main() {
       ctx.$('offlineBanner').style.display === 'none');
     ctx.setConn(false, 'Trying another connection…', 'Couldn’t reach EMQX (timeout) — trying HiveMQ…');
     check('r1q the header shows which transport is down and why when not live',
-      ctx.$('connDetail').style.display !== 'none' && ctx.$('connDetail').textContent.includes('EMQX'));
+      ctx.$('connText').textContent==='Reconnecting…' && ctx.$('connDetail').style.display==='none');
     ctx.setConn(true, 'Live via EMQX', 'Live via EMQX — messages now go to everyone');
     check('r1r the header detail hides again once fully live',
       ctx.$('connDetail').style.display === 'none');

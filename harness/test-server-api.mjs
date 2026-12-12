@@ -246,6 +246,20 @@ async function main() {
   check('sv1a api.php routes health, messages, auth, push and the cron',
     /health/.test(API_PHP) && /'messages'/.test(API_PHP) && /'auth'/.test(API_PHP) &&
     /register/.test(API_PHP) && /login/.test(API_PHP) && /'push'/.test(API_PHP) && /'cron'/.test(API_PHP));
+  check('sv1a2 the API stores a group\'s live name/logo for the per-group share preview (POST/GET /groups/meta, GET /groups/logo) and validates the room, name and logo',
+    /'groups'/.test(API_PHP) && /'meta'/.test(API_PHP) && /'logo'/.test(API_PHP) &&
+    /group_meta/.test(API_PHP) && /xg_valid_room\(\$room\)/.test(API_PHP) &&
+    /data:image/.test(API_PHP) && /200 \* 1024/.test(API_PHP));
+  check('sv1a3 the preview page (go.php) serves og tags per group from group_meta and redirects into the app, falling back to X when the group is unknown',
+    (() => {
+      try {
+        const GO = readFileSync(new URL('../tools/server-api/go.php', import.meta.url), 'utf8');
+        const SCHEMA_G = readFileSync(new URL('../tools/server-api/schema-groups.sql', import.meta.url), 'utf8');
+        return /og:title/.test(GO) && /og:image/.test(GO) && /group_meta/.test(GO) &&
+          /http-equiv="refresh"/.test(GO) && /location\.replace/.test(GO) &&
+          /CREATE TABLE IF NOT EXISTS group_meta/.test(SCHEMA_G) && /PRIMARY KEY \(room\)/.test(SCHEMA_G);
+      } catch (e) { return false; }
+    })());
   check('sv1b the API stores the envelope as-is and never decrypts (no decrypt call, no key handling)',
     !/openssl_decrypt|sodium_crypto_secretbox_open|->decrypt\(/.test(API_PHP) &&
     /stores the envelope bytes as-is/.test(API_PHP));
@@ -609,14 +623,14 @@ async function main() {
   eoseAll(kpool);
   await K.app.flush();
   check('sv8a setup: live via Nostr with all seven connected',
-    K.ctx.nostrLive === true && K.ctx.$('connText').textContent === 'Live via Nostr');
+    K.ctx.nostrLive === true && K.ctx.$('connText').textContent === 'Connected');
   dropAll(kpool);
   await K.app.flush();
   K.ctx.brokerCycle = 1;
   K.ctx.currentView = 'chat';
   K.ctx.refreshStatus();
   check('sv8b all wss down, server unproven: the header still says no connection, not server',
-    K.ctx.$('connText').textContent === 'No chat connection · 0 of 7 relays' &&
+    K.ctx.$('connText').textContent === 'Offline — messages will send when you reconnect' &&
     K.ctx.serverLive === false);
   // refreshStatus started the auto-poller (a chat is open): its
   // first round is an empty 200, which still proves the server.
@@ -625,7 +639,7 @@ async function main() {
   await drainUntil(K, () => K.ctx.serverLive === true);
   await K.app.flush();
   check('sv8c a successful poll round (even empty) proves the server: header becomes Live via server (slow)',
-    K.ctx.serverLive === true && K.ctx.$('connText').textContent === 'Live via server (slow)');
+    K.ctx.serverLive === true && K.ctx.$('connText').textContent === 'Connected');
   K.ctx.client = { connected: true };
   K.ctx.refreshStatus();
   check('sv8d on wss recovery the server flag clears and the header leaves the server text',

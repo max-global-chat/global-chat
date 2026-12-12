@@ -11,7 +11,8 @@
    cache, and skipWaiting + clients.claim() make the new worker take
    over without waiting for all tabs to close. */
 var OFFLINE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>X Group — offline</title></head><body style="font-family:sans-serif;text-align:center;padding:40px 20px;color:#111b21"><h1>X Group</h1><p>You are offline, and this device has not opened X Group before.</p><p>Reconnect and reload — your chats will be there.</p></body></html>';
-var CACHE = 'x-group-v9';
+var CACHE = 'x-group-v10';
+var SHARE_CACHE = 'gc-share-v1';
 var SHELL = [
   '/',
   '/index.html',
@@ -48,13 +49,42 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== PUSH_ROOMS_CACHE; })
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== PUSH_ROOMS_CACHE && k !== SHARE_CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
 
 self.addEventListener('fetch', function (e) {
+  /* Share Target (round 4a): another app shares text/a link/a photo
+     INTO X Group. The multipart POST is stashed in a cache and the
+     browser is redirected to the app, which shows a chat picker —
+     nothing is sent until the user picks a chat and taps Send. */
+  var _u;
+  try { _u = new URL(e.request.url); } catch (err) { _u = null; }
+  if (e.request.method === 'POST' && _u && _u.origin === self.location.origin && _u.pathname === '/share-target') {
+    e.respondWith((async function () {
+      try {
+        var fd = await e.request.formData();
+        var payload = {
+          title: String(fd.get('title') || ''),
+          text: String(fd.get('text') || ''),
+          url: String(fd.get('url') || ''),
+          fileName: '', fileType: ''
+        };
+        var cache = await caches.open(SHARE_CACHE);
+        var file = fd.get('file');
+        if (file && typeof file === 'object' && file.size > 0) {
+          payload.fileName = String(file.name || 'shared-file');
+          payload.fileType = String(file.type || '');
+          await cache.put('/__gc_share_file__', new Response(file));
+        }
+        await cache.put('/__gc_share__', new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } }));
+      } catch (err) { /* a failed stash still lands in the app */ }
+      return Response.redirect('/?share=1', 303);
+    })());
+    return;
+  }
   if (e.request.method !== 'GET') return;              /* POST etc: network-only */
   var url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;     /* cross-origin (Nostr/MQTT/Blossom): network-only, never cached */
@@ -366,4 +396,18 @@ self.addEventListener('notificationclick', function (e) {
     if (self.clients.openWindow) return self.clients.openWindow('/');
   });
   if (e.waitUntil) e.waitUntil(open);
+});
+
+/* Background Sync (round 4a): the page registers 'gc-outbox' when a
+   send is queued offline. On reconnect Chromium wakes us; we nudge
+   every open client to flush its outbox through the normal
+   idempotent path. With no client open there is nothing to flush
+   with (E2EE keys live in the page) — the next open flushes. */
+self.addEventListener('sync', function (e) {
+  if (e.tag !== 'gc-outbox') return;
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      list.forEach(function (c) { try { c.postMessage({ type: 'gc-outbox-sync' }); } catch (err) {} });
+    })
+  );
 });

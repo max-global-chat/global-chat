@@ -680,9 +680,9 @@ async function main() {
   check('t2e the desktop page backdrop is a theme-aware gradient (not a flat black/grey around the app column)', /body\s*\{[^}]*background:linear-gradient\(180deg,\s*var\(--page-bg\)\s*0%,\s*var\(--wa-bg\)\s*100%\)/.test(HTML));
   check('t2f tapping a profile picture opens it full-screen, and Settings has a Permissions section that asks the browser for notifications and location', /id="dpViewer"/.test(HTML) && /openDpViewer/.test(HTML) && !/id="permNotifBtn"/.test(HTML) && /id="permLocBtn"/.test(HTML) && /renderPermSection/.test(HTML) && /settings-sec/.test(HTML.slice(HTML.indexOf('Permissions — ask the browser'))) && HTML.indexOf('id="permLocBtn"') > HTML.indexOf('id="settingsNotifBtn"'));
   check('t2i the Permissions section lives in Settings (rendered by renderSettings), not in Group info', /function renderSettings\(\)\{[\s\S]{0,2000}renderPermSection\(\)/.test(HTML) && !/renderNotifSection\(\);[\s\S]{0,120}renderPermSection\(\)/.test(HTML));
-  check('t2j every group has its own distinct invite link: inviteLinkFor always appends #g=<room id>, even for the default group X (no bare-homepage special case), and the link carries only the room id — never the sharer identity', (function(){ var m=HTML.match(/function inviteLinkFor\(id\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /if\(!id\) return base;/.test(b) && /return base \+ '#g=' \+ encodeURIComponent\(id\);/.test(b) && !/id===DEFAULT_GROUP_ID/.test(b) && !/myId|UserCode/.test(b) && /isDM\(id\)/.test(b); })());
+  check('t2j every group has its own distinct invite link: inviteLinkFor always appends #g=<room id>, even for the default group X (no bare-homepage special case), and the link carries only the room id — never the sharer identity', (function(){ var m=HTML.match(/function inviteLinkFor\(id, expiresAt\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /if\(!id\) return base;/.test(b) && /return base \+ '#g=' \+ encodeURIComponent\(id\)/.test(b) && !/id===DEFAULT_GROUP_ID/.test(b) && !/myId|UserCode/.test(b) && /isDM\(id\)/.test(b); })());
   check('t2k Settings > Invite friends shares the last-opened group\'s invite, not always X (even from Home): mainGroupInvite reads currentGroupId with no settingsFromHome forcing, falling back to the default group only for DM/none, link is inviteLinkFor(that id)', (function(){ var m=HTML.match(/function mainGroupInvite\(\)\{[\s\S]*?\n\}/); if(!m) return false; var b=m[0]; return /currentGroupId/.test(b) && /inviteLinkFor\(id\)/.test(b) && !/settingsFromHome/.test(b) && !/inviteLinkFor\(DEFAULT_GROUP_ID\)/.test(b); })());
-  check('t2l per-group share preview: inviteLinkFor returns the preview page (go.php) for a non-default group when a server is configured and keeps the plain app link for X and as fallback; the preview helpers exist and publishMeta publishes the group name/logo to the server', /function previewLinkFor\(id\)\{/.test(HTML) && /function serverSiteRoot\(\)\{/.test(HTML) && /function serverPublishGroupMeta\(\)\{/.test(HTML) && /previewLinkFor\(id\)/.test(HTML) && /serverPublishGroupMeta\(\)/.test(HTML) && /\/go\.php\?g=/.test(HTML));
+  check('t2l per-group share preview: inviteLinkFor returns the preview page (go.php) for a non-default group when a server is configured and keeps the plain app link for X and as fallback; the preview helpers exist and publishMeta publishes the group name/logo to the server', /function previewLinkFor\(id, expiresAt\)\{/.test(HTML) && /function serverSiteRoot\(\)\{/.test(HTML) && /function serverPublishGroupMeta\(\)\{/.test(HTML) && /previewLinkFor\(id,exp\)/.test(HTML) && /serverPublishGroupMeta\(\)/.test(HTML) && /\/go\.php\?g=/.test(HTML));
   check('t2g a new member gets the full history: past sender keys are archived and shared on join, and the server history is backfilled on open', /distArchive/.test(HTML) && /function archiveDist/.test(HTML) && /findArchivedDist/.test(HTML) && /function serverBackfill/.test(HTML) && /serverBackfill\(id\)/.test(HTML));
   check('t2h the share preview points at the live domain (og:url + og:image + twitter:image are global-chat.is-a.dev, not the not-yet-live x-group.is-a.dev)', /og:url" content="https:\/\/global-chat\.is-a\.dev\//.test(HTML) && /og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML) && /twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg/.test(HTML));
   ctx.typers = { peer1: { name: 'PeerOne', ts: Date.now() } };
@@ -740,7 +740,7 @@ async function main() {
   check('ax16 live-test: counts labelled, plain connection, Dark mode one name, About copy', HTML.includes('online · ')&&HTML.includes("'Connected'")&&!HTML.includes('Night vision')&&HTML.includes('no account needed, no ads'));
   check('ax17 live-test: photo preview with caption, inline video + Full screen, menu scroll caps', HTML.includes('showPhotoPreview')&&HTML.includes('data-expand-hosted')&&HTML.includes('max-height:min(70vh,520px)'));
   check('ax18 live-test: header tap edits, remove-logo disabled state, disappearing one line', HTML.includes("openMeta('edit')")&&HTML.includes('rb.disabled')&&HTML.includes('Messages are kept for 30 days, then disappear.'));
-  check('ax19 preview links stay plain app links until the preview server is confirmed live (readiness probe gates previewLinkFor; old API "unknown endpoint" keeps them off)', (function(){ var m=HTML.match(/function previewLinkFor\(id\)\{[\s\S]*?\n\}/); if(!m) return false; return /previewServerReady/.test(m[0]) && /function probePreviewServer\(\)\{/.test(HTML) && /unknown endpoint/.test(HTML) && /var previewServerReady=false/.test(HTML); })());
+  check('ax19 preview links stay plain app links until the preview server is confirmed live (readiness probe gates previewLinkFor; old API "unknown endpoint" keeps them off)', (function(){ var m=HTML.match(/function previewLinkFor\(id, expiresAt\)\{[\s\S]*?\n\}/); if(!m) return false; return /previewServerReady/.test(m[0]) && /function probePreviewServer\(\)\{/.test(HTML) && /unknown endpoint/.test(HTML) && /var previewServerReady=false/.test(HTML); })());
   check('ax20 boot safety: every element id referenced in JS exists in markup or is created in JS (a removed Settings button with a leftover unguarded listener killed boot live on 12 Dec — stub DOM masked it)', (function(){ var markup=HTML.replace(/<script[\s\S]*?<\/script>/g,''); var defined={}; var dm; var dre=/id="([^"]+)"/g; while((dm=dre.exec(markup))!==null) defined[dm[1]]=1; var scripts=''; var sm; var sre=/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g; while((sm=sre.exec(HTML))!==null) scripts+=sm[1]; var created={}; var cm; var cre=/id=\\?"([A-Za-z0-9_-]+)\\?"/g; while((cm=cre.exec(scripts))!==null) created[cm[1]]=1; var cre2=/\.id\s*=\s*'([A-Za-z0-9_-]+)'/g; while((cm=cre2.exec(scripts))!==null) created[cm[1]]=1; var refs={}; var rm; var rre=/\$\('([A-Za-z0-9_-]+)'\)/g; while((rm=rre.exec(scripts))!==null) refs[rm[1]]=1; var rre2=/getElementById\('([A-Za-z0-9_-]+)'\)/g; while((rm=rre2.exec(scripts))!==null) refs[rm[1]]=1; var missing=Object.keys(refs).filter(function(id){ return !defined[id] && !created[id]; }); if(missing.length) console.log('  ax20 missing ids:', missing.join(',')); return missing.length===0; })());
 
   // ---- polish round (12 Dec 2026 live-verify findings) ----
@@ -1005,6 +1005,267 @@ async function main() {
     && HTML.indexOf('id="homeEmptyNote"') < HTML.indexOf('id="homeList"')
     && HTML.indexOf('id="msgMenuRemind"') < HTML.indexOf('id="msgMenuReact"')
     && /sb\.style\.display!=='none'\) \? '150px'/.test(HTML));
+
+  // ---- improvement round 2: admin safety toolkit (ax42+) ----
+  const hasSafety = (c) => typeof c.cleanGroupSafety === 'function' && typeof c.setGroupSafety === 'function';
+  const safetyApp = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
+  const asAdmin = (c) => { c.admins = [{ id: c.myId, name: 'Me' }]; c.lastAdminsTs = c.Date.now(); c.lastAdminsBy = c.myId; };
+  const asMember = (c) => { c.admins = [{ id: 'admin1', name: 'Admin' }]; c.lastAdminsTs = c.Date.now(); c.lastAdminsBy = 'admin1'; };
+  {
+    const a = safetyApp(); const c = a.ctx;
+    const cleaned = hasSafety(c) ? c.cleanGroupSafety({ slowSec: 999, slowSince: c.Date.now() + 99999999, announcement: 'yes', announcementSince: -5, newMemberHold: true, holdSince: c.Date.now() + 99999999, keywords: [' Spam ', 'spam', 'x', 'a'.repeat(80), ...Array.from({length:30},(_,i)=>'word'+i)] }) : null;
+    check('ax42 safety defaults OFF (X unchanged) + sanitizer whitelist/caps/clamps + compact UI present',
+      hasSafety(c) && c.groupSafety.slowSec === 0 && c.groupSafety.announcement === false && c.groupSafety.newMemberHold === false && c.groupSafety.keywords.length === 0
+      && cleaned.slowSec === 0 && cleaned.announcement === false && cleaned.newMemberHold === true
+      && cleaned.holdSince <= c.Date.now() + 5 * 60 * 1000 && cleaned.keywords.length === 20 && cleaned.keywords[0] === 'Spam'
+      && HTML.includes('id="safetySection"') && HTML.includes('Group safety') && HTML.includes('id="safetyBar"')
+      && !HTML.includes('joinApproval') && !HTML.includes('Waiting for an admin to let you in'));
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; const out = [];
+    c.publish = (topic, obj) => { out.push({ topic, obj }); return true; };
+    c.nostrPublish = () => Promise.resolve(true);
+    const noAdmin = hasSafety(c) && c.setGroupSafety({ slowSec: 30 }) === false;
+    asMember(c);
+    const memberRefused = hasSafety(c) && c.setGroupSafety({ slowSec: 30 }) === false;
+    asAdmin(c);
+    const ok = hasSafety(c) && c.setGroupSafety({ slowSec: 30, keywords: ['spam'] }) === true;
+    const meta = out.filter((x) => x.topic === c.T_META).pop();
+    const saved = JSON.parse(a.ls('gc_meta_v1') || '{}');
+    out.length = 0; c.republishMeta();
+    const re = out.filter((x) => x.topic === c.T_META).pop();
+    check('ax43 safety setter is admin-only (no-admin and non-admin refused); publish/republish/save carry safety+safetyTs+safetyBy',
+      noAdmin && memberRefused && ok && c.groupSafety.slowSec === 30 && c.lastSafetyBy === c.myId
+      && !!meta && meta.obj.safety.slowSec === 30 && meta.obj.safetyBy === c.myId && meta.obj.safetyTs === c.lastSafetyTs
+      && saved.safety.slowSec === 30 && saved.safetyBy === c.myId
+      && !!re && re.obj.safety.keywords[0] === 'spam' && re.obj.safetyTs === c.lastSafetyTs);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c);
+    const now = c.Date.now();
+    const base = { name: 'X', logo: '', ts: now, nameTs: now, logoTs: now, admins: c.admins, adminsTs: now, adminsBy: 'admin1' };
+    if (hasSafety(c)) c.applyMeta({ ...base, safety: { slowSec: 30 }, safetyTs: now + 1000, safetyBy: 'peer1' });
+    const nonAdminRejected = hasSafety(c) && c.groupSafety.slowSec === 0;
+    if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 2000, safety: { slowSec: 30 }, safetyTs: now + 2000 });
+    const missingRejected = hasSafety(c) && c.groupSafety.slowSec === 0;
+    if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 3000, safety: { slowSec: 30, slowSince: now }, safetyTs: now + 3000, safetyBy: 'admin1' });
+    const adminAccepted = hasSafety(c) && c.groupSafety.slowSec === 30 && c.lastSafetyBy === 'admin1';
+    if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 4000, safety: { slowSec: 0 }, safetyTs: now + 1000, safetyBy: 'admin1' });
+    const staleRejected = hasSafety(c) && c.groupSafety.slowSec === 30;
+    if (hasSafety(c)) c.applyMeta({ ...base, ts: now + 5000 });
+    const missingFieldKept = hasSafety(c) && c.groupSafety.slowSec === 30;
+    check('ax44 applyMeta safety gate: non-admin + missing safetyBy rejected, admin accepted, stale clock rejected, older-client meta without safety does not clear',
+      nonAdminRejected && missingRejected && adminAccepted && staleRejected && missingFieldKept);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; const gid = 'gc-safetybg01'; const now = c.Date.now();
+    if (hasSafety(c)) c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { announcement: true, announcementSince: now }, safetyTs: now, safetyBy: 'peer1' });
+    const forged = hasSafety(c) ? c.safetyForRoom(gid) : null;
+    if (hasSafety(c)) c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now + 1000, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { announcement: true, announcementSince: now }, safetyTs: now + 1000, safetyBy: 'admin1' });
+    const merged = hasSafety(c) ? c.safetyForRoom(gid) : null;
+    check('ax45 background meta merge learns admins+safety with the same admin gate (forged safetyBy ignored)',
+      !!forged && forged.announcement === false && !!merged && merged.announcement === true && c.isAdminInRoom(gid, 'admin1'));
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    if (hasSafety(c)) { c.groupSafety = c.cleanGroupSafety({ slowSec: 30, slowSince: now - 10000 }); c.messages.push({ id: 'own-slow', type: 'text', fromId: c.myId, name: 'Me', ts: now - 5000, text: 'first' }); c.renderSafetyComposer(); }
+    const bar = c.$('safetyBar').textContent;
+    const disabled = c.$('sendBtn').disabled === true;
+    c.$('msgInput').value = 'second';
+    if (hasSafety(c)) c.sendText();
+    const preserved = c.$('msgInput').value === 'second';
+    asAdmin(c); if (hasSafety(c)) c.renderSafetyComposer();
+    const adminExempt = c.$('safetyBar').style.display === 'none' && c.$('sendBtn').disabled === false;
+    check('ax46 slow mode sender countdown blocks send, preserves typed text, admins exempt',
+      hasSafety(c) && bar.includes('Slow mode') && bar.includes('25s') && disabled && preserved && adminExempt);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    if (hasSafety(c)) c.groupSafety = c.cleanGroupSafety({ slowSec: 30, slowSince: now - 10000 });
+    const msg = (id, fromId, ts) => ({ id, type: 'text', v: 1, fromId, name: fromId, ts, text: id });
+    if (hasSafety(c)) {
+      c.addMessage(msg('hist1', 'peer1', now - 20000));
+      c.addMessage(msg('hist2', 'peer1', now - 15000)); /* before slowSince: history kept */
+      c.addMessage(msg('slow1', 'peer1', now - 5000));
+      c.addMessage(msg('slow2', 'peer1', now - 4000)); /* too fast: dropped */
+      c.addMessage(msg('slow3', 'peer1', now + 26000)); /* after interval: kept */
+      c.addMessage(msg('adm1', 'admin1', now - 5000));
+      c.addMessage(msg('adm2', 'admin1', now - 4000)); /* admin exempt */
+    }
+    const ids = c.messages.map((m) => m.id);
+    const gid = 'gc-safetybg02';
+    let bgFirst = false, bgSecond = true;
+    if (hasSafety(c)) {
+      c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1', safety: { slowSec: 30, slowSince: now - 10000 }, safetyTs: now, safetyBy: 'admin1' });
+      bgFirst = c.storeMessageInRoom(gid, msg('bg1', 'peer2', now - 5000));
+      bgSecond = c.storeMessageInRoom(gid, msg('bg2', 'peer2', now - 4000));
+    }
+    check('ax47 slow mode ingress drops too-fast repeats (open + background), keeps pre-rule history and admin messages',
+      hasSafety(c) && ids.includes('hist2') && ids.includes('slow1') && !ids.includes('slow2') && ids.includes('slow3') && ids.includes('adm2')
+      && bgFirst === true && bgSecond === false);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    if (hasSafety(c)) { c.groupSafety = c.cleanGroupSafety({ announcement: true, announcementSince: now - 10000 }); c.renderSafetyComposer(); }
+    const replaced = c.$('composer').style.display === 'none' && c.$('safetyBar').textContent === 'Only admins can send messages here';
+    c.$('msgInput').value = 'hello?';
+    if (hasSafety(c)) c.sendText();
+    const preserved = c.$('msgInput').value === 'hello?';
+    const msg = (id, fromId, ts, type = 'text') => ({ id, type, v: 1, fromId, name: fromId, ts, text: id });
+    if (hasSafety(c)) {
+      c.addMessage(msg('ann-old', 'peer1', now - 20000));
+      c.addMessage(msg('ann-peer', 'peer1', now - 1000));
+      c.addMessage(msg('ann-admin', 'admin1', now - 1000));
+      c.addMessage(msg('ann-notice', 'peer1', now - 1000, 'notice'));
+    }
+    const ids = c.messages.map((m) => m.id);
+    check('ax48 announcement-only replaces composer, blocks sender, ingress drops non-admin (admin/notice/pre-rule kept)',
+      hasSafety(c) && replaced && preserved && ids.includes('ann-old') && !ids.includes('ann-peer') && ids.includes('ann-admin') && ids.includes('ann-notice'));
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    if (hasSafety(c)) c.groupSafety = c.cleanGroupSafety({ keywords: ['spam', 'free money'] });
+    const hidden = { id: 'kw1', type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: now, text: 'SPAM now' };
+    const phrase = { id: 'kw2', type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: now, text: 'get free money today' };
+    const boundary = { id: 'kw3', type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: now, text: 'spammer is not it' };
+    const own = { id: 'kw4', type: 'text', v: 1, fromId: c.myId, name: 'Me', ts: now, text: 'spam from me' };
+    if (hasSafety(c)) { c.messages.push(hidden, phrase, boundary, own); c.renderAll(); }
+    const b1 = bubble(c, 'kw1'), b3 = bubble(c, 'kw3'), b4 = bubble(c, 'kw4');
+    const placeholder = !!b1 && b1.textContent.includes('Hidden by group filter') && !b1.textContent.includes('SPAM now');
+    const previewHidden = hasSafety(c) && c.chatPreviewText(hidden, c.currentGroupId) === 'Hidden by group filter'
+      && c.notifPreview(hidden, c.currentGroupId) === 'Hidden by group filter';
+    if (hasSafety(c)) { c.$('searchInput').value = 'spam'; c.runSearch(); }
+    const searchHidden = hasSafety(c) && !c.searchState.matches.includes('kw1');
+    const revealBtn = b1 && b1.querySelector('[data-keyword-reveal]');
+    if (revealBtn) revealBtn.click();
+    const revealed = !!bubble(c, 'kw1') && bubble(c, 'kw1').textContent.includes('SPAM now')
+      && (a.ls('gc_keyword_revealed_v1') || '').includes('kw1');
+    check('ax49 keyword auto-hide: case/word-boundary/phrase, own visible, placeholder+per-device reveal, preview/notification/search do not leak',
+      hasSafety(c) && placeholder && !!b3 && b3.textContent.includes('spammer') && !!b4 && b4.textContent.includes('spam from me')
+      && previewHidden && searchHidden && revealed);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    const entry = c.groupEntry(c.currentGroupId);
+    if (entry) entry.joinedAt = now;
+    if (hasSafety(c)) { c.groupSafety = c.cleanGroupSafety({ newMemberHold: true, holdSince: now - 1000 }); c.renderSafetyComposer(); }
+    const textOk = hasSafety(c) && c.safetySendBlock(c.currentGroupId, { type: 'text', text: 'hello' }) === '';
+    const linkBlocked = hasSafety(c) && c.safetySendBlock(c.currentGroupId, { type: 'text', text: 'see https://example.com' }).includes('text only');
+    const mediaBlocked = hasSafety(c) && c.safetySendBlock(c.currentGroupId, { type: 'image' }).includes('text only')
+      && c.$('attachBtn').disabled === true && c.$('safetyBar').textContent.includes('text only');
+    if (entry) entry.joinedAt = now - 2000; /* joined before hold began: grandfathered */
+    const grandfathered = hasSafety(c) && c.safetySendBlock(c.currentGroupId, { type: 'image' }) === '';
+    if (entry) entry.joinedAt = now;
+    asAdmin(c);
+    const adminExempt = hasSafety(c) && c.safetySendBlock(c.currentGroupId, { type: 'image' }) === '';
+    check('ax50 new-member hold sender: text allowed, links/media blocked with one-line explanation, existing member grandfathered, admin exempt',
+      textOk && linkBlocked && mediaBlocked && grandfathered && adminExempt);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    if (hasSafety(c)) {
+      c.noteMemberSeen(c.currentGroupId, 'oldpeer');
+      c.groupSafety = c.cleanGroupSafety({ newMemberHold: true, holdSince: now - 1000 });
+      c.grandfatherSafetyMembers(c.currentGroupId, c.groupSafety);
+      c.addMessage({ id: 'hold-text', type: 'text', v: 1, fromId: 'newpeer', name: 'New', ts: now, text: 'hi' });
+      c.addMessage({ id: 'hold-link', type: 'text', v: 1, fromId: 'newpeer', name: 'New', ts: now + 1000, text: 'https://example.com' });
+      c.addMessage({ id: 'hold-img', type: 'image', v: 1, fromId: 'newpeer', name: 'New', ts: now + 2000, data: 'data:image/png;base64,AAAA' });
+      c.addMessage({ id: 'hold-old-img', type: 'image', v: 1, fromId: 'oldpeer', name: 'Old', ts: now + 3000, data: 'data:image/png;base64,AAAA' });
+      c.noteMemberFirstSeen(c.currentGroupId, 'agedpeer', now - 25 * 3600000);
+      c.groupSafety = c.cleanGroupSafety({ newMemberHold: true, holdSince: now - 26 * 3600000 });
+      c.addMessage({ id: 'hold-aged-img', type: 'image', v: 1, fromId: 'agedpeer', name: 'Aged', ts: now + 4000, data: 'data:image/png;base64,AAAA' });
+    }
+    const ids = c.messages.map((m) => m.id);
+    check('ax51 new-member hold ingress: new link/media dropped, text kept, already-seen grandfathered, allowed after 24h',
+      hasSafety(c) && ids.includes('hold-text') && !ids.includes('hold-link') && !ids.includes('hold-img')
+      && ids.includes('hold-old-img') && ids.includes('hold-aged-img'));
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; const now = c.Date.now();
+    let plain = '', expLink = '', parsed = null, preview = '';
+    if (hasSafety(c)) {
+      c.setInviteExpiryChoice(0);
+      plain = c.inviteLinkFor('gc-aaaaaaaaaa', 0);
+      c.setInviteExpiryChoice(3600000);
+      expLink = c.inviteLinkFor('gc-aaaaaaaaaa');
+      parsed = c.parseInviteLink(expLink);
+      c.serverApiBase = 'https://api.example.com/api'; c.previewServerReady = true;
+      preview = c.inviteLinkFor('gc-aaaaaaaaaa', now + 3600000);
+    }
+    check('ax52 expiring invites: never/1h link generation, parse + extractGroupId, preview link carries exp, old links unchanged',
+      hasSafety(c) && plain.includes('#g=gc-aaaaaaaaaa') && !plain.includes('exp=')
+      && expLink.includes('&exp=') && parsed && parsed.id === 'gc-aaaaaaaaaa' && parsed.exp > now
+      && c.extractGroupId(expLink) === 'gc-aaaaaaaaaa'
+      && preview.includes('/go.php?g=gc-aaaaaaaaaa&exp=')
+      && HTML.includes('id="inviteExpirySelect"') && HTML.includes('id="settingsInviteExpirySelect"')
+      && HTML.includes('Expiry is checked by the app; an old link without expiry still works.'));
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; const now = c.Date.now(); const gid = 'gc-expired123';
+    let refused = false, noEntry = false, modal = false, existingOk = false;
+    if (hasSafety(c)) {
+      refused = c.joinGroupByInvite('https://global-chat.is-a.dev/#g=' + gid + '&exp=' + (now - 1000)) === false;
+      noEntry = !c.groupEntry(gid);
+      const bg = c.document.getElementById('expiredInviteBg');
+      modal = !!bg && bg.textContent.includes('This invite link has expired');
+      c.ensureGroup(gid);
+      existingOk = c.joinGroupByInvite('https://global-chat.is-a.dev/#g=' + gid + '&exp=' + (now - 1000)) === true
+        && c.inviteExpiredFor({ id: c.DEFAULT_GROUP_ID, exp: now - 1000 }) === true; /* X registry entry alone is not prior use */
+    }
+    check('ax53 expired invite does not join or create an entry, shows plain expired state, existing member never locked out',
+      hasSafety(c) && refused && noEntry && modal && existingOk);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx;
+    asMember(c);
+    if (hasSafety(c)) { c.groupSafety = c.cleanGroupSafety({ slowSec: 30, announcement: true, announcementSince: c.Date.now() }); c.renderSafetySection(); }
+    const memberView = c.$('safetyControls').style.display === 'none'
+      && c.$('safetyState').style.display === 'block'
+      && c.$('safetyState').textContent.includes('Only admins can send')
+      && c.$('safetyState').textContent.includes('Slow mode');
+    asAdmin(c);
+    if (hasSafety(c)) { c.groupSafety = c.defaultGroupSafety(); c.renderSafetySection(); }
+    const adminView = c.$('safetyControls').style.display === 'block';
+    if (hasSafety(c)) {
+      const slow = c.$('safetySlowSelect'); slow.value = '30'; slow.dispatch('change', { target: slow });
+      c.$('safetyAnnouncementBtn').click();
+      c.$('safetyNewMemberBtn').click();
+      c.$('safetyKeywordsInput').value = 'spam, free money';
+      c.$('safetyKeywordsSaveBtn').click();
+    }
+    check('ax54 Group safety UI: non-admin sees state lines only; admin controls wire slow/announcement/hold/hidden words',
+      hasSafety(c) && memberView && adminView && c.groupSafety.slowSec === 30 && c.groupSafety.announcement === true
+      && c.groupSafety.newMemberHold === true && c.groupSafety.keywords.join(',') === 'spam,free money');
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    let kept = false, sentAfter = false;
+    if (hasSafety(c)) {
+      c.groupSafety = c.cleanGroupSafety({ announcement: true, announcementSince: now - 1000 });
+      c.scheduleMessage('later please', now + 1000, c.currentGroupId);
+      a.tick(21000); await a.flush();
+      kept = c.scheduledMsgs.length === 1 && !c.messages.some((m) => m.text === 'later please');
+      c.groupSafety = c.defaultGroupSafety();
+      a.tick(21000); await a.flush();
+      sentAfter = c.scheduledMsgs.length === 0 && c.messages.some((m) => m.text === 'later please');
+    }
+    check('ax55 scheduled message is held (not lost) while announcement-only blocks it, sends when allowed',
+      hasSafety(c) && kept && sentAfter);
+  }
+  {
+    const a = safetyApp(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    if (hasSafety(c)) {
+      c.messages.push({ id: 'edit1', type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: now - 1000, text: 'before' });
+      c.groupSafety = c.cleanGroupSafety({ announcement: true, announcementSince: now - 500 });
+      c.applyEdit({ kind: 'edit', id: 'e1', targetId: 'edit1', text: 'after', byId: 'peer1', ts: now });
+    }
+    const m = c.messages.find((x) => x.id === 'edit1');
+    check('ax56 edits cannot bypass announcement-only (apply-side), and file/hosted/poll/event/location paths pre-check safety',
+      hasSafety(c) && !!m && m.text === 'before'
+      && HTML.includes("safetySendBlock(currentGroupId,{type:'file'})")
+      && HTML.includes("safetySendBlock(currentGroupId,{type:'hosted-video'})")
+      && HTML.includes('safetySendBlock(currentGroupId,m)'));
+  }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

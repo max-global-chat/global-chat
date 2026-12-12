@@ -21,19 +21,34 @@
  * The app builds it in inviteLinkFor (see index.html). Tapping it
  * lands in the app at https://<app-domain>/#g=<roomId>.
  *
- * APP_DOMAIN below is the app's live domain. It must be updated
- * when the domain switches (x-group.is-a.dev after PR #64920
- * merges), exactly like the og tags in index.html.
+ * The app domain is FINAL (owner decision 12 Dec 2026):
+ * global-chat.is-a.dev, permanently. Do not change it.
+ *
+ * Hardening (audit #8, 12 Dec 2026):
+ *  - DM rooms never get a preview page.
+ *  - The logo URL is built from the configured site_base or a
+ *    validated Hostinger host — never from a raw Host header,
+ *    so a forged Host cannot poison og:image.
+ *  - The stored logo's magic bytes are checked before it is
+ *    advertised; a non-image falls back to the default.
+ *  - nosniff + CSP + referrer headers; no inline script (meta
+ *    refresh + a tappable link do the redirect).
  */
 require_once __DIR__ . '/api/lib.php';
 
 define('XG_APP_DOMAIN', 'https://global-chat.is-a.dev');
 define('XG_DEFAULT_OG_IMAGE', 'https://global-chat.is-a.dev/og-image.jpg');
 
+header('X-Content-Type-Options: nosniff');
+header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+header('Referrer-Policy: no-referrer');
+header('Cache-Control: public, max-age=60');
+
 $room = isset($_GET['g']) ? (string)$_GET['g'] : '';
 $room = trim($room);
-if ($room === '' || !xg_valid_room($room)) {
-    /* No usable group id — send the visitor to the app home. */
+if ($room === '' || !xg_valid_room($room) || xg_is_dm_room($room)) {
+    /* No usable group id (or a DM, which never previews) — send
+       the visitor to the app home. */
     header('Location: ' . XG_APP_DOMAIN . '/', true, 302);
     exit;
 }
@@ -47,16 +62,25 @@ try {
     $st->execute(array($room));
     $row = $st->fetch();
     if ($row) {
-        if (is_string($row['name']) && trim($row['name']) !== '') $name = trim($row['name']);
-        if (is_string($row['logo']) && $row['logo'] !== '' && preg_match('/^data:image\/(jpeg|png|gif|webp);base64,/', $row['logo'])) {
-            /* The logo endpoint serves the stored data-URL image. */
-            $apiBase = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? '');
-            $logoUrl = $apiBase . '/api/groups/logo?room=' . rawurlencode($room);
-            $hasLogo = true;
+        if (is_string($row['name']) && trim($row['name']) !== '') {
+            $name = trim((string)preg_replace('/[\x00-\x1F\x7F]/u', '', $row['name']));
+            if (function_exists('mb_substr')) $name = mb_substr($name, 0, 40, 'UTF-8');
+            else $name = substr($name, 0, 40);
+            if ($name === '') $name = 'X';
+        }
+        if (is_string($row['logo']) && $row['logo'] !== ''
+            && preg_match('/^data:image\/(jpeg|png|gif|webp);base64,([A-Za-z0-9+\/=]+)$/', $row['logo'], $lm) === 1) {
+            $bin = base64_decode($lm[2], true);
+            $base = xg_site_base();
+            if ($bin !== false && $bin !== '' && xg_image_magic_mime($bin) === 'image/' . $lm[1] && $base !== '') {
+                /* The logo endpoint serves the stored image. */
+                $logoUrl = $base . '/api/groups/logo?room=' . rawurlencode($room);
+                $hasLogo = true;
+            }
         }
     }
 } catch (Exception $e) {
-    /* DB down — fall back to the X defaults below; never fail the
+    /* DB down — fall back to the X defaults; never fail the
        redirect. The preview is a best-effort enhancement. */
 }
 
@@ -89,7 +113,6 @@ $escApp = htmlspecialchars($appLink, ENT_QUOTES, 'UTF-8');
 <meta name="twitter:image" content="<?php echo $escLogo; ?>">
 <?php } ?>
 <meta http-equiv="refresh" content="0; url=<?php echo $escApp; ?>">
-<script>location.replace(<?php echo json_encode($appLink); ?>);</script>
 <style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px 16px;color:#333} a{color:#0b7a4b}</style>
 </head>
 <body>

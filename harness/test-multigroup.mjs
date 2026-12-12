@@ -220,11 +220,10 @@ async function main() {
   // ------------------------------------------------ multi-group room isolation
   const msgA = textMsg(ctx, 'mA1', 'hello from A', 'peer1');
   const msgB = textMsg(ctx, 'mB1', 'hello from B', 'peer2');
-  const grpApp = loadApp({ seedLocalStorage: { gc_display_name: 'GroupUser', gc_msgs_v1: [msgA], 'gc_msgs_v1:gc-test200001': [msgB] } });
+  const grpApp = loadApp({ seedLocalStorage: { gc_display_name: 'GroupUser', gc_groups_v1: JSON.stringify([{ id: 'gc-aaaaaaaaaa', name: 'A', logo: '', joinedAt: 1 }, { id: 'gc-test200001', name: 'B', logo: '', joinedAt: 2 }]), 'gc_msgs_v1:gc-aaaaaaaaaa': [msgA], 'gc_msgs_v1:gc-test200001': [msgB] } }); /* phase 1: two real groups, no default */
   const gctx = grpApp.ctx;
-  check('r1 boot loads only the default room\'s history',
-    gctx.messages.length === 1 && gctx.messages[0].id === 'mA1');
-  check('r2 the default room keeps its tag', gctx.TOPIC_BASE === 'max-global-chat-v1');
+  check('r1 boot opens Home with no room bound; opening group A loads only A history', gctx.currentGroupId === '' && gctx.switchGroup('gc-aaaaaaaaaa') && gctx.messages.length === 1 && gctx.messages[0].id === 'mA1');
+  check('r2 the open room keeps its tag', gctx.TOPIC_BASE === 'gc-aaaaaaaaaa');
   const switched = gctx.switchGroup('gc-test200001');
   check('r3 switching groups loads only the other room\'s history',
     switched && gctx.messages.length === 1 && gctx.messages[0].id === 'mB1');
@@ -244,14 +243,14 @@ async function main() {
     })());
   check('r5 the MQTT topics follow the new room', gctx.TOPIC_BASE === 'gc-test200001' && String(gctx.MQTT_TOPICS[0]).includes('gc-test200001'));
   gctx.$('msgInput').value = 'sent in B'; gctx.sendText();
-  const back = gctx.switchGroup('max-global-chat-v1');
+  const back = gctx.switchGroup('gc-aaaaaaaaaa');
   check('r6 switching back restores the first room\'s history (message from B is not there)',
     back && gctx.messages.length === 1 && gctx.messages[0].id === 'mA1');
   gctx.$('msgInput').value = 'sent in A'; gctx.sendText();
   gctx.switchGroup('gc-test200001');
   check('r7 a message sent in A never appears in B',
     !gctx.messages.some((m) => m.text === 'sent in A') && gctx.messages.some((m) => m.text === 'sent in B'));
-  gctx.switchGroup('max-global-chat-v1');
+  gctx.switchGroup('gc-aaaaaaaaaa');
   check('r8 the message sent in A survived the round trip (per-room storage)',
     gctx.messages.some((m) => m.text === 'sent in A'));
 
@@ -259,11 +258,10 @@ async function main() {
   const newId = gctx.createGroup('Test Group', '');
   check('r9 createGroup switches to the new group with its name',
     /^gc-/.test(newId) && gctx.currentGroupId === newId && gctx.groupName === 'Test Group');
-  check('r10 the default room cannot be left', gctx.leaveGroup('max-global-chat-v1') === false);
-  check('r11 leaving a group returns to the default room and forgets it',
-    gctx.leaveGroup(newId) === true && gctx.currentGroupId === 'max-global-chat-v1' && !gctx.readGroups().some((g) => g.id === newId));
+  check('r10 the removed group is not a room (cannot be left/joined)', gctx.leaveGroup('max-global-chat-v1') === false && gctx.switchGroup('max-global-chat-v1') === false);
+  check('r11 leaving a group returns Home with no room bound and forgets it', gctx.leaveGroup(newId) === true && gctx.currentGroupId === '' && !gctx.readGroups().some((g) => g.id === newId)); /* phase 1 */
   check('r12 joinGroupById rejects a bad id', gctx.joinGroupById('not a valid id!!') === false);
-  check('r13 invite links carry the group id — every group, including X, has its own distinct #g= link', gctx.inviteLinkFor('gc-abc123').includes('#g=gc-abc123') && gctx.inviteLinkFor('max-global-chat-v1').includes('#g=max-global-chat-v1') && gctx.inviteLinkFor('gc-abc123') !== gctx.inviteLinkFor('max-global-chat-v1'));
+  check('r13 invite links carry the group id — every real group has its own distinct #g= link, removed group shares plain root', gctx.inviteLinkFor('gc-aaaaaaaaaa').includes('#g=gc-aaaaaaaaaa') && gctx.inviteLinkFor('gc-bbbbbbbbbb').includes('#g=gc-bbbbbbbbbb') && gctx.inviteLinkFor('gc-aaaaaaaaaa') !== gctx.inviteLinkFor('gc-bbbbbbbbbb') && !gctx.inviteLinkFor('max-global-chat-v1').includes('#g='));
 
   // Invite-link boot.
   const invApp = loadApp({ locationHash: '#g=gc-invite1234' });
@@ -669,7 +667,7 @@ async function main() {
     ctx.applyMeta({ name: 'X', memberCount: 200, memberCountTs: 500, ts: 500 });
     check('cap5c a larger count with a stale clock is ignored',
       ctx.groupMemberCount === 150);
-    const saved = JSON.parse(app.ls('gc_meta_v1'));
+    const saved = JSON.parse(app.ls('gc_meta_v1:')); /* phase 1: no room bound at boot — scratch meta key */
     check('cap5d the count persists in the saved meta with its clock',
       saved.memberCount === 150 && saved.memberCountTs === 2500);
     const out = [];
@@ -683,8 +681,8 @@ async function main() {
   {
     const app = loadApp();
     const ctx = app.ctx;
-    for (let i = 0; i < 5100; i++) ctx.noteMemberSeen('max-global-chat-v1', 'seen-' + i);
-    const kept = JSON.parse(app.ls('gc_members_seen_v1'))['max-global-chat-v1'];
+    for (let i = 0; i < 5100; i++) ctx.noteMemberSeen('gc-aaaaaaaaaa', 'seen-' + i); /* phase 1: real room */
+    const kept = JSON.parse(app.ls('gc_members_seen_v1'))['gc-aaaaaaaaaa'];
     check('cap6 the persisted seen-member set holds 5,000 ids (raised from 500) so counting to the cap is possible',
       Array.isArray(kept) && kept.length === 5000);
     check('cap6b the live presence peer cap is unchanged (PEER_CAP stays 500)',

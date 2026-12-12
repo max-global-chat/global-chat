@@ -134,13 +134,19 @@ function openChat(ctx) {
 {
   const app = loadApp({ withHistory: true, withWindowEvents: true, withDocumentEvents: true, locationHash: '#g=gc-abcdefghij' });
   const ctx = app.ctx;
-  check('n21 a cold deep link opens the linked chat with a home entry underneath',
-    ctx.currentView === 'chat' && ctx.currentGroupId === 'gc-abcdefghij' && ctx.history.length === 2);
+  /* Join Now (12 Dec): a cold deep link to a group this device
+     has not joined opens the landing over Home, not the chat. */
+  check('n21 a cold deep link opens the Join Now landing over home (not the chat)',
+    ctx.currentView === 'home' && ctx.currentGroupId === ''
+    && ctx.$('inviteLandingBg').classList.contains('open')
+    && ctx.inviteLanding && ctx.inviteLanding.id === 'gc-abcdefghij'
+    && !ctx.groupEntry('gc-abcdefghij'));
   check('n22 the deep-link hash is untouched by navigation',
     String(ctx.location.hash) === '#g=gc-abcdefghij');
-  ctx.goHome();
-  check('n23 in-app back from a deep-linked chat lands on home, not out of the app',
-    ctx.currentView === 'home' && ctx.history.length === 1);
+  ctx.$('inviteNotNowBtn').click();
+  check('n23 Not now from the landing lands on home, not out of the app',
+    ctx.currentView === 'home' && String(ctx.location.hash) === ''
+    && !ctx.$('inviteLandingBg').classList.contains('open'));
   ctx.history.back();
   check('n24 a further Back on home stays on home',
     ctx.currentView === 'home');

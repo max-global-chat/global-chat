@@ -19,10 +19,19 @@
  *  - the 5,000-member cap (distinct sender pubkeys per room),
  *  - admin delete-for-everyone (the server's own admin list),
  *  - disappearing messages (expired rows are deleted by the cron),
- *  - view-once (a row is delivered once, then deleted).
+ *  - view-once (per-recipient delivery, then expiry),
+ *  - signature verification (BIP340 Schnorr, schnorr.php) and
+ *    room binding on publish, signed group-meta writes, generic
+ *    push payloads, and SSRF-guarded link unfurl (unfurl.php).
+ *    Hardening round 12 Dec 2026 (audit #5/#6/#7/#8/#14).
  */
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/webpush.php';
+/* Optional hardening modules: deployed alongside api.php. The
+   file_exists guard keeps the API up (with reduced checks,
+   reported by /health) if an upload is partial — never a fatal. */
+if (is_file(__DIR__ . '/schnorr.php')) require_once __DIR__ . '/schnorr.php';
+if (is_file(__DIR__ . '/unfurl.php')) require_once __DIR__ . '/unfurl.php';
 
 xg_cors();
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -47,7 +56,17 @@ $seg = function ($i) use ($parts) { return isset($parts[$i]) ? $parts[$i] : null
 /* GET /api/health — liveness.                                        */
 /* ------------------------------------------------------------------ */
 if ($method === 'GET' && $seg(0) === 'health') {
-    xg_json(array('ok' => true, 'version' => 1, 'time' => time()));
+    /* Capability flags let the deployer verify the hardening
+       modules + extensions actually landed (sigVerify needs
+       schnorr.php + GMP or bcmath; unfurl needs unfurl.php +
+       curl; gd is for logo/thumb re-encoding). Extra fields are
+       backward compatible — old clients ignore them. */
+    xg_json(array(
+        'ok' => true, 'version' => 1, 'time' => time(),
+        'sigVerify' => function_exists('xg_verify_nostr_event') && (extension_loaded('gmp') || extension_loaded('bcmath')),
+        'unfurl' => function_exists('xg_unfurl_url') && function_exists('curl_init'),
+        'gd' => function_exists('imagecreatefromstring'),
+    ));
 }
 
 /* ------------------------------------------------------------------ */
@@ -73,7 +92,7 @@ if ($method === 'GET' && $seg(0) === 'vapid') {
    seeded (import schema-codes.sql and seed it — see README).      */
 /* ------------------------------------------------------------------ */
 if ($method === 'POST' && $seg(0) === 'codes' && $seg(1) === null) {
-    if (!xg_rate_limit('ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many code requests from this address');
+    if (!xg_rate_limit('codes:ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many code requests from this address');
     $pdo = xg_db();
     $got = xg_alloc_code_seq($pdo);
     if ($got === null) xg_error(500, 'counter_unavailable', 'the code counter is not seeded (import schema-codes.sql)');
@@ -84,26 +103,83 @@ if ($method === 'POST' && $seg(0) === 'codes' && $seg(1) === null) {
 /* ------------------------------------------------------------------ */
 /* POST /api/messages — publish an envelope to a room.
    Body: {"room": "...", "event": {...}, "preview": "...?",
-          "viewOnce": bool?, "token": "...?"}
+          "viewOnce": bool?, "deviceId": "...?", "token": "...?"}
    The token is optional and only links the publish to an account
-   (for the admin list); transport never requires it.               */
+   (for the admin list); transport never requires it.
+
+   Hardening (audit #5/#7/#14, 12 Dec 2026):
+   - The event signature AND recomputed id are verified
+     (schnorr.php). A forged or tampered event is a 400. Only
+     when no bigint extension exists at all does verification
+     degrade to shape-only, logged, and reported by /health as
+     sigVerify:false — enable GMP or bcmath in hPanel.
+   - The body's room must equal the event's signed g tag (and
+     the v2 envelope's room field when present): no cross-room
+     replay/injection.
+   - preview/viewOnce/deviceId sit OUTSIDE the signed event, so
+     they are never trusted: the preview is dropped (push is
+     generic "New message", audit #7) and view-once is derived
+     from the SIGNED v1 content only. (E2EE view-once stays
+     governed by the app's own rules; the server cannot see
+     inside v2 envelopes and the client sends no flag for them.)
+   - Duplicate publish of the same event is idempotent: same
+     row id back, NO second push job (replay != push spam).
+     A different event reusing a message id is a 409, never a
+     silent swallow.
+   - Rate limits are per-endpoint keys: publish IP, publish
+     pubkey, publish room.                               */
 /* ------------------------------------------------------------------ */
 if ($method === 'POST' && $seg(0) === 'messages' && $seg(1) === null) {
     $body = xg_input();
-    if (!xg_rate_limit('ip:' . xg_client_ip(), 60, 60)) xg_error(429, 'rate_limited', 'too many requests from this address');
+    if (!xg_rate_limit('publish:ip:' . xg_client_ip(), 240, 60)) xg_error(429, 'rate_limited', 'too many requests from this address');
     $room = $body['room'] ?? null;
     $event = $body['event'] ?? null;
     if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
     $err = xg_validate_event($event);
     if ($err !== null) xg_error(400, 'bad_event', $err);
-    $mid = xg_event_message_id($event);
-    if ($mid === null) xg_error(400, 'bad_event', 'envelope content has no message id');
+    /* Room binding: body room == signed g tag. */
+    if (xg_event_room_tag($event) !== $room) xg_error(400, 'room_mismatch', 'event room tag does not match the publish room');
+    $content = json_decode($event['content'], true);
+    if (!is_array($content)) xg_error(400, 'bad_event', 'envelope content is not a JSON object');
+    $mid = (isset($content['id']) && is_string($content['id'])) ? $content['id'] : null;
+    if ($mid === null || $mid === '' || strlen($mid) > 128) xg_error(400, 'bad_event', 'envelope content has no valid message id');
+    /* v2 envelope binding: its room field (when present) and its
+       sender must agree with the signed event around it. */
+    if (($content['v'] ?? null) === 2) {
+        if (isset($content['room']) && $content['room'] !== $room) xg_error(400, 'room_mismatch', 'envelope room does not match the publish room');
+        if (isset($content['from']) && $content['from'] !== $event['pubkey']) xg_error(400, 'bad_event', 'envelope sender does not match the event signer');
+    }
     $sender = $event['pubkey'];
-    if (!xg_rate_limit('pub:' . $sender, 120, 60)) xg_error(429, 'rate_limited', 'too many messages from this device');
+    if (!xg_rate_limit('publish:pub:' . $sender, 120, 60)) xg_error(429, 'rate_limited', 'too many messages from this device');
+    if (!xg_rate_limit('publish:room:' . $room, 3000, 60)) xg_error(429, 'rate_limited', 'this group is sending too fast');
+    /* Signature + id verification (before any state is touched,
+       so a squatted message id cannot block the real message). */
+    if (function_exists('xg_verify_nostr_event')) {
+        $verified = xg_verify_nostr_event($event);
+        if ($verified === false) xg_error(400, 'bad_signature', 'event signature does not verify');
+        if ($verified === null) error_log('x-group api: signature verification unavailable (no GMP/bcmath) — publish accepted on shape only');
+    } else {
+        error_log('x-group api: schnorr.php missing — publish accepted on shape only');
+    }
     $pdo = xg_db();
+    /* Idempotent duplicate / message-id conflict. */
+    $st = $pdo->prepare('SELECT id, event, sender_pubkey FROM messages WHERE room = ? AND message_id = ? LIMIT 1');
+    $st->execute(array($room, $mid));
+    $existing = $st->fetch();
+    if ($existing) {
+        $existingEvent = json_decode((string)$existing['event'], true);
+        $existingId = (is_array($existingEvent) && isset($existingEvent['id'])) ? $existingEvent['id'] : null;
+        if ($existingId === $event['id'] && $existing['sender_pubkey'] === $sender) {
+            xg_json(array('ok' => true, 'id' => (int)$existing['id'], 'storedAt' => (int)(microtime(true) * 1000), 'duplicate' => true), 200);
+        }
+        xg_error(409, 'message_id_conflict', 'a different message already uses this id in this group');
+    }
     /* The 5,000-member cap: a sender new to this room is refused
        once 5,000 distinct senders have already posted here.
-       Existing members are never locked out. */
+       Existing members are never locked out. (Now that publishes
+       are signature-verified, filling the cap needs 5,000 real
+       keypairs publishing signed events, rate-limited above —
+       Sybil resistance is still not claimed.) */
     $st = $pdo->prepare('SELECT 1 FROM messages WHERE room = ? AND sender_pubkey = ? LIMIT 1');
     $st->execute(array($room, $sender));
     if (!$st->fetch()) {
@@ -111,14 +187,15 @@ if ($method === 'POST' && $seg(0) === 'messages' && $seg(1) === null) {
     }
     $expiresMs = xg_event_expires_at_ms($event);
     $expiresAt = ($expiresMs !== null) ? gmdate('Y-m-d H:i:s', (int)($expiresMs / 1000)) : null;
-    $viewOnce = !empty($body['viewOnce']) ? 1 : 0;
-    $preview = xg_preview($body['preview'] ?? null);
+    /* View-once from the signed v1 content only (see header). */
+    $viewOnce = ((($content['v'] ?? null) !== 2) && !empty($content['viewOnce'])) ? 1 : 0;
     $eventJson = json_encode($event, JSON_UNESCAPED_SLASHES);
     $nowMs = (int)(microtime(true) * 1000);
+    $rowId = 0;
     try {
         $pdo->beginTransaction();
-        $st = $pdo->prepare('INSERT INTO messages (room, message_id, event, sender_pubkey, event_created_at, expires_at, view_once, preview) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
-        $st->execute(array($room, $mid, $eventJson, $sender, (int)($event['created_at'] ?? 0), $expiresAt, $viewOnce, $preview));
+        $st = $pdo->prepare('INSERT INTO messages (room, message_id, event, sender_pubkey, event_created_at, expires_at, view_once, preview) VALUES (?, ?, ?, ?, ?, ?, ?, NULL) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
+        $st->execute(array($room, $mid, $eventJson, $sender, (int)$event['created_at'], $expiresAt, $viewOnce));
         $rowId = (int)$pdo->lastInsertId();
         /* Creator-admin: the first publisher of a room that has no
            admins yet becomes its first admin. */
@@ -132,13 +209,17 @@ if ($method === 'POST' && $seg(0) === 'messages' && $seg(1) === null) {
                 $st->execute(array($room, (int)$acct['id'], (int)$acct['id']));
             }
         }
-        /* Queue a push job (the cron sends it; a publish never
-           waits on push delivery). The sender's device id rides
-           along so the cron can skip the sender's own devices. */
-        $senderName = '';
-        $senderDevice = (isset($body['deviceId']) && is_string($body['deviceId'])) ? substr($body['deviceId'], 0, 128) : null;
-        $st = $pdo->prepare('INSERT INTO push_jobs (message_id, room, sender_pubkey, sender_name, preview, sender_device_id) VALUES (?, ?, ?, ?, ?, ?)');
-        $st->execute(array($mid, $room, $sender, $senderName, $preview, $senderDevice));
+        /* Queue ONE push job (the cron sends it; a publish never
+           waits on push delivery). INSERT IGNORE + the unique
+           (room, message_id) key from schema-hardening.sql make
+           it idempotent even under concurrent duplicate posts;
+           before that import, the duplicate check above already
+           stops replays. No preview is stored (audit #7). The
+           sender's device id rides along so the cron can skip
+           the sender's own devices. */
+        $senderDevice = (isset($body['deviceId']) && is_string($body['deviceId']) && preg_match('/^[A-Za-z0-9._-]{1,128}$/', $body['deviceId']) === 1) ? $body['deviceId'] : null;
+        $st = $pdo->prepare('INSERT IGNORE INTO push_jobs (message_id, room, sender_pubkey, sender_name, preview, sender_device_id) VALUES (?, ?, ?, ?, NULL, ?)');
+        $st->execute(array($mid, $room, $sender, '', $senderDevice));
         $pdo->commit();
     } catch (PDOException $e) {
         try { if ($pdo->inTransaction()) $pdo->rollBack(); } catch (Exception $e2) {}
@@ -149,48 +230,108 @@ if ($method === 'POST' && $seg(0) === 'messages' && $seg(1) === null) {
 }
 
 /* ------------------------------------------------------------------ */
-/* GET /api/messages?room=...&since=...&limit=...&pub=...
-   Poll for new envelopes in a room. `since` is a server row id
-   (the `next` cursor from the previous poll); since=0 returns the
-   most recent 100 rows. Rows are oldest-first, capped at 100.
+/* GET /api/messages — poll / backfill envelopes in a room.
+   Cursors are server row ids. Two paging directions:
+
+   Forward (poll + new-member backfill):
+     ?room=...&since=<rowId>&limit=100&pub=<myPubkey>
+     Rows with id > since, OLDEST FIRST, at most `limit` (<=100).
+     since=0 is the OLDEST page in the room — this is the
+     backfill fix (audit #6): the old since=0 returned the most
+     recent page, so a new member paging forward from it skipped
+     all older history permanently. Response `next` is the last
+     row id returned (feed it back as `since`); `hasMore` says
+     whether another page exists after this one.
+
+   Backward (older history):
+     ?room=...&before=<rowId>&limit=100&pub=<myPubkey>
+     The page IMMEDIATELY OLDER than `before` (id < before),
+     returned oldest-first. Response `prev` is the first row id
+     returned (feed it back as `before` for the next older
+     page); `hasMoreBefore` says whether older rows remain.
+     Legacy form: before >= 1000000000 is read as a unix-seconds
+     event_created_at cursor (the pre-hardening client sent
+     that); row ids will not reach that range in practice.
+
    Expired rows are never returned. View-once rows are delivered
-   once — to a poller other than their sender — then deleted.
-   `pub` (my Nostr pubkey, optional) keeps my own view-once rows
-   from being consumed by my own poll.                              */
+   PER RECIPIENT (audit #6): with view_once_deliveries imported
+   (schema-hardening.sql) each pubkey gets a view-once row at
+   most once and the row survives for other recipients until
+   expiry; without the table, the legacy deliver-once-then-
+   delete applies. Either way a poll with no valid `pub`, or
+   from the sender, never consumes a view-once row. Honest
+   limit: `pub` is a claimed identity (no signed read proof in
+   the deployed client), so rotating pubkeys can re-fetch —
+   the app's own view-once rules remain the real gate.
+   Read rate limits: per IP+room and per IP (audit #6/#14).   */
 /* ------------------------------------------------------------------ */
 if ($method === 'GET' && $seg(0) === 'messages' && $seg(1) === null) {
     $room = $_GET['room'] ?? null;
     if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    if (!xg_rate_limit('poll:iproom:' . xg_client_ip() . ':' . $room, 180, 60)) xg_error(429, 'rate_limited', 'polling too fast');
+    if (!xg_rate_limit('poll:ip:' . xg_client_ip(), 900, 60)) xg_error(429, 'rate_limited', 'polling too fast');
     $since = isset($_GET['since']) ? (int)$_GET['since'] : 0;
     if ($since < 0) $since = 0;
+    $before = isset($_GET['before']) ? (int)$_GET['before'] : 0;
+    if ($before < 0) $before = 0;
     $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 100;
     if ($limit < 1) $limit = 1;
     if ($limit > 100) $limit = 100;
     $myPub = (isset($_GET['pub']) && xg_valid_pubkey($_GET['pub'])) ? $_GET['pub'] : null;
     $pdo = xg_db();
-    if ($since === 0) {
-        $st = $pdo->prepare('SELECT id, message_id, event, sender_pubkey, view_once FROM messages WHERE room = ? AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY id DESC LIMIT ?');
-        $st->bindValue(1, $room, PDO::PARAM_STR);
-        $st->bindValue(2, $limit, PDO::PARAM_INT);
+    $fetch = $limit + 1; /* one extra row answers hasMore exactly */
+    $hasMore = false;
+    $hasMoreBefore = false;
+    if ($before > 0) {
+        if ($before >= 1000000000) {
+            /* Legacy created_at cursor (see header). */
+            $st = $pdo->prepare('SELECT id, message_id, event, sender_pubkey, view_once FROM messages WHERE room = ? AND event_created_at < ? AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY id DESC LIMIT ?');
+            $st->bindValue(1, $room, PDO::PARAM_STR);
+            $st->bindValue(2, $before, PDO::PARAM_INT);
+            $st->bindValue(3, $fetch, PDO::PARAM_INT);
+        } else {
+            $st = $pdo->prepare('SELECT id, message_id, event, sender_pubkey, view_once FROM messages WHERE room = ? AND id < ? AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY id DESC LIMIT ?');
+            $st->bindValue(1, $room, PDO::PARAM_STR);
+            $st->bindValue(2, $before, PDO::PARAM_INT);
+            $st->bindValue(3, $fetch, PDO::PARAM_INT);
+        }
         $st->execute();
-        $rows = array_reverse($st->fetchAll());
+        $rows = $st->fetchAll();
+        if (count($rows) > $limit) { $hasMoreBefore = true; $rows = array_slice($rows, 0, $limit); }
+        $rows = array_reverse($rows); /* oldest-first on the wire */
     } else {
         $st = $pdo->prepare('SELECT id, message_id, event, sender_pubkey, view_once FROM messages WHERE room = ? AND id > ? AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY id ASC LIMIT ?');
         $st->bindValue(1, $room, PDO::PARAM_STR);
         $st->bindValue(2, $since, PDO::PARAM_INT);
-        $st->bindValue(3, $limit, PDO::PARAM_INT);
+        $st->bindValue(3, $fetch, PDO::PARAM_INT);
         $st->execute();
         $rows = $st->fetchAll();
+        if (count($rows) > $limit) { $hasMore = true; $rows = array_slice($rows, 0, $limit); }
     }
+    $perRecipient = xg_table_exists('view_once_deliveries');
     $out = array();
-    $next = $since;
+    $next = ($before > 0 && $before < 1000000000) ? $before : $since;
+    $prev = null;
     $consumeIds = array();
     foreach ($rows as $r) {
         $id = (int)$r['id'];
-        if ($id > $next) $next = $id;
+        if ($prev === null || $id < $prev) $prev = $id;
+        if ($before === 0 && $id > $next) $next = $id;
+        if ($before > 0 && $id > $next && $before >= 1000000000) $next = $id;
         if ((int)$r['view_once'] === 1) {
-            if ($myPub !== null && $r['sender_pubkey'] === $myPub) continue; /* my own view-once row: leave it for its recipient */
-            $consumeIds[] = $id; /* delivered once, then gone */
+            if ($myPub === null) continue; /* anonymous poll never consumes view-once */
+            if ($r['sender_pubkey'] === $myPub) continue; /* my own: leave it for recipients */
+            if ($perRecipient) {
+                try {
+                    $ins = $pdo->prepare('INSERT IGNORE INTO view_once_deliveries (message_row_id, recipient_pubkey) VALUES (?, ?)');
+                    $ins->execute(array($id, $myPub));
+                    if ((int)$ins->rowCount() === 0) continue; /* already delivered to this recipient */
+                } catch (PDOException $e) {
+                    continue; /* fail closed: do not deliver view-once twice */
+                }
+            } else {
+                $consumeIds[] = $id; /* legacy: delivered once, then gone */
+            }
         }
         $ev = json_decode($r['event'], true);
         if (!is_array($ev)) continue;
@@ -201,7 +342,10 @@ if ($method === 'GET' && $seg(0) === 'messages' && $seg(1) === null) {
         $st = $pdo->prepare('DELETE FROM messages WHERE id IN (' . $placeholders . ')');
         $st->execute($consumeIds);
     }
-    xg_json(array('ok' => true, 'messages' => $out, 'next' => $next));
+    xg_json(array(
+        'ok' => true, 'messages' => $out, 'next' => $next,
+        'prev' => $prev, 'hasMore' => $hasMore, 'hasMoreBefore' => $hasMoreBefore,
+    ));
 }
 
 /* ------------------------------------------------------------------ */
@@ -274,7 +418,7 @@ if ($method === 'POST' && $seg(0) === 'rooms' && $seg(1) === 'admins') {
 /* ------------------------------------------------------------------ */
 if ($method === 'POST' && $seg(0) === 'auth' && $seg(1) === 'register') {
     $body = xg_input();
-    if (!xg_rate_limit('ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many attempts from this address');
+    if (!xg_rate_limit('auth:ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many attempts from this address');
     $username = $body['username'] ?? null;
     $password = $body['password'] ?? null;
     if (!is_string($username) || !preg_match('/^[A-Za-z0-9._-]{3,32}$/', $username)) xg_error(400, 'bad_username', 'username must be 3–32 letters, digits, . _ or -');
@@ -301,7 +445,7 @@ if ($method === 'POST' && $seg(0) === 'auth' && $seg(1) === 'register') {
 /* ------------------------------------------------------------------ */
 if ($method === 'POST' && $seg(0) === 'auth' && $seg(1) === 'login') {
     $body = xg_input();
-    if (!xg_rate_limit('ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many attempts from this address');
+    if (!xg_rate_limit('auth:ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many attempts from this address');
     $username = $body['username'] ?? null;
     $password = $body['password'] ?? null;
     if (!is_string($username) || !is_string($password)) xg_error(400, 'bad_credentials', 'username and password are required');
@@ -337,40 +481,69 @@ if ($method === 'GET' && $seg(0) === 'auth' && $seg(1) === 'me') {
    Body: {"endpoint": "...", "keys": {"p256dh": "...",
           "auth": "..."}, "room": "...", "deviceId": "...?",
           "token": "...?"}
-   The subscription is tied to the SERVER's VAPID key (the client
-   subscribes under it — see GET /api/vapid). The token is
-   optional and only links the subscription to an account.        */
+   The subscription is tied to the SERVER's VAPID key only
+   (GET /api/vapid) — the old group-meta VAPID keypair is
+   ignored server-side (audit #7: one VAPID identity).
+   Subscriptions are keyed (endpoint, room) once
+   schema-hardening.sql is imported, so one device can follow
+   many groups; before the import the legacy endpoint-only key
+   keeps the last room (old behaviour, no breakage).
+   Endpoints are allowlisted to real push services and the keys
+   are shape-checked, so this endpoint + cron cannot be used as
+   an SSRF POST cannon. The token is optional and only links
+   the subscription to an account.                            */
 /* ------------------------------------------------------------------ */
 if ($method === 'POST' && $seg(0) === 'push' && $seg(1) === 'subscribe') {
     $body = xg_input();
+    if (!xg_rate_limit('subscribe:ip:' . xg_client_ip(), 30, 60)) xg_error(429, 'rate_limited', 'too many subscriptions from this address');
     $endpoint = $body['endpoint'] ?? null;
     $keys = $body['keys'] ?? null;
     $room = $body['room'] ?? null;
-    if (!is_string($endpoint) || $endpoint === '' || strlen($endpoint) > 1024 || strpos($endpoint, 'https://') !== 0) xg_error(400, 'bad_endpoint', 'endpoint must be an https URL');
+    if (!xg_push_endpoint_allowed($endpoint)) xg_error(400, 'bad_endpoint', 'endpoint is not a recognised push service');
+    if (!xg_rate_limit('subscribe:endpoint:' . hash('sha256', $endpoint), 30, 60)) xg_error(429, 'rate_limited', 'too many subscriptions for this endpoint');
     if (!is_array($keys) || !is_string($keys['p256dh'] ?? null) || !is_string($keys['auth'] ?? null)) xg_error(400, 'bad_keys', 'keys.p256dh and keys.auth are required');
+    /* Key shapes: p256dh is an uncompressed P-256 point
+       (65 bytes, 0x04 prefix), auth is >=16 random bytes.
+       Both arrive base64url-encoded. */
+    $b64url = function ($v) {
+        if (strlen($v) > 256 || preg_match('/^[A-Za-z0-9_-]+={0,2}$/', $v) !== 1) return null;
+        $bin = base64_decode(strtr($v, '-_', '+/'), true);
+        return ($bin === false) ? null : $bin;
+    };
+    $p256 = $b64url($keys['p256dh']);
+    $auth = $b64url($keys['auth']);
+    if ($p256 === null || strlen($p256) !== 65 || ord($p256[0]) !== 0x04) xg_error(400, 'bad_keys', 'keys.p256dh is not a P-256 public key');
+    if ($auth === null || strlen($auth) < 16 || strlen($auth) > 64) xg_error(400, 'bad_keys', 'keys.auth is malformed');
     if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
-    $deviceId = (isset($body['deviceId']) && is_string($body['deviceId'])) ? substr($body['deviceId'], 0, 128) : null;
+    $deviceId = (isset($body['deviceId']) && is_string($body['deviceId']) && preg_match('/^[A-Za-z0-9._-]{1,128}$/', $body['deviceId']) === 1) ? $body['deviceId'] : null;
     $acct = xg_token_account($body);
     $pdo = xg_db();
     $hash = hash('sha256', $endpoint);
     $st = $pdo->prepare('INSERT INTO push_subscriptions (endpoint, endpoint_hash, p256dh, auth, room, device_id, account_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE p256dh = VALUES(p256dh), auth = VALUES(auth), room = VALUES(room), device_id = VALUES(device_id), account_id = VALUES(account_id), last_used_at = NOW()');
     $st->execute(array($endpoint, $hash, $keys['p256dh'], $keys['auth'], $room, $deviceId, $acct ? (int)$acct['id'] : null));
-    xg_json(array('ok' => true));
+    xg_json(array('ok' => true, 'room' => $room));
 }
 
 /* ------------------------------------------------------------------ */
 /* POST /api/cron/run — the Hostinger cron hits this every minute
    with the cron secret (header X-Cron-Secret, or {"secret": ...}
-   in the body). It does two jobs:
-   1. Cleanup: delete expired rows and rows older than 30 days
-      (the app's 30-day rule, enforced server-side), and prune
-      processed push jobs older than a day.
-   2. Push: send queued push jobs (at most 100 per run) to every
-      subscription for the message's room except the sender's own
-      device. Dead endpoints (404/410) are deleted; a job that
-      fails three times is dropped.
-   The secret is compared with hash_equals(); a wrong secret is a
-   403 and reveals nothing.                                        */
+   in the body). Jobs:
+   1. Cleanup: expired rows, rows older than 30 days (the app's
+      30-day rule, enforced server-side), processed push jobs,
+      expired account tokens, stale view-once delivery records,
+      expired link-unfurl cache + thumbnails, and a per-room
+      storage trim so one room cannot grow without bound.
+   2. Push: send queued jobs (at most 100 per run) to every
+      subscription for the message's room except the sender's
+      own device. Payload is GENERIC (audit #7): title is the
+      group name, body "New message" — no plaintext preview and
+      no sender name ever leaves via push. Dead endpoints
+      (404/410) are deleted in full; a job that fails three
+      times is dropped.
+   A MySQL named lock (GET_LOCK) makes overlapping cron runs
+   harmless: the second run reports skipped instead of
+   double-sending. The secret is compared with hash_equals();
+   a wrong secret is a 403 and reveals nothing.               */
 /* ------------------------------------------------------------------ */
 if ($method === 'POST' && $seg(0) === 'cron' && $seg(1) === 'run') {
     $body = xg_input();
@@ -379,6 +552,15 @@ if ($method === 'POST' && $seg(0) === 'cron' && $seg(1) === 'run') {
     $given = isset($_SERVER['HTTP_X_CRON_SECRET']) ? (string)$_SERVER['HTTP_X_CRON_SECRET'] : (isset($body['secret']) ? (string)$body['secret'] : '');
     if ($secret === '' || $given === '' || !hash_equals($secret, $given)) xg_error(403, 'forbidden', 'bad cron secret');
     $pdo = xg_db();
+    /* Cron lock: one runner at a time (audit #7). */
+    $lockSt = $pdo->query("SELECT GET_LOCK('xg_cron', 0) AS got");
+    $lockRow = $lockSt ? $lockSt->fetch() : null;
+    if (!$lockRow || (int)$lockRow['got'] !== 1) {
+        xg_json(array('ok' => true, 'skipped' => 'locked', 'cleaned' => 0, 'sent' => 0, 'failed' => 0, 'deadSubscriptionsRemoved' => 0));
+    }
+    $releaseLock = function () use ($pdo) {
+        try { $pdo->query("SELECT RELEASE_LOCK('xg_cron')"); } catch (Exception $e) {}
+    };
     /* 1. Cleanup. */
     $st = $pdo->prepare('DELETE FROM messages WHERE (expires_at IS NOT NULL AND expires_at <= NOW()) OR created_at < DATE_SUB(NOW(), INTERVAL 30 DAY)');
     $st->execute();
@@ -387,34 +569,88 @@ if ($method === 'POST' && $seg(0) === 'cron' && $seg(1) === 'run') {
     $st->execute();
     $st = $pdo->prepare('DELETE FROM account_tokens WHERE expires_at <= NOW()');
     $st->execute();
-    /* 2. Push. Nothing to do without a VAPID key. */
+    if (xg_table_exists('view_once_deliveries')) {
+        try {
+            $st = $pdo->prepare('DELETE d FROM view_once_deliveries d LEFT JOIN messages m ON m.id = d.message_row_id WHERE m.id IS NULL');
+            $st->execute();
+        } catch (PDOException $e) { /* deliveries table shape drift: never fail the cron */ }
+    }
+    if (function_exists('xg_unfurl_cleanup')) {
+        try { xg_unfurl_cleanup(100); } catch (Throwable $e) {}
+    }
+    /* Per-room storage trim (audit #14): a room holding more
+       than 200,000 envelopes sheds its oldest rows, at most
+       10,000 per room per run, so no single room can fill the
+       shared database inside the 30-day window. */
+    try {
+        $st = $pdo->query('SELECT room, COUNT(*) AS c FROM messages GROUP BY room HAVING c > 200000 LIMIT 5');
+        $fatRooms = $st ? $st->fetchAll() : array();
+        foreach ($fatRooms as $fat) {
+            $excess = min(10000, (int)$fat['c'] - 200000);
+            if ($excess < 1) continue;
+            $sel = $pdo->prepare('SELECT id FROM messages WHERE room = ? ORDER BY id ASC LIMIT ?');
+            $sel->bindValue(1, $fat['room'], PDO::PARAM_STR);
+            $sel->bindValue(2, $excess, PDO::PARAM_INT);
+            $sel->execute();
+            $ids = array();
+            foreach ($sel->fetchAll() as $r) $ids[] = (int)$r['id'];
+            if ($ids) {
+                $del = $pdo->prepare('DELETE FROM messages WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+                $del->execute($ids);
+                $cleaned += (int)$del->rowCount();
+            }
+        }
+    } catch (PDOException $e) { /* trim is best-effort */ }
+    /* 2. Push. Nothing to do without the server VAPID key. */
     $vapidPub = isset($c['vapid_public']) ? (string)$c['vapid_public'] : '';
     $vapidPriv = isset($c['vapid_private']) ? (string)$c['vapid_private'] : '';
-    $vapidSub = isset($c['vapid_subject']) && $c['vapid_subject'] !== '' ? (string)$c['vapid_subject'] : 'https://x-group.is-a.dev/';
+    $vapidSub = isset($c['vapid_subject']) && $c['vapid_subject'] !== '' ? (string)$c['vapid_subject'] : 'https://global-chat.is-a.dev/';
     $sent = 0; $failed = 0; $dead = 0;
     if ($vapidPub !== '' && $vapidPriv !== '') {
-        $st = $pdo->prepare('SELECT id, message_id, room, sender_pubkey, sender_name, preview, sender_device_id FROM push_jobs WHERE processed_at IS NULL AND attempts < 3 ORDER BY id ASC LIMIT 100');
+        $deadline = time() + 50; /* stay well inside shared-hosting limits */
+        $sendBudget = 500;
+        $nameCache = array();
+        $st = $pdo->prepare('SELECT id, message_id, room, sender_pubkey, sender_device_id FROM push_jobs WHERE processed_at IS NULL AND attempts < 3 ORDER BY id ASC LIMIT 100');
         $st->execute();
         $jobs = $st->fetchAll();
         foreach ($jobs as $job) {
             $room = $job['room'];
-            $from = ($job['sender_name'] !== '') ? $job['sender_name'] : 'Someone';
-            $preview = ($job['preview'] !== null && $job['preview'] !== '') ? $job['preview'] : 'New message';
-            $payload = json_encode(array('from' => $from, 'preview' => $preview, 'g' => $room, 't' => 'X Group'), JSON_UNESCAPED_SLASHES);
-            $st2 = $pdo->prepare('SELECT id, endpoint, p256dh, auth, device_id FROM push_subscriptions WHERE room = ?');
+            /* Title = group name (from group_meta), body generic.
+               The service worker renders "<from>: <preview>", so
+               from is the app name and preview the generic body:
+               "X Group: New message" under the group-name title.
+               DMs get the app name as title — never a preview. */
+            if (!isset($nameCache[$room])) {
+                $title = 'X Group';
+                if (!xg_is_dm_room($room)) {
+                    try {
+                        $nst = $pdo->prepare('SELECT name FROM group_meta WHERE room = ? LIMIT 1');
+                        $nst->execute(array($room));
+                        $nrow = $nst->fetch();
+                        if ($nrow && is_string($nrow['name']) && trim($nrow['name']) !== '') $title = trim($nrow['name']);
+                    } catch (PDOException $e) { /* group_meta absent: app-name title */ }
+                }
+                $nameCache[$room] = $title;
+            }
+            $payload = json_encode(array('from' => 'X Group', 'preview' => 'New message', 'g' => $room, 't' => $nameCache[$room]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $st2 = $pdo->prepare('SELECT id, endpoint, endpoint_hash, p256dh, auth, device_id FROM push_subscriptions WHERE room = ?');
             $st2->execute(array($room));
             $subs = $st2->fetchAll();
             $jobOk = true;
+            $budgetHit = false;
             foreach ($subs as $sub) {
                 /* Never push a message back to the device that
                    sent it — the sender already sees it. */
                 if ($job['sender_device_id'] !== null && $job['sender_device_id'] !== '' && $sub['device_id'] !== null && $sub['device_id'] === $job['sender_device_id']) continue;
+                if ($sendBudget <= 0 || time() >= $deadline) { $budgetHit = true; break; }
+                $sendBudget--;
                 $code = wp_send($sub['endpoint'], $sub['p256dh'], $sub['auth'], $payload, $vapidPriv, $vapidSub);
                 if ($code === null) { $jobOk = false; continue; }
                 if ($code === 404 || $code === 410) {
-                    $del = $pdo->prepare('DELETE FROM push_subscriptions WHERE id = ?');
-                    $del->execute(array((int)$sub['id']));
-                    $dead++;
+                    /* Dead endpoint: remove every room row for it. */
+                    $del = $pdo->prepare('DELETE FROM push_subscriptions WHERE endpoint_hash = ?');
+                    $del->execute(array($sub['endpoint_hash']));
+                    $dead += (int)$del->rowCount();
                 } elseif ($code >= 200 && $code < 300) {
                     $sent++;
                     $upd = $pdo->prepare('UPDATE push_subscriptions SET last_used_at = NOW() WHERE id = ?');
@@ -423,98 +659,244 @@ if ($method === 'POST' && $seg(0) === 'cron' && $seg(1) === 'run') {
                     $jobOk = false;
                 }
             }
+            /* A budget/deadline cut marks the job processed rather
+               than retrying it next minute and double-notifying
+               the subscribers already reached. Best-effort push,
+               never duplicate push. */
+            $done = ($jobOk || $budgetHit) ? 1 : 0;
             $st3 = $pdo->prepare('UPDATE push_jobs SET attempts = attempts + 1, processed_at = IF(? = 1, NOW(), NULL) WHERE id = ?');
-            $st3->execute(array($jobOk ? 1 : 0, (int)$job['id']));
-            if (!$jobOk) $failed++;
+            $st3->execute(array($done, (int)$job['id']));
+            if (!$jobOk && !$budgetHit) $failed++;
+            if ($budgetHit) break;
         }
     }
+    $releaseLock();
     xg_json(array('ok' => true, 'cleaned' => $cleaned, 'sent' => $sent, 'failed' => $failed, 'deadSubscriptionsRemoved' => $dead));
 }
 
 /* ------------------------------------------------------------------ */
 /* POST /api/groups/meta — publish a group's live name/logo for the
-   per-group share preview (see go.php). Body: {"room", "name",
-   "logo"} where logo is a data-URL image (or "" to clear it).
-   The name/logo are public (anyone in the group sees them), so no
-   auth — but the room, name and logo are validated and the write
-   is rate-limited per IP and per room. The app calls this whenever
-   the group meta changes; the preview page reads it back. A group
-   with no row here falls back to the X defaults in go.php.     */
+   per-group share preview (see go.php).
+   Body: {"room", "name", "logo", "proof": {...signed event...}}
+   logo is a data-URL image (or "" to clear it).
+
+   Write auth (audit #8): the proof is a signed Nostr kind-1
+   event binding this exact write —
+     tags:    [["g", room], ["c", "groupmeta"]]
+     content: JSON {"type":"group-meta","room":room,
+                    "name":name,"logoHash":sha256hex(logo)}
+     created_at within 5 minutes of server time.
+   The signature and recomputed id are verified server-side
+   (schnorr.php); a write without a valid proof is refused, so
+   strangers can no longer overwrite any group's preview. The
+   signer must additionally be a KNOWN member where that is
+   determinable: they have published a server-routed message in
+   the room, or they are the recorded previous meta publisher.
+   Bootstrap: a room with no server messages and no recorded
+   publisher may be claimed by its first signed writer (a brand
+   new group has no server history yet). Honest limit: a member
+   who has only ever used the relay transports may need to send
+   one server-routed message before their preview update is
+   accepted. GET stays public — the name/logo are what anyone
+   opening the invite sees. DM rooms have no preview, ever.   */
 /* ------------------------------------------------------------------ */
 if ($method === 'POST' && $seg(0) === 'groups' && $seg(1) === 'meta' && $seg(2) === null) {
     $body = xg_input();
-    if (!xg_rate_limit('ip:' . xg_client_ip(), 30, 60)) xg_error(429, 'rate_limited', 'too many requests from this address');
+    if (!xg_rate_limit('meta:ip:' . xg_client_ip(), 30, 60)) xg_error(429, 'rate_limited', 'too many requests from this address');
     $room = $body['room'] ?? null;
-    if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
-    if (!xg_rate_limit('roommeta:' . $room, 10, 60)) xg_error(429, 'rate_limited', 'too many meta updates for this group');
+    if (!xg_valid_room($room) || xg_is_dm_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    if (!xg_rate_limit('meta:room:' . $room, 10, 60)) xg_error(429, 'rate_limited', 'too many meta updates for this group');
     $name = $body['name'] ?? null;
     if (!is_string($name)) xg_error(400, 'bad_name', 'name is missing');
-    $name = trim($name);
-    if ($name === '' || strlen($name) > 40) xg_error(400, 'bad_name', 'name must be 1-40 characters');
+    $name = trim((string)preg_replace('/[\x00-\x1F\x7F]/u', '', $name));
+    $nameLen = function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') : strlen($name);
+    if ($name === '' || $nameLen > 40) xg_error(400, 'bad_name', 'name must be 1-40 characters');
     $logo = $body['logo'] ?? null;
     if ($logo === null) $logo = '';
     if (!is_string($logo)) xg_error(400, 'bad_logo', 'logo must be a string');
-    if ($logo !== '') {
-        if (strlen($logo) > 200 * 1024) xg_error(400, 'bad_logo', 'logo is too large');
-        if (!preg_match('/^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+\/=]+$/', $logo)) xg_error(400, 'bad_logo', 'logo must be a data-URL image');
+    /* Proof shape + binding to this exact write. */
+    $proof = $body['proof'] ?? null;
+    if (!is_array($proof)) xg_error(403, 'proof_required', 'a signed proof is required to publish group meta');
+    if (($proof['kind'] ?? null) !== 1 || !xg_valid_pubkey($proof['pubkey'] ?? '') || !xg_valid_hex64($proof['id'] ?? '') || !xg_valid_hex128($proof['sig'] ?? '')) {
+        xg_error(403, 'bad_proof', 'proof event is malformed');
     }
+    $proofCreated = $proof['created_at'] ?? null;
+    if (!is_int($proofCreated) || abs(time() - $proofCreated) > 300) xg_error(403, 'stale_proof', 'proof is not fresh');
+    $proofTagsOk = false; $proofChanOk = false;
+    if (is_array($proof['tags'] ?? null)) {
+        foreach ($proof['tags'] as $t) {
+            if (!is_array($t)) continue;
+            if (($t[0] ?? '') === 'g' && ($t[1] ?? '') === $room) $proofTagsOk = true;
+            if (($t[0] ?? '') === 'c' && ($t[1] ?? '') === 'groupmeta') $proofChanOk = true;
+        }
+    }
+    if (!$proofTagsOk || !$proofChanOk) xg_error(403, 'bad_proof', 'proof tags do not bind this group');
+    $proofContent = (isset($proof['content']) && is_string($proof['content'])) ? json_decode($proof['content'], true) : null;
+    if (!is_array($proofContent)
+        || ($proofContent['type'] ?? null) !== 'group-meta'
+        || ($proofContent['room'] ?? null) !== $room
+        || ($proofContent['name'] ?? null) !== $name
+        || ($proofContent['logoHash'] ?? null) !== hash('sha256', $logo)) {
+        xg_error(403, 'bad_proof', 'proof content does not match this write');
+    }
+    $signer = $proof['pubkey'];
+    if (!xg_rate_limit('meta:pub:' . $signer, 30, 60)) xg_error(429, 'rate_limited', 'too many meta updates from this device');
+    /* Signature verification fails CLOSED here: the preview is
+       non-core, and unauthenticated preview writes were the
+       audit finding. */
+    if (!function_exists('xg_verify_nostr_event')) xg_error(503, 'proof_unverifiable', 'signature verification is not available on this server');
+    $verified = xg_verify_nostr_event($proof);
+    if ($verified === null) xg_error(503, 'proof_unverifiable', 'signature verification is not available on this server');
+    if ($verified !== true) xg_error(403, 'bad_proof', 'proof signature does not verify');
+    /* Logo: magic-checked + normalised (audit #8). */
+    $storedLogo = xg_normalize_logo_data_url($logo);
+    if ($storedLogo === null) xg_error(400, 'bad_logo', 'logo must be a real jpeg/png/gif/webp image within the size limit');
     $pdo = xg_db();
-    $st = $pdo->prepare('INSERT INTO group_meta (room, name, logo, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), logo = VALUES(logo), updated_at = VALUES(updated_at)');
-    $st->execute(array($room, $name, ($logo === '' ? null : $logo), time()));
+    $hasPublisher = xg_table_has_column('group_meta', 'publisher_pubkey');
+    $existing = null;
+    try {
+        $st = $pdo->prepare($hasPublisher
+            ? 'SELECT room, publisher_pubkey FROM group_meta WHERE room = ? LIMIT 1'
+            : 'SELECT room FROM group_meta WHERE room = ? LIMIT 1');
+        $st->execute(array($room));
+        $existing = $st->fetch() ?: null;
+    } catch (PDOException $e) {
+        xg_error(503, 'meta_unavailable', 'group meta storage is not available');
+    }
+    $st = $pdo->prepare('SELECT 1 FROM messages WHERE room = ? AND sender_pubkey = ? LIMIT 1');
+    $st->execute(array($room, $signer));
+    $isMember = (bool)$st->fetch();
+    $isPrevPublisher = $existing !== null && $hasPublisher && ($existing['publisher_pubkey'] ?? null) === $signer;
+    if (!$isMember && !$isPrevPublisher) {
+        $st = $pdo->prepare('SELECT 1 FROM messages WHERE room = ? LIMIT 1');
+        $st->execute(array($room));
+        $roomHasMessages = (bool)$st->fetch();
+        $claimed = $existing !== null && $hasPublisher && !empty($existing['publisher_pubkey']);
+        if ($roomHasMessages || $claimed) {
+            xg_error(403, 'not_member', 'only a known member of this group can publish its preview');
+        }
+        /* Bootstrap: first signed writer of a room with no server
+           history claims the preview and becomes its publisher. */
+    }
+    if ($hasPublisher) {
+        $st = $pdo->prepare('INSERT INTO group_meta (room, name, logo, updated_at, publisher_pubkey) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), logo = VALUES(logo), updated_at = VALUES(updated_at), publisher_pubkey = VALUES(publisher_pubkey)');
+        $st->execute(array($room, $name, ($storedLogo === '' ? null : $storedLogo), time(), $signer));
+    } else {
+        $st = $pdo->prepare('INSERT INTO group_meta (room, name, logo, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), logo = VALUES(logo), updated_at = VALUES(updated_at)');
+        $st->execute(array($room, $name, ($storedLogo === '' ? null : $storedLogo), time()));
+    }
     xg_json(array('ok' => true, 'room' => $room));
 }
 
 /* ------------------------------------------------------------------ */
 /* GET /api/groups/meta?room=... — read a group's live name/logo
-   (the preview page's source). 404 when the group has never
-   published its meta.                                                */
+   (the preview page's source). Public: it is exactly what an
+   invite recipient sees. 404 when the group has never published
+   its meta. Rate-limited generously (the app probes this).     */
 /* ------------------------------------------------------------------ */
 if ($method === 'GET' && $seg(0) === 'groups' && $seg(1) === 'meta' && $seg(2) === null) {
     $room = $_GET['room'] ?? null;
-    if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    if (!xg_valid_room($room) || xg_is_dm_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    if (!xg_rate_limit('meta:get:ip:' . xg_client_ip(), 300, 60)) xg_error(429, 'rate_limited', 'too many requests from this address');
     $pdo = xg_db();
-    $st = $pdo->prepare('SELECT room, name, logo, updated_at FROM group_meta WHERE room = ? LIMIT 1');
-    $st->execute(array($room));
-    $row = $st->fetch();
+    try {
+        $st = $pdo->prepare('SELECT room, name, logo, updated_at FROM group_meta WHERE room = ? LIMIT 1');
+        $st->execute(array($room));
+        $row = $st->fetch();
+    } catch (PDOException $e) {
+        xg_error(404, 'not_found', 'no meta for this group yet');
+    }
     if (!$row) xg_error(404, 'not_found', 'no meta for this group yet');
     xg_json(array('ok' => true, 'room' => $row['room'], 'name' => $row['name'], 'logo' => $row['logo'], 'updated_at' => (int)$row['updated_at']));
 }
 
 /* ------------------------------------------------------------------ */
 /* GET /api/groups/logo?room=... — serve a group's logo image bytes
-   (the og:image URL the preview page uses). The logo is stored as
-   a data URL; this decodes it and serves it with the right
-   content type. 404 when the group has no logo. No JSON wrapper —
-   this is a raw image response.                                     */
+   (the og:image URL the preview page uses). The stored data URL
+   is magic-byte checked before serving and the response carries
+   nosniff + a sandbox CSP, so a stored logo can never be
+   sniffed or executed as anything but an image (audit #8).
+   404 when the group has no logo. Raw image, no JSON wrapper.  */
 /* ------------------------------------------------------------------ */
 if ($method === 'GET' && $seg(0) === 'groups' && $seg(1) === 'logo' && $seg(2) === null) {
     $room = $_GET['room'] ?? null;
-    if (!xg_valid_room($room)) xg_error(400, 'bad_room', 'room is missing or invalid');
+    $logo404 = function () {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        echo 'no logo for this group';
+        exit;
+    };
+    if (!xg_valid_room($room) || xg_is_dm_room($room)) $logo404();
+    if (!xg_rate_limit('logo:get:ip:' . xg_client_ip(), 300, 60)) {
+        http_response_code(429);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        echo 'rate limited';
+        exit;
+    }
     $pdo = xg_db();
-    $st = $pdo->prepare('SELECT logo FROM group_meta WHERE room = ? LIMIT 1');
-    $st->execute(array($room));
-    $row = $st->fetch();
+    try {
+        $st = $pdo->prepare('SELECT logo FROM group_meta WHERE room = ? LIMIT 1');
+        $st->execute(array($room));
+        $row = $st->fetch();
+    } catch (PDOException $e) {
+        $logo404();
+    }
     $logo = ($row && is_string($row['logo'])) ? $row['logo'] : '';
-    if ($logo === '' || !preg_match('/^data:image\/(jpeg|png|gif|webp);base64,([A-Za-z0-9+\/=]+)$/', $logo, $m)) {
-        http_response_code(404);
-        header('Content-Type: text/plain; charset=utf-8');
-        echo 'no logo for this group';
-        exit;
-    }
+    if ($logo === '' || preg_match('/^data:image\/(jpeg|png|gif|webp);base64,([A-Za-z0-9+\/=]+)$/', $logo, $m) !== 1) $logo404();
     $bin = base64_decode($m[2], true);
-    if ($bin === false || $bin === '') {
-        http_response_code(404);
-        header('Content-Type: text/plain; charset=utf-8');
-        echo 'no logo for this group';
-        exit;
-    }
-    $mime = 'image/' . $m[1];
-    if ($mime === 'image/jpg') $mime = 'image/jpeg';
+    if ($bin === false || $bin === '') $logo404();
+    $mime = xg_image_magic_mime($bin);
+    if ($mime === null || $mime !== 'image/' . $m[1]) $logo404();
+    $ext = ($mime === 'image/jpeg') ? 'jpg' : substr($mime, 6);
     header('Content-Type: ' . $mime);
     header('Content-Length: ' . strlen($bin));
     header('Cache-Control: public, max-age=3600');
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: default-src 'none'; sandbox");
+    header('Content-Disposition: inline; filename="logo.' . $ext . '"');
     echo $bin;
     exit;
+}
+
+/* ------------------------------------------------------------------ */
+/* POST /api/unfurl — privacy-first link preview.
+   Body: {"url": "https://..."} ->
+   {"ok":true,"title":"...","description":"...","image":url|null}
+   or {"ok":false,"error":"unfurl_failed"}.
+   The fetch is server-side so recipients' browsers never touch
+   the linked site (no IP leak, no tracker pixels); the og:image
+   is re-hosted as a resized JPEG under /thumbs/, never
+   hotlinked. Full SSRF guards live in unfurl.php: http/https
+   only, private/reserved IPs blocked on every redirect hop
+   with DNS pinning, 5s timeout, 512 KB HTML cap, no cookies or
+   auth headers forwarded, invite/token URLs refused. Results
+   are cached by URL hash for 7 days. Rate limit 30/min/IP.    */
+/* ------------------------------------------------------------------ */
+if ($method === 'POST' && $seg(0) === 'unfurl' && $seg(1) === null) {
+    $body = xg_input();
+    if (!xg_rate_limit('unfurl:ip:' . xg_client_ip(), 30, 60)) xg_error(429, 'rate_limited', 'too many link previews from this address');
+    $url = $body['url'] ?? null;
+    if (!is_string($url) || $url === '' || strlen($url) > 2048) xg_json(array('ok' => false, 'error' => 'unfurl_failed'));
+    if (!function_exists('xg_unfurl_url')) xg_json(array('ok' => false, 'error' => 'unfurl_failed'));
+    try {
+        $result = xg_unfurl_url($url);
+    } catch (Throwable $e) {
+        $result = null;
+    }
+    if (!is_array($result) || empty($result['ok'])) xg_json(array('ok' => false, 'error' => 'unfurl_failed'));
+    $image = null;
+    if (isset($result['image']) && is_string($result['image']) && preg_match('#^thumbs/[a-f0-9]{32}\.jpg$#', $result['image']) === 1) {
+        $base = xg_site_base();
+        if ($base !== '') $image = $base . '/' . $result['image'];
+    }
+    xg_json(array(
+        'ok' => true,
+        'title' => (isset($result['title']) && is_string($result['title'])) ? $result['title'] : '',
+        'description' => (isset($result['description']) && is_string($result['description'])) ? $result['description'] : '',
+        'image' => $image,
+    ));
 }
 
 /* No route matched. */

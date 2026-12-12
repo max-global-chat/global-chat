@@ -137,9 +137,12 @@ self.addEventListener('fetch', function (e) {
    and the worker only ever shows text. The tag collapses repeats
    so a flood shows the latest with a count, same as the in-page
    notifications. When the worker has never been told the room list
-   (a fresh worker, or an older page that never posts), only the
-   legacy default room 'max-global-chat-v1' is accepted, so existing
-   group-X pushes keep working. */
+   (a fresh worker, or an older page that never posts), no group
+   push is accepted — there is no default group any more (the
+   former default room was removed 12 Dec 2026, and its legacy
+   fallback went with it); only a first-contact DM addressed to
+   this device's key still shows. The page posts its room list on
+   boot, so a real group's pushes work from then on. */
 /* The page posts its room list (every group + DM room this device
    belongs to) on boot and whenever rooms change. The list is kept in
    memory AND persisted in its own cache (PUSH_ROOMS_CACHE — exempt
@@ -286,7 +289,6 @@ function setSwBadge(n){
     }
   }catch(e){}
 }
-var PUSH_GROUP = 'max-global-chat-v1';   /* legacy default room: accepted when no room list is known yet */
 var pushCount = 0;
 var pushGenericCount = 0;
 self.addEventListener('push', function (e) {
@@ -299,11 +301,12 @@ self.addEventListener('push', function (e) {
   var show = pushRoomsEnsure().then(function (rooms) {
     /* Room-list gate, with the first-contact DM exception (see
        isMyDmRoom): a DM addressed to me is accepted even before
-       the DM is in the list. The legacy fallback is untouched — a
-       worker that knows no rooms at all still accepts only the
-       default room. */
+       the DM is in the list. With no room list known there is no
+       default group to fall back to — group pushes are dropped
+       until the page posts its rooms; a first-contact DM still
+       shows. */
     if (rooms && rooms.length) { if (rooms.indexOf(data.g) < 0 && !isMyDmRoom(data.g)) return; }
-    else if (data.g !== PUSH_GROUP) return;
+    else if (!isMyDmRoom(data.g)) return;
     /* Smart alerts: judge the push preview on this device. A keyword
        alert breaks a mute; quiet hours silence everything except
        keyword alerts and mentions (unless that exception is off).

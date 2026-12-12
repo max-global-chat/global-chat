@@ -3180,11 +3180,21 @@ function groupEntry(id){
   for(var i=0;i<groups.length;i++){ if(groups[i].id===id) return groups[i]; }
   return null;
 }
-function ensureGroup(id, name){
+function ensureGroup(id, name, logo){
   if(!validGroupId(id)) return null;
   var e=groupEntry(id);
-  if(e){ if(name && !e.name) e.name=name; return e; }
-  e={id:id, name:(typeof name==='string'&&name.trim())?name.trim().slice(0,40):'Group', logo:'', joinedAt:Date.now()};
+  if(e){
+    /* Seed from the invite landing: a placeholder 'Group' entry
+       adopts the landing's real name/logo so the header never
+       flashes generic while meta catches up. A real name/logo
+       already stored is never overwritten by a seed. */
+    var changed=false;
+    if(typeof name==='string' && name.trim() && (!e.name || e.name==='Group')){ e.name=name.trim().slice(0,40); changed=true; }
+    if(typeof logo==='string' && logo && !e.logo){ e.logo=logo; changed=true; }
+    if(changed) saveGroups();
+    return e;
+  }
+  e={id:id, name:(typeof name==='string'&&name.trim())?name.trim().slice(0,40):'Group', logo:(typeof logo==='string')?logo:'', joinedAt:Date.now()};
   groups.push(e); saveGroups();
   return e;
 }
@@ -5096,7 +5106,7 @@ function joinGroupByInvite(raw){
 }
 /* Join by id (invite link or pasted link). The name/logo arrive
    with the room's meta; until then the registry shows "Group". */
-function joinGroupById(id){
+function joinGroupById(id, seed){
   if(!validGroupId(id)) return false;
   /* 5,000-member cap: a NEW join into a group already known to be
      full is refused — and no room entry is created, so the group
@@ -5105,7 +5115,7 @@ function joinGroupById(id){
      rejoining a full group always works. */
   var priorUse=hasPriorGroupUse(id);
   if(!priorUse && groupIsFull(id)){ showToast('This group is full — it has 5,000 members.'); return false; }
-  ensureGroup(id);
+  ensureGroup(id, seed && seed.name, seed && seed.logo);
   if(!priorUse){
     /* New join: wait until the group's meta is known, in case the
        group requires admin approval (see isJoinWaiting). */
@@ -5319,8 +5329,12 @@ function retryInviteLanding(){
 function doInviteJoin(){
   if(!inviteLanding) return false;
   var id=inviteLanding.id;
+  /* Carry the landing's public name/logo into the registry seed:
+     the chat header and waiting panel show the real group at
+     once, not a generic 'Group' flash until meta arrives. */
+  var seed={name:inviteLanding.name||'', logo:inviteLanding.logo||''};
   clearInviteLanding();   /* preview subscription ends; the real join subscribes fully */
-  var ok=joinGroupById(id);
+  var ok=joinGroupById(id, seed);
   if(ok){ try{ navReplace({v:'chat', r:id}); }catch(e){} }
   return ok;
 }
@@ -5711,7 +5725,7 @@ function renderGroupsList(){
     var initial=(g.name||'?').trim().charAt(0).toUpperCase()||'?';
     var logoHtml=g.logo?'<img src="'+esc(g.logo)+'" alt="">':esc(initial);
     var ph=phantomGroupState(g.id);
-    var phNote= (typeof isJoinWaiting==='function' && isJoinWaiting(g.id)) ? L('waitingApproval') : (ph==='waiting' ? L('waitingGroupInfo') : (ph==='timed-out' ? L('noGroupFound') : ''));
+    var phNote= (typeof isJoinWaiting==='function' && isJoinWaiting(g.id)) ? joinWaitingLabel(g.id) : (ph==='waiting' ? L('waitingGroupInfo') : (ph==='timed-out' ? L('noGroupFound') : ''));
     html+='<div class="group-row'+(g.id===currentGroupId?' current':'')+'" data-group="'+esc(g.id)+'">'+
       '<span class="group-logo">'+logoHtml+'</span>'+
       '<span class="group-main"><span class="group-name">'+esc(g.name)+'</span>'+
@@ -6916,7 +6930,7 @@ function homeChatRowHtml(c){
     ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
     : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
   var draft=''; try{draft=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE,c.id))||'';}catch(e){}
-  var pv = c.waiting ? L('waitingApproval') : (draft ? L('draft',{text:draft.replace(/\s+/g,' ').slice(0,80)}) : (c.last ? chatPreviewText(c.last,c.id) : L('noMessagesYet')));
+  var pv = c.waiting ? joinWaitingLabel(c.id) : (draft ? L('draft',{text:draft.replace(/\s+/g,' ').slice(0,80)}) : (c.last ? chatPreviewText(c.last,c.id) : L('noMessagesYet')));
   var muteIcon=isRoomMuted(c.id)?'<span class="chat-mute" title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
   var pinIcon=c.pinned?'<span class="chat-pin" title="Pinned" aria-label="Pinned">'+IC.pin+'</span>':'';
   var tm = c.ts ? homeTime(c.ts) : '';
@@ -10957,6 +10971,18 @@ function safetyApprovalState(roomId,id){
   return 'waiting';
 }
 function isApprovedInRoom(roomId,id){ return safetyApprovalState(roomId,id)==='approved'; }
+/* Join-check wording (live polish 12 Dec): while meta has not
+   arrived the state is only 'checking' — approval may not even be
+   on in this group, so every surface must use neutral wording.
+   Approval wording is reserved for meta-confirmed approveJoin
+   with this device unapproved ('waiting'/'declined'). */
+function joinWaitingLabel(roomId){
+  return safetyApprovalState(roomId,myId)==='checking' ? L('checkingJoinText') : L('waitingApproval');
+}
+function joinWaitingText(roomId){
+  var st=safetyApprovalState(roomId,myId);
+  return st==='checking' ? L('checkingJoinText') : (st==='declined' ? L('declinedJoinText') : L('waitingApprovalText'));
+}
 function isJoinWaiting(roomId){
   if(!roomId || isDM(roomId)) return false;
   return safetyApprovalState(roomId,myId)!=='approved';
@@ -11099,10 +11125,10 @@ function renderJoinWaiting(){
     setTimeout(function(){ try{ renderJoinWaiting(); }catch(e){} },PHANTOM_TIMEOUT_MS);
   }
   if(txt) txt.textContent=phantomTimedOut?L('noGroupFound'):((state==='checking')?L('checkingJoinText'):((state==='declined'&&!canAgain)?L('declinedJoinText'):L('waitingApprovalText')));
-  if(note) note.textContent=(state==='declined'&&!canAgain)?L('declinedJoinNote'):L('waitingApprovalNote');
+  if(note) note.textContent=phantomTimedOut?'':((state==='checking')?'':((state==='declined'&&!canAgain)?L('declinedJoinNote'):L('waitingApprovalNote')));
   if(again){ again.style.display=canAgain?'':'none'; again.textContent=L('requestAgain'); }
   if(leave) leave.textContent=L('leaveGroup');
-  var mc=$('memberCount'); if(mc) mc.textContent=L('waitingApproval');
+  var mc=$('memberCount'); if(mc) mc.textContent=joinWaitingLabel(currentGroupId);
 }
 function activateRoomAfterJoin(roomId){
   clearJoinCheck(roomId);
@@ -11438,7 +11464,7 @@ function slowModeWaitMs(roomId,now){
 function safetySendBlock(roomId,m){
   if(!roomId || isDM(roomId) || !m || m.type==='notice') return '';
   if(typeof isJoinWaiting==='function' && isJoinWaiting(roomId)){
-    return safetyApprovalState(roomId,myId)==='declined' ? L('declinedJoinText') : L('waitingApprovalText');
+    return joinWaitingText(roomId);
   }
   if(isAdminInRoom(roomId,myId)) return '';
   var safety=safetyForRoom(roomId);
@@ -12745,7 +12771,7 @@ function renderHeader(){
 function renderMembers(){
   var now = Date.now(), others = 0;
   if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){
-    var _mc=$('memberCount'); if(_mc) _mc.textContent=L('waitingApproval');
+    var _mc=$('memberCount'); if(_mc) _mc.textContent=joinWaitingLabel(currentGroupId);
     return;
   }
   for(var id in peers){
@@ -18205,9 +18231,16 @@ var E2EE = (function(){
            not late). A newcomer still rotates; the 24h epoch still
            rotates. */
         scheduleJoinRotate();
-      }else if(!isDM(currentGroupId) && safetyForRoom(currentGroupId).approveJoin){
-        /* Bundle seen before (e.g. while unapproved): no join
-           rotation fires, so serve current key + archive now. */
+      }else if(!isDM(currentGroupId) && (safetyForRoom(currentGroupId).approveJoin
+          || !curRk().known[b.nostrPub] || curRk().distSent[b.nostrPub]!==curRk().distId)){
+        /* Bundle seen before (while unapproved, in a DM, or in
+           another group — seenBundleKeys is global, known/archive
+           are per-room): no join rotation fires, so serve current
+           key + archive now when this room has not served them.
+           Without this a fresh joiner whose bundle was seen
+           elsewhere got no archive until a later bundle refresh
+           or key request round-trip, and pre-join history stayed
+           locked meanwhile. */
         try{ await serveApprovedMember(b.nostrPub, b.deviceId||'', currentGroupId); }catch(e){}
       }
       /* And announce myself back: the newcomer may have learned of
@@ -18463,7 +18496,7 @@ var E2EE = (function(){
     /* Freshness: a replayed request must not re-trigger answers. */
     if(typeof data.ts!=='number' || Math.abs(Date.now()-data.ts)>30*24*60*60*1000) return 'stale';   /* wide window: device clocks skew; replay only re-sends a key to its owner */
     var now=Date.now();
-    var debounceKey=room+':'+data.from;
+    var debounceKey=room+':'+data.from+':'+(typeof data.dist==='string'?data.dist:''); /* per-dist: a fresh joiner's burst asks for several history dists at once; debouncing per sender answered only the first */
     if(now-(lastKeyReqAt[debounceKey]||0)<KEYREQ_DEBOUNCE_MS) return 'debounced';
     lastKeyReqAt[debounceKey]=now;
     /* Plausibly a member of THAT room: they hold a verified bundle
@@ -22196,7 +22229,7 @@ function openMeta(page){
      no group name/logo/admins to edit. */
   if(isSavedRoom(currentGroupId)){ showToast(L('savedMessagesNote')); return; }
   if(isDM(currentGroupId)){ openDmInfo(); return; }
-  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(L('waitingApprovalText')); return; }
+  if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(joinWaitingText(currentGroupId)); return; }
   page=(page==='members'||page==='edit')?page:'groupinfo';
   if(!navRendering) navGo(navRouteFor(page));
   pendingMeta = groupLogo;
@@ -23716,7 +23749,7 @@ function refreshInviteUi(){
 }
 function openInvite(){
   if(!validRoomId(currentGroupId) || (typeof isSavedRoom==='function' && isSavedRoom(currentGroupId))) return;
-  if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(L('waitingApprovalText')); return; }
+  if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(joinWaitingText(currentGroupId)); return; }
   if(!navRendering) navGo(navRouteFor('invite'));
   $('inviteModalBg').classList.add('open');
   refreshInviteUi();

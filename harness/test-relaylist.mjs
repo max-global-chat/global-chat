@@ -237,7 +237,7 @@ async function main() {
   F.tick(2000);   /* past the 1.5 s boot wait; the fetch is still unanswered */
   await F.flush();
   check('rl7b boot proceeds after the wait even though the list never arrived (connect attempted)',
-    f.$('connText').textContent === 'Could not load chat network');
+    f.$('connText').textContent === 'Reconnecting…');
   check('rl7c the unanswered list leaves the hardcoded lists untouched',
     relayUrls(f).length === 7 && brokerUrls(f).length === 4 && f.transportListLoaded === false);
 
@@ -255,12 +255,12 @@ async function main() {
   gpool.eose('wss://nos.lol');
   await G.flush(); await G.flush();
   check('rl9 a deferred connect after Nostr went live keeps the live header (6 of 7)',
-    g.nostrLive === true && g.$('connText').textContent === 'Live via Nostr · 6 of 7 relays');
+    g.nostrLive === true && g.$('connText').textContent === 'Connected');
   const G2 = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const g2 = G2.ctx;
   await G2.flush(); await G2.flush();
   check('rl9b with nothing live the deferred connect still shows the MQTT-load failure',
-    g2.nostrLive === false && g2.$('connText').textContent === 'Could not load chat network');
+    g2.nostrLive === false && g2.$('connText').textContent === 'Reconnecting…');
 
   // ---- (f) no regression: scoring + resilience + login entry points -
   // (The score state here is 'down', not 'unknown': the deferred

@@ -3548,6 +3548,12 @@ function createGroup(name, logo){
   saveGroups();
   switchGroup(id);
   admins=[{id:myId, name:myName}]; lastAdminsTs=Date.now(); lastAdminsBy=myId;
+  /* A new group is encrypted from birth: set the flag now, not on
+     the 10s flip timer — otherwise the creator's first message(s)
+     go out plaintext with no lock (live-found 12 Dec). The send
+     path queues in the outbox while the crypto loads and never
+     falls back to plaintext in an encrypted room. */
+  e2eeOn=true; lastE2eeTs=Date.now();
   /* The creator names the group: the name (and any logo) get fresh
      per-field clocks, like the admin list above — otherwise a later
      publish from a client that joined before the name arrived could
@@ -19020,6 +19026,8 @@ $('settingsBlockedList').addEventListener('click', function(e){
    document handlers below). */
 function openHdrMenu(){
   var m=$('hdrMenu'); if(!m) return;
+  var info=$('hdrMenuInfo');
+  try{ if(info && info.childNodes && info.childNodes.length){ var lbl=(typeof isDM==='function' && isDM(currentGroupId)) ? 'Chat info' : 'Group info'; info.childNodes[info.childNodes.length-1].textContent=' '+lbl; } }catch(e){}
   m.classList.add('open');
   var b=$('hdrMenuBtn'); if(b) b.setAttribute('aria-expanded','true');
   hideInstallBanner();   /* the banner never covers the open menu */

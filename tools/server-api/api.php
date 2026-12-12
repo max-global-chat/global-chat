@@ -24,6 +24,9 @@
  *    room binding on publish, signed group-meta writes, generic
  *    push payloads, and SSRF-guarded link unfurl (unfurl.php).
  *    Hardening round 12 Dec 2026 (audit #5/#6/#7/#8/#14).
+ *  - the user directory (code -> pubkey/name/country for
+ *    add-by-code), with signed-proof writes/deletes on the
+ *    group-meta model (12 Dec 2026).
  */
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/webpush.php';
@@ -858,6 +861,197 @@ if ($method === 'GET' && $seg(0) === 'groups' && $seg(1) === 'logo' && $seg(2) =
     header('Content-Disposition: inline; filename="logo.' . $ext . '"');
     echo $bin;
     exit;
+}
+
+/* ------------------------------------------------------------------ */
+/* Directory — resolve a member's 4-char code to their identity.
+   POST   /api/directory {code, pubkey, name, country, proof}
+   GET    /api/directory?code=XXXX
+   DELETE /api/directory {proof}
+
+   "Add by code" needs code -> pubkey, so the app publishes a
+   directory row for its own identity and anyone can look a code
+   up to start a 1-to-1 chat. Writes are authenticated exactly
+   like group-meta (audit #8 model): proof is a signed Nostr
+   kind-1 event binding the write —
+     tags:    [["c", "directory"]]
+     content: JSON {"type":"directory","code":code,
+                    "pubkey":pubkey,"name":name}
+     created_at within 5 minutes of server time,
+   and the signer pubkey must equal the pubkey field, so nobody
+   can publish, move or delete another identity's row. Signature
+   verification fails CLOSED (503) when it is unavailable, same
+   as group-meta: the directory is non-core, and an unverified
+   code -> pubkey binding would be an impersonation vector.
+
+   Upsert rules: one row per code, one code per pubkey. A code
+   owned by a DIFFERENT pubkey is 409 code_taken, never taken
+   over; a pubkey publishing under a new code MOVES its row
+   (the old code stops resolving). country is the one unsigned
+   field (contract v1) — only the key holder can write their
+   own row, so the worst case is a 5-minute proof replay
+   restoring a previous country/name/code for that same key.
+
+   The table is feature-detected (schema-directory.sql), so
+   deploy order is flexible: before the import, GET answers
+   404 and POST/DELETE answer 503 directory_unavailable
+   instead of erroring. GET is public and returns ONLY
+   code/pubkey/name/country — never updated_at or anything
+   else. Rate limits (per-endpoint keys): writes 10/min/IP,
+   lookups 60/min/IP.                                            */
+/* ------------------------------------------------------------------ */
+
+/* Shared directory proof check: shape, channel tag, freshness,
+   content binding basics, and the BIP340 signature (fail
+   closed). Returns array($signerPubkey, $proofContent); every
+   failure exits via xg_error, mirroring the group-meta errors.
+   Callers still bind the content to their exact write. */
+function xg_directory_proof($proof) {
+    if (!is_array($proof)) xg_error(403, 'proof_required', 'a signed proof is required');
+    if (($proof['kind'] ?? null) !== 1 || !xg_valid_pubkey($proof['pubkey'] ?? '') || !xg_valid_hex64($proof['id'] ?? '') || !xg_valid_hex128($proof['sig'] ?? '')) {
+        xg_error(403, 'bad_proof', 'proof event is malformed');
+    }
+    $proofCreated = $proof['created_at'] ?? null;
+    if (!is_int($proofCreated) || abs(time() - $proofCreated) > 300) xg_error(403, 'stale_proof', 'proof is not fresh');
+    $proofChanOk = false;
+    if (is_array($proof['tags'] ?? null)) {
+        foreach ($proof['tags'] as $t) {
+            if (!is_array($t)) continue;
+            if (($t[0] ?? '') === 'c' && ($t[1] ?? '') === 'directory') $proofChanOk = true;
+        }
+    }
+    if (!$proofChanOk) xg_error(403, 'bad_proof', 'proof tags do not bind the directory');
+    $proofContent = (isset($proof['content']) && is_string($proof['content']) && strlen($proof['content']) <= 1024)
+        ? json_decode($proof['content'], true) : null;
+    if (!is_array($proofContent)
+        || ($proofContent['type'] ?? null) !== 'directory'
+        || ($proofContent['pubkey'] ?? null) !== $proof['pubkey']) {
+        xg_error(403, 'bad_proof', 'proof content does not bind this identity');
+    }
+    if (!function_exists('xg_verify_nostr_event')) xg_error(503, 'proof_unverifiable', 'signature verification is not available on this server');
+    $verified = xg_verify_nostr_event($proof);
+    if ($verified === null) xg_error(503, 'proof_unverifiable', 'signature verification is not available on this server');
+    if ($verified !== true) xg_error(403, 'bad_proof', 'proof signature does not verify');
+    return array($proof['pubkey'], $proofContent);
+}
+
+if ($method === 'POST' && $seg(0) === 'directory' && $seg(1) === null) {
+    $body = xg_input();
+    if (!xg_rate_limit('directory:write:ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many directory writes from this address');
+    $code = $body['code'] ?? null;
+    if (!is_string($code) || preg_match('/^[0-9A-Z]{4}$/', $code) !== 1) xg_error(400, 'bad_code', 'code must be 4 uppercase letters/digits');
+    $pubkey = $body['pubkey'] ?? null;
+    if (!xg_valid_pubkey($pubkey)) xg_error(400, 'bad_pubkey', 'pubkey must be 64 hex characters');
+    $rawName = $body['name'] ?? null;
+    if (!is_string($rawName)) xg_error(400, 'bad_name', 'name is missing');
+    $name = trim((string)preg_replace('/[\x00-\x1F\x7F]/u', '', $rawName));
+    $nameLen = function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') : strlen($name);
+    if ($nameLen > 30) xg_error(400, 'bad_name', 'name must be at most 30 characters');
+    $country = $body['country'] ?? '';
+    if ($country === null) $country = '';
+    if (!is_string($country) || ($country !== '' && preg_match('/^[A-Za-z]{2}$/', $country) !== 1)) {
+        xg_error(400, 'bad_country', 'country must be 2 letters or empty');
+    }
+    $country = strtoupper($country);
+    /* Proof must bind this exact code/pubkey/name; the signer
+       must be the pubkey being published (checked inside the
+       helper against the content, here against the body). The
+       signed name may be the name as sent or its sanitised
+       form — the stored value is always the sanitised one. */
+    list($signer, $proofContent) = xg_directory_proof($body['proof'] ?? null);
+    if ($signer !== $pubkey
+        || ($proofContent['code'] ?? null) !== $code
+        || (($proofContent['name'] ?? null) !== $rawName && ($proofContent['name'] ?? null) !== $name)
+        || (isset($proofContent['country']) && (!is_string($proofContent['country']) || strtoupper($proofContent['country']) !== $country))) {
+        xg_error(403, 'bad_proof', 'proof content does not match this write');
+    }
+    if (!xg_table_exists('directory')) xg_error(503, 'directory_unavailable', 'directory storage is not available');
+    $pdo = xg_db();
+    try {
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('SELECT code, pubkey FROM directory WHERE code = ? OR pubkey = ? FOR UPDATE');
+        $st->execute(array($code, $pubkey));
+        $codeOwner = null;
+        $myRow = null;
+        foreach ($st->fetchAll() as $r) {
+            if ($r['code'] === $code) $codeOwner = $r;
+            if ($r['pubkey'] === $pubkey) $myRow = $r;
+        }
+        if ($codeOwner !== null && $codeOwner['pubkey'] !== $pubkey) {
+            $pdo->rollBack();
+            xg_error(409, 'code_taken', 'that code belongs to a different identity');
+        }
+        if ($myRow !== null && $myRow['code'] !== $code) {
+            /* This identity moved to a new code: its old code
+               stops resolving. */
+            $st = $pdo->prepare('DELETE FROM directory WHERE pubkey = ?');
+            $st->execute(array($pubkey));
+        }
+        $st = $pdo->prepare('INSERT INTO directory (code, pubkey, name, country, updated_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE pubkey = VALUES(pubkey), name = VALUES(name), country = VALUES(country), updated_at = VALUES(updated_at)');
+        $st->execute(array($code, $pubkey, $name, $country, time()));
+        $pdo->commit();
+    } catch (PDOException $e) {
+        try { if ($pdo->inTransaction()) $pdo->rollBack(); } catch (Exception $e2) {}
+        /* A concurrent claim of the same code loses on the
+           primary/unique key — that is a conflict, not a 500. */
+        if ((string)$e->getCode() === '23000') xg_error(409, 'code_taken', 'that code belongs to a different identity');
+        error_log('x-group api: directory publish failed: ' . $e->getMessage());
+        xg_error(500, 'store_failed', 'could not store the directory entry');
+    }
+    xg_json(array('ok' => true, 'code' => $code, 'pubkey' => $pubkey, 'name' => $name, 'country' => $country));
+}
+
+if ($method === 'GET' && $seg(0) === 'directory' && $seg(1) === null) {
+    if (!xg_rate_limit('directory:get:ip:' . xg_client_ip(), 60, 60)) xg_error(429, 'rate_limited', 'too many directory lookups from this address');
+    $code = $_GET['code'] ?? null;
+    /* A malformed code resolves to nothing, same as an unknown
+       one: 404 either way, no distinction to probe. Codes are
+       exact uppercase — the client uppercases what was typed. */
+    if (!is_string($code) || preg_match('/^[0-9A-Z]{4}$/', $code) !== 1) xg_error(404, 'not_found', 'no directory entry for that code');
+    if (!xg_table_exists('directory')) xg_error(404, 'not_found', 'no directory entry for that code');
+    $pdo = xg_db();
+    try {
+        $st = $pdo->prepare('SELECT code, pubkey, name, country FROM directory WHERE code = ? LIMIT 1');
+        $st->execute(array($code));
+        $row = $st->fetch();
+    } catch (PDOException $e) {
+        xg_error(404, 'not_found', 'no directory entry for that code');
+    }
+    if (!$row) xg_error(404, 'not_found', 'no directory entry for that code');
+    xg_json(array(
+        'ok' => true,
+        'code' => (string)$row['code'],
+        'pubkey' => (string)$row['pubkey'],
+        'name' => (string)$row['name'],
+        'country' => (string)($row['country'] ?? ''),
+    ));
+}
+
+if ($method === 'DELETE' && $seg(0) === 'directory' && $seg(1) === null) {
+    $body = xg_input();
+    if (!xg_rate_limit('directory:write:ip:' . xg_client_ip(), 10, 60)) xg_error(429, 'rate_limited', 'too many directory writes from this address');
+    /* Same signed proof format as the publish; only the signer
+       matters here — the row deleted is the signer's own, so a
+       proof can never delete someone else's entry. Idempotent:
+       deleting an identity with no row is still ok. */
+    list($signer, $proofContent) = xg_directory_proof($body['proof'] ?? null);
+    if (isset($proofContent['code']) && (!is_string($proofContent['code']) || preg_match('/^[0-9A-Z]{4}$/', $proofContent['code']) !== 1)) {
+        xg_error(403, 'bad_proof', 'proof content does not match this write');
+    }
+    if (isset($proofContent['name']) && !is_string($proofContent['name'])) {
+        xg_error(403, 'bad_proof', 'proof content does not match this write');
+    }
+    if (!xg_table_exists('directory')) xg_error(503, 'directory_unavailable', 'directory storage is not available');
+    $pdo = xg_db();
+    try {
+        $st = $pdo->prepare('DELETE FROM directory WHERE pubkey = ?');
+        $st->execute(array($signer));
+        $deleted = (int)$st->rowCount();
+    } catch (PDOException $e) {
+        error_log('x-group api: directory delete failed: ' . $e->getMessage());
+        xg_error(500, 'store_failed', 'could not delete the directory entry');
+    }
+    xg_json(array('ok' => true, 'deleted' => $deleted));
 }
 
 /* ------------------------------------------------------------------ */

@@ -89,12 +89,25 @@ function xg_input() {
     return $d;
 }
 
-/* Room ids are the app's own ids only: the default group
-   ('max-global-chat-v1'), created groups ('gc-...'), and 1-to-1
-   rooms ('dm-<24hex>-<24hex>'). Anything else is rejected. */
+/* Room ids are the app's own ids ONLY, exact formats (audit #5:
+   the old loose pattern accepted almost anything, so junk rooms
+   could be created and filled):
+   - the default group 'max-global-chat-v1',
+   - created groups 'gc-' + exactly 10 lowercase base-36 chars
+     (what newGroupId() produces),
+   - 1-to-1 rooms 'dm-<24hex>-<24hex>'.
+   Anything else is rejected everywhere (publish, poll, meta,
+   subscribe, go.php). */
 function xg_valid_room($room) {
-    return is_string($room) && $room !== '' && strlen($room) <= 128
-        && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $room) === 1;
+    if (!is_string($room)) return false;
+    if ($room === 'max-global-chat-v1') return true;
+    if (preg_match('/^gc-[a-z0-9]{10}$/', $room) === 1) return true;
+    if (preg_match('/^dm-[0-9a-f]{24}-[0-9a-f]{24}$/', $room) === 1) return true;
+    return false;
+}
+
+function xg_is_dm_room($room) {
+    return is_string($room) && preg_match('/^dm-[0-9a-f]{24}-[0-9a-f]{24}$/', $room) === 1;
 }
 
 function xg_valid_pubkey($pk) {
@@ -114,11 +127,10 @@ function xg_valid_hex128($s) {
 
 /* Validate a Nostr event envelope the way the app's own transports
    do: kind 1, a tags array carrying a room (g) and a channel (c),
-   a string content, a 64-hex id and a 128-hex Schnorr signature. The SIGNATURE is
-   NOT verified here — exactly as the Nostr path does not verify
-   message signatures (only key bundles are verified, client-side).
-   A forged plaintext message is possible on either transport;
-   E2EE content still cannot be forged without the sender key.
+   a string content, a 64-hex id and a 128-hex Schnorr signature.
+   Shape only — the SIGNATURE and the recomputed id are verified
+   separately (xg_verify_nostr_event in schnorr.php, audit #5);
+   callers that store or trust the event must run that too.
    The server NEVER decrypts: it stores the envelope bytes as-is. */
 function xg_validate_event($ev) {
     if (!is_array($ev)) return 'event must be an object';
@@ -127,17 +139,40 @@ function xg_validate_event($ev) {
     if (!xg_valid_hex128($ev['sig'] ?? '')) return 'event sig must be 128 hex';
     if (!xg_valid_pubkey($ev['pubkey'] ?? '')) return 'event pubkey must be 64 hex';
     if (!is_string($ev['content'] ?? null)) return 'event content must be a string';
+    if (strlen($ev['content']) > 100000) return 'event content exceeds the 100 KB relay cap';
+    $created = $ev['created_at'] ?? null;
+    if (!is_int($created)) return 'event created_at must be an integer';
+    /* Freshness window: a live publish or an outbox retry is never
+       weeks old, and a future-dated event would poison ordering
+       and expiry. 35 days back (30-day rule + slack), 10 minutes
+       of clock skew forward. */
+    $now = time();
+    if ($created < $now - 35 * 86400 || $created > $now + 600) return 'event created_at is outside the accepted window';
     if (!is_array($ev['tags'] ?? null)) return 'event tags must be an array';
+    if (count($ev['tags']) > 32) return 'event has too many tags';
     $g = null; $c = null;
     foreach ($ev['tags'] as $t) {
-        if (!is_array($t) || !isset($t[0])) continue;
-        if ($t[0] === 'g' && isset($t[1]) && is_string($t[1])) $g = $t[1];
-        if ($t[0] === 'c' && isset($t[1]) && is_string($t[1])) $c = $t[1];
+        if (!is_array($t) || count($t) < 1 || count($t) > 8) return 'event tag is malformed';
+        foreach ($t as $part) {
+            if (!is_string($part) || strlen($part) > 512) return 'event tag is malformed';
+        }
+        if ($t[0] === 'g' && isset($t[1])) $g = $t[1];
+        if ($t[0] === 'c' && isset($t[1])) $c = $t[1];
     }
     if ($g === null || $g === '') return 'event is missing its room tag (g)';
     if ($c !== 'messages') return 'only the messages channel is stored by this API';
     $len = strlen(json_encode($ev));
     if ($len > 100000) return 'event exceeds the 100 KB relay cap';
+    return null;
+}
+
+/* The room (g) tag of a validated event, or null. Publish binds
+   the body's room to this tag (audit #5 cross-room replay). */
+function xg_event_room_tag($ev) {
+    if (!is_array($ev['tags'] ?? null)) return null;
+    foreach ($ev['tags'] as $t) {
+        if (is_array($t) && ($t[0] ?? '') === 'g' && isset($t[1]) && is_string($t[1])) return $t[1];
+    }
     return null;
 }
 
@@ -179,8 +214,15 @@ function xg_preview($s) {
 
 /* Simple per-key rate limit, stored in MySQL so it survives
    across PHP processes (shared hosting has no shared memory).
-   Returns true when the call is allowed. */
+   Returns true when the call is allowed.
+   Keys are PER-ENDPOINT (audit #14): every caller prefixes its
+   own namespace ('publish:ip:', 'auth:ip:', 'codes:ip:', ...)
+   so one endpoint's traffic can never exhaust another's budget
+   — the old shared 'ip:<addr>' key meant >10 publishes/minute
+   also blocked code allocation and sign-in from that address.
+   Long keys (room ids) are hashed to fit the VARCHAR(128). */
 function xg_rate_limit($key, $limit, $windowSec) {
+    if (strlen($key) > 120) $key = substr($key, 0, 40) . ':' . hash('sha256', $key);
     $pdo = xg_db();
     $now = time();
     $windowStart = $now - ($now % $windowSec);
@@ -270,6 +312,153 @@ function xg_room_sender_count($room) {
     $st->execute(array($room));
     $row = $st->fetch();
     return $row ? (int)$row['c'] : 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Schema feature-detection (hardening round, 12 Dec 2026).          */
+/*                                                                    */
+/* The hardening schema (schema-hardening.sql / schema-unfurl.sql)    */
+/* adds columns/tables the code can use when present. Code must       */
+/* keep working BEFORE the import and AFTER it, in either deploy      */
+/* order, so optional schema is detected once per request instead     */
+/* of assumed. A failed probe answers "absent" (legacy behaviour),    */
+/* never an error.                                                    */
+/* ------------------------------------------------------------------ */
+function xg_table_exists($table) {
+    static $cache = array();
+    if (isset($cache[$table])) return $cache[$table];
+    $ok = false;
+    try {
+        $st = xg_db()->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1');
+        $st->execute(array($table));
+        $ok = (bool)$st->fetch();
+    } catch (Exception $e) { $ok = false; }
+    $cache[$table] = $ok;
+    return $ok;
+}
+
+function xg_table_has_column($table, $column) {
+    static $cache = array();
+    $k = $table . '.' . $column;
+    if (isset($cache[$k])) return $cache[$k];
+    $ok = false;
+    try {
+        $st = xg_db()->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1');
+        $st->execute(array($table, $column));
+        $ok = (bool)$st->fetch();
+    } catch (Exception $e) { $ok = false; }
+    $cache[$k] = $ok;
+    return $ok;
+}
+
+/* The API site's own public base URL ('https://host', no trailing
+   slash), for building logo/thumb URLs. Prefer the configured
+   'site_base' (config.php) — the Host header is attacker-
+   controlled and must never be reflected into og:image or a
+   cached URL (audit #8). Without config, accept only a plausible
+   Hostinger site host; anything else returns '' and callers fall
+   back to defaults instead of trusting the header. */
+function xg_site_base() {
+    try {
+        $c = xg_config();
+        if (isset($c['site_base']) && is_string($c['site_base'])) {
+            $b = rtrim(trim($c['site_base']), '/');
+            if (preg_match('#^https://[A-Za-z0-9.-]+(?::443)?$#', $b) === 1) return $b;
+        }
+    } catch (Exception $e) { /* fall through to host check */ }
+    $host = isset($_SERVER['HTTP_HOST']) ? strtolower((string)$_SERVER['HTTP_HOST']) : '';
+    if (preg_match('/^[a-z0-9-]+\.hostingersite\.com$/', $host) === 1) return 'https://' . $host;
+    return '';
+}
+
+/* Magic-byte image sniffing (audit #8): the declared MIME of an
+   uploaded logo is never trusted — the bytes must actually be
+   the image type claimed. Returns the real MIME or null. */
+function xg_image_magic_mime($bin) {
+    if (!is_string($bin) || strlen($bin) < 12) return null;
+    if (substr($bin, 0, 3) === "\xFF\xD8\xFF") return 'image/jpeg';
+    if (substr($bin, 0, 8) === "\x89PNG\r\n\x1A\n") return 'image/png';
+    if (substr($bin, 0, 6) === 'GIF87a' || substr($bin, 0, 6) === 'GIF89a') return 'image/gif';
+    if (substr($bin, 0, 4) === 'RIFF' && substr($bin, 8, 4) === 'WEBP') return 'image/webp';
+    return null;
+}
+
+/* Validate + normalise a group logo data URL for storage.
+   Returns the data URL to store ('' to clear), or null when the
+   logo is invalid. Checks: data-URL shape, 200 KB cap, base64
+   decodes, magic bytes match the declared type, real image
+   dimensions within sane bounds (decompression-bomb guard).
+   When GD is available the image is re-encoded (max 1200px,
+   metadata stripped by the re-encode) so nothing but pixels is
+   stored or later served; without GD the magic-checked bytes
+   are stored as-is. */
+function xg_normalize_logo_data_url($logo) {
+    if ($logo === null || $logo === '') return '';
+    if (!is_string($logo)) return null;
+    if (strlen($logo) > 200 * 1024) return null;
+    if (preg_match('/^data:image\/(jpeg|png|gif|webp);base64,([A-Za-z0-9+\/=]+)$/', $logo, $m) !== 1) return null;
+    $bin = base64_decode($m[2], true);
+    if ($bin === false || $bin === '' || strlen($bin) > 200 * 1024) return null;
+    $declared = 'image/' . $m[1];
+    if (xg_image_magic_mime($bin) !== $declared) return null;
+    $info = @getimagesizefromstring($bin);
+    if ($info === false) return null;
+    $w = (int)$info[0]; $h = (int)$info[1];
+    if ($w < 1 || $h < 1 || $w > 4096 || $h > 4096 || $w * $h > 16777216) return null;
+    if (!function_exists('imagecreatefromstring')) return $logo; /* magic-checked; no GD to re-encode with */
+    $img = @imagecreatefromstring($bin);
+    if ($img === false) return null;
+    try {
+        $max = 1200;
+        if ($w > $max || $h > $max) {
+            $scale = min($max / $w, $max / $h);
+            $nw = max(1, (int)round($w * $scale));
+            $nh = max(1, (int)round($h * $scale));
+            $resized = imagecreatetruecolor($nw, $nh);
+            if ($resized === false) return null;
+            if ($declared === 'image/png' || $declared === 'image/gif' || $declared === 'image/webp') {
+                imagealphablending($resized, false);
+                imagesavealpha($resized, true);
+            }
+            imagecopyresampled($resized, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            $img = $resized;
+        }
+        /* PNG stays PNG (alpha); everything else becomes JPEG. */
+        ob_start();
+        if ($declared === 'image/png') { $ok = imagepng($img); $mime = 'image/png'; }
+        else { $ok = imagejpeg($img, null, 85); $mime = 'image/jpeg'; }
+        $out = ob_get_clean();
+        if (!$ok || !is_string($out) || $out === '') return null;
+        $dataUrl = 'data:' . $mime . ';base64,' . base64_encode($out);
+        if (strlen($dataUrl) > 200 * 1024) return null;
+        return $dataUrl;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/* Web Push endpoint allowlist (audit #7): subscriptions may only
+   point at real push services. Without this, /push/subscribe +
+   the cron is an SSRF-ish POST cannon at arbitrary https URLs.
+   Known services: FCM (Chrome/Opera), Mozilla autopush
+   (Firefox), WNS (Edge), Apple (Safari). https only, no
+   userinfo, default port only, no IP literals. */
+function xg_push_endpoint_allowed($endpoint) {
+    if (!is_string($endpoint) || $endpoint === '' || strlen($endpoint) > 1024) return false;
+    $p = parse_url($endpoint);
+    if (!is_array($p)) return false;
+    if (($p['scheme'] ?? '') !== 'https') return false;
+    if (isset($p['user']) || isset($p['pass'])) return false;
+    if (isset($p['port']) && (int)$p['port'] !== 443) return false;
+    $host = strtolower((string)($p['host'] ?? ''));
+    if ($host === '' || filter_var($host, FILTER_VALIDATE_IP) !== false) return false;
+    $exact = array('fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com');
+    if (in_array($host, $exact, true)) return true;
+    $suffixes = array('.notify.windows.com', '.push.apple.com', '.push.services.mozilla.com');
+    foreach ($suffixes as $s) {
+        if (strlen($host) > strlen($s) && substr($host, -strlen($s)) === $s) return true;
+    }
+    return false;
 }
 
 /* ------------------------------------------------------------------ */

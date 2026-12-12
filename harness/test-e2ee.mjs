@@ -484,9 +484,11 @@ check('e18a the envelope is undecryptable without the key (retry queued)',
   !mike.ctx.messages.some((m) => m.text === 'lena secret, keydist lost') &&
   mike.ctx.E2EE._debug.pendingRetry().includes('m_lena1'));
 const reqs = takeOut(mike, TOPIC + '/keyreq');
-check('e18b Mike asked Lena for keys by name (keyreq)',
-  reqs.some((r) => r.obj && r.obj.type === 'keyreq' && r.obj.from === mike.pub && r.obj.need === lena.pub));
-const req = reqs.find((r) => r.obj && r.obj.need === lena.pub).obj;
+// Hardening: a keyreq is a SIGNED Nostr event; the request rides in content.
+const unwrapReq = (r) => { try { return JSON.parse(r.obj.content); } catch { return null; } };
+check('e18b Mike asked Lena for keys by name (signed keyreq)',
+  reqs.some((r) => { const q = unwrapReq(r); return q && q.type === 'keyreq' && q.from === mike.pub && q.need === lena.pub && r.obj.pubkey === mike.pub && !!r.obj.sig; }));
+const req = reqs.find((r) => { const q = unwrapReq(r); return q && q.need === lena.pub; }).obj;
 await lena.ctx.E2EE.ingressKeyReq(req, 'mqtt');
 await lena.app.flush();
 const lenaKd = takeOut(lena, TOPIC + '/keydist');
@@ -543,7 +545,7 @@ check('e19c retry works after the in-memory state is lost (reload)',
   retryOk === true &&
   nina.ctx.E2EE._debug.pendingRetry().includes('m_omar1'));
 check('e19d the rebuilt retry asks Omar for keys by name',
-  takeOut(nina, TOPIC + '/keyreq').some((r) => r.obj && r.obj.need === omar.pub));
+  takeOut(nina, TOPIC + '/keyreq').some((r) => { try { return JSON.parse(r.obj.content).need === omar.pub; } catch { return false; } }));
 // A second stranded message, healed the way boot heals it: the stored
 // stubs are re-queued (see retryStoredUndecryptable), no failed map needed.
 await omar.ctx.E2EE.rotateSenderKey();
@@ -562,7 +564,7 @@ nina.ctx.E2EE.retryStoredUndecryptable();
 await nina.app.flush();
 check('e19e boot re-queues stored undecryptable stubs and asks for keys',
   nina.ctx.E2EE._debug.pendingRetry().includes('m_omar2') &&
-  takeOut(nina, TOPIC + '/keyreq').some((r) => r.obj && r.obj.need === omar.pub));
+  takeOut(nina, TOPIC + '/keyreq').some((r) => { try { return JSON.parse(r.obj.content).need === omar.pub; } catch { return false; } }));
 
 // --- 20. Live failure, round 2 (1 Dec 2026, fixed build): the Nostr
 // router passed ev.pubkey — a bare string — where ingressKeyBundle
@@ -675,16 +677,17 @@ check('e21b the rotated key is kept as the previous key, with a fresh grace time
   uma.ctx.Date.now() - uma.ctx.E2EE._debug.prevDistTs() < 60000);
 check('e21c the old sender-key record is still in storage (not deleted on rotation)',
   !!uma.app.ls('gc_e2ee_v1_senderkey:' + uma.pub + ':' + dist1));
-check('e21d the previous distribution bytes are persisted for a reload',
-  !!uma.app.ls('gc_e2ee_v1_prevDist'));
+check('e21d the previous distribution bytes are persisted for a reload (per-room store)',
+  (uma.app.ls('gc_e2ee_v1_roomKeysV2') || '').includes(dist1));
 await vic.ctx.E2EE.ingressEnvelope(umaEnv1, 'mqtt');
 await vic.app.flush();
 check('e21e the envelope is undecryptable without the key (retry queued)',
   vic.ctx.E2EE._debug.pendingRetry().includes('m_uma1'));
 const reqs21 = takeOut(vic, TOPIC + '/keyreq');
-check('e21f the key request names the old distribution it cannot open',
-  reqs21.some((r) => r.obj && r.obj.need === uma.pub && r.obj.dist === dist1));
-const req21 = reqs21.find((r) => r.obj && r.obj.need === uma.pub).obj;
+const unwrap21 = (r) => { try { return JSON.parse(r.obj.content); } catch { return null; } };
+check('e21f the signed key request names the old distribution it cannot open',
+  reqs21.some((r) => { const q = unwrap21(r); return q && q.need === uma.pub && q.dist === dist1 && r.obj.pubkey === vic.pub; }));
+const req21 = reqs21.find((r) => { const q = unwrap21(r); return q && q.need === uma.pub; }).obj;
 await uma.ctx.E2EE.ingressKeyReq(req21, 'mqtt');
 await uma.app.flush();
 const umaKd21 = takeOut(uma, TOPIC + '/keydist');
@@ -695,14 +698,20 @@ await vic.app.flush();
 vic.app.tick(15000); await vic.app.flush();
 check('e21h the retry now succeeds — Vic reads the message encrypted under the rotated key',
   vic.ctx.messages.some((m) => m.id === 'm_uma1' && m.text === 'uma secret under dist1' && !m._undecryptable));
-// Fallback: a request naming an unknown distribution gets the current one.
+// Hardening: a request naming a distribution that is not this
+// room's gets NO distribution (scoped answers), and an unsigned
+// request is refused outright.
 uma.app.tick(6000); await uma.app.flush(); // past the 5s per-requester debounce
-const vicReq2 = { type: 'keyreq', from: vic.pub, need: uma.pub, ts: uma.ctx.Date.now(), dist: '00000000-0000-4000-8000-000000000000' };
-await uma.ctx.E2EE.ingressKeyReq(vicReq2, 'mqtt');
+vic.ctx.E2EE.requestKeys(uma.pub, '00000000-0000-4000-8000-000000000000');
+await vic.app.flush();
+const vicReq2 = takeOut(vic, TOPIC + '/keyreq').pop().obj;
+const unknownRes = await uma.ctx.E2EE.ingressKeyReq(vicReq2, 'mqtt');
 await uma.app.flush();
 const umaKd21b = takeOut(uma, TOPIC + '/keydist');
-check('e21i a key request naming an unknown distribution gets the current one',
-  umaKd21b.some((k) => k.obj && k.obj.to === vic.pub && k.obj.dist === dist2));
+check('e21i a key request naming an unknown/other-room distribution gets no key',
+  unknownRes === 'unknown-dist' && !umaKd21b.some((k) => k.obj && k.obj.to === vic.pub));
+const unsignedRes = await uma.ctx.E2EE.ingressKeyReq({ type: 'keyreq', from: vic.pub, need: uma.pub, ts: uma.ctx.Date.now() }, 'mqtt');
+check('e21i2 an unsigned key request is refused', unsignedRes === 'unsigned');
 // Bounded retention: after the grace period the retired key is gone
 // (the 24h epoch rotation supersedes it first, and the grace timer
 // would drop it even without a rotation).
@@ -745,9 +754,10 @@ await walt.app.flush();
 check('e21o the new member cannot open the old message without any key (retry queued)',
   walt.ctx.E2EE._debug.pendingRetry().includes('m_uma1'));
 const reqsWalt = takeOut(walt, TOPIC + '/keyreq');
-const reqWalt = reqsWalt.find((r) => r.obj && r.obj.need === uma.pub).obj;
+const reqWaltEv = reqsWalt.find((r) => { try { return JSON.parse(r.obj.content).need === uma.pub; } catch { return false; } }).obj;
+const reqWalt = JSON.parse(reqWaltEv.content);
 check('e21p the new member asks for keys naming the old distribution', reqWalt && reqWalt.dist === dist1);
-await uma.ctx.E2EE.ingressKeyReq(reqWalt, 'mqtt');
+await uma.ctx.E2EE.ingressKeyReq(reqWaltEv, 'mqtt');
 await uma.app.flush();
 const umaKdWalt = takeOut(uma, TOPIC + '/keydist');
 check('e21q the sender answers the new member with the ARCHIVED distribution for that dist',
@@ -955,6 +965,112 @@ check('idl1h import writes the profile to both stores too',
   JSON.parse(erin.app.ls('gc_user_code_v1') || '{}').code === 'K7Q2' &&
   erin.app.idbDump()['id:code'] === erin.app.ls('gc_user_code_v1') &&
   erin.app.ls('gc_photo_v1') === XENA_PHOTO && erin.app.idbDump()['id:photo'] === XENA_PHOTO);
+
+
+// --- 24. E2EE hardening: per-room keys, identity binding, keyreq auth ---
+const ana = makeMember(); const ben = makeMember(); const cy = makeMember();
+await bootMember(ana); await bootMember(ben); await bootMember(cy);
+const anaB = takeOut(ana, TOPIC + '/keybundle')[0];
+const benB = takeOut(ben, TOPIC + '/keybundle')[0];
+check('e24a the signed bundle carries the device id (identity binding)',
+  JSON.parse(anaB.obj.content).deviceId === ana.ctx.myId);
+await ben.ctx.E2EE.ingressKeyBundle(anaB.obj, 'mqtt');
+await ana.ctx.E2EE.ingressKeyBundle(benB.obj, 'mqtt');
+await ana.app.flush(); await ben.app.flush();
+ana.app.tick(6000); ben.app.tick(6000);
+await ana.app.flush(); await ben.app.flush();
+for (const k of takeOut(ben, TOPIC + '/keydist')) await ana.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+for (const k of takeOut(ana, TOPIC + '/keydist')) await ben.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await ana.app.flush(); await ben.app.flush();
+ana.ctx.e2eeOn = true; ben.ctx.e2eeOn = true;
+const anaDistRoom1 = ana.ctx.E2EE._debug.distId();
+// Per-room: a second room gets its OWN distribution; returning
+// reuses room 1's (no boot/switch churn).
+const room2 = ana.ctx.createGroup('Room2Test');
+await ana.app.flush();
+ana.ctx.e2eeOn = true;
+await ana.ctx.E2EE.onRoomEncrypted(); await ana.app.flush();
+const anaDistRoom2 = ana.ctx.E2EE._debug.distId(room2);
+check('e24b each room has its own sender key', !!anaDistRoom2 && anaDistRoom2 !== anaDistRoom1);
+ana.ctx.switchGroup(TOPIC); await ana.app.flush();
+check('e24c returning to room 1 reuses its distribution (no churn)',
+  ana.ctx.E2EE._debug.distId() === anaDistRoom1);
+await ana.ctx.E2EE.rotateSenderKey(room2); await ana.app.flush();
+check('e24d rotating room 2 leaves room 1 key and archive untouched',
+  ana.ctx.E2EE._debug.distId() === anaDistRoom1 &&
+  ana.ctx.E2EE._debug.distArchive().every((e) => e.dist !== anaDistRoom2));
+// Identity binding: Ben encrypts a message CLAIMING to be Ana.
+const forgedEnv = await ben.ctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'forged as ana', id: 'm_forged1', fromId: ana.ctx.myId, name: ana.ctx.myName, ts: ben.ctx.Date.now(), _room: TOPIC });
+for (const k of takeOut(ben, TOPIC + '/keydist')) await ana.ctx.E2EE.ingressKeyDist(k.obj, 'mqtt');
+await ana.ctx.E2EE.ingressEnvelope(forgedEnv, 'mqtt'); await ana.app.flush();
+const forgedMsg = ana.ctx.messages.find((m) => m.id === 'm_forged1');
+check('e24e a message claiming another member\'s id is unverified, never rendered as theirs/mine',
+  !!forgedMsg && forgedMsg._unverified === true && forgedMsg.fromId !== ana.ctx.myId && forgedMsg.fromId !== ben.ctx.myId);
+// Forged admin/author delete via side channel is rejected; a legit
+// author delete still works.
+ana.ctx.messages.push({ id: 'm_target24', type: 'text', v: 1, fromId: 'adminX', name: 'AdminX', ts: ana.ctx.Date.now(), text: 'target' });
+const forgedDel = await ben.ctx.E2EE.encryptObject({ kind: 'delete', v: 1, id: 'd_forged24', targetId: 'm_target24', byId: 'adminX', byName: 'AdminX', ts: ben.ctx.Date.now(), _room: TOPIC });
+await ana.ctx.E2EE.ingressSide(forgedDel, 'delete', ana.ctx.applyDelete, 'mqtt'); await ana.app.flush();
+check('e24f a delete claiming the author/admin id from another key is rejected',
+  ana.ctx.messages.find((m) => m.id === 'm_target24').deleted !== true);
+const benMsgEnv = await ben.ctx.E2EE.encryptObject({ v: 1, type: 'text', text: 'ben legit', id: 'm_ben24', fromId: ben.ctx.myId, name: ben.ctx.myName, ts: ben.ctx.Date.now(), _room: TOPIC });
+await ana.ctx.E2EE.ingressEnvelope(benMsgEnv, 'mqtt'); await ana.app.flush();
+const legitDel = await ben.ctx.E2EE.encryptObject({ kind: 'delete', v: 1, id: 'd_legit24', targetId: 'm_ben24', byId: ben.ctx.myId, byName: ben.ctx.myName, ts: ben.ctx.Date.now(), _room: TOPIC });
+await ana.ctx.E2EE.ingressSide(legitDel, 'delete', ana.ctx.applyDelete, 'mqtt'); await ana.app.flush();
+check('e24g the real author\'s delete still works',
+  ana.ctx.messages.find((m) => m.id === 'm_ben24').deleted === true);
+// Keyreq auth: a stranger (no bundle in the room) gets no key.
+takeOut(cy, TOPIC + '/keybundle');
+cy.ctx.E2EE.requestKeys(ana.pub, ana.ctx.E2EE._debug.distId());
+await cy.app.flush();
+const cyReq = takeOut(cy, TOPIC + '/keyreq').pop().obj;
+takeOut(ana, TOPIC + '/keydist');
+const cyRes = await ana.ctx.E2EE.ingressKeyReq(cyReq, 'mqtt'); await ana.app.flush();
+check('e24h a stranger key request gets the public bundle only, no distribution',
+  cyRes === 'bundle-only' && !takeOut(ana, TOPIC + '/keydist').some((k) => k.obj && k.obj.to === cy.pub));
+// Scoped answers: a member asking room 1 for room 2's key gets nothing.
+ben.app.tick(6000); ana.app.tick(6000); await ben.app.flush(); await ana.app.flush();
+await ana.ctx.E2EE.ingressKeyBundle(benB.obj, 'mqtt'); await ana.app.flush();
+takeOut(ana, TOPIC + '/keydist');
+ben.ctx.E2EE.requestKeys(ana.pub, ana.ctx.E2EE._debug.distId(room2), TOPIC);
+await ben.app.flush();
+const benReq = takeOut(ben, TOPIC + '/keyreq').pop().obj;
+takeOut(ana, TOPIC + '/keydist');
+const benRes = await ana.ctx.E2EE.ingressKeyReq(benReq, 'mqtt'); await ana.app.flush();
+check('e24i a key request naming another room\'s distribution is not answered with it',
+  benRes === 'unknown-dist' && !takeOut(ana, TOPIC + '/keydist').some((k) => k.obj && k.obj.to === ben.pub));
+// Boot does not rotate/evict: reload with the same stored state.
+await ana.ctx.E2EE.rotateSenderKey(); await ana.app.flush();
+const anaDistBefore = ana.ctx.E2EE._debug.distId();
+const anaArchBefore = ana.ctx.E2EE._debug.distArchive().length;
+const seedKeys = ['gc_uid', 'gc_display_name', 'gc_nostr_sk', 'gc_e2ee_v1_identity', 'gc_e2ee_v1_regId',
+  'gc_e2ee_v1_signedPrekey', 'gc_e2ee_v1_kyberPrekey', 'gc_e2ee_v1_roomKeysV2', 'gc_e2ee_v1_senderkeys', 'gc_e2ee_v1_sessions'];
+const anaSeeds = {};
+for (const k of seedKeys) { const v = ana.app.ls(k); if (v) anaSeeds[k] = v; }
+try {
+  for (const k of JSON.parse(anaSeeds.gc_e2ee_v1_senderkeys || '[]')) {
+    const v = ana.app.ls('gc_e2ee_v1_senderkey:' + k); if (v) anaSeeds['gc_e2ee_v1_senderkey:' + k] = v;
+  }
+} catch {}
+const ana2 = makeSeededMember(anaSeeds);
+await bootMember(ana2); await ana2.app.flush();
+check('e24j reload reuses the room distribution and keeps the archive (no boot churn)',
+  ana2.ctx.E2EE._debug.distId() === anaDistBefore &&
+  ana2.ctx.E2EE._debug.distArchive().length === anaArchBefore);
+// Legacy migration: old global-key state becomes the legacy archive.
+const legSeeds = { ...anaSeeds,
+  gc_e2ee_v1_distId: '11111111-2222-4333-8444-555555555555',
+  gc_e2ee_v1_distBytes: b64(new Uint8Array(40).fill(3)),
+  gc_e2ee_v1_distArchive: JSON.stringify([{ dist: '66666666-7777-4888-8999-000000000000', bytes: b64(new Uint8Array(40).fill(4)), ts: Date.now() }]),
+};
+delete legSeeds.gc_e2ee_v1_roomKeysV2;
+const leg = makeSeededMember(legSeeds);
+await bootMember(leg); await leg.app.flush();
+check('e24k old global distributions migrate to the legacy archive; new sends use a room key',
+  leg.ctx.E2EE._debug.legacyArchive().some((e) => e.dist === '11111111-2222-4333-8444-555555555555') &&
+  leg.ctx.E2EE._debug.legacyArchive().some((e) => e.dist === '66666666-7777-4888-8999-000000000000') &&
+  leg.ctx.E2EE._debug.distId() !== '11111111-2222-4333-8444-555555555555');
+
 
 console.log(`\n${pass} passed, ${fail} failed${fail ? ' — FAILURES: ' + failures.join('; ') : ''}`);
 process.exit(fail ? 1 : 0);

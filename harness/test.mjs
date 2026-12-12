@@ -2459,6 +2459,235 @@ async function main() {
     HTML.includes("wantIn.indexOf(nameLc+' ')===0") && HTML.includes("want.indexOf(senderLc+' ')===0")
     && HTML.includes('var plainWords=parsed.plain.concat(msgExtra)'));
 
+
+  // ---- improvement round 3d (ax122+): threads, translate, anon Q&A ----
+  const has3d = (c) => typeof c.openThread === 'function' && typeof c.anonHonoured === 'function'
+    && typeof c.translateMessage === 'function' && typeof c.canTranslateMessage === 'function';
+  const app3d = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      const t1 = c.sanitizeMessage({ id: 't1', type: 'text', fromId: 'peer1', name: 'Ram', ts: now, text: 'hi', threadOf: 'root1' });
+      const selfT = c.sanitizeMessage({ id: 't2', type: 'text', fromId: 'peer1', name: 'Ram', ts: now, text: 'hi', threadOf: 't2' });
+      const anonT = c.sanitizeMessage({ id: 't3', type: 'text', fromId: 'peer1', name: 'Ram', ts: now, text: 'q?', anonQ: true });
+      const anonImg = c.sanitizeMessage({ id: 't4', type: 'image', fromId: 'peer1', name: 'Ram', ts: now, data: 'data:image/png;base64,AAAA', anonQ: true });
+      const longT = c.sanitizeMessage({ id: 't5', type: 'text', fromId: 'peer1', name: 'Ram', ts: now, text: 'hi', threadOf: 'x'.repeat(300) });
+      ok = t1.threadOf === 'root1' && !selfT.threadOf && anonT.anonQ === true
+        && !anonImg.anonQ && longT.threadOf.length <= 128;
+    }
+    check('ax122 sanitizer: threadOf bounded + no self-thread; anonQ text-only', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.addMessage({ id: 'root1', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'root question' });
+      c.addMessage({ id: 'tr1', type: 'text', v: 1, fromId: 'peer2', name: 'Sita', ts: now + 1000, text: 'thread answer', threadOf: 'root1' });
+      c.renderAll();
+      const rootB = bubble(c, 'root1'), replyB = bubble(c, 'tr1');
+      ok = !!rootB && rootB.textContent.includes('1 reply')
+        && !!replyB && replyB.textContent.includes('in thread') && replyB.textContent.includes('thread answer');
+      c.openThread('root1');
+      const panel = c.$('threadPanel'), body = c.$('threadBody');
+      ok = ok && panel.classList.contains('open') && body.textContent.includes('root question')
+        && body.textContent.includes('thread answer');
+      c.$('threadInput').value = 'my thread reply';
+      c.sendThreadReply();
+      const mine = c.messages.find((m) => m.text === 'my thread reply');
+      ok = ok && !!mine && mine.threadOf === 'root1' && c.threadCount('root1') === 2
+        && body.textContent.includes('my thread reply');
+      c.closeThread();
+    }
+    check('ax123 thread chip + in-thread marker; panel shows root+replies; thread composer sends threadOf message in both views', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.addMessage({ id: 'root2', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'to be deleted' });
+      c.addMessage({ id: 'tr2', type: 'text', v: 1, fromId: 'peer2', name: 'Sita', ts: now + 1000, text: 'kept reply', threadOf: 'root2' });
+      c.admins = [{ id: c.myId, name: 'Me' }]; c.lastAdminsTs = now; c.lastAdminsBy = c.myId;
+      c.applyDelete({ kind: 'delete', id: 'd1', targetId: 'root2', byId: c.myId, byName: 'Me', ts: now + 2000 });
+      c.openThread('root2');
+      ok = c.$('threadBody').textContent.includes('Original message deleted')
+        && c.$('threadBody').textContent.includes('kept reply')
+        && !c.$('threadBody').textContent.includes('to be deleted');
+      c.openThread('missing-root');
+      ok = ok && c.$('threadBody').textContent.includes('not on this device');
+      c.closeThread();
+    }
+    check('ax124 deleted thread root shows placeholder, replies kept; missing root honest note', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.admins = [{ id: 'admin1', name: 'Admin' }]; c.lastAdminsTs = now; c.lastAdminsBy = 'admin1';
+      c.groupSafety = c.cleanGroupSafety({ announcement: true, announcementSince: now - 1000, keywords: ['spamword'] });
+      c.addMessage({ id: 'root3', type: 'text', v: 1, fromId: 'admin1', name: 'Admin', ts: now, text: 'announcement root' });
+      c.openThread('root3');
+      c.$('threadInput').value = 'should not send';
+      c.sendThreadReply();
+      ok = !c.messages.some((m) => m.text === 'should not send');
+      c.closeThread();
+      c.groupSafety = c.cleanGroupSafety({ keywords: ['spamword'] });
+      c.addMessage({ id: 'tr3', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now + 1000, text: 'has spamword inside', threadOf: 'root3' });
+      ok = ok && c.threadCount('root3') === 0;
+    }
+    check('ax125 thread replies obey announcement-only gate; keyword-hidden replies excluded from count', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    let ok = has3d(c);
+    if (ok) {
+      const hi = { id: 'h1', type: 'text', fromId: 'peer1', name: 'Ram', text: 'नमस्ते, आप कैसे हैं?' };
+      const en = { id: 'e1', type: 'text', fromId: 'peer1', name: 'Ram', text: 'Hello, how are you?' };
+      ok = c.messageLangOf(hi) === 'hi' && c.messageLangOf(en) === 'en'
+        && c.canTranslateMessage(hi) === true && c.canTranslateMessage(en) === false
+        && c.canTranslateMessage({ ...hi, type: 'image' }) === false
+        && c.canTranslateMessage({ ...hi, deleted: true }) === false;
+      c.setLanguage('hi');
+      ok = ok && c.canTranslateMessage(en) === true && c.canTranslateMessage(hi) === false;
+      c.setLanguage('en');
+    }
+    check('ax126 translate detection: Devanagari vs Latin, only when different from app language, text only', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.Translator = {
+        availability: async () => 'available',
+        create: async (o) => ({ translate: async (t) => 'Hello, how are you?', destroy() {} }),
+      };
+      c.addMessage({ id: 'h2', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'नमस्ते, आप कैसे हैं?' });
+      c.renderAll();
+      const m = c.messages.find((x) => x.id === 'h2');
+      ok = await c.translateMessage(m);
+      let b = bubble(c, 'h2');
+      ok = ok && !!b && b.textContent.includes('Hello, how are you?')
+        && b.textContent.includes('Translated on this device') && b.textContent.includes('Show original');
+      c.translationShown['h2'] = false; c.updateMessageRow('h2');
+      b = bubble(c, 'h2');
+      ok = ok && !!b && !b.textContent.includes('Hello, how are you?') && b.textContent.includes('Show translation');
+      c.applyEdit({ kind: 'edit', id: 'ed1', targetId: 'h2', text: 'धन्यवाद', byId: 'peer1', byName: 'Ram', ts: now + 1000 });
+      ok = ok && !c.cachedTranslation(c.messages.find((x) => x.id === 'h2'));
+    }
+    check('ax127 on-device translate: result + note + Show original toggle; edit drops cached translation', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.addMessage({ id: 'h3', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'नमस्ते दोस्तों' });
+      c.renderAll();
+      const m = c.messages.find((x) => x.id === 'h3');
+      ok = (await c.translateMessage(m)) === false && !c.cachedTranslation(m)
+        && c.$('toast').textContent.includes('not available in this browser');
+    }
+    check('ax128 translate unavailable: honest line, no cache, no web fallback', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.addMessage({ id: 'aq1', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', code: 'ABCD', country: 'IN', ts: now, text: 'forged anon?', anonQ: true });
+      c.renderAll();
+      const b = bubble(c, 'aq1');
+      ok = !!b && b.textContent.includes('Ram') && !b.textContent.includes('Anonymous');
+      c.openAttachMenu();
+      ok = ok && c.$('attachAnonBtn').style.display === 'none';
+      c.closeAttachMenu();
+    }
+    check('ax129 anon off by default: forged anonQ shows real name; attach option hidden', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.admins = [{ id: c.myId, name: 'Me' }]; c.lastAdminsTs = now; c.lastAdminsBy = c.myId;
+      ok = c.setGroupSafety({ anonQ: true }) === true && c.anonQuestionsOn() === true
+        && c.groupSafety.anonWindows.length === 1 && c.groupSafety.anonWindows[0][1] === 0;
+      c.openAttachMenu();
+      ok = ok && c.$('attachAnonBtn').style.display !== 'none';
+      c.closeAttachMenu();
+      c.openAnonModal();
+      c.$('anonInput').value = 'my secret question';
+      c.sendAnonQuestion();
+      const mine = c.messages.find((m) => m.text === 'my secret question');
+      ok = ok && !!mine && mine.anonQ === true && mine.fromId === c.myId;
+      c.addMessage({ id: 'aq2', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', code: 'ABCD', country: 'IN', ts: c.Date.now(), text: 'peer secret?', anonQ: true });
+      c.renderAll();
+      const b = bubble(c, 'aq2');
+      ok = ok && !!b && b.textContent.includes('Anonymous') && !b.textContent.includes('Ram')
+        && !b.querySelector('[data-profile]');
+      ok = ok && c.setGroupSafety({ anonQ: false }) === true && c.anonQuestionsOn() === false;
+      c.renderAll();
+      const b2 = bubble(c, 'aq2');
+      ok = ok && !!b2 && b2.textContent.includes('Anonymous') && !b2.textContent.includes('Ram');
+      const after = { id: 'aq3', type: 'text', fromId: 'peer1', name: 'Ram', ts: c.Date.now() + 60000, text: 'late forged', anonQ: true };
+      ok = ok && c.anonHonoured(c.currentGroupId, after) === false;
+    }
+    check('ax130 anon Q&A: admin enables (window opens), ask posts anonQ with bound identity, peer shows Anonymous/no profile, off keeps old anonymous + rejects new forged', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.groupSafety = c.cleanGroupSafety({ anonQ: false, anonWindows: [[now - 10000, now - 5000], [now - 1000, 0], ['bad'], [now, now - 1]] });
+      const mk = (ts) => ({ id: 'w' + ts, type: 'text', fromId: 'peer1', name: 'Ram', ts, text: 'q', anonQ: true });
+      ok = c.groupSafety.anonWindows.length === 2
+        && c.anonHonoured(c.currentGroupId, mk(now - 20000)) === false
+        && c.anonHonoured(c.currentGroupId, mk(now - 7000)) === true
+        && c.anonHonoured(c.currentGroupId, mk(now - 3000)) === false
+        && c.anonHonoured(c.currentGroupId, mk(now)) === true
+        && c.anonHonoured('dm-whatever', mk(now)) === false
+        && c.anonHonoured(c.currentGroupId, { ...mk(now), anonQ: false }) === false;
+    }
+    check('ax131 anon windows: honoured only inside admin-opened windows; malformed windows dropped; never in DMs', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    let ok = has3d(c);
+    if (ok) {
+      c.admins = [{ id: c.myId, name: 'Me' }]; c.lastAdminsTs = now; c.lastAdminsBy = c.myId;
+      c.setGroupSafety({ anonQ: true });
+      c.addMessage({ id: 'aq4', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: c.Date.now(), text: 'findme question', anonQ: true });
+      const m = c.messages.find((x) => x.id === 'aq4');
+      ok = c.senderDisplayName(c.currentGroupId, m) === 'Anonymous';
+      const byReal = c.searchStoredMessages(c.parseHomeSearch('from:Ram findme'), c.homeChats());
+      const byAnon = c.searchStoredMessages(c.parseHomeSearch('from:Anonymous findme'), c.homeChats());
+      ok = ok && byReal.length === 0 && byAnon.length === 1 && byAnon[0].sender === 'Anonymous';
+      c.startReply(m);
+      ok = ok && c.replyTarget && c.replyTarget.sender === 'Anonymous';
+      c.cancelReply();
+      c.forwardMessage(m);
+      const fwd = c.messages.filter((x) => x.forwardOf && x.forwardOf.id === 'aq4').pop();
+      ok = ok && !!fwd && fwd.forwardOf.fromName === 'Anonymous' && !fwd.anonQ;
+    }
+    check('ax132 anon naming: search by real name finds nothing, reply quote + forward attribution say Anonymous', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    let ok = has3d(c)
+      && HTML.includes('id="threadPanel"') && HTML.includes('id="anonModalBg"')
+      && HTML.includes('id="msgMenuThread"') && HTML.includes('id="msgMenuTranslate"')
+      && HTML.includes('id="attachAnonBtn"') && HTML.includes('id="safetyAnonBtn"')
+      && HTML.includes('Anonymous to members. Not hidden from the network.');
+    if (ok) {
+      c.setLanguage('hi');
+      c.addMessage({ id: 'root9', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: c.Date.now(), text: 'root' });
+      c.openThread('root9');
+      ok = c.$('threadTitle').textContent.includes('थ्रेड')
+        && c.$('threadBody').textContent.includes('अभी कोई जवाब नहीं');
+      c.closeThread();
+      c.setLanguage('en');
+    }
+    check('ax133 round 3d surfaces present + Hindi thread labels', ok);
+  }
+
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
   process.exit(fail ? 1 : 0);

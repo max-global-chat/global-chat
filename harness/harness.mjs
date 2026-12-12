@@ -20,6 +20,8 @@
 //   standalone: matchMedia('(display-mode: standalone|fullscreen|minimal-ui)')
 //     matches (the app is already installed / running from the home screen)
 //   iosUserAgent: use this UA string (iPhone Safari, in-app browsers, …)
+//   navigatorLanguage: navigator.language value (default: ABSENT, so the
+//     app's English fallback is exercised; 'hi-IN' tests Hindi first run)
 //   navigatorStandalone: navigator.standalone === true (iOS home-screen launch)
 //   innerHeight: provide window.innerHeight (default: ABSENT, so code that
 //     falls back when it is missing keeps exercising that path)
@@ -754,6 +756,7 @@ export function loadApp(opts = {}) {
   sandbox.isSecureContext = true;
 
   if (opts.iosUserAgent) sandbox.navigator.userAgent = opts.iosUserAgent;
+  if (opts.navigatorLanguage !== undefined) sandbox.navigator.language = opts.navigatorLanguage;
   if (opts.navigatorStandalone) sandbox.navigator.standalone = true;
   /* window.innerHeight is ABSENT unless the caller provides it, so the
      app's fallback paths keep being exercised by older tests. */

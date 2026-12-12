@@ -23333,7 +23333,16 @@ async function translateMessage(m){
   translationBusy[m.id]=true;
   updateMessageRow(m.id);
   var out=null;
-  try{ out=await onDeviceTranslate(String(m.text||''), messageLangOf(m), appLang); }catch(e){ out=null; }
+  try{
+    /* Cap the wait: a first-use language-pack download can hang in
+       some browsers (live-found: 30s+ of "Translating…" then fail).
+       The pack keeps downloading in the background; tapping again
+       after it lands succeeds. */
+    out=await Promise.race([
+      onDeviceTranslate(String(m.text||''), messageLangOf(m), appLang),
+      new Promise(function(res){ setTimeout(function(){ res(null); }, 25000); })
+    ]);
+  }catch(e){ out=null; }
   delete translationBusy[m.id];
   if(!out){
     updateMessageRow(m.id);

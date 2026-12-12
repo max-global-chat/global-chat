@@ -81,7 +81,7 @@ async function main() {
   check('pf0 the setup username is capped at 5 (maxlength="5") and the display name is not (maxlength="30")',
     tag(/id="setupName"[^>]*maxlength="5"/) && tag(/id="myNameInput"[^>]*maxlength="30"/));
   check('pf0 there is no chat lock and no password anywhere', !tag(/id="settingsIdLockBtn"/) && !tag(/id="signinBg"/) && !tag(/identityLocked/) && !tag(/id="setupPass"/) && !tag(/function hashPassword/));
-  check('pf0 the website logo is still the fixed site logo (home header + About)', tag(/<img id="homeLogo" src="\/icons\/icon-192\.png"/) && tag(/<img class="about-logo" src="\/icons\/icon-192\.png"/));
+  check('pf0 app icon fixed in About; home header is the user profile chip (no homeLogo)', !tag(/id="homeLogo"/) && tag(/id="homeProfileBtn"/) && tag(/<img class="about-logo" src="\/icons\/icon-192\.png"/));
   check('pf0 the profile Message button opens a 1-to-1 chat', tag(/profileMsgBtn[\s\S]*?switchDM\(pub\)/));
   check('pf0 the DM header opens the peer profile (not the DM info screen)', tag(/function openHeaderInfo/) && tag(/isDM\(currentGroupId\)[\s\S]*?openProfileModal/));
   check('pf0 "Try again" on an undecryptable message shows a toast when the retry still cannot open it', tag(/Still can\\u2019t open this message/));

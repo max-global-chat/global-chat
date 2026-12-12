@@ -5,7 +5,9 @@
 import { loadApp } from './harness.mjs';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 const HTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const SW_SRC = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -1335,6 +1337,572 @@ async function main() {
       /function createGroup\(name, logo\)\{[\s\S]*?e2eeOn=true; lastE2eeTs=Date\.now\(\);[\s\S]*?publishMeta\(true\)/.test(HTML)
       && HTML.includes("? 'Chat info' : 'Group info'"));
   }
+
+
+  // ---- improvement round 3a (ax63+): voice, smart alerts, welcome,
+  // storage manager + data saver ----
+  const hasR3 = (c) => typeof c.cleanAlertWords === 'function' && typeof c.notificationDecision === 'function'
+    && typeof c.setGroupWelcome === 'function' && typeof c.setDataSaver === 'function';
+  const r3App = () => loadApp({ seedLocalStorage: { gc_display_name: 'TestUser' } });
+  const audioMsg = (c, id, fromId = 'peer1', over = {}) => ({
+    type: 'audio', v: 1, id, fromId, name: fromId === c.myId ? c.myName : 'PeerOne',
+    ts: c.Date.now(), data: 'data:audio/webm;base64,AAAA', fileName: 'voice-note.webm', fileSize: 1234, duration: 60, ...over,
+  });
+  {
+    const a = r3App(); const c = a.ctx;
+    const recv = show(c, audioMsg(c, 'ax63-recv'));
+    const ownV = show(c, audioMsg(c, 'ax63-own', c.myId));
+    const encV = show(c, audioMsg(c, 'ax63-enc', 'peer1', { _e2ee: true }));
+    const okPlayer = (b) => !!b && !!b.querySelector('[data-voice-player]') && !!b.querySelector('[data-voice-play]')
+      && !!b.querySelector('[data-voice-seek]') && !!b.querySelector('[data-voice-rate]')
+      && !!b.querySelector('[data-dl]') && !b.querySelector('audio').hasAttribute('controls');
+    check('ax63 voice player renders for received + own + E2EE-decrypted audio, Download stays in bubble, no native controls',
+      hasR3(c) && okPlayer(recv) && okPlayer(ownV) && okPlayer(encV) && encV.textContent.includes('0:00') && encV.textContent.includes('1:00'));
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const b = show(c, audioMsg(c, 'ax64-voice'));
+    const audio = b && b.querySelector('audio');
+    const playBtn = b && b.querySelector('[data-voice-play]');
+    const seek = b && b.querySelector('[data-voice-seek]');
+    let played = false, sought = false, paused = false;
+    if (hasR3(c) && audio && playBtn && seek) {
+      audio.duration = 60; audio.readyState = 1; audio.dispatch('loadedmetadata');
+      playBtn.click(); played = audio.paused === false && playBtn.getAttribute('aria-label') === 'Pause voice note';
+      audio.currentTime = 15; audio.dispatch('timeupdate');
+      sought = b.querySelector('[data-voice-elapsed]').textContent === '0:15' && seek.value === '250';
+      seek.value = '500'; seek.dispatch('input');
+      sought = sought && audio.currentTime === 30 && b.querySelector('[data-voice-elapsed]').textContent === '0:30';
+      playBtn.click();
+      paused = audio.paused === true && c.mediaState['ax64-voice'].t === 30 && c.mediaState['ax64-voice'].playing === false;
+    }
+    check('ax64 voice play/pause, elapsed/total and scrub seek update the audio and saved position',
+      hasR3(c) && played && sought && paused);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const b1 = show(c, audioMsg(c, 'ax65-one'));
+    const b2 = show(c, audioMsg(c, 'ax65-two'));
+    let cycle = false;
+    if (hasR3(c) && b1 && b2) {
+      const rate = b1.querySelector('[data-voice-rate]');
+      rate.click();
+      const at15 = c.voiceRate === 1.5 && a.ls('gc_voice_rate_v1') === '1.5'
+        && b1.querySelector('[data-voice-rate]').textContent === '1.5×'
+        && b2.querySelector('[data-voice-rate]').textContent === '1.5×'
+        && b2.querySelector('audio').playbackRate === 1.5;
+      rate.click(); const at2 = c.voiceRate === 2 && a.ls('gc_voice_rate_v1') === '2';
+      rate.click(); cycle = at15 && at2 && c.voiceRate === 1 && rate.textContent === '1×';
+    }
+    check('ax65 voice speed cycles 1x/1.5x/2x, applies to visible notes and is remembered per device',
+      hasR3(c) && cycle);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    show(c, audioMsg(c, 'ax66-one')); show(c, audioMsg(c, 'ax66-two'));
+    let oneAtTime = false, rerenderPlaying = false, rerenderPaused = false;
+    if (hasR3(c)) {
+      bubble(c, 'ax66-one').querySelector('[data-voice-play]').click();
+      bubble(c, 'ax66-two').querySelector('[data-voice-play]').click();
+      oneAtTime = bubble(c, 'ax66-one').querySelector('audio').paused === true
+        && bubble(c, 'ax66-two').querySelector('audio').paused === false;
+      const two = bubble(c, 'ax66-two').querySelector('audio');
+      two.duration = 60; two.readyState = 1; two.currentTime = 12; two.dispatch('timeupdate');
+      c.renderAll();
+      const twoAgain = bubble(c, 'ax66-two').querySelector('audio');
+      twoAgain.duration = 60; twoAgain.readyState = 1; twoAgain.dispatch('loadedmetadata');
+      rerenderPlaying = twoAgain.paused === false && twoAgain.currentTime === 12;
+      twoAgain.currentTime = 20; twoAgain.pause();
+      c.renderAll();
+      const twoPaused = bubble(c, 'ax66-two').querySelector('audio');
+      twoPaused.duration = 60; twoPaused.readyState = 1; twoPaused.dispatch('loadedmetadata');
+      rerenderPaused = twoPaused.paused === true && twoPaused.currentTime === 20;
+    }
+    check('ax66 only one voice note plays at a time; play/pause position survives list re-renders',
+      hasR3(c) && oneAtTime && rerenderPlaying && rerenderPaused);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const offer = { type: 'file-offer', v: 1, id: 'ax67-offer', fileId: 'f_ax67', fromId: 'peer1', name: 'PeerOne', ts: c.Date.now(), fileName: 'note.mp3', fileSize: 2048, fileType: 'audio/mpeg', thumb: '' };
+    const b = show(c, offer);
+    const inserted = hasR3(c) && b ? c.insertMediaPlayer(b, offer, 'blob:voice67') : null;
+    check('ax67 downloaded file-offer audio uses the same voice player and keeps Download',
+      hasR3(c) && !!inserted && inserted.tagName === 'AUDIO' && !!b.querySelector('[data-voice-player]')
+      && !!b.querySelector('[data-p2p]') && b.querySelector('[data-p2p]').textContent.includes('Download'));
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let cleaned = [], match = '', boundary = 'x', phrase = '', own = 'x';
+    if (hasR3(c)) {
+      cleaned = c.cleanAlertWords([' Urgent ', 'urgent', 'x', 'free  money', ...Array.from({ length: 15 }, (_, i) => 'word' + i)]);
+      c.setSmartAlerts({ words: ['urgent', 'free money'] });
+      const msg = (text, fromId = 'peer1') => ({ id: 'ax68', type: 'text', v: 1, fromId, name: 'Peer', ts: c.Date.now(), text });
+      match = c.alertWordMatch(msg('URGENT: call me'));
+      boundary = c.alertWordMatch(msg('urgently call me'));
+      phrase = c.alertWordMatch(msg('get free money today'));
+      own = c.alertWordMatch(msg('urgent from me', c.myId));
+    }
+    check('ax68 alert words clean to max 10/deduped/min length; matching is case-insensitive, word-boundary, phrase-aware, never own',
+      hasR3(c) && cleaned.length === 10 && cleaned[0] === 'Urgent' && cleaned[1] === 'free money'
+      && match === 'urgent' && boundary === '' && phrase === 'free money' && own === '');
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let mutedKeyword = null, mutedPlain = null, blocked = null, hidden = null;
+    if (hasR3(c)) {
+      c.setSmartAlerts({ words: ['urgent', 'secret'] });
+      c.groupSafety = c.cleanGroupSafety({ keywords: ['secret'] });
+      c.mutedRooms[c.currentGroupId] = true;
+      c.blocked = { peer2: { name: 'Bad', ts: c.Date.now() } };
+      const msg = (text, fromId = 'peer1') => ({ id: 'ax69-' + text, type: 'text', v: 1, fromId, name: 'Peer', ts: c.Date.now(), text });
+      mutedKeyword = c.notificationDecision(c.currentGroupId, msg('urgent now'));
+      mutedPlain = c.notificationDecision(c.currentGroupId, msg('hello'));
+      blocked = c.notificationDecision(c.currentGroupId, msg('urgent now', 'peer2'));
+      hidden = c.notificationDecision(c.currentGroupId, msg('secret now'));
+    }
+    check('ax69 keyword alert breaks mute; plain muted, blocked sender and hidden-by-filter never alert',
+      hasR3(c) && mutedKeyword.allow === true && mutedKeyword.keyword === 'urgent'
+      && mutedPlain.allow === false && mutedPlain.reason === 'muted'
+      && blocked.allow === false && blocked.reason === 'blocked'
+      && hidden.allow === false && hidden.reason === 'hidden');
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let overnight = false, sameDay = false, equal = true;
+    if (hasR3(c)) {
+      c.setSmartAlerts({ quietEnabled: true, quietStart: '22:00', quietEnd: '07:00' });
+      overnight = c.quietHoursActiveAt(new c.Date(2026, 0, 1, 22, 0)) === true
+        && c.quietHoursActiveAt(new c.Date(2026, 0, 1, 23, 30)) === true
+        && c.quietHoursActiveAt(new c.Date(2026, 0, 2, 6, 59)) === true
+        && c.quietHoursActiveAt(new c.Date(2026, 0, 2, 7, 0)) === false
+        && c.quietHoursActiveAt(new c.Date(2026, 0, 1, 12, 0)) === false;
+      c.setSmartAlerts({ quietStart: '13:00', quietEnd: '14:00' });
+      sameDay = c.quietHoursActiveAt(new c.Date(2026, 0, 1, 13, 30)) === true
+        && c.quietHoursActiveAt(new c.Date(2026, 0, 1, 14, 0)) === false;
+      c.setSmartAlerts({ quietStart: '13:00', quietEnd: '13:00' });
+      equal = c.quietHoursActiveAt(new c.Date(2026, 0, 1, 13, 0));
+    }
+    check('ax70 quiet hours handle overnight wrap and same-day windows; equal From/To is never all day',
+      hasR3(c) && overnight && sameDay && equal === false);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let plain = null, keyword = null, mention = null, exceptionsOff = null, mutedMention = null;
+    if (hasR3(c)) {
+      c.setSmartAlerts({ words: ['urgent'], quietEnabled: true, quietStart: '22:00', quietEnd: '07:00', quietExceptions: true });
+      const at = new c.Date(2026, 0, 1, 23, 0);
+      const msg = (text) => ({ id: 'ax71-' + text, type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: c.Date.now(), text });
+      plain = c.notificationDecision(c.currentGroupId, msg('hello'), at);
+      keyword = c.notificationDecision(c.currentGroupId, msg('urgent now'), at);
+      mention = c.notificationDecision(c.currentGroupId, msg('@TestUser hi'), at);
+      c.setSmartAlerts({ quietExceptions: false });
+      exceptionsOff = c.notificationDecision(c.currentGroupId, msg('urgent now'), at);
+      c.setSmartAlerts({ quietEnabled: false, quietExceptions: true });
+      c.mutedRooms[c.currentGroupId] = true;
+      mutedMention = c.notificationDecision(c.currentGroupId, msg('@TestUser hi'), at);
+    }
+    check('ax71 quiet hours silence plain messages, allow keyword/mention exceptions, exceptions-off silences them, mention does not break mute',
+      hasR3(c) && plain.allow === false && plain.reason === 'quiet'
+      && keyword.allow === true && mention.allow === true
+      && exceptionsOff.allow === false && mutedMention.allow === false);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const notes = [];
+    let fg = false, bg = false, globalOff = false;
+    if (hasR3(c)) {
+      c.Notification = class { constructor(t, o) { notes.push({ t, o }); } };
+      c.Notification.permission = 'granted';
+      c.document.hidden = true;
+      c.notifPrefs.enabled = true;
+      c.setSmartAlerts({ words: ['urgent'] });
+      c.mutedRooms[c.currentGroupId] = true;
+      const msg = (id, text) => ({ id, type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: c.Date.now(), text });
+      c.Notif.maybeNotify(msg('ax72-fg', 'urgent in muted chat'));
+      fg = notes.length === 1 && notes[0].o.body.startsWith('Keyword alert: Peer:')
+        && notes[0].o.tag === 'gc-keyword-alert';
+      const other = 'gc-abcdefghij';
+      c.ensureGroup(other, 'Other');
+      c.mutedRooms[other] = true;
+      c.maybeNotifyBackground(other, msg('ax72-bg', 'urgent elsewhere'));
+      bg = notes.length === 2 && notes[1].t === 'Other' && notes[1].o.body.startsWith('Keyword alert:');
+      c.notifPrefs.enabled = false;
+      c.Notif.maybeNotify(msg('ax72-off', 'urgent but off'));
+      globalOff = notes.length === 2;
+    }
+    check('ax72 keyword alerts notify in muted foreground/background chats with a clear label/tag; global notifications off still wins',
+      hasR3(c) && fg && bg && globalOff);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const published = [];
+    let saved = false, quietSaved = false, wordsPrivate = false;
+    if (hasR3(c)) {
+      c.publish = (topic, obj) => { published.push({ topic, obj }); return true; };
+      c.nostrPublish = (kind, obj) => { published.push({ topic: kind, obj }); return Promise.resolve(true); };
+      c.renderSettings();
+      c.$('alertWordsInput').value = 'urgent, invoice, urgent, x';
+      c.$('alertWordsSaveBtn').click();
+      saved = c.smartAlerts.words.join(',') === 'urgent,invoice'
+        && JSON.parse(a.ls('gc_smart_alerts_v1')).words.join(',') === 'urgent,invoice';
+      c.$('quietHoursBtn').click();
+      c.$('quietStartInput').value = '21:30'; c.$('quietStartInput').dispatch('change');
+      c.$('quietEndInput').value = '06:45'; c.$('quietEndInput').dispatch('change');
+      c.$('quietExceptionsBtn').click();
+      const stored = JSON.parse(a.ls('gc_smart_alerts_v1'));
+      quietSaved = stored.quietEnabled === true && stored.quietStart === '21:30'
+        && stored.quietEnd === '06:45' && stored.quietExceptions === false;
+      wordsPrivate = !JSON.stringify(published).includes('urgent')
+        && !JSON.stringify(published).includes('invoice');
+    }
+    check('ax73 Settings saves alert words + quiet hours locally; alert words are never published',
+      hasR3(c) && saved && quietSaved && wordsPrivate
+      && HTML.includes('Keyword alerts and mentions still notify during quiet hours.')
+      && HTML.includes('They stay on this device'));
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const store = {};
+    let ingress = false;
+    if (hasR3(c)) {
+      ingress = c.ingressSubInto(store, {
+        id: 'peer9', ts: c.Date.now(), muted: true, alertWake: true,
+        sub: { endpoint: 'https://push.example/x', keys: { p256dh: 'a', auth: 'b' } },
+      }) === true && store.peer9.muted === true && store.peer9.alertWake === true;
+    }
+    check('ax74 muted alert-wake subscriptions are kept; fan-out wakes them and payload carries sender id for blocked checks',
+      hasR3(c) && ingress && HTML.includes('alertWakeNow') && HTML.includes('s.muted && !s.alertWake')
+      && HTML.includes("fromId:(m && m.fromId)||''") && HTML.includes('alerts:alerts'));
+  }
+  {
+    const makeR3SW = (sharedStore) => {
+      const listeners = {}; const shown = [];
+      const caches = {
+        open: async (name) => {
+          if (!sharedStore.has(name)) sharedStore.set(name, new Map());
+          const store = sharedStore.get(name);
+          return { addAll: async () => {}, put: async (req, res) => { store.set(String(req), res); }, match: async (req) => store.get(String(req)) || null };
+        },
+        keys: async () => [...sharedStore.keys()], delete: async (name) => sharedStore.delete(name),
+      };
+      const self = {
+        location: { origin: 'https://global-chat.is-a.dev' },
+        registration: { showNotification: (t, o) => { shown.push({ title: t, opts: o }); return Promise.resolve(); } },
+        clients: { matchAll: async () => [], openWindow: async () => ({}) },
+        addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
+      };
+      class FakeResponse { constructor(body) { this._body = String(body || ''); } async json() { return JSON.parse(this._body); } }
+      const ctx = vm.createContext({ self, Response: FakeResponse, caches, navigator: { setAppBadge() {}, clearAppBadge() {} } });
+      vm.runInContext(SW_SRC, ctx);
+      return { listeners, shown };
+    };
+    const fireR3SW = async (sw, type, ev) => {
+      for (const fn of (sw.listeners[type] || [])) fn(ev);
+      await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+    };
+    const pushEv = (over) => ({ data: { json: () => ({ g: 'max-global-chat-v1', t: 'X', from: 'Peer', fromId: 'peer1', preview: 'hello', ...over }) }, waitUntil: () => {} });
+    const fmtHM = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const shared = new Map();
+    const sw = makeR3SW(shared);
+    await fireR3SW(sw, 'message', { data: { type: 'gc-rooms', rooms: ['max-global-chat-v1'], muted: ['max-global-chat-v1'],
+      alerts: { words: ['urgent'], quietEnabled: false, quietStart: '22:00', quietEnd: '07:00', quietExceptions: true, name: 'TestUser', blockedIds: ['bad1'], blockedNames: ['Bad'] } } });
+    await fireR3SW(sw, 'push', pushEv({ preview: 'hello' }));
+    const mutedPlainDropped = sw.shown.length === 0;
+    await fireR3SW(sw, 'push', pushEv({ preview: 'urgent now' }));
+    const mutedKeywordShown = sw.shown.length === 1 && sw.shown[0].opts.body.startsWith('Keyword alert:')
+      && sw.shown[0].opts.tag === 'gc-keyword-alert';
+    await fireR3SW(sw, 'push', pushEv({ from: 'Bad', fromId: 'bad1', preview: 'urgent now' }));
+    await fireR3SW(sw, 'push', pushEv({ from: 'Bad', fromId: 'peer2', preview: 'urgent now' }));
+    await fireR3SW(sw, 'push', pushEv({ preview: 'Hidden by group filter' }));
+    check('ax75 service worker: muted keyword push alerts labelled; plain muted, blocked and hidden pushes do not',
+      mutedPlainDropped && mutedKeywordShown && sw.shown.length === 1);
+    const nowReal = new Date();
+    const quietAlerts = { words: ['urgent'], quietEnabled: true,
+      quietStart: fmtHM(new Date(nowReal.getTime() - 60 * 60000)), quietEnd: fmtHM(new Date(nowReal.getTime() + 60 * 60000)),
+      quietExceptions: true, name: 'TestUser', blockedIds: [], blockedNames: [] };
+    const shared2 = new Map();
+    const swq = makeR3SW(shared2);
+    await fireR3SW(swq, 'message', { data: { type: 'gc-rooms', rooms: ['max-global-chat-v1'], muted: [], alerts: quietAlerts } });
+    await fireR3SW(swq, 'push', pushEv({ preview: 'hello' }));
+    await fireR3SW(swq, 'push', pushEv({ preview: '@TestUser hi' }));
+    await fireR3SW(swq, 'push', pushEv({ preview: 'urgent now' }));
+    const quietOk = swq.shown.length === 2 && swq.shown[1].opts.body.startsWith('Keyword alert:');
+    await fireR3SW(swq, 'message', { data: { type: 'gc-rooms', rooms: ['max-global-chat-v1'], muted: [], alerts: { ...quietAlerts, quietExceptions: false } } });
+    await fireR3SW(swq, 'push', pushEv({ preview: 'urgent now' }));
+    const exceptionsOff = swq.shown.length === 2;
+    const swRestart = makeR3SW(shared2);
+    await fireR3SW(swRestart, 'push', pushEv({ preview: 'urgent after restart' }));
+    check('ax76 service worker quiet hours allow keyword/mention exceptions, honour exceptions-off, and persist across restart',
+      quietOk && exceptionsOff && swRestart.shown.length === 0);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let cleaned = null, invalid = 'x', capped = '';
+    if (hasR3(c)) {
+      cleaned = c.cleanWelcome({ text: '  Hello\u202e\n\n\n  be   kind  ', by: 'admin1', byName: ' Admin ', at: c.Date.now() });
+      invalid = c.cleanWelcome({ text: 'hello', at: 0 });
+      capped = c.cleanWelcomeText('x'.repeat(500));
+    }
+    check('ax77 welcome sanitizer strips bidi/controls, keeps line breaks, caps at 300, rejects missing time',
+      hasR3(c) && cleaned.text === 'Hello\n\nbe kind' && cleaned.byName === 'Admin'
+      && invalid === null && capped.length === 300);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const out = [];
+    c.publish = (topic, obj) => { out.push({ topic, obj }); return true; };
+    c.nostrPublish = () => Promise.resolve(true);
+    let noAdmin = false, memberRefused = false, ok = false, cleared = false;
+    if (hasR3(c)) {
+      noAdmin = c.setGroupWelcome('Hello') === false;
+      asMember(c); memberRefused = c.setGroupWelcome('Hello') === false;
+      asAdmin(c); ok = c.setGroupWelcome('Hello everyone') === true;
+    }
+    const meta = out.filter((x) => x.topic === c.T_META).pop();
+    const saved = JSON.parse(a.ls('gc_meta_v1') || '{}');
+    out.length = 0; if (hasR3(c)) c.republishMeta();
+    const re = out.filter((x) => x.topic === c.T_META).pop();
+    if (hasR3(c)) cleared = c.setGroupWelcome('') === true && c.groupWelcome === null;
+    check('ax78 welcome setter is admin-only; publish/republish/save carry welcome+welcomeTs+welcomeBy; clear works',
+      hasR3(c) && noAdmin && memberRefused && ok && !!meta && meta.obj.welcome.text === 'Hello everyone'
+      && meta.obj.welcomeBy === c.myId && meta.obj.welcomeTs === saved.welcomeTs
+      && saved.welcome.text === 'Hello everyone' && !!re && re.obj.welcome.text === 'Hello everyone' && cleared);
+  }
+  {
+    const a = r3App(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    const base = { name: 'X', logo: '', ts: now, nameTs: now, logoTs: now, admins: c.admins, adminsTs: now, adminsBy: 'admin1' };
+    const welcome = (text, at) => ({ text, by: 'admin1', byName: 'Admin', at });
+    let nonAdmin = false, missing = false, noProof = false, accepted = false, stale = false, kept = false, cleared = false;
+    if (hasR3(c)) {
+      c.applyMeta({ ...base, welcome: welcome('Hi', now + 1000), welcomeTs: now + 1000, welcomeBy: 'peer1' });
+      nonAdmin = c.groupWelcome === null;
+      c.applyMeta({ ...base, ts: now + 2000, welcome: welcome('Hi', now + 2000), welcomeTs: now + 2000 });
+      missing = c.groupWelcome === null;
+      c.applyMeta({ ...base, ts: now + 3000, welcome: welcome('Hi', now + 3000), welcomeTs: now + 3000, welcomeBy: 'admin1' });
+      noProof = c.groupWelcome === null;
+      c.applyMeta({ ...base, ts: now + 4000, welcome: welcome('Hi there', now + 4000), welcomeTs: now + 4000, welcomeBy: 'admin1', ...proof('admin1', c.currentGroupId, { welcomeTs: now + 4000 }) });
+      accepted = !!c.groupWelcome && c.groupWelcome.text === 'Hi there' && c.lastWelcomeBy === 'admin1';
+      c.applyMeta({ ...base, ts: now + 5000, welcome: welcome('Old', now + 1000), welcomeTs: now + 1000, welcomeBy: 'admin1', ...proof('admin1', c.currentGroupId, { welcomeTs: now + 1000 }) });
+      stale = c.groupWelcome.text === 'Hi there';
+      c.applyMeta({ ...base, ts: now + 6000 });
+      kept = c.groupWelcome.text === 'Hi there';
+      c.applyMeta({ ...base, ts: now + 7000, welcome: null, welcomeTs: now + 7000, welcomeBy: 'admin1', ...proof('admin1', c.currentGroupId, { welcomeTs: now + 7000 }) });
+      cleared = c.groupWelcome === null && c.lastWelcomeTs === now + 7000;
+    }
+    check('ax79 applyMeta welcome gate: non-admin/missing/no-proof/stale rejected, admin proof accepted, missing field keeps, explicit clear clears',
+      hasR3(c) && nonAdmin && missing && noProof && accepted && stale && kept && cleared);
+  }
+  {
+    const a = r3App(); const c = a.ctx; const gid = 'gc-welcomebg1'; const now = c.Date.now();
+    let forged = 'x', merged = null;
+    if (hasR3(c)) {
+      c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1',
+        welcome: { text: 'Forged', by: 'peer1', byName: 'Peer', at: now }, welcomeTs: now, welcomeBy: 'peer1',
+        ...proof('admin1', gid, { adminsTs: now, welcomeTs: now }) });
+      forged = JSON.parse(a.ls('gc_meta_v1:' + gid) || '{}').welcome || null;
+      c.mergeSavedMeta(gid, { name: 'Bg', logo: '', ts: now + 1000, admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1',
+        welcome: { text: 'Welcome in', by: 'admin1', byName: 'Admin', at: now + 1000 }, welcomeTs: now + 1000, welcomeBy: 'admin1',
+        ...proof('admin1', gid, { adminsTs: now, welcomeTs: now + 1000 }) });
+      merged = JSON.parse(a.ls('gc_meta_v1:' + gid) || '{}');
+    }
+    check('ax80 background meta merge learns welcome with the same admin actor gate (forged welcome ignored)',
+      hasR3(c) && forged === null && !!merged && merged.welcome.text === 'Welcome in' && merged.welcomeBy === 'admin1');
+  }
+  {
+    const a = r3App(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    let shown = false, dismissed = false, reshown = false, gone = false;
+    if (hasR3(c)) {
+      c.groupWelcome = { text: 'Hello <b>all</b>', by: 'admin1', byName: 'Admin', at: now };
+      c.lastWelcomeTs = now; c.lastWelcomeBy = 'admin1';
+      c.groupDescription = { text: 'Be kind', by: 'admin1', byName: 'Admin', at: now, ts: now };
+      c.messages.push(textMsg(c, 'ax81-msg', 'hi'));
+      c.renderAll();
+      const card = c.$('messages').querySelector('.welcome-card');
+      shown = !!card && card.textContent.includes('Welcome to') && card.textContent.includes('Hello <b>all</b>')
+        && card.textContent.includes('Rules: Be kind') && !card.querySelector('b');
+      const btn = card && card.querySelector('[data-welcome-dismiss]');
+      if (btn) btn.click();
+      dismissed = !c.$('messages').querySelector('.welcome-card')
+        && JSON.parse(a.ls('gc_welcome_dismissed_v1'))[c.currentGroupId] === now;
+      c.groupWelcome = { text: 'Edited welcome', by: 'admin1', byName: 'Admin', at: now + 1000 };
+      c.lastWelcomeTs = now + 1000;
+      c.renderAll();
+      reshown = !!c.$('messages').querySelector('.welcome-card');
+      c.groupWelcome = null; c.renderAll();
+      gone = !c.$('messages').querySelector('.welcome-card');
+    }
+    check('ax81 welcome card shows once with escaped text + rules line, dismissal persists per group, edit re-shows, no welcome = no card',
+      hasR3(c) && shown && dismissed && reshown && gone);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let creatorHidden = false, setterHidden = false, adminUi = false, memberUi = false, hiddenUi = false;
+    if (hasR3(c)) {
+      const gid = c.createGroup('Mine');
+      setterHidden = c.setGroupWelcome('Welcome to Mine') === true && c.welcomeCardVisible() === false;
+      c.admins = [{ id: c.myId, name: 'Me' }, { id: 'admin1', name: 'Admin' }];
+      const now = c.Date.now();
+      c.applyMeta({ name: 'Mine', logo: '', ts: now + 1000, nameTs: now, logoTs: now, admins: c.admins, adminsTs: now, adminsBy: c.myId,
+        welcome: { text: 'Edited by admin', by: 'admin1', byName: 'Admin', at: now + 1000 }, welcomeTs: now + 1000, welcomeBy: 'admin1',
+        ...proof('admin1', gid, { welcomeTs: now + 1000 }) });
+      creatorHidden = c.groupEntry(gid).createdByMe === true && c.welcomeCardVisible() === false;
+      asAdmin(c); c.renderWelcomeSection();
+      adminUi = c.$('welcomeControls').style.display === 'block';
+      asMember(c); c.renderWelcomeSection();
+      memberUi = c.$('welcomeSection').style.display !== 'none' && c.$('welcomeControls').style.display === 'none';
+      c.groupWelcome = null; c.renderWelcomeSection();
+      hiddenUi = c.$('welcomeSection').style.display === 'none';
+    }
+    check('ax82 creator/setter never see the welcome card; Group info controls are admin-only, read-only for members, hidden when unset',
+      hasR3(c) && creatorHidden && setterHidden && adminUi && memberUi && hiddenUi);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let info = null;
+    if (hasR3(c)) {
+      c.groups.push({ id: 'gc-aaaaaaaaaa', name: 'Alpha', logo: '', joinedAt: 1 });
+      c.groups.push({ id: 'gc-bbbbbbbbbb', name: 'Beta', logo: '', joinedAt: 1 });
+      const dmId = 'dm-' + 'a'.repeat(24) + '-' + 'b'.repeat(24);
+      c.dms.push({ peerPub: 'c'.repeat(64), roomId: dmId, name: 'Dana', logo: '', code: '', country: '', joinedAt: 1 });
+      c.localStorage.setItem('gc_msgs_v1', JSON.stringify([{ id: 's1' }, { id: 's2' }]));
+      c.localStorage.setItem('gc_msgs_v1:gc-aaaaaaaaaa', JSON.stringify([{ id: 'a1', text: 'x'.repeat(500) }]));
+      c.localStorage.setItem('gc_msgs_v1:gc-bbbbbbbbbb', 'not-json-' + 'y'.repeat(50));
+      c.localStorage.setItem('gc_msgs_v1:' + dmId, JSON.stringify([{ id: 'd1' }, { id: 'd2' }, { id: 'd3' }]));
+      info = c.settingsStorageInfo();
+    }
+    const alpha = info && info.chats.find((x) => x.name === 'Alpha');
+    const beta = info && info.chats.find((x) => x.name === 'Beta');
+    const dana = info && info.chats.find((x) => x.name === 'Dana');
+    check('ax83 storage manager rows resolve group/DM names, count messages/approx bytes, corrupt JSON counts bytes only, largest first',
+      hasR3(c) && !!alpha && !!beta && !!dana && info.chats[0].name === 'Alpha'
+      && alpha.messages === 1 && dana.messages === 3 && beta.messages === 0 && beta.bytes > 50
+      && info.messages === 6 && info.bytes === info.chats.reduce((n, x) => n + x.bytes, 0));
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let rows = 0, note = false, total = false;
+    if (hasR3(c)) {
+      for (let i = 1; i <= 12; i++) {
+        const id = 'gc-' + String(i).padStart(10, '0');
+        c.groups.push({ id, name: 'Chat ' + i, logo: '', joinedAt: i });
+        c.localStorage.setItem('gc_msgs_v1:' + id, JSON.stringify([{ id: 'm' + i, text: 'x'.repeat(i * 100) }]));
+      }
+      c.renderSettings();
+      rows = c.$('settingsStorageList').querySelectorAll('[data-storage-clear]').length;
+      note = c.$('settingsStorageList').textContent.includes('largest 10 of');
+      total = c.$('settingsStorageInfo').textContent.includes('stored on this device');
+    }
+    check('ax84 storage manager shows largest 10 chats plus the all-chat total',
+      hasR3(c) && rows === 10 && note && total);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let copy = false, cleared = false, preserved = false;
+    if (hasR3(c)) {
+      c.localStorage.setItem('gc_msgs_v1', JSON.stringify([{ id: 'keep-me-not' }]));
+      c.localStorage.setItem('gc_uid', 'my-device-id');
+      c.localStorage.setItem('gc_e2ee_v1', '{"keys":true}');
+      c.localStorage.setItem('gc_smart_alerts_v1', '{"words":["urgent"]}');
+      c.localStorage.setItem('gc_draft_v1', 'draft text');
+      c.localStorage.setItem('gc_scheduled_v1', '[{"id":"s"}]');
+      c.localStorage.setItem('gc_reminders_v1', '[{"id":"r"}]');
+      c.messages.push(textMsg(c, 'ax85-msg', 'hello'));
+      c.renderAll();
+      c.confirmClearChatSavedMessages(c.currentGroupId, 'X');
+      const sheet = c.$('confirmSheetBg');
+      copy = !!sheet && sheet.textContent.includes('on this device only')
+        && sheet.textContent.includes('Other people keep theirs')
+        && sheet.textContent.includes('history may load again')
+        && sheet.textContent.includes('identity, keys and settings stay');
+      const yes = sheet && sheet.querySelector('[data-confirm-yes]');
+      if (yes) yes.click();
+      cleared = a.ls('gc_msgs_v1') === undefined && c.messages.length === 0;
+      preserved = a.ls('gc_uid') === 'my-device-id' && a.ls('gc_e2ee_v1') === '{"keys":true}'
+        && a.ls('gc_smart_alerts_v1') === '{"words":["urgent"]}' && a.ls('gc_draft_v1') === 'draft text'
+        && a.ls('gc_scheduled_v1') === '[{"id":"s"}]' && a.ls('gc_reminders_v1') === '[{"id":"r"}]'
+        && !!a.ls('gc_meta_v1');
+    }
+    check('ax85 clear saved messages confirms with honest local-only copy and never touches identity/keys/settings/drafts/scheduled/reminders',
+      hasR3(c) && copy && cleared && preserved);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let defaults = false, placeholders = false, loaded = false, persisted = false;
+    if (hasR3(c)) {
+      defaults = c.dataSaverOn === false;
+      c.messages.push({ type: 'image', v: 1, id: 'ax86-img', fromId: 'peer1', name: 'Peer', ts: c.Date.now(), data: 'data:image/png;base64,AAAA', fileSize: 2048, text: 'caption' });
+      c.messages.push({ type: 'video', v: 1, id: 'ax86-vid', fromId: 'peer1', name: 'Peer', ts: c.Date.now(), data: 'data:video/mp4;base64,AAAA', fileName: 'clip.mp4', fileSize: 4096 });
+      c.renderSettings();
+      c.$('dataSaverBtn').click();
+      persisted = c.dataSaverOn === true && a.ls('gc_data_saver_v1') === '1';
+      const imgB = bubble(c, 'ax86-img'), vidB = bubble(c, 'ax86-vid');
+      placeholders = !!imgB && !imgB.querySelector('img.chat-img') && !!imgB.querySelector('[data-load-media]')
+        && imgB.textContent.includes('tap to load') && imgB.textContent.includes('caption')
+        && !!vidB && !vidB.querySelector('video') && !!vidB.querySelector('[data-load-media]')
+        && !!vidB.querySelector('[data-dl]');
+      imgB.querySelector('[data-load-media]').click();
+      bubble(c, 'ax86-vid').querySelector('[data-load-media]').click();
+      loaded = !!bubble(c, 'ax86-img').querySelector('img.chat-img')
+        && !!bubble(c, 'ax86-vid').querySelector('video.chat-video');
+    }
+    check('ax86 data saver defaults off, persists, photos/videos tap-to-load with caption/Download kept',
+      hasR3(c) && defaults && persisted && placeholders && loaded);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let hosted = false, noWarm = false, viewOnce = false;
+    if (hasR3(c)) {
+      c.setDataSaver(true);
+      const hv = hostedMsg(c, 'ax87-hosted');
+      show(c, hv);
+      const b = bubble(c, 'ax87-hosted');
+      hosted = !!b && !!b.querySelector('.hosted-thumb') && b.textContent.includes('0:45')
+        && b.textContent.includes('34.51 MB') && !b.querySelector('video');
+      const warmEl = c.document.createElement('video');
+      c.warmVideos = { 'ax87-hosted': { el: warmEl, url: hv.url, state: 'warming', startedAt: c.Date.now() } };
+      c.warmActive = 1;
+      c.observeWarmTargets();
+      noWarm = Object.keys(c.warmVideos).length === 0;
+      show(c, { type: 'image', v: 1, id: 'ax87-vo', fromId: 'peer1', name: 'Peer', ts: c.Date.now(), data: 'data:image/png;base64,AAAA', viewOnce: true });
+      const voB = bubble(c, 'ax87-vo');
+      viewOnce = !!voB && !!voB.querySelector('[data-view-once]') && !voB.querySelector('.vo-thumb') && !voB.querySelector('[data-dl]');
+    }
+    check('ax87 data saver hosted video shows thumb+duration+size with no warm-up fetch; view-once placeholder unchanged, no Download',
+      hasR3(c) && hosted && noWarm && viewOnce);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    let normal = null, saver = null;
+    if (hasR3(c)) {
+      normal = { attempts: c.photoCompressionAttempts(), target: c.photoCompressionTarget() };
+      c.setDataSaver(true);
+      saver = { attempts: c.photoCompressionAttempts(), target: c.photoCompressionTarget() };
+    }
+    check('ax88 data saver photo sending uses stronger compression attempts and a smaller target',
+      hasR3(c) && normal.attempts[0][0] === 1280 && normal.target === 40000
+      && saver.attempts[0][0] === 640 && saver.attempts[0][1] < normal.attempts[0][1] && saver.target === 25000);
+  }
+  {
+    const a = r3App(); const c = a.ctx;
+    const b = show(c, audioMsg(c, 'ax89-voice', 'peer1', { duration: 0 }));
+    let unknown = false;
+    if (hasR3(c) && b) {
+      unknown = b.querySelector('[data-voice-total]').textContent === '--:--';
+      const audio = b.querySelector('audio');
+      audio.duration = 75; audio.readyState = 1; audio.dispatch('loadedmetadata');
+      unknown = unknown && b.querySelector('[data-voice-total]').textContent === '1:15';
+    }
+    check('ax89 new UI is present with dark-mode theme surfaces and labelled controls; voice total tolerates unknown duration',
+      hasR3(c) && unknown
+      && HTML.includes('id="alertWordsInput"') && HTML.includes('id="quietHoursBtn"')
+      && HTML.includes('id="welcomeInput"') && HTML.includes('id="dataSaverBtn"')
+      && HTML.includes('id="settingsStorageList"')
+      && /\.voice-player\{/.test(HTML) && /\.welcome-card\{[^}]*var\(--surface-2\)/.test(HTML)
+      && /\.media-load\{[^}]*var\(--surface-2\)/.test(HTML) && /\.storage-row\{[^}]*var\(--border\)/.test(HTML)
+      && HTML.includes('aria-label="Seek voice note"') && HTML.includes('aria-label="Dismiss welcome message"'));
+  }
+  check('ax90 voice recording stamps duration for the player total',
+    HTML.includes('recordingStartedAt=Date.now()') && HTML.includes('duration:duration'));
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }

@@ -296,6 +296,12 @@
     display:flex; align-items:center; justify-content:center;
   }
   .chat-row .chat-code{font-size:12px; color:var(--text-dim); font-weight:600;}
+  .chat-row .chat-mute{flex:0 0 auto; width:18px; height:18px; color:var(--text-dim); display:inline-flex; align-items:center; justify-content:center;}
+  .chat-row .chat-mute svg{width:16px; height:16px; display:block;}
+  .empty-room-card{max-width:340px; margin:32px auto; padding:28px 20px; text-align:center; background:var(--surface-2); border:1px solid var(--border); border-radius:16px; box-sizing:border-box;}
+  .empty-room-card h3{margin:4px 0 18px; overflow-wrap:anywhere;}
+  .empty-room-card .empty-room-actions{display:flex; flex-wrap:wrap; gap:8px; justify-content:center;}
+  .empty-room-card .empty-room-actions .btn{flex:1 1 130px;}
   #homeEmptyNote{padding:16px; text-align:center;}
   #homeFab{
     position:absolute; right:16px; bottom:calc(16px + env(safe-area-inset-bottom));
@@ -2651,6 +2657,11 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   if(kind==='group') resetRoomState(groupEntry(id));
   else resetRoomState(dmResetEntry(opts.peerPub));
   loadRoomState();
+  /* An upload interrupted by a reload comes back as "pick the file
+     again" in ITS room: restore on every room entry, not just at
+     boot (boot lands on Home, and entering the room reloads stored
+     history over the boot-restored bubble — it silently vanished). */
+  try{ if(typeof restorePendingUploads==='function') restorePendingUploads(); }catch(e){}
   try{ if(typeof E2EE!=='undefined' && E2EE.loadFailedSide) E2EE.loadFailedSide(); }catch(e){}
   try{ if(typeof E2EE!=='undefined' && E2EE.applyFailedSideNotes) E2EE.applyFailedSideNotes(); }catch(e){}
   try{ reconcileOutboxWithRoom(); }catch(e){}
@@ -4710,7 +4721,7 @@ function renderHomeList(){
       : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
     var draft=''; try{draft=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE,c.id))||'';}catch(e){}
     var pv = draft ? ('Draft: '+draft.replace(/\s+/g,' ').slice(0,80)) : (c.last ? chatPreviewText(c.last) : 'No messages yet');
-    var muteIcon=isRoomMuted(c.id)?'<span title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
+    var muteIcon=isRoomMuted(c.id)?'<span class="chat-mute" title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
     var tm = c.last ? homeTime(c.last.ts) : '';
     var un = c.unread>0 ? '<span class="chat-unread">'+(c.unread>99?'99+':c.unread)+'</span>' : '';
     var flag = (c.kind==='dm' && c.country) ? flagHtml(c.country) : '';
@@ -5953,6 +5964,11 @@ function sanitizeMessage(m){
  o.lat=boundedNum(o.lat,-90,90,0); o.lng=boundedNum(o.lng,-180,180,0); o.accuracy=boundedNum(o.accuracy,0,100000,0);
  if(o.replyTo&&typeof o.replyTo==='object')o.replyTo={id:cleanCtl(o.replyTo.id,128),sender:cleanCtl(o.replyTo.sender,60),snippet:cleanCtl(o.replyTo.snippet,240)}; else delete o.replyTo;
  if(o.forwardOf&&typeof o.forwardOf==='object')o.forwardOf={id:cleanCtl(o.forwardOf.id,128),fromName:cleanCtl(o.forwardOf.fromName,60),count:Math.round(boundedNum(o.forwardOf.count,1,1000000,1))}; else delete o.forwardOf;
+ /* Local upload state survives ingress (whitelisted + bounded):
+    stripping it left the stored pending bubble with no state, so
+    Pause/failure/progress mutated a different object and the
+    bubble showed "Uploading…" forever (live, 12 Dec). */
+ if(m.type==='hosted-video-pending'){ o.uploadState=(['uploading','paused','resuming','needs-file','failed','toobig'].indexOf(m.uploadState)>=0)?m.uploadState:'uploading'; o.uploadPct=Math.round(boundedNum(m.uploadPct,0,100,0)); }
  return o;
 }
 function storageFullBanner(){ var b=$('floodBanner'); if(b){b.textContent='Storage is full on this device — older messages may not be saved. Free up space or export a chat backup.';b.style.display='block';} }
@@ -8063,22 +8079,26 @@ function renderMembers(){
     try{ var mc=$('memberCount'); if(mc) mc.title = approx ? ('About ' + n + ' members online — the count is sampled because this room is busy, so it may miss a few people') : ''; }catch(e){}
   }
 }
+var plainConnStatus='Connecting…';
 function setConn(live, text, detail){
   /* The header subtitle (connText) is the one place the connection
-     status lives now: the status line that used to sit below the
-     composer was removed 30 Nov 2026. `detail` is surfaced in the
-     header too (P-6): as a tooltip on the subtitle, and as visible
-     text whenever the connection is NOT fully live — which transport
-     is down and why ("Tried all 4 brokers…", "only 1 of 7 relays…"),
-     so a stuck header never just says "Connecting…" with no reason. */
+     status lives. Callers still pass transport-level text/detail
+     ("Live via EMQX", "only 1 of 7 relays healthy", broker names)
+     for internal state, but NOTHING transport-specific is ever
+     shown to the user — not in the header, not in its tooltip,
+     not in About. Everything user-visible is derived here, in
+     plain language, from live/offline only. */
   $('connDot').className = 'dot' + (live ? ' live' : '');
-  var plain=live?'Connected':(/offline|blocking|No chat connection/i.test(text||'')?'Offline — messages will send when you reconnect':'Reconnecting…');
-  $('connText').textContent = plain;
+  var offline=/offline|blocking|No chat connection/i.test((text||'')+' '+(detail||''));
+  var slow=live && /slow|HTTPS instead|arrive slower/i.test((text||'')+' '+(detail||''));
+  plainConnStatus=live?'Connected':(offline?'Offline — messages will send when you reconnect':'Reconnecting…');
+  $('connText').textContent = plainConnStatus;
   try{
-    var gs=$('groupSub'); if(gs) gs.title = detail || text || '';
+    var tip=live?(slow?'Connected — messages may arrive slower on this network':'Connected — messages go to everyone'):plainConnStatus;
+    var gs=$('groupSub'); if(gs) gs.title = tip;
     var cd=$('connDetail');
     if(cd){
-      cd.textContent = detail||''; cd.style.display='none'; /* technical detail: tooltip/About only */
+      cd.textContent = tip; cd.style.display='none';
     }
   }catch(e){}
   try{ updateOfflineBanner(); }catch(e){}
@@ -8548,9 +8568,9 @@ function renderWindow(){
   var slice=messages.slice(start, windowEnd);
   box.innerHTML='';
   if(!messages.length){
-    var card=document.createElement('div'); card.className='empty-room-card'; card.style.cssText='text-align:center;padding:32px 16px;';
+    var card=document.createElement('div'); card.className='empty-room-card';
     var logoHtml=groupLogo?'<img class="logo-preview" src="'+esc(groupLogo)+'" alt="">':'<div class="logo-fallback">'+esc((groupName.trim().charAt(0)||'X').toUpperCase())+'</div>';
-    card.innerHTML=logoHtml+'<h3>'+esc(groupName)+'</h3><p class="small">No messages yet.</p><div class="row" style="justify-content:center;"><button type="button" class="btn primary" data-empty-share="1">'+(isDM(currentGroupId)?'Share my chat link':'Share invite')+'</button><button type="button" class="btn ghost" data-empty-send="1">Send first message</button></div>';
+    card.innerHTML=logoHtml+'<h3>'+esc(groupName)+'</h3><div class="empty-room-actions"><button type="button" class="btn primary" data-empty-share="1">'+(isDM(currentGroupId)?'Share my chat link':'Share invite')+'</button><button type="button" class="btn ghost" data-empty-send="1">Send first message</button></div>';
     card.addEventListener('click',function(e){ var t=e.target; if(t.getAttribute&&t.getAttribute('data-empty-share'))openInvite(); if(t.getAttribute&&t.getAttribute('data-empty-send')){var inp=$('msgInput'); if(inp)inp.focus();} });
     box.appendChild(card);
   }
@@ -15547,6 +15567,10 @@ async function startHostedVideoUpload(file, viewOnce){
     return;
   }
   addMessage(m);   /* local echo only — saveHistory skips pending uploads, so a reload never resurrects a stuck bubble */
+  /* addMessage sanitizes into a NEW object: rebind to the stored
+     copy, or progress/pause/failure would mutate this orphan while
+     the bubble renders the stored one ("Uploading…" forever). */
+  for(var _si=0;_si<messages.length;_si++){ if(messages[_si].id===m.id){ m=messages[_si]; break; } }
   savePendingUploadRecord(m);   /* a reload can offer "pick the file again" instead of silently dropping the upload */
   uploadHostedVideo(m);
 }
@@ -15661,27 +15685,47 @@ function blossomSigningKey(){
 /* One PUT attempt to one Blossom server. Resolves true once the
    message has been published (hosted-video), false on any
    failure — the caller then tries the next server or fails. */
+var UPLOAD_STALL_MS=30000;
 function uploadToBlossomServer(m, server, file, buf, hex, sk){
   return new Promise(function(resolve){
     var rec=pendingUploads[m.id];
     if(!rec){ resolve(false); return; }
     var xhr=new XMLHttpRequest();
     rec.xhr=xhr;
+    /* Stall timeout: a server that accepts the connection but never
+       responds (seen live: 82 KB stuck "Uploading…" for minutes)
+       must not hang the bubble forever. 30 s with no upload
+       progress and no response aborts this attempt; the caller
+       falls through to the next server, then uploadFailed+Retry.
+       Every progress event re-arms the timer, so a large file on a
+       slow link is never killed while bytes are moving. */
+    var settled=false, stallTimer=null;
+    function finish(v){ if(settled) return; settled=true; if(stallTimer){ clearTimeout(stallTimer); stallTimer=null; } resolve(v); }
+    function armStall(){
+      if(stallTimer) clearTimeout(stallTimer);
+      stallTimer=setTimeout(function(){
+        stallTimer=null;
+        rec.lastStatus=0; rec.lastLen=0;
+        try{ xhr.abort(); }catch(e){}
+        finish(false);
+      }, UPLOAD_STALL_MS);
+    }
     var now=Math.floor(Date.now()/1000);
     var ev;
     try{
       ev=NostrTools.finalizeEvent({kind:24242, created_at:now,
         tags:[['t','upload'],['x',hex],['expiration',String(now+300)]], content:''}, sk);
-    }catch(e){ resolve(false); return; }
+    }catch(e){ finish(false); return; }
     var auth;
     try{ auth='Nostr '+bufToB64(new TextEncoder().encode(JSON.stringify(ev)).buffer); }
-    catch(e){ resolve(false); return; }
+    catch(e){ finish(false); return; }
     m.uploadState='uploading'; m.uploadPct=0;
     renderAll();   /* the bubble may still say "Resuming…" — show Uploading… now that bytes are moving */
     xhr.open('PUT', server+'/upload', true);
     xhr.setRequestHeader('Authorization', auth);
     xhr.setRequestHeader('Content-Type', file.type||'video/mp4');
     xhr.upload.onprogress=function(e){
+      armStall();   /* bytes are moving: not stalled */
       if(e.lengthComputable && e.total){
         m.uploadPct=Math.min(100, Math.round(e.loaded/e.total*100));
         updateUploadRing(m);
@@ -15700,7 +15744,7 @@ function uploadToBlossomServer(m, server, file, buf, hex, sk){
         if(ok && typeof j.sha256==='string' && j.sha256!==hex) ok=false;
       }
       if(ok){
-        if(!pendingUploads[m.id]){ resolve(false); return; }  /* cancelled while uploading */
+        if(!pendingUploads[m.id]){ finish(false); return; }  /* cancelled while uploading */
         /* Upload done: NOW the message exists for everyone. The
            hosted URL is the same for sender and receivers, so the
            sender plays from the hosted copy too — one copy, and it
@@ -15713,16 +15757,17 @@ function uploadToBlossomServer(m, server, file, buf, hex, sk){
         saveHistory();
         renderAll();
         queuePublish(m);   /* the normal publish path: MQTT when up + Nostr history when it fits (thumb kept small for that) */
-        resolve(true);
+        finish(true);
       }else{
         rec.lastStatus=xhr.status; rec.lastLen=(xhr.responseText||'').length;
-        resolve(false);
+        finish(false);
       }
     };
-    xhr.onerror=function(){ rec.lastStatus=xhr.status||0; rec.lastLen=0; resolve(false); };
-    xhr.onabort=function(){ resolve(false); };
+    xhr.onerror=function(){ rec.lastStatus=xhr.status||0; rec.lastLen=0; finish(false); };
+    xhr.onabort=function(){ finish(false); };
+    armStall();
     try{ xhr.send(buf); }
-    catch(e){ rec.lastStatus=0; rec.lastLen=0; resolve(false); }
+    catch(e){ rec.lastStatus=0; rec.lastLen=0; finish(false); }
   });
 }
 function uploadFailed(m, status, responseLength){
@@ -17028,16 +17073,19 @@ function renderSettingsSwatches(){
   });
   row('settingsAccentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'setAccent');
 }
-/* Settings → Invite friends shares the CURRENT group's invite — the
-   group the user is in (or last opened) — not always the main group
-   X. It used to always share X's link, so inviting friends from a
-   new group shared X's link, picture and name instead of the new
-   group's. The name comes from the registry, falling back to the
+/* Settings → Invite friends shares the LAST-OPENED group's invite —
+   the group the user is in, or was last in before going Back to
+   Home — not always the main group X. It used to always share X's
+   link, so inviting friends after creating a new group shared X's
+   link, picture and name instead of the new group's (the audit-fix
+   round still forced X when Settings was opened from Home, which
+   is the only way users reach Settings — same bug). Falls back to
+   X only when no group has been opened or the last-opened chat is
+   a DM. The name comes from the registry, falling back to the
    current room's name, then "X". */
 var settingsFromHome=false;
 function mainGroupInvite(){
-  var fromHome=(typeof settingsFromHome!=='undefined' && settingsFromHome);
-  var id=(!fromHome && typeof currentGroupId==='string' && currentGroupId && !isDM(currentGroupId)) ? currentGroupId : DEFAULT_GROUP_ID;
+  var id=(typeof currentGroupId==='string' && currentGroupId && !isDM(currentGroupId)) ? currentGroupId : DEFAULT_GROUP_ID;
   var gname='X';
   try{
     var gg=(typeof groups!=='undefined' && groups) ? groups.filter(function(g){ return g.id===id; })[0] : null;
@@ -17088,7 +17136,7 @@ function renderSettings(){
   var si=$('settingsStorageInfo');
   if(si) si.textContent=st.messages+' saved message'+(st.messages===1?'':'s')+' (latest 100 per chat) · about '+fmtSettingsBytes(st.bytes)+' stored on this device.';
   var ab=$('settingsAboutInfo');
-  if(ab){ var diag=''; try{diag=Diag.snapshot().transports;}catch(e){} ab.textContent='X Group — build '+APP_BUILD+(diag?'. Connection: '+diag:'')+'.'; }
+  if(ab){ var conn=(typeof plainConnStatus==='string' && plainConnStatus) ? plainConnStatus : 'Connecting…'; ab.textContent='X Group — build '+APP_BUILD+'. Connection: '+conn+'.'; }
   var inv0=mainGroupInvite(); var it=$('settingsInviteTitle'); if(it) it.textContent=inv0.label; var il=$('settingsInviteLink');
   if(il) il.textContent=inv0.url;
   var br=$('settingsBackupRoom');

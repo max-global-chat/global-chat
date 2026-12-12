@@ -274,7 +274,7 @@
     display:flex; align-items:center; gap:12px; width:100%; min-height:64px;
     border:none; background:none; color:var(--wa-text); text-align:left;
     cursor:pointer; padding:8px 12px;
-  }
+   -webkit-touch-callout:none; user-select:none; -webkit-user-select:none;}
   .chat-row:hover{background:var(--surface-2);}
   .chat-row .chat-avatar{
     width:48px; height:48px; min-width:48px; border-radius:50%; object-fit:cover;
@@ -302,6 +302,40 @@
   .empty-room-card h3{margin:4px 0 18px; overflow-wrap:anywhere;}
   .empty-room-card .empty-room-actions{display:flex; flex-wrap:wrap; gap:8px; justify-content:center;}
   .empty-room-card .empty-room-actions .btn{flex:1 1 130px;}
+  /* Home organisation: filter chips, pinned/archived/marked-unread */
+  #homeFilters{display:flex; gap:8px; padding:10px 12px 2px; flex:0 0 auto; overflow-x:auto;}
+  .home-filter{border:1px solid var(--border); background:var(--surface-2); color:var(--wa-text); border-radius:16px; padding:7px 14px; font-size:13.5px; font-weight:600; cursor:pointer; min-height:36px; white-space:nowrap;}
+  .home-filter.active{background:var(--wa-green-light); color:#fff; border-color:var(--wa-green-light);}
+  .chat-row.marked-unread .chat-name{font-weight:800;}
+  .chat-row.marked-unread .chat-preview{color:var(--wa-text); font-weight:600;}
+  .chat-unread-dot{flex:0 0 auto; width:10px; height:10px; border-radius:50%; background:#25d366;}
+  .chat-pin{flex:0 0 auto; width:16px; height:16px; color:var(--text-dim); display:inline-flex; align-items:center;}
+  .chat-pin svg{width:14px; height:14px; display:block;}
+  .chat-archived-tag{font-size:11px; font-weight:700; color:var(--text-dim); border:1px solid var(--border); border-radius:8px; padding:1px 6px; flex:0 0 auto;}
+  .archived-row .chat-avatar{background:var(--surface-2); color:var(--text-dim);}
+  .archived-back{display:flex; align-items:center; gap:8px; width:100%; border:none; background:none; color:var(--wa-text); font-size:16px; font-weight:700; text-align:left; cursor:pointer; padding:12px; min-height:52px;}
+  #homeRowMenu{max-height:min(70vh,520px); overflow-y:auto; position:absolute; z-index:35; display:none; min-width:210px; background:var(--modal-bg); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.3); padding:6px; flex-direction:column; gap:2px;}
+  #homeRowMenu.open{display:flex;}
+  #homeRowMenu button{display:flex; align-items:center; gap:10px; min-height:44px; border:none; background:none; color:var(--wa-text); font-size:15px; font-weight:600; text-align:left; cursor:pointer; padding:8px 12px; border-radius:8px;}
+  #homeRowMenu button:hover{background:var(--surface-2);}
+  /* Catch-up card */
+  .catchup-card{max-width:420px; margin:14px auto; padding:14px 16px; background:var(--surface-2); border:1px solid var(--border); border-radius:16px; box-sizing:border-box; position:relative;}
+  .catchup-card h3{margin:0 28px 8px 0; font-size:15px;}
+  .catchup-line{display:block; width:100%; border:none; background:none; color:var(--wa-text); font-size:14px; text-align:left; cursor:pointer; padding:7px 4px; border-radius:8px; min-height:36px;}
+  .catchup-line:hover{background:var(--surface);}
+  .catchup-dismiss{position:absolute; top:6px; right:6px; width:36px; height:36px; border:none; background:none; color:var(--text-dim); font-size:18px; cursor:pointer; border-radius:50%;}
+  /* Scheduled / reminders */
+  #schedBar{flex:0 0 auto; display:none; flex-direction:column; gap:4px; background:var(--surface); border-top:1px solid var(--border); padding:8px 12px; max-height:150px; overflow-y:auto;}
+  .sched-row{display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--wa-text);}
+  .sched-row .sched-text{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .sched-row .sched-when{flex:0 0 auto; color:var(--text-dim); font-size:12.5px;}
+  .sched-cancel{flex:0 0 auto; border:1px solid var(--border); background:var(--chip-bg); color:var(--wa-text); border-radius:12px; padding:4px 10px; font-size:12.5px; cursor:pointer; min-height:32px;}
+  #schedBtn{width:40px; height:44px; min-width:40px;}
+  #schedBtn svg{width:21px; height:21px;}
+  .when-options{display:flex; flex-direction:column; gap:6px; margin-top:10px;}
+  .when-options .btn{text-align:left;}
+  #schedPickRow{display:flex; gap:8px; margin-top:10px; align-items:center;}
+  #schedPickInput{flex:1 1 auto; min-width:0; border:1px solid var(--border); border-radius:10px; padding:9px; font-size:15px; background:var(--modal-bg); color:var(--wa-text);}
   #homeEmptyNote{padding:16px; text-align:center;}
   #homeFab{
     position:absolute; right:16px; bottom:calc(16px + env(safe-area-inset-bottom));
@@ -1178,6 +1212,9 @@
     <button id="attachLocBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Share location</button>
   </div>
 
+  <!-- ===== Scheduled messages for this chat ===== -->
+  <div id="schedBar" aria-label="Scheduled messages"></div>
+
   <!-- ===== Composer ===== -->
   <div id="composer">
     <button class="cbtn" id="emojiBtn" title="Emoji">😊</button>
@@ -1187,7 +1224,8 @@
       <button class="cbtn" id="cameraBtn" title="Send a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
     </div>
     <button class="cbtn" id="micBtn" title="Voice note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
-    <button id="sendBtn" title="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+    <button class="cbtn" id="schedBtn" type="button" title="Schedule message" aria-label="Schedule message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></button>
+    <button id="sendBtn" title="Send" aria-label="Send (long-press to schedule)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
   </div>
   <!-- ===== Toast (share / copy confirmations, shown by showToast()) ===== -->
   <div id="toast" role="status" aria-live="polite"></div>
@@ -1556,8 +1594,46 @@
     <button id="msgMenuPin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><path d="M12 16v5"/></svg> <span class="menu-label">Pin</span></button>
     <button id="msgMenuStar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> <span class="menu-label">Star</span></button>
     <button id="msgMenuKeep" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> <span class="menu-label">Keep</span></button>
+    <button id="msgMenuRemind" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> <span class="menu-label">Remind me</span></button>
     <button id="msgMenuEdit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Edit</button>
     <button id="msgMenuDelete" class="danger" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg> Delete</button>
+  </div>
+
+  <!-- ===== Schedule message ===== -->
+  <div class="modal-bg" id="schedModalBg">
+    <div class="modal">
+      <h2>Schedule message</h2>
+      <p class="small">Sends when the app is next open.</p>
+      <div class="when-options">
+        <button class="btn ghost" type="button" data-sched-when="1h">In 1 hour</button>
+        <button class="btn ghost" type="button" data-sched-when="tonight">Tonight</button>
+        <button class="btn ghost" type="button" data-sched-when="tomorrow">Tomorrow morning</button>
+      </div>
+      <div id="schedPickRow">
+        <input type="datetime-local" id="schedPickInput" aria-label="Pick date and time">
+        <button class="btn primary" id="schedPickBtn" type="button">Schedule</button>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn ghost" id="schedCancelBtn" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Remind me ===== -->
+  <div class="modal-bg" id="remindModalBg">
+    <div class="modal">
+      <h2>Remind me</h2>
+      <p class="small">Reminds you when the app is next open.</p>
+      <div class="when-options">
+        <button class="btn ghost" type="button" data-remind-when="1h">In 1 hour</button>
+        <button class="btn ghost" type="button" data-remind-when="tonight">Tonight</button>
+        <button class="btn ghost" type="button" data-remind-when="tomorrow">Tomorrow morning</button>
+        <button class="btn ghost" id="remindCancelExistingBtn" type="button" style="display:none">Cancel reminder</button>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn ghost" id="remindCloseBtn" type="button">Cancel</button>
+      </div>
+    </div>
   </div>
 
   <!-- ===== Reaction picker (quick emoji + any emoji) ===== -->
@@ -1739,8 +1815,19 @@
     <div id="homeSearchWrap">
       <input type="text" id="homeSearchInput" placeholder="Search chats, names and codes" autocomplete="off" aria-label="Search chats, names and codes">
     </div>
+    <div id="homeFilters" role="tablist" aria-label="Filter chats">
+      <button type="button" class="home-filter active" data-home-filter="all" role="tab" aria-selected="true">All</button>
+      <button type="button" class="home-filter" data-home-filter="unread" role="tab" aria-selected="false">Unread</button>
+      <button type="button" class="home-filter" data-home-filter="groups" role="tab" aria-selected="false">Groups</button>
+      <button type="button" class="home-filter" data-home-filter="mentions" role="tab" aria-selected="false">Mentions</button>
+    </div>
     <div id="homeWelcome" class="home-welcome" style="display:none"><span>Free group chat — no account, no phone number. Open a group link to join, or tap ＋ to start your own.</span><button class="hint-x" id="homeWelcomeClose" type="button" aria-label="Dismiss">×</button></div>
     <div id="homeList" role="list" aria-label="Chats"></div>
+    <div id="homeRowMenu" role="menu" aria-label="Chat options">
+      <button id="homeRowPinBtn" type="button"><span class="menu-label">Pin to top</span></button>
+      <button id="homeRowArchiveBtn" type="button"><span class="menu-label">Archive</span></button>
+      <button id="homeRowUnreadBtn" type="button"><span class="menu-label">Mark as unread</span></button>
+    </div>
     <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
     <button id="homeFab" type="button" aria-label="New chat or group">＋</button>
     <div id="homeFabMenu" role="menu" aria-label="Create new">
@@ -2665,7 +2752,9 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   try{ if(typeof E2EE!=='undefined' && E2EE.loadFailedSide) E2EE.loadFailedSide(); }catch(e){}
   try{ if(typeof E2EE!=='undefined' && E2EE.applyFailedSideNotes) E2EE.applyFailedSideNotes(); }catch(e){}
   try{ reconcileOutboxWithRoom(); }catch(e){}
-  if(kind==='dm'){ e2eeOn=true; lastE2eeTs=Date.now(); }   /* a DM is always encrypted — no meta flag needed */
+  if(kind==='archived'){
+    homeShowArchived=true; renderHomeList();
+  }else if(kind==='dm'){ e2eeOn=true; lastE2eeTs=Date.now(); }   /* a DM is always encrypted — no meta flag needed */
   try{ purgeExpired(); }catch(e){}
   if(typeof E2EE!=='undefined' && E2EE.onRoomSwitch){ try{ E2EE.onRoomSwitch(); }catch(e){} }
   /* Background messages for this room may have arrived undecryptable
@@ -2702,6 +2791,8 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   }catch(e){}
   if(typeof Push!=='undefined' && Push.onRoomSwitch){ try{ Push.onRoomSwitch(); }catch(e){} }
   renderHeader(); renderAll(); renderMembers();
+  try{ renderSchedBar(); }catch(e){}
+  try{ processTimed(); }catch(e){}
   try{ loadComposerDraft(); }catch(e){}
   try{ restoreScrollAnchor(); }catch(e){}
   try{ joinRoomTransports(); }catch(e){}
@@ -3441,6 +3532,14 @@ function deleteRoomStorage(id){
   ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1','gc_invited_v1','gc_joinnoted_v1'].forEach(function(base){
     try{ localStorage.removeItem(roomKeyFor(base, id)); }catch(e){}
   });
+  /* Leaving a chat also drops its scheduled messages, reminders and
+     home organisation — they must not fire into a room that is gone. */
+  try{
+    scheduledMsgs=scheduledMsgs.filter(function(x){ return x.roomId!==id; }); saveScheduled();
+    reminders=reminders.filter(function(x){ return x.roomId!==id; }); saveReminders();
+    ['pinned','archived','markedUnread','lastOpened'].forEach(function(k){ delete homeOrg[k][id]; });
+    saveHomeOrg();
+  }catch(e){}
 }
 /* ---------- B-13: joining a well-formed but nonexistent group ----------
    A well-formed id (gc- + 10 chars) that no meta ever arrives for is
@@ -4437,7 +4536,11 @@ function navRender(route){
            video element for no visible change. */
         setView('chat');
       }
+      /* Catch-up card: snapshot the unread batch BEFORE the read
+         mark advances, or there would be nothing left to summarise. */
+      if(prev.v!=='chat' || prev.r!==route.r){ try{ captureCatchup(route.r); }catch(e){} }
       try{ markRoomRead(route.r); }catch(e){}
+      try{ noteChatOpened(route.r); }catch(e){}
     }else if(prev.v!=='home'){
       setView('home');
       renderHomeList();
@@ -4461,7 +4564,7 @@ function navRender(route){
     if(o==='install') showInstallSheet(); else closeInstallSheet();
     if(o==='search') openSearch(); else closeSearch();
     /* Ephemeral UI never survives a route change. */
-    closeHdrMenu(); closeMsgMenu(); closeAttachMenu(); closeRxnPicker();
+    closeHdrMenu(); closeMsgMenu(); closeAttachMenu(); closeRxnPicker(); closeHomeRowMenu();
     closeEmojiPanel(); closeMentionPicker(); closeDeleteModal(); closePinCapModal();
     /* --- fullscreen player: a route of its own, like any overlay --- */
     if(o==='fs'){
@@ -4559,6 +4662,9 @@ function navOnEscape(e){
   if($('rxnPicker') && $('rxnPicker').classList.contains('open')){ closeRxnPicker(); return; }
   if($('emojiPanel') && $('emojiPanel').classList.contains('open')){ closeEmojiPanel(); return; }
   if($('hdrMenu') && $('hdrMenu').classList.contains('open')){ closeHdrMenu(); return; }
+  if($('homeRowMenu') && $('homeRowMenu').classList.contains('open')){ closeHomeRowMenu(); return; }
+  if($('schedModalBg') && $('schedModalBg').classList.contains('open')){ closeSchedModal(); return; }
+  if($('remindModalBg') && $('remindModalBg').classList.contains('open')){ closeRemindModal(); return; }
   /* A mention picker open with focus elsewhere closes here (with
      focus in the composer, the composer's own Escape handler
      already stopped the event). */
@@ -4607,6 +4713,84 @@ function homeTime(ts){
   if(d.toDateString()===y.toDateString()) return 'Yesterday';
   return d.toLocaleDateString([], {day:'2-digit', month:'2-digit', year:'2-digit'});
 }
+/* ---------- Home organisation (pin / archive / mark unread) ----------
+   Personal, this-device only, like mute and drafts: one map in
+   localStorage, never published. Pinned chats sort first; archived
+   chats leave the main list (they still receive messages and their
+   unread still counts on the app badge); marked-unread is a dot
+   until the chat is opened, separate from the numeric unread. */
+var LS_HOME_ORG='gc_home_org_v1';
+var homeOrg={pinned:{}, archived:{}, markedUnread:{}, lastOpened:{}};
+try{
+  var _ho=JSON.parse(localStorage.getItem(LS_HOME_ORG)||'null');
+  if(_ho && typeof _ho==='object'){
+    ['pinned','archived','markedUnread','lastOpened'].forEach(function(k){
+      if(_ho[k] && typeof _ho[k]==='object') homeOrg[k]=_ho[k];
+    });
+  }
+}catch(e){}
+function saveHomeOrg(){ try{ localStorage.setItem(LS_HOME_ORG, JSON.stringify(homeOrg)); }catch(e){} }
+function homeOrgSet(kind, id, on){
+  if(!validRoomId(id) || !homeOrg[kind]) return false;
+  if(on) homeOrg[kind][id]=Date.now(); else delete homeOrg[kind][id];
+  saveHomeOrg();
+  return true;
+}
+function isChatPinned(id){ return !!(id && homeOrg.pinned[id]); }
+function isChatArchived(id){ return !!(id && homeOrg.archived[id]); }
+function isChatMarkedUnread(id){ return !!(id && homeOrg.markedUnread[id]); }
+function noteChatOpened(id){
+  if(!validRoomId(id)) return;
+  homeOrg.lastOpened[id]=Date.now();
+  if(homeOrg.markedUnread[id]) delete homeOrg.markedUnread[id];
+  saveHomeOrg();
+}
+/* Does this message mention me (@myName or @all)? Plain text only,
+   same word boundaries as mentionHtml, so an email address or a
+   longer name never counts. Own/deleted/undecryptable never count. */
+function mentionsMe(m){
+  if(!m || m.deleted || m._undecryptable || !m.fromId || m.fromId===myId) return false;
+  var text=String(m.text||'')+' '+String(m.question||'');
+  if(!text || text.indexOf('@')<0) return false;
+  var names=[];
+  if(typeof myName==='string' && myName.trim()) names.push(myName.trim());
+  names.push('all');
+  for(var i=0;i<names.length;i++){
+    var escName=names[i].replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    if(new RegExp('(^|[^\\w@])@'+escName+'(?![\\w-])','i').test(text)) return true;
+  }
+  return false;
+}
+/* One stored-history parse per room for the home list: last visible
+   message, numeric unread (same rules as roomUnread) and unread
+   mentions. */
+function roomHomeStats(id){
+  var out={last:null, unread:0, mentions:0};
+  if(!validRoomId(id)) return out;
+  var since=lastReadMap()[id]||0;
+  try{
+    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1', id))||'[]');
+    if(!Array.isArray(arr)) return out;
+    var myPubHex=''; try{ myPubHex=(typeof myNostrPub==='function' && myNostrPub()) || ''; }catch(e){}
+    var best=null;
+    for(var i=0;i<arr.length;i++){
+      var m=arr[i]; if(!m || !m.id) continue;
+      if(!(m.fromId && m.fromId!==myId && isBlockedSender(m.fromId))){
+        if(!best || (m.ts||0)>=(best.ts||0)) best=m;
+      }
+      if((m.ts||0)<=since) continue;
+      if(m.fromId && m.fromId!==myId){ out.unread++; if(mentionsMe(m)) out.mentions++; }
+      else if(m._undecryptable && m._e2eeFrom && m._e2eeFrom!==myPubHex) out.unread++;
+    }
+    if(best){
+      out.last={text:'', name:String(best.name||'Someone'), ts:(typeof best.ts==='number')?best.ts:0,
+        _undecryptable:!!best._undecryptable, deleted:!!best.deleted, type:best.type||'',
+        fileName:best.fileName||'', question:best.question||'', title:best.title||'', viewOnce:!!best.viewOnce, text2:String(best.text||'')};
+      out.last.text=out.last.text2; delete out.last.text2;
+    }
+  }catch(e){}
+  return out;
+}
 function homeChats(){
   var list=[], seenIds={};
   function addChat(c){
@@ -4629,7 +4813,7 @@ function homeChats(){
       if(sm && typeof sm.name==='string' && sm.name.trim()) nm=sm.name.trim().slice(0,40);
       if(sm && typeof sm.logo==='string') lg=sm.logo;
     }catch(e){}
-    addChat({kind:'group', id:g.id, name:nm, logo:lg, code:'', country:'', peerPub:''});
+    addChat({kind:'group', id:g.id, name:nm, logo:lg, code:'', country:'', peerPub:'', joinedAt:(typeof g.joinedAt==='number')?g.joinedAt:0});
   });
   dms.forEach(function(d){
     refreshDmProfile(d);
@@ -4637,15 +4821,26 @@ function homeChats(){
     var mi=peerId ? memberInfo(peerId) : null;
     addChat({kind:'dm', id:d.roomId, name:(mi&&mi.name&&mi.name!=='Someone')?mi.name:(d.name||'Someone'),
       logo:(mi&&mi.photo)?mi.photo:(d.logo||''), code:(mi&&mi.code)||d.code||'',
-      country:(mi&&mi.country)||d.country||'', peerPub:d.peerPub});
+      country:(mi&&mi.country)||d.country||'', peerPub:d.peerPub, joinedAt:(typeof d.joinedAt==='number')?d.joinedAt:0});
   });
   list.forEach(function(c){
-    var lm=groupLastMessage(c.id);
-    c.last=lm; c.ts=lm?lm.ts:0; c.unread=roomUnread(c.id);
+    var st=roomHomeStats(c.id);
+    c.last=st.last; c.unread=st.unread; c.mentionUnread=st.mentions;
+    /* Activity: the last message time — or, for a chat with no
+       messages yet, when it was created/joined or last opened, so
+       a brand-new group sits at the TOP of the list instead of the
+       bottom (live verify, 12 Dec 2026). */
+    c.ts=(st.last && st.last.ts) ? st.last.ts : Math.max(c.joinedAt||0, homeOrg.lastOpened[c.id]||0);
+    c.pinned=isChatPinned(c.id);
+    c.archived=isChatArchived(c.id);
+    c.markedUnread=isChatMarkedUnread(c.id);
   });
-  /* Newest activity first (rooms with no messages yet sort last,
-     alphabetically among themselves). */
-  list.sort(function(a,b){ return (b.ts||0)-(a.ts||0) || ((a.id<b.id)?-1:(a.id>b.id?1:0)); });
+  /* Pinned first, then newest activity; id breaks ties so the
+     order is stable between renders. */
+  list.sort(function(a,b){
+    if(!!a.pinned!==!!b.pinned) return a.pinned?-1:1;
+    return (b.ts||0)-(a.ts||0) || ((a.id<b.id)?-1:(a.id>b.id?1:0));
+  });
   return list;
 }
 /* People this device knows (across all groups and 1-to-1 chats) who
@@ -4681,6 +4876,28 @@ function searchKnownPeople(q){
   out.sort(function(a,b){ return (a.name<b.name)?-1:(a.name>b.name?1:0); });
   return out.slice(0, 10);
 }
+var homeFilter='all';        /* all | unread | groups | mentions */
+var homeShowArchived=false;  /* the Archived list is open */
+function homeChatRowHtml(c){
+  var av = (typeof c.logo==='string' && c.logo.indexOf('data:image/')===0)
+    ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
+    : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
+  var draft=''; try{draft=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE,c.id))||'';}catch(e){}
+  var pv = draft ? ('Draft: '+draft.replace(/\s+/g,' ').slice(0,80)) : (c.last ? chatPreviewText(c.last) : 'No messages yet');
+  var muteIcon=isRoomMuted(c.id)?'<span class="chat-mute" title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
+  var pinIcon=c.pinned?'<span class="chat-pin" title="Pinned" aria-label="Pinned">'+IC.pin+'</span>':'';
+  var tm = c.ts ? homeTime(c.ts) : '';
+  var un = c.unread>0 ? '<span class="chat-unread">'+(c.unread>99?'99+':c.unread)+'</span>'
+    : (c.markedUnread ? '<span class="chat-unread-dot" title="Marked unread" aria-label="Marked unread"></span>' : '');
+  var flag = (c.kind==='dm' && c.country) ? flagHtml(c.country) : '';
+  var code = (c.kind==='dm' && c.code) ? ' <span class="chat-code">'+esc(c.code)+'</span>' : '';
+  var archTag = c.archived ? ' <span class="chat-archived-tag">Archived</span>' : '';
+  return '<button type="button" class="chat-row'+(c.markedUnread?' marked-unread':'')+'" data-kind="'+c.kind+'" data-id="'+esc(c.id)+'" data-pub="'+esc(c.peerPub||'')+'" role="listitem" aria-haspopup="menu">'
+    + av
+    + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(c.name)+code+'</span>'+archTag+'<span class="chat-time">'+esc(tm)+'</span></span>'
+    + '<span class="chat-preview">'+flag+esc(pv)+'</span></span>'
+    + pinIcon + muteIcon + un + '</button>';
+}
 function renderHomeList(){
   /* H3: while a press is in progress the list must not re-sort under
      the finger — a live arrival re-rendering mid-tap used to slide a
@@ -4689,52 +4906,63 @@ function renderHomeList(){
   if(typeof homePressActive!=='undefined' && homePressActive){ homeListDirty=true; return; }
   var listEl=$('homeList'); if(!listEl) return;
   var q=(($('homeSearchInput')&&$('homeSearchInput').value)||'').trim().toLowerCase();
-  var chats=homeChats();
-  if(q) chats=chats.filter(function(c){ return (c.name||'').toLowerCase().indexOf(q)>=0 || (c.code||'').toLowerCase().indexOf(q)>=0; });
+  var all=homeChats();
+  var archivedChats=all.filter(function(c){ return c.archived; });
+  var chats;
+  if(homeShowArchived && !q){
+    chats=archivedChats;
+  }else if(q){
+    /* Search finds archived chats too (labelled), like WhatsApp. */
+    chats=all.filter(function(c){ return (c.name||'').toLowerCase().indexOf(q)>=0 || (c.code||'').toLowerCase().indexOf(q)>=0; });
+  }else{
+    chats=all.filter(function(c){ return !c.archived; });
+    if(homeFilter==='unread') chats=chats.filter(function(c){ return c.unread>0 || c.markedUnread; });
+    else if(homeFilter==='groups') chats=chats.filter(function(c){ return c.kind==='group'; });
+    else if(homeFilter==='mentions') chats=chats.filter(function(c){ return c.mentionUnread>0; });
+  }
   var people = q ? searchKnownPeople(q) : [];
   var empty=$('homeEmptyNote');
   if(empty){
-    empty.style.display = (chats.length || people.length) ? 'none' : 'block';
-    /* A search with no match is not "no chats yet" — say so plainly. */
-    empty.textContent = q ? ('No chats or people match \u201c'+q+'\u201d.') : 'No chats yet \u2014 create a group of your own, or start a 1-to-1 chat with someone you know.';
+    var showEmpty=!(chats.length || people.length || (archivedChats.length && !q && !homeShowArchived));
+    empty.style.display = showEmpty ? 'block' : 'none';
+    if(q) empty.textContent='No chats or people match \u201c'+q+'\u201d.';
+    else if(homeShowArchived) empty.textContent='No archived chats.';
+    else if(homeFilter==='unread') empty.textContent='No unread chats.';
+    else if(homeFilter==='groups') empty.textContent='No groups yet.';
+    else if(homeFilter==='mentions') empty.textContent='No mentions yet.';
+    else empty.textContent='No chats yet \u2014 create a group of your own, or start a 1-to-1 chat with someone you know.';
   }
-  /* One-line welcome for a brand-new visitor: shown only while they
-     have just the default group (or none) and have not dismissed it.
-     Dismissed once, it never comes back. */
   try{
     var hw=$('homeWelcome');
     if(hw){
       var dismissed=false; try{ dismissed=localStorage.getItem('gc_welcome_dismissed')==='1'; }catch(e){}
       var nChats=0; try{ nChats=(typeof groups!=='undefined' && groups) ? groups.length : 0; }catch(e){}
-      hw.style.display = (!q && !dismissed && nChats<=1) ? 'flex' : 'none';
+      hw.style.display = (!q && !dismissed && nChats<=1 && homeFilter==='all' && !homeShowArchived) ? 'flex' : 'none';
+    }
+  }catch(e){}
+  /* Filter chips reflect the active filter. */
+  try{
+    var chips=document.querySelectorAll ? document.querySelectorAll('[data-home-filter]') : [];
+    for(var ci=0;ci<chips.length;ci++){
+      var on=chips[ci].getAttribute('data-home-filter')===homeFilter;
+      chips[ci].classList.toggle('active', on);
+      chips[ci].setAttribute('aria-selected', on?'true':'false');
     }
   }catch(e){}
   var html='';
-  /* While searching, the two kinds of result are grouped under
-     small headers — "Chats" then "People" — so a people result
-     never reads as another chat and the "N chats" count stays
-     chats-only. Without a query the list is just the chats. */
+  if(homeShowArchived && !q){
+    html+='<button type="button" class="archived-back" data-archived-back="1" aria-label="Back to chats">\u2039 Archived</button>';
+  }else if(!q && homeFilter==='all' && archivedChats.length){
+    var archUnread=0; archivedChats.forEach(function(c){ archUnread+=c.unread||0; });
+    html+='<button type="button" class="chat-row archived-row" data-kind="archived" data-id="" data-pub="" role="listitem">'
+      + '<span class="chat-avatar" aria-hidden="true">\u25a4</span>'
+      + '<span class="chat-main"><span class="chat-top"><span class="chat-name">Archived</span></span>'
+      + '<span class="chat-preview">'+archivedChats.length+' chat'+(archivedChats.length===1?'':'s')+'</span></span>'
+      + (archUnread>0?'<span class="chat-unread">'+(archUnread>99?'99+':archUnread)+'</span>':'')
+      + '</button>';
+  }
   if(q && chats.length) html+='<div class="search-sec">Chats</div>';
-  chats.forEach(function(c){
-    var av = (typeof c.logo==='string' && c.logo.indexOf('data:image/')===0)
-      ? '<img class="chat-avatar" src="'+esc(c.logo)+'" alt="">'
-      : '<span class="chat-avatar" style="background:'+avatarColorFor(c.id)+'">'+esc(initialsFor(c.name))+'</span>';
-    var draft=''; try{draft=localStorage.getItem(roomKeyFor(LS_DRAFT_BASE,c.id))||'';}catch(e){}
-    var pv = draft ? ('Draft: '+draft.replace(/\s+/g,' ').slice(0,80)) : (c.last ? chatPreviewText(c.last) : 'No messages yet');
-    var muteIcon=isRoomMuted(c.id)?'<span class="chat-mute" title="Muted" aria-label="Muted">'+IC.micOff+'</span>':'';
-    var tm = c.last ? homeTime(c.last.ts) : '';
-    var un = c.unread>0 ? '<span class="chat-unread">'+(c.unread>99?'99+':c.unread)+'</span>' : '';
-    var flag = (c.kind==='dm' && c.country) ? flagHtml(c.country) : '';
-    var code = (c.kind==='dm' && c.code) ? ' <span class="chat-code">'+esc(c.code)+'</span>' : '';
-    html += '<button type="button" class="chat-row" data-kind="'+c.kind+'" data-id="'+esc(c.id)+'" data-pub="'+esc(c.peerPub||'')+'" role="listitem">'
-      + av
-      + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(c.name)+code+'</span><span class="chat-time">'+esc(tm)+'</span></span>'
-      + '<span class="chat-preview">'+flag+esc(pv)+'</span></span>'
-      + muteIcon + un + '</button>';
-  });
-  /* Known people with no chat row yet (from the search above) —
-     same row shape, so a code typed in search opens a 1-to-1 chat
-     with one tap. */
+  chats.forEach(function(c){ html+=homeChatRowHtml(c); });
   if(q && people.length) html+='<div class="search-sec">People</div>';
   people.forEach(function(p){
     var av = (typeof p.photo==='string' && p.photo.indexOf('data:image/')===0)
@@ -4745,12 +4973,25 @@ function renderHomeList(){
     html += '<button type="button" class="chat-row chat-row-person" data-kind="person" data-id="'+esc(p.id)+'" data-pub="'+esc(p.peerPub||'')+'" role="listitem">'
       + av
       + '<span class="chat-main"><span class="chat-top"><span class="chat-name">'+esc(p.name)+code+'</span></span>'
-      + '<span class="chat-preview">'+flag+esc(p.peerPub ? 'Tap to start a 1-to-1 chat' : 'Chat link not known yet — they need to be online once')+'</span></span>'
+      + '<span class="chat-preview">'+flag+esc(p.peerPub ? 'Tap to start a 1-to-1 chat' : 'Chat link not known yet \u2014 they need to be online once')+'</span></span>'
       + '</button>';
   });
   listEl.innerHTML=html;
   renderHomeHeader();
 }
+/* ---- Home row menu (long-press / right-click a chat row) ---- */
+var homeRowMenuTarget=null;
+function openHomeRowMenu(id, kind, pub, x, y){
+  if(!validRoomId(id)) return;
+  homeRowMenuTarget={id:id, kind:kind, pub:pub||''};
+  var pin=$('homeRowPinBtn'), arch=$('homeRowArchiveBtn'), un=$('homeRowUnreadBtn');
+  if(pin){ var pl=pin.querySelector('.menu-label'); if(pl) pl.textContent=isChatPinned(id)?'Unpin':'Pin to top'; }
+  if(arch){ var al=arch.querySelector('.menu-label'); if(al) al.textContent=isChatArchived(id)?'Unarchive':'Archive'; }
+  if(un){ var ul=un.querySelector('.menu-label'); if(ul) ul.textContent=isChatMarkedUnread(id)?'Mark as read':'Mark as unread'; }
+  var menu=$('homeRowMenu');
+  if(menu){ menu.classList.add('open'); try{ positionPopup(menu, x, y); }catch(e){} }
+}
+function closeHomeRowMenu(){ var m=$('homeRowMenu'); if(m) m.classList.remove('open'); homeRowMenuTarget=null; }
 function renderHomeHeader(){
   /* WhatsApp-like home header: the title is the USER's own profile
      — display name + 4-char code — never the app name. The green X
@@ -5394,17 +5635,39 @@ function renderDmInfo(){
    never becomes a click (dragged away) leaves nothing stale behind
    for a later keyboard-activated click. */
 var homePressActive=false, homePressedRow=null, homeListDirty=false;
+var homeLpTimer=null, homeLpFiredAt=0;
+function cancelHomeLp(){ if(homeLpTimer){ clearTimeout(homeLpTimer); homeLpTimer=null; } }
 $('homeList').addEventListener('pointerdown', function(e){
   var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
   homePressedRow = row ? {kind:row.getAttribute('data-kind'), id:row.getAttribute('data-id'), pub:row.getAttribute('data-pub')} : null;
   homePressActive=true; homeListDirty=false;
+  /* Long-press a chat row: pin / archive / mark unread. */
+  cancelHomeLp();
+  if(row && homePressedRow && validRoomId(homePressedRow.id)){
+    var lpRow=homePressedRow, lpX=e.clientX, lpY=e.clientY;
+    homeLpTimer=setTimeout(function(){
+      homeLpTimer=null; homeLpFiredAt=Date.now(); homePressedRow=null;
+      openHomeRowMenu(lpRow.id, lpRow.kind, lpRow.pub, lpX, lpY);
+    }, 500);
+  }
+});
+$('homeList').addEventListener('pointermove', cancelHomeLp);
+$('homeList').addEventListener('contextmenu', function(e){
+  var row=e.target && e.target.closest ? e.target.closest('.chat-row') : null;
+  if(!row) return;
+  var id=row.getAttribute('data-id');
+  if(!validRoomId(id)) return;
+  if(e.preventDefault) e.preventDefault();
+  cancelHomeLp(); homeLpFiredAt=Date.now(); homePressedRow=null;
+  openHomeRowMenu(id, row.getAttribute('data-kind'), row.getAttribute('data-pub')||'', e.clientX, e.clientY);
 });
 $('homeList').addEventListener('pointerup', function(){
+  cancelHomeLp();
   homePressActive=false;
   if(homeListDirty){ homeListDirty=false; try{ renderHomeList(); }catch(e){} }
   setTimeout(function(){ homePressedRow=null; }, 0);
 });
-$('homeList').addEventListener('pointercancel', function(){ homePressedRow=null; homePressActive=false; homeListDirty=false; });
+$('homeList').addEventListener('pointercancel', function(){ cancelHomeLp(); homePressedRow=null; homePressActive=false; homeListDirty=false; });
 if(typeof window!=='undefined' && window.addEventListener){
   /* A press released outside the list (mouse) still ends the freeze. */
   window.addEventListener('pointerup', function(){
@@ -5414,6 +5677,10 @@ if(typeof window!=='undefined' && window.addEventListener){
 }
 /* ---- Home + DM wiring (elements exist by now: the script runs at the end of <body>) ---- */
 $('homeList').addEventListener('click', function(e){
+  if(Date.now()-homeLpFiredAt<700) return;   /* this tap ended a long-press: the row menu is open */
+  if(e.target && e.target.closest && e.target.closest('[data-archived-back]')){
+    homeShowArchived=false; renderHomeList(); return;
+  }
   var kind='', id='', pub='';
   if(homePressedRow && homePressedRow.id){
     /* The row under the finger at press time wins over whichever row
@@ -5437,6 +5704,40 @@ $('homeList').addEventListener('click', function(e){
   }
 });
 $('homeSearchInput').addEventListener('input', function(){ renderHomeList(); });
+(function(){
+  var chips=document.querySelectorAll ? document.querySelectorAll('[data-home-filter]') : [];
+  for(var i=0;i<chips.length;i++)(function(chip){
+    chip.addEventListener('click', function(){
+      homeFilter=chip.getAttribute('data-home-filter')||'all';
+      homeShowArchived=false;
+      renderHomeList();
+    });
+  })(chips[i]);
+})();
+$('homeRowPinBtn').addEventListener('click', function(){
+  var t=homeRowMenuTarget; closeHomeRowMenu(); if(!t) return;
+  var on=!isChatPinned(t.id); homeOrgSet('pinned', t.id, on);
+  showToast(on?'Pinned to top':'Unpinned'); renderHomeList();
+});
+$('homeRowArchiveBtn').addEventListener('click', function(){
+  var t=homeRowMenuTarget; closeHomeRowMenu(); if(!t) return;
+  var on=!isChatArchived(t.id); homeOrgSet('archived', t.id, on);
+  showToast(on?'Archived':'Moved back to chats'); renderHomeList();
+});
+$('homeRowUnreadBtn').addEventListener('click', function(){
+  var t=homeRowMenuTarget; closeHomeRowMenu(); if(!t) return;
+  var on=!isChatMarkedUnread(t.id); homeOrgSet('markedUnread', t.id, on);
+  showToast(on?'Marked as unread':'Marked as read'); renderHomeList();
+});
+if(typeof document!=='undefined' && document.addEventListener){
+  document.addEventListener('click', function(e){
+    var m=$('homeRowMenu');
+    if(!m || !m.classList.contains('open')) return;
+    var t=e && e.target;
+    if(t && t.closest && t.closest('#homeRowMenu')) return;
+    closeHomeRowMenu();
+  }, true);
+}
 $('homeWelcomeClose').addEventListener('click', function(){ try{ localStorage.setItem('gc_welcome_dismissed','1'); }catch(e){} var hw=$('homeWelcome'); if(hw) hw.style.display='none'; });
 /* ---------- FAB menu (home): "New group" / "New chat" ----------
    The two big top buttons are gone — both actions live in this
@@ -6395,7 +6696,7 @@ function submitSetupForm(e){
   try{ if(typeof renderHeader==='function') renderHeader(); }catch(ex){}
   try{ if(typeof renderHomeHeader==='function') renderHomeHeader(); }catch(ex){}
   var slots=pendingSendQueue.slice(); pendingSendQueue=[]; pendingSend=null;
-  slots.forEach(function(slot){ if(slot.opts&&slot.opts.hostedVideoGate){slot.resolve(true);return;} var p=null; try{ p=sendMessage(slot.m, slot.opts); }catch(ex){ p=Promise.resolve(false); } slot.resolve(p); });
+  slots.forEach(function(slot){ if(slot.opts&&(slot.opts.hostedVideoGate||slot.opts.scheduleGate)){slot.resolve(true);return;} var p=null; try{ p=sendMessage(slot.m, slot.opts); }catch(ex){ p=Promise.resolve(false); } slot.resolve(p); });
 }
 /* Settings identity card: username + ID. Rendered by renderSettings().
    There is no password and no lock any more — the card is just the
@@ -8559,6 +8860,68 @@ function buildMessageWrap(m, prevDay){
   wireMessageButtons(wrap, m);
   return {frag:frag, day:day};
 }
+/* ---------- "While you were away" catch-up card ----------
+   On opening a chat with a batch of unread messages, one dismissible
+   card summarises what arrived: how many, mentions of you,
+   photos/videos, polls, new pins. Computed locally from the
+   messages already on this device — nothing leaves the phone.
+   The batch is snapshotted in navRender BEFORE markRoomRead
+   advances the read mark; dismissing hides that batch for good
+   (the read mark has moved, so it cannot reappear). */
+var catchupCard=null;   /* {roomId, since, total, lines:[{label,msgId}], firstId} */
+function computeCatchup(roomId, msgs, since, pinsMap){
+  if(!roomId || !since) return null;   /* first visit: no "away" yet */
+  var total=0, mentions=0, media=0, polls=0, pollsEnding=0, newPins=0;
+  var firstId='', mentionId='', mediaId='', pollId='', pinId='';
+  var now=Date.now();
+  (msgs||[]).forEach(function(m){
+    if(!m || !m.id || m.deleted || m.type==='notice') return;
+    var pinTs=(pinsMap && pinsMap[m.id]) ? (pinsMap[m.id].ts||0) : 0;
+    if(pinTs>since && m.fromId!==myId){ newPins++; if(!pinId) pinId=m.id; }
+    if((m.ts||0)<=since) return;
+    var fromOther=(m.fromId && m.fromId!==myId) || m._undecryptable;
+    if(!fromOther) return;
+    total++; if(!firstId) firstId=m.id;
+    if(mentionsMe(m)){ mentions++; if(!mentionId) mentionId=m.id; }
+    if(m.type==='image'||m.type==='video'||m.type==='hosted-video'){ media++; if(!mediaId) mediaId=m.id; }
+    if(m.type==='poll' && !m.ended){
+      var ended=m.endAt && now>=m.endAt;
+      if(!ended){ polls++; if(!pollId) pollId=m.id; if(m.endAt && m.endAt-now<24*60*60*1000) pollsEnding++; }
+    }
+  });
+  if(total<5 && mentions<1) return null;
+  var lines=[];
+  lines.push({label:total+' new message'+(total===1?'':'s'), msgId:firstId});
+  if(mentions) lines.push({label:mentions+' mention'+(mentions===1?'':'s')+' of you', msgId:mentionId});
+  if(media) lines.push({label:media+' photo'+(media===1?'':'s')+'/video'+(media===1?'':'s'), msgId:mediaId});
+  if(pollsEnding) lines.push({label:pollsEnding+' poll'+(pollsEnding===1?'':'s')+' ending soon', msgId:pollId});
+  else if(polls) lines.push({label:polls+' poll'+(polls===1?'':'s'), msgId:pollId});
+  if(newPins) lines.push({label:newPins+' new pin'+(newPins===1?'':'s'), msgId:pinId});
+  return {roomId:roomId, since:since, total:total, mentions:mentions, media:media,
+    polls:polls, pollsEnding:pollsEnding, newPins:newPins, lines:lines, firstId:firstId};
+}
+function captureCatchup(roomId){
+  catchupCard=null;
+  if(!validRoomId(roomId) || roomId!==currentGroupId) return null;
+  var since=lastReadMap()[roomId]||0;
+  catchupCard=computeCatchup(roomId, messages, since, pins);
+  return catchupCard;
+}
+function dismissCatchup(){ catchupCard=null; renderWindow(); }
+function catchupCardEl(){
+  if(!catchupCard || catchupCard.roomId!==currentGroupId) return null;
+  var card=document.createElement('div');
+  card.className='catchup-card';
+  card.setAttribute('role','region');
+  card.setAttribute('aria-label','While you were away');
+  var html='<button type="button" class="catchup-dismiss" data-catchup-dismiss="1" aria-label="Dismiss">\u00d7</button>'
+    + '<h3>While you were away</h3>';
+  catchupCard.lines.forEach(function(l){
+    html+='<button type="button" class="catchup-line" data-catchup-jump="'+esc(l.msgId||'')+'">'+esc(l.label)+' \u203a</button>';
+  });
+  card.innerHTML=html;
+  return card;
+}
 /* Render exactly the current window: the DOM_WINDOW messages ending
    at windowEnd. A full re-render of ≤50 nodes is cheap; rendering
    the whole store is what used to freeze the page. */
@@ -8575,7 +8938,15 @@ function renderWindow(){
     box.appendChild(card);
   }
   var prevDay=null;
-  slice.forEach(function(m){ var r=buildMessageWrap(m, prevDay); prevDay=r.day; box.appendChild(r.frag); });
+  var catchEl=catchupCardEl();
+  var catchInserted=false;
+  slice.forEach(function(m){
+    if(catchEl && !catchInserted && (m.ts||0)>catchupCard.since && m.fromId!==myId){
+      box.appendChild(catchEl); catchInserted=true;
+    }
+    var r=buildMessageWrap(m, prevDay); prevDay=r.day; box.appendChild(r.frag);
+  });
+  if(catchEl && !catchInserted && messages.length) box.insertBefore(catchEl, box.firstChild);
   lastDayLabel=prevDay||'';
   syncTransferWraps();
   observeWarmTargets();
@@ -9203,6 +9574,16 @@ function renderAll(){
   renderWindow();
 }
 $('loadOlderBtn').addEventListener('click', loadOlder);
+$('messages').addEventListener('click', function(e){
+  var t=e && e.target;
+  if(!t || !t.closest) return;
+  if(t.closest('[data-catchup-dismiss]')){ dismissCatchup(); return; }
+  var line=t.closest('[data-catchup-jump]');
+  if(line){
+    var mid=line.getAttribute('data-catchup-jump');
+    if(mid) jumpToMessage(mid);
+  }
+});
 $('jumpLatestBtn').addEventListener('click', jumpToLatest);
 /* ---- atLatest must track the REAL scroll position ----
    atLatest used to be maintained only by paging (loadOlder /
@@ -14558,8 +14939,8 @@ var Notif={
   showLocal: function(title, opts){
     try{ if(typeof Notification!=='undefined' && Notification.permission==='granted'){ new Notification(title, opts); } }catch(e){}
   },
-  show: function(title, body){
-    var opts={body:body, tag:NOTIF_TAG, icon:'/icons/icon-192.png', badge:'/icons/favicon-32.png', renotify:false};
+  show: function(title, body, tag){
+    var opts={body:body, tag:tag||NOTIF_TAG, icon:'/icons/icon-192.png', badge:'/icons/favicon-32.png', renotify:false};
     try{
       if(typeof navigator!=='undefined' && navigator.serviceWorker && navigator.serviceWorker.ready){
         navigator.serviceWorker.ready.then(function(reg){
@@ -15251,6 +15632,270 @@ function sendText(){
   $('msgInput').value=''; autoGrow(); clearComposerDraft(); $('emojiPanel').classList.remove('open'); closeMentionPicker();
   emojiPanelMode=null; rxnTarget=null;   /* a send ends reaction picking too */
   sendMessage({type:'text', text:t});
+}
+/* ---------- Schedule a message + Remind me ----------
+   Personal, this-device only. Scheduled text and reminders live in
+   their own localStorage keys (never the outbox — the outbox has no
+   due-time check and would send early on reconnect). A timer checks
+   every 20s and on boot/return; anything overdue fires then. Honest
+   limit, stated in the UI: it sends/reminds when the app is next
+   open — a closed app cannot send as you (E2EE), and no server
+   holds your keys. */
+var LS_SCHEDULED='gc_scheduled_v1';
+var LS_REMINDERS='gc_reminders_v1';
+var SCHEDULED_MAX=50, REMINDERS_MAX=50;
+function loadTimedList(key){
+  try{
+    var a=JSON.parse(localStorage.getItem(key)||'[]');
+    if(!Array.isArray(a)) return [];
+    return a.filter(function(x){ return x && typeof x.id==='string' && validRoomId(x.roomId) && typeof x.dueAt==='number' && isFinite(x.dueAt); });
+  }catch(e){ return []; }
+}
+var scheduledMsgs=loadTimedList(LS_SCHEDULED);
+var reminders=loadTimedList(LS_REMINDERS);
+function saveScheduled(){ try{ localStorage.setItem(LS_SCHEDULED, JSON.stringify(scheduledMsgs.slice(0,SCHEDULED_MAX))); }catch(e){} }
+function saveReminders(){ try{ localStorage.setItem(LS_REMINDERS, JSON.stringify(reminders.slice(0,REMINDERS_MAX))); }catch(e){} }
+/* "Tonight" = 20:00 today, or tomorrow 20:00 if that has passed.
+   "Tomorrow morning" = 09:00 tomorrow. */
+function whenDueAt(kind, now){
+  now=(typeof now==='number')?now:Date.now();
+  if(kind==='1h') return now+60*60*1000;
+  var d=new Date(now);
+  if(kind==='tonight'){
+    d.setHours(20,0,0,0);
+    if(d.getTime()<=now) d.setDate(d.getDate()+1);
+    return d.getTime();
+  }
+  if(kind==='tomorrow'){
+    d.setDate(d.getDate()+1); d.setHours(9,0,0,0);
+    return d.getTime();
+  }
+  return 0;
+}
+function fmtWhen(ts){
+  var d=new Date(ts), now=new Date();
+  var time=fmtTime(ts);
+  if(d.toDateString()===now.toDateString()) return 'today '+time;
+  var t=new Date(now); t.setDate(now.getDate()+1);
+  if(d.toDateString()===t.toDateString()) return 'tomorrow '+time;
+  return d.toLocaleDateString([], {day:'numeric', month:'short'})+' '+time;
+}
+function scheduleMessage(text, dueAt, roomId){
+  text=String(text||'').trim();
+  if(!text || text.length>MAX_TEXT_LEN) return null;
+  if(!validRoomId(roomId) || !(dueAt>Date.now())) return null;
+  if(scheduledMsgs.length>=SCHEDULED_MAX){ showToast('Too many scheduled messages — cancel one first.'); return null; }
+  var item={id:'s_'+uid(), roomId:roomId, text:text, dueAt:dueAt, createdAt:Date.now()};
+  if(replyTarget && roomId===currentGroupId) item.replyTo=takeReply();
+  scheduledMsgs.push(item);
+  scheduledMsgs.sort(function(a,b){ return a.dueAt-b.dueAt; });
+  saveScheduled();
+  renderSchedBar();
+  return item;
+}
+function cancelScheduled(id){
+  var before=scheduledMsgs.length;
+  scheduledMsgs=scheduledMsgs.filter(function(x){ return x.id!==id; });
+  if(scheduledMsgs.length!==before){ saveScheduled(); renderSchedBar(); return true; }
+  return false;
+}
+function scheduledForRoom(roomId){
+  return scheduledMsgs.filter(function(x){ return x.roomId===roomId; });
+}
+function renderSchedBar(){
+  var bar=$('schedBar'); if(!bar) return;
+  var mine=scheduledForRoom(currentGroupId);
+  if(!mine.length){ bar.style.display='none'; bar.innerHTML=''; return; }
+  bar.style.display='flex';
+  bar.innerHTML=mine.map(function(x){
+    return '<div class="sched-row"><span class="sched-text">\u23f0 '+esc(x.text)+'</span>'
+      + '<span class="sched-when">'+esc(fmtWhen(x.dueAt))+'</span>'
+      + '<button type="button" class="sched-cancel" data-sched-cancel="'+esc(x.id)+'">Cancel</button></div>';
+  }).join('');
+}
+var schedSending=false;
+async function sendScheduledItem(item){
+  /* The normal send path only publishes for the room open now
+     (topics + E2EE state are room-scoped), so a due message for
+     another room briefly binds that room, sends, and binds back —
+     only while the user is on Home, where nothing visibly moves.
+     If the user is reading a different chat, it waits (checked
+     again every 20s and on every view change) rather than yanking
+     them into another chat. */
+  var msg={type:'text', text:item.text};
+  if(item.replyTo) msg.replyTo=item.replyTo;
+  if(item.roomId===currentGroupId){
+    await sendMessage(msg, {noReply:true});
+    return true;
+  }
+  if(currentView!=='home') return false;
+  var prevId=currentGroupId;
+  var prevDm=isDM(prevId) ? dmEntryByRoom(prevId) : null;
+  var targetDm=isDM(item.roomId) ? dmEntryByRoom(item.roomId) : null;
+  if(isDM(item.roomId) && !targetDm) return false;
+  var ok=isDM(item.roomId) ? switchDM(targetDm.peerPub) : switchGroup(item.roomId);
+  if(!ok) return false;
+  try{ await sendMessage(msg, {noReply:true}); }catch(e){}
+  /* Bind back only if the user has not navigated meanwhile. */
+  if(currentView==='home' && currentGroupId===item.roomId){
+    if(prevDm) switchDM(prevDm.peerPub); else switchGroup(prevId);
+    renderHomeList();
+  }
+  return true;
+}
+async function processDueScheduled(){
+  if(schedSending) return;
+  var now=Date.now();
+  var due=scheduledMsgs.filter(function(x){ return x.dueAt<=now; });
+  if(!due.length) return;
+  schedSending=true;
+  try{
+    for(var i=0;i<due.length;i++){
+      var item=due[i];
+      if(!scheduledMsgs.some(function(x){ return x.id===item.id; })) continue;
+      var sent=false;
+      try{ sent=await sendScheduledItem(item); }catch(e){ sent=false; }
+      if(sent){
+        scheduledMsgs=scheduledMsgs.filter(function(x){ return x.id!==item.id; });
+        saveScheduled();
+      }
+    }
+  }finally{
+    schedSending=false;
+    renderSchedBar();
+  }
+}
+function addReminder(m, dueAt){
+  if(!m || !m.id || !(dueAt>Date.now())) return null;
+  reminders=reminders.filter(function(x){ return !(x.roomId===currentGroupId && x.msgId===m.id); });
+  if(reminders.length>=REMINDERS_MAX){ showToast('Too many reminders — cancel one first.'); return null; }
+  var item={id:'r_'+uid(), roomId:currentGroupId, msgId:m.id, dueAt:dueAt,
+    snippet:replySnippet(m), sender:m.name||'Someone', createdAt:Date.now()};
+  reminders.push(item);
+  reminders.sort(function(a,b){ return a.dueAt-b.dueAt; });
+  saveReminders();
+  return item;
+}
+function reminderFor(roomId, msgId){
+  for(var i=0;i<reminders.length;i++){
+    if(reminders[i].roomId===roomId && reminders[i].msgId===msgId) return reminders[i];
+  }
+  return null;
+}
+function cancelReminder(id){
+  var before=reminders.length;
+  reminders=reminders.filter(function(x){ return x.id!==id; });
+  if(reminders.length!==before){ saveReminders(); return true; }
+  return false;
+}
+function openReminderTarget(r){
+  if(!r) return;
+  if(r.roomId!==currentGroupId || currentView!=='chat'){
+    var dm=isDM(r.roomId) ? dmEntryByRoom(r.roomId) : null;
+    if(isDM(r.roomId)){ if(dm && switchDM(dm.peerPub)) showChatView(); }
+    else if(switchGroup(r.roomId)) showChatView();
+  }
+  setTimeout(function(){ try{ jumpToMessage(r.msgId); }catch(e){} }, 60);
+}
+function fireReminder(r){
+  var body=(r.sender?r.sender+': ':'')+(r.snippet||'Message');
+  try{
+    if(typeof Notif!=='undefined' && Notif.enabled && Notif.enabled()){
+      Notif.show('Reminder', body, 'gc-reminder-'+r.id);
+    }
+  }catch(e){}
+  /* Toast with a jump action (the plain toast is text-only). */
+  var t=$('toast');
+  if(t){
+    t.innerHTML='';
+    var span=document.createElement('span');
+    span.textContent='Reminder: '+body+' ';
+    var btn=document.createElement('button');
+    btn.type='button'; btn.textContent='View';
+    btn.setAttribute('style','border:none;background:none;color:#7ee2b8;font-weight:700;cursor:pointer;font-size:14px;padding:4px;');
+    btn.addEventListener('click', function(){ t.style.display='none'; openReminderTarget(r); });
+    t.appendChild(span); t.appendChild(btn);
+    t.style.display='block';
+    if(typeof _toastTimer!=='undefined' && _toastTimer) clearTimeout(_toastTimer);
+    _toastTimer=setTimeout(function(){ t.style.display='none'; }, 8000);
+  }else{
+    showToast('Reminder: '+body);
+  }
+}
+function processDueReminders(){
+  var now=Date.now();
+  var due=reminders.filter(function(x){ return x.dueAt<=now; });
+  if(!due.length) return;
+  reminders=reminders.filter(function(x){ return x.dueAt>now; });
+  saveReminders();
+  due.forEach(fireReminder);
+}
+function processTimed(){
+  try{ processDueReminders(); }catch(e){}
+  try{ processDueScheduled(); }catch(e){}
+}
+var timedTimer=null;
+function startTimedChecks(){
+  if(timedTimer) return;
+  timedTimer=setInterval(processTimed, 20000);
+  setTimeout(processTimed, 1500);
+  if(document.addEventListener){
+    document.addEventListener('visibilitychange', function(){ if(!document.hidden) processTimed(); });
+  }
+}
+/* ---- Schedule picker ---- */
+function openSchedModal(){
+  if(editTarget){ showToast('Finish editing first.'); return; }
+  var t=$('msgInput').value.trim();
+  if(!t){ showToast('Type a message first, then schedule it.'); return; }
+  if(t.length>MAX_TEXT_LEN){ showToast('Message is too long — shorten it to '+MAX_TEXT_LEN+' characters.'); return; }
+  var bg=$('schedModalBg'); if(bg) bg.classList.add('open');
+}
+function closeSchedModal(){ var bg=$('schedModalBg'); if(bg) bg.classList.remove('open'); }
+function confirmSchedule(dueAt){
+  var t=$('msgInput').value.trim();
+  if(!t){ closeSchedModal(); return; }
+  if(!(dueAt>Date.now())){ showToast('Pick a time in the future.'); return; }
+  var roomId=currentGroupId;
+  var doSchedule=function(){
+    var item=scheduleMessage(t, dueAt, roomId);
+    if(item){
+      $('msgInput').value=''; autoGrow(); clearComposerDraft(); closeMentionPicker();
+      showToast('Scheduled for '+fmtWhen(dueAt)+' — sends when the app is next open.');
+    }
+  };
+  closeSchedModal();
+  /* First-send username gate runs NOW, not as a surprise at due time. */
+  if(!hasAdoptedName()){
+    gateSend({type:'text', text:''}, {scheduleGate:true}, showSetupSheet).then(function(ok){ if(ok) doSchedule(); });
+    return;
+  }
+  doSchedule();
+}
+/* ---- Remind picker ---- */
+var remindTargetMsg=null;
+function openRemindModal(m){
+  if(!m || !m.id) return;
+  remindTargetMsg=m;
+  var existing=reminderFor(currentGroupId, m.id);
+  var cancelBtn=$('remindCancelExistingBtn');
+  if(cancelBtn) cancelBtn.style.display=existing?'':'none';
+  var bg=$('remindModalBg'); if(bg) bg.classList.add('open');
+}
+function closeRemindModal(){ var bg=$('remindModalBg'); if(bg) bg.classList.remove('open'); remindTargetMsg=null; }
+function confirmReminder(dueAt){
+  var m=remindTargetMsg;
+  closeRemindModal();
+  if(!m) return;
+  var item=addReminder(m, dueAt);
+  if(item){
+    showToast('Reminder set for '+fmtWhen(dueAt)+'.');
+    try{
+      if(typeof Notif!=='undefined' && Notif.permission && Notif.permission()==='default' && Notif.requestPermission){
+        Notif.requestPermission();
+      }
+    }catch(e){}
+  }
 }
 function fileToDataUrl(file){ return new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(file); }); }
 /* A data URL back into a Blob, so an inline document (e.g. a PDF)
@@ -18026,6 +18671,14 @@ function openMsgMenu(m, x, y){
     var kl=kp.querySelector('.menu-label'); if(kl) kl.textContent=isKept(m.id)?'Unkeep':'Keep';
     kp.setAttribute('title', isKept(m.id)?'Unkeep':'Keep');
   }
+  /* Remind me: any readable message (not a pending upload or an
+     undecryptable stub — there is nothing to remind about). */
+  var rm=$('msgMenuRemind');
+  if(rm){
+    rm.style.display=(pinnable && !m._undecryptable)?'':'none';
+    var rl=rm.querySelector('.menu-label');
+    if(rl) rl.textContent=reminderFor(currentGroupId, m.id)?'Remind me (set)':'Remind me';
+  }
   positionPopup(menu, x, y);
   menu.classList.add('open');
 }
@@ -18041,6 +18694,7 @@ $('msgMenuDelete').addEventListener('click', function(){ var m=msgMenuMsg; close
 $('msgMenuPin').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) togglePin(m); });
 $('msgMenuStar').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) toggleStar(m); });
 $('msgMenuKeep').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) toggleKeep(m); });
+$('msgMenuRemind').addEventListener('click', function(){ var m=msgMenuMsg; closeMsgMenu(); if(m) openRemindModal(m); });
 $('msgMenuReact').addEventListener('click', function(){
   var m=msgMenuMsg; if(!m) return;
   var menu=$('msgMenu');
@@ -20709,6 +21363,56 @@ $('msgInput').addEventListener('keydown', function(e){
   if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
 });
 $('sendBtn').addEventListener('click', sendText);
+(function(){
+  /* Long-press Send (or the clock button next to it) schedules. */
+  var lpTimer=null, lpFiredAt=0;
+  var btn=$('sendBtn');
+  function cancelLp(){ if(lpTimer){ clearTimeout(lpTimer); lpTimer=null; } }
+  btn.addEventListener('pointerdown', function(){
+    cancelLp();
+    lpTimer=setTimeout(function(){ lpTimer=null; lpFiredAt=Date.now(); openSchedModal(); }, 500);
+  });
+  btn.addEventListener('pointerup', cancelLp);
+  btn.addEventListener('pointerleave', cancelLp);
+  btn.addEventListener('pointercancel', cancelLp);
+  btn.addEventListener('contextmenu', function(e){
+    if(e.preventDefault) e.preventDefault();
+    lpFiredAt=Date.now(); openSchedModal();
+  });
+  btn.addEventListener('click', function(e){
+    if(Date.now()-lpFiredAt<700 && e.stopImmediatePropagation) e.stopImmediatePropagation();
+  }, true);
+})();
+$('schedBtn').addEventListener('click', openSchedModal);
+(function(){
+  var opts=document.querySelectorAll ? document.querySelectorAll('[data-sched-when]') : [];
+  for(var i=0;i<opts.length;i++)(function(b){
+    b.addEventListener('click', function(){ confirmSchedule(whenDueAt(b.getAttribute('data-sched-when'))); });
+  })(opts[i]);
+  var ropts=document.querySelectorAll ? document.querySelectorAll('[data-remind-when]') : [];
+  for(var j=0;j<ropts.length;j++)(function(b){
+    b.addEventListener('click', function(){ confirmReminder(whenDueAt(b.getAttribute('data-remind-when'))); });
+  })(ropts[j]);
+})();
+$('schedPickBtn').addEventListener('click', function(){
+  var v=$('schedPickInput').value;
+  var dueAt=v ? new Date(v).getTime() : 0;
+  if(!dueAt || !(dueAt>Date.now())){ showToast('Pick a time in the future.'); return; }
+  confirmSchedule(dueAt);
+});
+$('schedCancelBtn').addEventListener('click', closeSchedModal);
+$('remindCloseBtn').addEventListener('click', closeRemindModal);
+$('remindCancelExistingBtn').addEventListener('click', function(){
+  var m=remindTargetMsg;
+  var existing=m ? reminderFor(currentGroupId, m.id) : null;
+  closeRemindModal();
+  if(existing && cancelReminder(existing.id)) showToast('Reminder cancelled.');
+});
+$('schedBar').addEventListener('click', function(e){
+  var b=e.target && e.target.closest ? e.target.closest('[data-sched-cancel]') : null;
+  if(!b) return;
+  if(cancelScheduled(b.getAttribute('data-sched-cancel'))) showToast('Scheduled message cancelled.');
+});
 $('attachBtn').addEventListener('click', function(){
   var menu=$('attachMenu');
   if(menu && menu.classList.contains('open')){ closeAttachMenu(); return; }
@@ -20843,6 +21547,8 @@ if(typeof window!=='undefined' && window.addEventListener){
 /* Notifications: the permission prompt (Layer 1) and the Web Push
    subscription (Layer 2) start here — never blocking the chat. */
 try{ Notif.boot(); }catch(e){}
+try{ startTimedChecks(); }catch(e){}
+try{ renderSchedBar(); }catch(e){}
 /* No Join Now barrier: the user is straight in the chat, ready to type. */
 try{ $('msgInput').focus({preventScroll:true}); }catch(e){ try{ $('msgInput').focus(); }catch(e2){} }
 </script>

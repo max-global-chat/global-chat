@@ -140,11 +140,11 @@ async function main() {
     hctx.currentView === 'home' && homeApp.doc.getElementById('app').getAttribute('data-view') === 'home');
   const rows0 = homeRows(homeApp);
   check('h2 the home list shows group X and the created group',
-    rows0.length === 2 && rows0.some((r) => r.textContent.includes('Test Group')) && rows0.some((r) => r.textContent.includes('X')));
+    rows0.length === 3 && rows0[0].textContent.includes('Saved messages') && rows0.some((r) => r.textContent.includes('Test Group')) && rows0.some((r) => r.textContent.includes('X')));
   check('h3 the home list shows the last-message preview for a group',
     rows0.some((r) => r.textContent.includes('hello in X')));
   check('h4 the home list orders by newest activity first (Test Group above X)',
-    rows0[0].textContent.includes('Test Group') && rows0[1].textContent.includes('X'));
+    rows0[1].textContent.includes('Test Group') && rows0[2].textContent.includes('X'));
   hctx.$('homeSearchInput').value = 'test';
   hctx.renderHomeList();
   const rowsQ = homeRows(homeApp);
@@ -1552,20 +1552,20 @@ async function main() {
   const h3ctx = h3App.ctx;
   const rowsBefore = homeRows(h3App);
   check('h3a X sorts first (newer message) before the press',
-    rowsBefore[0].textContent.includes('X') && rowsBefore[1].textContent.includes('Test Group'));
-  h3ctx.$('homeList').dispatch('pointerdown', { target: rowsBefore[0] });
+    rowsBefore[0].textContent.includes('Saved messages') && rowsBefore[1].textContent.includes('X') && rowsBefore[2].textContent.includes('Test Group'));
+  h3ctx.$('homeList').dispatch('pointerdown', { target: rowsBefore[1] });
   h3ctx.storeMessageInRoom('gc-testgroup1', textMsg(null, 'hg2', 'newer test group message', 'peer2', { ts: 1793000003000, name: 'PeerTwo' }));
   const rowsDuring = homeRows(h3App);
   check('h3b while the press is active the list does not re-sort under the finger',
-    rowsDuring[0].textContent.includes('X') && rowsDuring[1].textContent.includes('Test Group'));
+    rowsDuring[1].textContent.includes('X') && rowsDuring[2].textContent.includes('Test Group'));
   h3ctx.$('homeList').dispatch('pointerup', {});
   const rowsAfter = homeRows(h3App);
   check('h3c after release the list re-sorts (Test Group first)',
-    rowsAfter[0].textContent.includes('Test Group') && rowsAfter[1].textContent.includes('X'));
+    rowsAfter[0].textContent.includes('Saved messages') && rowsAfter[1].textContent.includes('Test Group') && rowsAfter[2].textContent.includes('X'));
   // Click the NEW first row (Test Group) WITHOUT ticking the fake
   // timers — the setTimeout(0) that clears the press capture must
   // not run first, or the click would resolve by position.
-  h3ctx.$('homeList').dispatch('click', { target: rowsAfter[0] });
+  h3ctx.$('homeList').dispatch('click', { target: rowsAfter[1] });
   check('h3d the click opens the pressed row (X), not the row that slid under the pointer',
     h3ctx.currentGroupId === 'max-global-chat-v1');
   // C2 (2 Dec 2026): the profile-photo flow must toast, never block

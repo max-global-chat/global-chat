@@ -3270,7 +3270,7 @@ async function main() {
   /* service worker source: versioned cache, lifecycle, and the cache rules */
   const swSrc = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   check('pwa-s1 SW has a versioned cache name, skipWaiting + clients.claim, and deletes old caches on activate',
-    swSrc.includes("'x-group-v9'") && swSrc.includes('skipWaiting') &&
+    swSrc.includes("'x-group-v10'") && swSrc.includes('skipWaiting') &&
     swSrc.includes('clients.claim') && swSrc.includes('caches.delete'));
   check('pwa-s2 SW passes non-GET and cross-origin requests through untouched (live chat data never cached)',
     /e\.request\.method !== 'GET'\) return;/.test(swSrc) &&
@@ -3283,7 +3283,7 @@ async function main() {
     swSrc.includes("caches.match('/index.html')"));
   check('pwa-s4 every SW precache entry resolves to a real file on disk',
     [...swSrc.matchAll(/'(\/[^']*)'/g)].map((m) => m[1])
-      .filter((p) => p !== '/' && p !== '/__gc_rooms__')   /* '/__gc_rooms__' is the SW's synthetic Cache-API key for the persisted push room list, not a file */
+      .filter((p) => p !== '/' && p !== '/__gc_rooms__' && p !== '/__gc_share__' && p !== '/__gc_share_file__' && p !== '/share-target' && p !== '/?share=1')   /* '/__gc_rooms__' is the SW's synthetic Cache-API key for the persisted push room list, not a file */
       .every((p) => { try { fs.statSync(new URL('..' + p, import.meta.url)); return true; } catch (e) { return false; } }));
   /* Rename (9 Dec 2026): the app is "X Group". The old "Global Chat"
      name must not appear in any user-visible string; the only
@@ -3300,8 +3300,8 @@ async function main() {
     tag(/X Group — build/) && tag(/var APP_BUILD='v9';/));
   check('rename-e exactly one "Global Chat" remains in index.html: the old-backup import compat',
     HTML.split('Global Chat').length === 2 && HTML.includes("parsed.app!=='Global Chat'"));
-  check('rename-f SW cache is the new "x-group-v9" name',
-    swSrc.includes("'x-group-v9'") && !swSrc.includes("'global-chat-v9'"));
+  check('rename-f SW cache is the new "x-group-v10" name',
+    swSrc.includes("'x-group-v10'") && !swSrc.includes("'global-chat-v9'"));
   check('rename-g Settings identity warning is the one line, and the move text is honest (no "same name, code and chats")',
     HTML.includes('Never share this file — anyone with it can send messages as you.') &&
     HTML.includes('back up each chat separately') &&
@@ -3424,8 +3424,8 @@ async function main() {
     tag(/<meta property="og:url" content="https:\/\/global-chat\.is-a\.dev\/">/) &&
     tag(/<meta property="og:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/) &&
     tag(/<meta name="twitter:image" content="https:\/\/global-chat\.is-a\.dev\/og-image\.jpg">/));
-  check('dom3 service worker cache name is x-group-v9 (and global-chat-v9 is gone)',
-    swSrc.includes("'x-group-v9'") && !swSrc.includes("'global-chat-v9'"));
+  check('dom3 service worker cache name is x-group-v10 (and global-chat-v9 is gone)',
+    swSrc.includes("'x-group-v10'") && !swSrc.includes("'global-chat-v9'"));
   check('dom4 no /global-chat/ path reference remains in index.html, manifest.webmanifest or sw.js',
     !HTML.includes('/global-chat/') && !manifestSrc.includes('/global-chat/') && !swSrc.includes('/global-chat/'));
   check('dom5 og:title and og:site_name are the group name "X"; the app itself stays "X Group"',

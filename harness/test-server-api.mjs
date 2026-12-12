@@ -40,6 +40,12 @@ const LIB_PHP = readFileSync(new URL('../tools/server-api/lib.php', import.meta.
 const SCHEMA = readFileSync(new URL('../tools/server-api/schema.sql', import.meta.url), 'utf8');
 const CONFIG_EX = readFileSync(new URL('../tools/server-api/config.php.example', import.meta.url), 'utf8');
 const API_README = readFileSync(new URL('../tools/server-api/README.md', import.meta.url), 'utf8');
+const SCHNORR_PHP = readFileSync(new URL('../tools/server-api/schnorr.php', import.meta.url), 'utf8');
+const UNFURL_PHP = readFileSync(new URL('../tools/server-api/unfurl.php', import.meta.url), 'utf8');
+const WEBPUSH_PHP = readFileSync(new URL('../tools/server-api/webpush.php', import.meta.url), 'utf8');
+const HTACCESS = readFileSync(new URL('../tools/server-api/.htaccess', import.meta.url), 'utf8');
+const SCHEMA_HARD = readFileSync(new URL('../tools/server-api/schema-hardening.sql', import.meta.url), 'utf8');
+const SCHEMA_UNFURL = readFileSync(new URL('../tools/server-api/schema-unfurl.sql', import.meta.url), 'utf8');
 const PROBE = readFileSync(new URL('../tools/probe-transports/probe.mjs', import.meta.url), 'utf8');
 const TOPIC = 'max-global-chat-v1';
 const API = 'https://spry-lightseagreen-eel-67.hostingersite.com/api';
@@ -249,14 +255,17 @@ async function main() {
   check('sv1a2 the API stores a group\'s live name/logo for the per-group share preview (POST/GET /groups/meta, GET /groups/logo) and validates the room, name and logo',
     /'groups'/.test(API_PHP) && /'meta'/.test(API_PHP) && /'logo'/.test(API_PHP) &&
     /group_meta/.test(API_PHP) && /xg_valid_room\(\$room\)/.test(API_PHP) &&
-    /data:image/.test(API_PHP) && /200 \* 1024/.test(API_PHP));
+    /xg_normalize_logo_data_url/.test(API_PHP) && /data:image/.test(LIB_PHP) && /200 \* 1024/.test(LIB_PHP));
   check('sv1a3 the preview page (go.php) serves og tags per group from group_meta and redirects into the app, falling back to X when the group is unknown',
     (() => {
       try {
         const GO = readFileSync(new URL('../tools/server-api/go.php', import.meta.url), 'utf8');
         const SCHEMA_G = readFileSync(new URL('../tools/server-api/schema-groups.sql', import.meta.url), 'utf8');
         return /og:title/.test(GO) && /og:image/.test(GO) && /group_meta/.test(GO) &&
-          /http-equiv="refresh"/.test(GO) && /location\.replace/.test(GO) &&
+          /http-equiv="refresh"/.test(GO) && !/<script/.test(GO) &&
+          /X-Content-Type-Options: nosniff/.test(GO) && /Content-Security-Policy/.test(GO) &&
+          /xg_site_base\(\)/.test(GO) && !/HTTP_HOST/.test(GO.replace(/\/\*[\s\S]*?\*\//g, '')) &&
+          /xg_is_dm_room/.test(GO) && /global-chat\.is-a\.dev/.test(GO) &&
           /CREATE TABLE IF NOT EXISTS group_meta/.test(SCHEMA_G) && /PRIMARY KEY \(room\)/.test(SCHEMA_G);
       } catch (e) { return false; }
     })());
@@ -663,6 +672,74 @@ async function main() {
     !!L.ctx.$('settingsServerLine') && !!L.ctx.$('settingsServerToggleBtn') &&
     !!L.ctx.$('settingsServerUser') && !!L.ctx.$('settingsServerPass') &&
     !!L.ctx.$('settingsServerSigninBtn') && !!L.ctx.$('settingsServerCreateBtn') && !!L.ctx.$('settingsServerOutBtn'));
+
+  // ---- sv10: server hardening round (12 Dec 2026, audit #5/#6/#7/#8/#14) ----
+  check('sv10a backfill: since=0 is the OLDEST page (id > since ASC), before= returns the immediately-older page ascending, prev/hasMore reported',
+    /id > \? AND \(expires_at IS NULL OR expires_at > NOW\(\)\) ORDER BY id ASC/.test(API_PHP) &&
+    /id < \? AND \(expires_at IS NULL OR expires_at > NOW\(\)\) ORDER BY id DESC/.test(API_PHP) &&
+    /array_reverse\(\$rows\)/.test(API_PHP) && /'prev' => \$prev/.test(API_PHP) &&
+    /'hasMoreBefore' => \$hasMoreBefore/.test(API_PHP) &&
+    !/since=0 returns the\s+most recent/.test(API_PHP));
+  check('sv10b poll is rate-limited per IP+room and per IP with distinct keys',
+    /poll:iproom:/.test(API_PHP) && /poll:ip:/.test(API_PHP));
+  check('sv10c no shared bare ip: rate-limit key remains (publish cannot starve codes/auth)',
+    !/xg_rate_limit\('ip:'/.test(API_PHP) &&
+    /publish:ip:/.test(API_PHP) && /publish:pub:/.test(API_PHP) && /publish:room:/.test(API_PHP) &&
+    /codes:ip:/.test(API_PHP) && /auth:ip:/.test(API_PHP) && /meta:ip:/.test(API_PHP) &&
+    /subscribe:ip:/.test(API_PHP) && /unfurl:ip:/.test(API_PHP));
+  check('sv10d room ids are exact formats only (default group, gc-+10 base36, dm-24hex-24hex)',
+    /gc-\[a-z0-9\]\{10\}/.test(LIB_PHP) && /dm-\[0-9a-f\]\{24\}-\[0-9a-f\]\{24\}/.test(LIB_PHP) &&
+    /max-global-chat-v1/.test(LIB_PHP));
+  check('sv10e publish verifies the Schnorr signature + recomputed id, binds body room to the signed g tag and v2 envelope room/from',
+    /xg_verify_nostr_event\(\$event\)/.test(API_PHP) && /bad_signature/.test(API_PHP) &&
+    /xg_event_room_tag\(\$event\) !== \$room/.test(API_PHP) && /room_mismatch/.test(API_PHP) &&
+    /function xg_bip340_verify/.test(SCHNORR_PHP) && /BIP0340\/challenge/.test(SCHNORR_PHP) &&
+    /function xg_nostr_event_id/.test(SCHNORR_PHP) && /extension_loaded\('gmp'\)/.test(SCHNORR_PHP) &&
+    /extension_loaded\('bcmath'\)/.test(SCHNORR_PHP));
+  check('sv10f duplicate publish is idempotent (no second push job) and a message-id conflict is a 409',
+    /'duplicate' => true/.test(API_PHP) && /message_id_conflict/.test(API_PHP) &&
+    /INSERT IGNORE INTO push_jobs/.test(API_PHP));
+  check('sv10g publish drops the unsigned preview and derives view-once from signed v1 content only',
+    !/\$body\['preview'\]/.test(API_PHP) && !/!empty\(\$body\['viewOnce'\]\)/.test(API_PHP) &&
+    /!empty\(\$content\['viewOnce'\]\)/.test(API_PHP));
+  check('sv10h view-once is per-recipient (view_once_deliveries), anonymous/sender polls never consume, legacy fallback kept',
+    /view_once_deliveries/.test(API_PHP) && /INSERT IGNORE INTO view_once_deliveries/.test(API_PHP) &&
+    /anonymous poll never consumes/.test(API_PHP) && /CREATE TABLE IF NOT EXISTS view_once_deliveries/.test(SCHEMA_HARD) &&
+    /CREATE TABLE IF NOT EXISTS view_once_deliveries/.test(SCHEMA));
+  check('sv10i group-meta writes require a fresh signed proof bound to room+name+logoHash, known-member check, DM rooms refused',
+    /proof_required/.test(API_PHP) && /groupmeta/.test(API_PHP) && /logoHash/.test(API_PHP) &&
+    /hash\('sha256', \$logo\)/.test(API_PHP) && /stale_proof/.test(API_PHP) &&
+    /not_member/.test(API_PHP) && /publisher_pubkey/.test(API_PHP) &&
+    /xg_is_dm_room\(\$room\)/.test(API_PHP) && /proof_unverifiable/.test(API_PHP));
+  check('sv10j logo is magic-byte checked + normalised; logo endpoint serves nosniff + sandbox CSP with the real MIME',
+    /function xg_image_magic_mime/.test(LIB_PHP) && /function xg_normalize_logo_data_url/.test(LIB_PHP) &&
+    /getimagesizefromstring/.test(LIB_PHP) && /X-Content-Type-Options: nosniff/.test(API_PHP) &&
+    /default-src 'none'; sandbox/.test(API_PHP));
+  check('sv10k push: single server VAPID, (endpoint,room) subscriptions, endpoint allowlist + key shapes, generic payload, cron lock, dead-endpoint full cleanup',
+    /uq_endpoint_room \(endpoint_hash, room\)/.test(SCHEMA_HARD) &&
+    /uq_endpoint_room \(endpoint_hash, room\)/.test(SCHEMA) &&
+    /function xg_push_endpoint_allowed/.test(LIB_PHP) && /fcm\.googleapis\.com/.test(LIB_PHP) &&
+    /notify\.windows\.com/.test(LIB_PHP) && /push\.apple\.com/.test(LIB_PHP) &&
+    /'preview' => 'New message'/.test(API_PHP) && !/\$job\['preview'\]/.test(API_PHP) &&
+    /GET_LOCK\('xg_cron'/.test(API_PHP) && /DELETE FROM push_subscriptions WHERE endpoint_hash/.test(API_PHP) &&
+    /xg_push_endpoint_allowed\(\$endpoint\)/.test(WEBPUSH_PHP) && /CURLOPT_FOLLOWLOCATION, false/.test(WEBPUSH_PHP));
+  check('sv10l unfurl endpoint: SSRF guards (scheme/port/userinfo/token/invite refusal, private-IP block, DNS pinning, redirect revalidation), caps, DOMDocument parse, re-hosted thumbnail, 7-day cache, 30/min/IP',
+    /'unfurl'/.test(API_PHP) && /function xg_unfurl_url/.test(UNFURL_PHP) &&
+    /CURLOPT_RESOLVE/.test(UNFURL_PHP) && /LIBXML_NONET/.test(UNFURL_PHP) &&
+    /XGroup-LinkPreview/.test(UNFURL_PHP) && /og:title/.test(UNFURL_PHP) &&
+    /unfurl_cache/.test(UNFURL_PHP) && /thumbs\//.test(UNFURL_PHP) &&
+    /CREATE TABLE IF NOT EXISTS unfurl_cache/.test(SCHEMA_UNFURL));
+  check('sv10m hardening schema: publisher column, push unique keys, duplicate-job cleanup before the unique key',
+    /publisher_pubkey CHAR\(64\)/.test(SCHEMA_HARD) &&
+    /DROP INDEX uq_endpoint_hash/.test(SCHEMA_HARD) &&
+    /DELETE j FROM push_jobs/.test(SCHEMA_HARD) &&
+    /uq_room_message \(room, message_id\)/.test(SCHEMA_HARD));
+  check('sv10n health reports capability flags; .htaccess blocks the new internals; README documents contracts + final domain',
+    /'sigVerify' =>/.test(API_PHP) && /'unfurl' =>/.test(API_PHP) && /'gd' =>/.test(API_PHP) &&
+    /schnorr\\\.php/.test(HTACCESS) && /unfurl\\\.php/.test(HTACCESS) &&
+    /domain is final/i.test(API_README) && /before=<rowId>/.test(API_README) &&
+    /logoHash/.test(API_README) && /schema-hardening\.sql/.test(API_README) &&
+    /New message/.test(API_README));
 
   console.log(`\nserver-api: ${pass} passed, ${fail} failed${fail ? ' — ' + failures.join(' | ') : ''}`);
   process.exit(fail ? 1 : 0);

@@ -1626,12 +1626,12 @@ async function main() {
       return !src.includes('Copy number') && !src.includes('I confirm this number') &&
         !src.includes('data-copy-sn') && !src.includes('data-confirm-id');
     })());
-  check('hr3a member rows are WhatsApp-density (56px rows, 40px avatars) and home rows are compact too',
+  check('hr3a member rows stay 56px/40px avatars and home rows are 66px cards (own identity, 12 Dec)',
     (() => {
       const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
       return /\.member-row\{[^}]*min-height:\s*56px/.test(src) &&
         /\.member-row\s\.avatar[^{]*\{[^}]*width:\s*40px/.test(src) &&
-        /\.chat-row\{[^}]*min-height:\s*64px/.test(src) &&
+        /\.chat-row\{[^}]*min-height:\s*66px/.test(src) &&
         /\.chat-row\s\.chat-avatar\{[^}]*width:\s*48px/.test(src);
     })());
   check('hr3b every member row shows the member\'s photo and name',

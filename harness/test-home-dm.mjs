@@ -2283,10 +2283,12 @@ async function main() {
     check('r8h joining a well-formed id with no group behind it still opens (nothing is known yet)',
       ctx.joinGroupById(PH) === true && ctx.currentGroupId === PH);
     ctx.showChatView(); /* the banner belongs to the visible room */
-    check('r8i the phantom group shows "waiting for group info…" in the chat',
+    check('r8i the phantom group shows the join-checking waiting panel in the chat',
       typeof ctx.phantomGroupState === 'function' && ctx.phantomGroupState(PH) === 'waiting' &&
-      ctx.$('phantomBanner').style.display !== 'none' &&
-      ctx.$('phantomBannerText').textContent.includes('Waiting for group info'));
+      ctx.isJoinWaiting(PH) === true &&
+      ctx.$('app').getAttribute('data-join-waiting') === '1' &&
+      ctx.$('joinWaitingText').textContent.includes('Checking this group') &&
+      ctx.$('phantomBanner').style.display === 'none');
     check('r8j a group with a saved meta is known, not a phantom',
       (() => {
         ctx.localStorage.setItem('gc_meta_v1:' + PH, JSON.stringify({ name: 'Real', ts: 100 }));
@@ -2294,13 +2296,14 @@ async function main() {
       })());
     ctx.localStorage.removeItem('gc_meta_v1:' + PH);
     app.tick(31000);
-    check('r8k after 30 seconds with no group info the banner flips to timed-out with a Remove button',
+    ctx.renderJoinWaiting();
+    check('r8k after 30 seconds with no group info the waiting panel flips to timed-out with a Leave button',
       typeof ctx.phantomGroupState === 'function' && ctx.phantomGroupState(PH, ctx.Date.now()) === 'timed-out' &&
-      ctx.$('phantomBannerText').textContent.includes('No group found') &&
-      ctx.$('phantomRemoveBtn').style.display !== 'none');
-    ctx.$('phantomRemoveBtn').click();
+      ctx.$('joinWaitingText').textContent.includes('No group found') &&
+      ctx.$('joinWaitingLeaveBtn').style.display !== 'none');
+    ctx.$('joinWaitingLeaveBtn').click();
     ctx.$('confirmSheetBg').querySelector('[data-confirm-yes]').click();
-    check('r8l Remove drops the phantom entry and returns home',
+    check('r8l Leave drops the phantom entry and returns home',
       !ctx.groupEntry(PH) && ctx.currentGroupId === 'max-global-chat-v1');
   }
 

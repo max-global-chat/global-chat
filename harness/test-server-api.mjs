@@ -46,8 +46,14 @@ const WEBPUSH_PHP = readFileSync(new URL('../tools/server-api/webpush.php', impo
 const HTACCESS = readFileSync(new URL('../tools/server-api/.htaccess', import.meta.url), 'utf8');
 const SCHEMA_HARD = readFileSync(new URL('../tools/server-api/schema-hardening.sql', import.meta.url), 'utf8');
 const SCHEMA_UNFURL = readFileSync(new URL('../tools/server-api/schema-unfurl.sql', import.meta.url), 'utf8');
+const GO_PHP = readFileSync(new URL('../tools/server-api/go.php', import.meta.url), 'utf8');
+const SCHEMA_DIRECTORY = readFileSync(new URL('../tools/server-api/schema-directory.sql', import.meta.url), 'utf8');
 const PROBE = readFileSync(new URL('../tools/probe-transports/probe.mjs', import.meta.url), 'utf8');
-const TOPIC = 'max-global-chat-v1';
+/* No default group (phase 1): boot lands on Home with no room
+   bound, so members explicitly join/open this real shared group —
+   the room every check below was written against when it was the
+   boot default. Assertions are unchanged. */
+const TOPIC = 'gc-testroom01';
 const API = 'https://spry-lightseagreen-eel-67.hostingersite.com/api';
 const RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.damus.io', 'wss://relay.snort.social', 'wss://relay.nos.social', 'wss://nostr.mom', 'wss://offchain.pub'];
 const BROKERS = [
@@ -131,6 +137,7 @@ function makeMember(opts = {}) {
   };
   ctx.client = { connected: true };
   ctx.nostrPool = makePool();
+  ctx.switchGroup(TOPIC);   /* join/open the shared group: sends/polls are room-scoped, and boot now lands on Home */
   return { app, ctx, out, seen, sk, pub: getPublicKey(sk) };
 }
 async function bootMember(m) {
@@ -741,6 +748,110 @@ async function main() {
     /domain is final/i.test(API_README) && /before=<rowId>/.test(API_README) &&
     /logoHash/.test(API_README) && /schema-hardening\.sql/.test(API_README) &&
     /New message/.test(API_README));
+
+  // ---- sv11: user directory + removed default group (12 Dec 2026) ----
+  // Add-by-code: POST/GET/DELETE /api/directory with a signed proof
+  // on the group-meta model; go.php previews the removed default
+  // group as the app only and redirects to its #g= hash so the app
+  // shows the removed-group screen. Static PHP checks (no PHP on
+  // the build machine) plus one real signed proof shape.
+  const DIR_BLOCK = API_PHP.slice(API_PHP.indexOf('Directory — resolve'), API_PHP.indexOf('POST /api/unfurl'));
+  const DIR_GET = DIR_BLOCK.slice(DIR_BLOCK.indexOf("if ($method === 'GET' && $seg(0) === 'directory'"), DIR_BLOCK.indexOf("if ($method === 'DELETE' && $seg(0) === 'directory'"));
+  check('sv11a directory routes exist for POST, GET and DELETE on the exact /directory path',
+    DIR_BLOCK.length > 0 &&
+    /\$method === 'POST' && \$seg\(0\) === 'directory' && \$seg\(1\) === null/.test(DIR_BLOCK) &&
+    /\$method === 'GET' && \$seg\(0\) === 'directory' && \$seg\(1\) === null/.test(DIR_BLOCK) &&
+    /\$method === 'DELETE' && \$seg\(0\) === 'directory' && \$seg\(1\) === null/.test(DIR_BLOCK));
+  check('sv11b directory proof: kind-1, c=directory tag, content binds type/code/pubkey/name, signer must equal the pubkey field, 5-minute freshness',
+    /function xg_directory_proof/.test(DIR_BLOCK) &&
+    /\(\$t\[0\] \?\? ''\) === 'c' && \(\$t\[1\] \?\? ''\) === 'directory'/.test(DIR_BLOCK) &&
+    /\(\$proofContent\['type'\] \?\? null\) !== 'directory'/.test(DIR_BLOCK) &&
+    /\(\$proofContent\['pubkey'\] \?\? null\) !== \$proof\['pubkey'\]/.test(DIR_BLOCK) &&
+    /\$signer !== \$pubkey/.test(DIR_BLOCK) &&
+    /\(\$proofContent\['code'\] \?\? null\) !== \$code/.test(DIR_BLOCK) &&
+    /\(\$proofContent\['name'\] \?\? null\) !== \$rawName/.test(DIR_BLOCK) &&
+    /abs\(time\(\) - \$proofCreated\) > 300/.test(DIR_BLOCK) &&
+    /stale_proof/.test(DIR_BLOCK) && /proof_required/.test(DIR_BLOCK) && /bad_proof/.test(DIR_BLOCK));
+  check('sv11c directory proof verification fails closed (503 proof_unverifiable when schnorr.php/bigint unavailable, 403 on a bad signature)',
+    /!function_exists\('xg_verify_nostr_event'\)\) xg_error\(503, 'proof_unverifiable'/.test(DIR_BLOCK) &&
+    /\$verified === null\) xg_error\(503, 'proof_unverifiable'/.test(DIR_BLOCK) &&
+    /\$verified !== true\) xg_error\(403, 'bad_proof'/.test(DIR_BLOCK) &&
+    /xg_verify_nostr_event\(\$proof\)/.test(DIR_BLOCK));
+  check('sv11d directory validation: code 4 uppercase alphanumerics, pubkey 64 hex, name sanitised to <=30 chars, country 2 letters or empty (stored uppercase)',
+    /preg_match\('\/\^\[0-9A-Z\]\{4\}\$\/', \$code\)/.test(DIR_BLOCK) &&
+    /xg_valid_pubkey\(\$pubkey\)/.test(DIR_BLOCK) &&
+    /preg_replace\('\/\[\\x00-\\x1F\\x7F\]\/u', '', \$rawName\)/.test(DIR_BLOCK) &&
+    /\$nameLen > 30/.test(DIR_BLOCK) &&
+    /preg_match\('\/\^\[A-Za-z\]\{2\}\$\/', \$country\)/.test(DIR_BLOCK) &&
+    /\$country = strtoupper\(\$country\)/.test(DIR_BLOCK) &&
+    /bad_code/.test(DIR_BLOCK) && /bad_pubkey/.test(DIR_BLOCK) && /bad_name/.test(DIR_BLOCK) && /bad_country/.test(DIR_BLOCK));
+  check('sv11e directory upsert: code owned by another pubkey is 409 code_taken, publishing under a new code moves the row, write is transactional with a duplicate-key race mapped to 409',
+    /xg_error\(409, 'code_taken'/.test(DIR_BLOCK) &&
+    /\$codeOwner\['pubkey'\] !== \$pubkey/.test(DIR_BLOCK) &&
+    /DELETE FROM directory WHERE pubkey = \?/.test(DIR_BLOCK) &&
+    /INSERT INTO directory \(code, pubkey, name, country, updated_at\)/.test(DIR_BLOCK) &&
+    /ON DUPLICATE KEY UPDATE pubkey = VALUES\(pubkey\)/.test(DIR_BLOCK) &&
+    /beginTransaction\(\)/.test(DIR_BLOCK) && /FOR UPDATE/.test(DIR_BLOCK) &&
+    /'23000'\) xg_error\(409, 'code_taken'/.test(DIR_BLOCK));
+  check('sv11f directory lookup returns only ok/code/pubkey/name/country (never updated_at) and unknown or malformed codes are the same 404 not_found',
+    /SELECT code, pubkey, name, country FROM directory WHERE code = \?/.test(DIR_GET) &&
+    !/updated_at/.test(DIR_GET) &&
+    /'ok' => true/.test(DIR_GET) && /'code' => \(string\)\$row\['code'\]/.test(DIR_GET) &&
+    /'pubkey' => \(string\)\$row\['pubkey'\]/.test(DIR_GET) &&
+    /'name' => \(string\)\$row\['name'\]/.test(DIR_GET) &&
+    /'country' => \(string\)/.test(DIR_GET) &&
+    /xg_error\(404, 'not_found'/.test(DIR_GET));
+  check('sv11g directory delete removes only the signer\'s row and is idempotent (deleted count reported, no row is still ok)',
+    /DELETE FROM directory WHERE pubkey = \?/.test(DIR_BLOCK) &&
+    /\$st->execute\(array\(\$signer\)\)/.test(DIR_BLOCK) &&
+    /'deleted' => \$deleted/.test(DIR_BLOCK) &&
+    /xg_directory_proof\(\$body\['proof'\] \?\? null\)/.test(DIR_BLOCK));
+  check('sv11h directory rate limits are per-endpoint keys: writes 10/min/IP (POST+DELETE shared), lookups 60/min/IP',
+    (DIR_BLOCK.match(/xg_rate_limit\('directory:write:ip:' \. xg_client_ip\(\), 10, 60\)/g) || []).length === 2 &&
+    /xg_rate_limit\('directory:get:ip:' \. xg_client_ip\(\), 60, 60\)/.test(DIR_BLOCK));
+  check('sv11i directory degrades before schema-directory.sql is imported: table feature-detected, GET 404, POST/DELETE 503 directory_unavailable',
+    (DIR_BLOCK.match(/xg_table_exists\('directory'\)/g) || []).length === 3 &&
+    (DIR_BLOCK.match(/xg_error\(503, 'directory_unavailable'/g) || []).length === 2 &&
+    /!xg_table_exists\('directory'\)\) xg_error\(404, 'not_found'/.test(DIR_BLOCK));
+  check('sv11j schema-directory.sql is idempotent with code PRIMARY KEY, pubkey UNIQUE, name/country/updated_at columns',
+    /CREATE TABLE IF NOT EXISTS directory/.test(SCHEMA_DIRECTORY) &&
+    /code CHAR\(4\)/.test(SCHEMA_DIRECTORY) && /pubkey CHAR\(64\)/.test(SCHEMA_DIRECTORY) &&
+    /name VARCHAR\(64\)/.test(SCHEMA_DIRECTORY) && /country CHAR\(2\)/.test(SCHEMA_DIRECTORY) &&
+    /updated_at BIGINT/.test(SCHEMA_DIRECTORY) &&
+    /PRIMARY KEY \(code\)/.test(SCHEMA_DIRECTORY) && /UNIQUE KEY uq_directory_pubkey \(pubkey\)/.test(SCHEMA_DIRECTORY));
+  check('sv11k go.php: the removed default group previews as the app only (X Group, no group image, no meta lookup) and redirects to the #g= hash for the app removed screen; other groups still preview from group_meta',
+    /\$removed = \(\$room === 'max-global-chat-v1'\)/.test(GO_PHP) &&
+    /\$name = \$removed \? 'X Group'/.test(GO_PHP) &&
+    /if \(!\$removed\) try \{/.test(GO_PHP) &&
+    /SELECT name, logo FROM group_meta WHERE room = \?/.test(GO_PHP) &&
+    !/\$hasLogo \|\| \$room === 'max-global-chat-v1'/.test(GO_PHP) &&
+    /if \(\$hasLogo\) \{/.test(GO_PHP) &&
+    /XG_APP_DOMAIN \. '\/#g=' \. rawurlencode\(\$room\)/.test(GO_PHP) &&
+    /removed-group screen/.test(GO_PHP));
+  check('sv11l README documents the directory contract, deploy steps and the removed-group preview',
+    /### Directory contract/.test(API_README) && /schema-directory\.sql/.test(API_README) &&
+    /code_taken/.test(API_README) && /directory_unavailable/.test(API_README) &&
+    /GET \/api\/directory\?code=XXXX/.test(API_README) &&
+    /Removed default group/.test(API_README) &&
+    /#g=max-global-chat-v1/.test(API_README) &&
+    /POST\/DELETE \/directory \| 10\/min\/IP/.test(API_README) &&
+    /GET \/directory \| 60\/min\/IP/.test(API_README));
+  check('sv11m a real signed directory proof has the exact contract shape (kind 1, c=directory tag, content type/code/pubkey/name, signer = pubkey, signature verifies)',
+    (() => {
+      const sk = generateSecretKey();
+      const pub = getPublicKey(sk);
+      const proof = finalizeEvent({
+        kind: 1,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [['c', 'directory']],
+        content: JSON.stringify({ type: 'directory', code: 'AB12', pubkey: pub, name: 'DirUser' }),
+      }, sk);
+      const content = JSON.parse(proof.content);
+      return proof.kind === 1 && proof.pubkey === pub &&
+        proof.tags.length === 1 && proof.tags[0][0] === 'c' && proof.tags[0][1] === 'directory' &&
+        content.type === 'directory' && content.code === 'AB12' && content.pubkey === pub && content.name === 'DirUser' &&
+        /^[0-9A-Z]{4}$/.test(content.code) && verifyEvent(JSON.parse(JSON.stringify(proof))) === true;
+    })());
 
   console.log(`\nserver-api: ${pass} passed, ${fail} failed${fail ? ' — ' + failures.join(' | ') : ''}`);
   process.exit(fail ? 1 : 0);

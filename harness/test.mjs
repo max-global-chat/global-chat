@@ -2780,9 +2780,12 @@ async function main() {
     const mineOk = c.phantomGroupState(gid) === 'known' && c.$('phantomBanner').style.display === 'none';
     c.joinGroupById('gc-phantom999'); c.showChatView();
     const waiting = c.phantomGroupState('gc-phantom999') === 'waiting' &&
-      c.$('phantomBanner').style.display !== 'none';
+      typeof c.isJoinWaiting === 'function' && c.isJoinWaiting('gc-phantom999') === true &&
+      c.$('app').getAttribute('data-join-waiting') === '1' &&
+      (c.$('joinWaitingText') || {}).textContent === 'Checking this group…' &&
+      c.$('phantomBanner').style.display === 'none';
     c.history.back(); c.history.back();
-    check('ax145 locally created group never shows "Waiting"; a genuine phantom does, only in its chat',
+    check('ax145 locally created group never shows "Waiting"; a new join checks approval first, only in its chat',
       mineOk && waiting && c.currentView === 'home' && c.$('phantomBanner').style.display === 'none');
   }
   {
@@ -2946,6 +2949,236 @@ async function main() {
     c.setLanguage('en');
     check('ax160 Hindi completeness: every English key has Hindi, Settings renders Hindi',
       parity && hindiSettings && /[\u0900-\u097F]/.test(schedHi));
+  }
+
+  /* ---- Round 3e: join approval + voice transcript (ax161+) ---- */
+  if (typeof app3d().ctx.isJoinWaiting !== 'function' || typeof app3d().ctx.setVoiceTranscript !== 'function') {
+    for (let i = 161; i <= 174; i++) check('ax' + i + ' round 3e feature present', false);
+  } else {
+  {
+    const a = app3d(); const c = a.ctx; const now = c.Date.now();
+    const cleaned = c.cleanGroupSafety({
+      approveJoin: true, approveSince: now,
+      approved: [['u_a', now], ['u_a', now + 1], ['u_b', now],
+        ...Array.from({ length: 6000 }, (_, i) => ['u_' + i, now + 10 + i])],
+      declined: [['u_b', now + 2], ['u_c', now],
+        ...Array.from({ length: 600 }, (_, i) => ['d_' + i, now + 10 + i])],
+    });
+    const overlap = c.cleanGroupSafety({ approveJoin: true, approveSince: now,
+      approved: [['u_b', now]], declined: [['u_b', now + 2]] });
+    check('ax161 join approval defaults off; decision lists capped/deduped, latest decision wins',
+      c.defaultGroupSafety().approveJoin === false &&
+      cleaned.approved.length === 5000 && cleaned.declined.length === 500 &&
+      !overlap.approved.some((e) => e[0] === 'u_b') &&
+      overlap.declined.some((e) => e[0] === 'u_b') &&
+      HTML.includes('id="safetyApproveJoinBtn"') && HTML.includes('id="joinWaitingPanel"'));
+  }
+  {
+    const a = app3d(); const c = a.ctx; asAdmin(c);
+    c.noteMemberSeen(c.currentGroupId, 'peerSeen');
+    c.groupSafety = c.cleanGroupSafety({ declined: [['peerBad', c.Date.now()]] });
+    c.noteMemberSeen(c.currentGroupId, 'peerBad');
+    const on = c.setGroupSafety({ approveJoin: true });
+    c.renderSafetySection();
+    check('ax162 enabling approval grandfathers seen members + admins, not declined; exact honest note + state line',
+      on && c.groupSafety.approveJoin && c.groupSafety.approveSince > 0 &&
+      c.isApprovedInRoom(c.currentGroupId, 'peerSeen') &&
+      c.isApprovedInRoom(c.currentGroupId, c.myId) &&
+      !c.isApprovedInRoom(c.currentGroupId, 'peerBad') &&
+      c.safetyApprovalState(c.currentGroupId, 'peerNew') === 'waiting' &&
+      HTML.includes("New members can't read messages until approved. They can still see the group name and picture.") &&
+      c.safetyStateLines(c.groupSafety).join(' ').includes('New members need admin approval'));
+  }
+  {
+    const a = app3d(); const c = a.ctx; asAdmin(c);
+    c.setGroupSafety({ approveJoin: true });
+    const declined = c.declineJoinMember('peerNew');
+    const stateDeclined = c.safetyApprovalState(c.currentGroupId, 'peerNew') === 'declined' &&
+      c.joinDeclinedAt(c.currentGroupId, 'peerNew') > 0;
+    const approved = c.approveJoinMember('peerNew');
+    check('ax163 admin decline records 24h hold state; approve clears decline and approves',
+      declined && stateDeclined && approved &&
+      c.safetyApprovalState(c.currentGroupId, 'peerNew') === 'approved' &&
+      c.joinDeclinedAt(c.currentGroupId, 'peerNew') === 0);
+  }
+  {
+    const a = app3d(); const c = a.ctx; asMember(c); const now = c.Date.now();
+    const base = { name: 'X', logo: '', ts: now, nameTs: now, logoTs: now, admins: c.admins, adminsTs: now, adminsBy: 'admin1' };
+    c.applyMeta({ ...base, safety: { approveJoin: true, approveSince: now, approved: [['peerA', now]], declined: [] },
+      safetyTs: now + 1000, safetyBy: 'peer1' });
+    const forgedRejected = !c.groupSafety.approveJoin;
+    c.applyMeta({ ...base, ts: now + 2000, safety: { approveJoin: true, approveSince: now, approved: [['peerA', now]], declined: [] },
+      safetyTs: now + 2000, safetyBy: 'admin1', ...proof('admin1', c.currentGroupId, { safetyTs: now + 2000 }) });
+    const first = c.isApprovedInRoom(c.currentGroupId, 'peerA');
+    // Concurrent admin decision from a stale copy must not erase peerA.
+    c.applyMeta({ ...base, ts: now + 3000, safety: { approveJoin: true, approveSince: now, approved: [['peerB', now + 2500]], declined: [['peerC', now + 2500]] },
+      safetyTs: now + 3000, safetyBy: 'admin1', ...proof('admin1', c.currentGroupId, { safetyTs: now + 3000 }) });
+    check('ax164 forged approval meta rejected; concurrent admin decisions merge per-id',
+      forgedRejected && first && c.isApprovedInRoom(c.currentGroupId, 'peerA') &&
+      c.isApprovedInRoom(c.currentGroupId, 'peerB') &&
+      c.safetyApprovalState(c.currentGroupId, 'peerC') === 'declined');
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'JoinUser' } });
+    const c = a.ctx;
+    c.joinGroupById('gc-joinwait01'); c.showChatView();
+    const waiting = c.isJoinWaiting('gc-joinwait01') &&
+      c.$('app').getAttribute('data-join-waiting') === '1' &&
+      (c.$('joinWaitingText') || {}).textContent === 'Checking this group…';
+    const before = c.messages.length;
+    c.addMessage({ id: 'ax165m', type: 'text', v: 1, fromId: 'peer1', name: 'Peer', ts: c.Date.now(), text: 'secret history' });
+    const dropped = c.messages.length === before &&
+      !c.$('messages').textContent.includes('secret history');
+    const sendBlocked = c.safetySendBlock('gc-joinwait01', { type: 'text', text: 'hi' }) !== '';
+    c.renderHomeList();
+    const previewHidden = !c.$('homeList').textContent.includes('secret history');
+    check('ax165 new join waits for meta: waiting screen, history dropped/hidden, send blocked, preview clean',
+      waiting && dropped && sendBlocked && previewHidden &&
+      HTML.includes('serverBackfill') && /isJoinWaiting\(room\)/.test(HTML));
+  }
+  {
+    const a = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'JoinUser2' } });
+    const c = a.ctx; const now = c.Date.now();
+    c.joinGroupById('gc-joinwait02'); c.showChatView();
+    const base = { name: 'Gate', logo: '', ts: now, nameTs: now, logoTs: now,
+      admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1' };
+    c.applyMeta({ ...base, safety: { approveJoin: true, approveSince: now, approved: [], declined: [] },
+      safetyTs: now + 1000, safetyBy: 'admin1', ...proof('admin1', 'gc-joinwait02', { adminsTs: now, safetyTs: now + 1000 }) });
+    const stillWaiting = c.isJoinWaiting('gc-joinwait02') &&
+      (c.$('joinWaitingText') || {}).textContent === 'Waiting for an admin to approve you';
+    c.applyMeta({ ...base, ts: now + 2000, safety: { approveJoin: true, approveSince: now, approved: [[c.myId, now + 2000]], declined: [] },
+      safetyTs: now + 2000, safetyBy: 'admin1', ...proof('admin1', 'gc-joinwait02', { adminsTs: now, safetyTs: now + 2000 }) });
+    check('ax166 approval meta keeps unapproved waiting; approval activates without reload',
+      stillWaiting && !c.isJoinWaiting('gc-joinwait02') &&
+      c.$('app').getAttribute('data-join-waiting') === '0' &&
+      !(c.groupEntry('gc-joinwait02') || {}).joinCheck);
+  }
+  {
+    const a = app3d(); const c = a.ctx; asAdmin(c); const now = c.Date.now();
+    c.setGroupSafety({ approveJoin: true });
+    c.NostrTools.verifyEvent = () => true;
+    const pub = 'ab'.repeat(32);
+    const mkReq = (id, ts, name) => {
+      const content = { type: 'joinreq', room: c.currentGroupId, from: pub, deviceId: id, name, code: 'AB12', country: 'IN', ts };
+      return { ev: { kind: 1, pubkey: pub, sig: '00'.repeat(64), content: JSON.stringify(content) }, content };
+    };
+    const good = mkReq('peerReq', now, 'Requester');
+    const stored = c.ingressJoinRequest(c.currentGroupId, good.ev, good.ev);
+    const forged = mkReq('peerForged', now, 'Forged');
+    forged.ev = { ...forged.ev, pubkey: 'cd'.repeat(32) };
+    const forgedStored = c.ingressJoinRequest(c.currentGroupId, forged.ev, forged.ev);
+    c.renderSafetySection();
+    const listHtml = c.$('joinRequestList') ? c.$('joinRequestList').innerHTML : '';
+    check('ax167 signed join request stored + listed for admin; mismatched signer rejected',
+      stored && !forgedStored &&
+      c.joinRequestsForRoom(c.currentGroupId).some((r) => r.id === 'peerReq' && r.name === 'Requester') &&
+      listHtml.includes('Requester') && listHtml.includes('data-join-approve') &&
+      HTML.includes("'joinreq'"));
+  }
+  {
+    const a = app3d(); const c = a.ctx; asAdmin(c);
+    c.setGroupSafety({ approveJoin: true });
+    const unapprovedMsg = { id: 'ax168m', type: 'text', fromId: 'peerNew', name: 'New', ts: c.Date.now(), text: 'let me in' };
+    const dropped = c.safetyIngressAllowed(c.currentGroupId, unapprovedMsg, null) === false;
+    c.noteMemberSeen(c.currentGroupId, 'peerNew');
+    const notCounted = !(c.membersSeenIds(c.currentGroupId) || {}).peerNew;
+    check('ax168 unapproved sender messages dropped and not counted as member; key withholding wired',
+      dropped && notCounted &&
+      HTML.includes('peerApprovedForRoom') && HTML.includes('serveApprovedMember') &&
+      /sendDistributionBytesTo[\s\S]{0,600}peerApprovedForRoom/.test(HTML) &&
+      /ingressKeyReq[\s\S]{0,3000}peerApprovedForRoom|ingressKeyReq[\s\S]{0,3000}isApprovedInRoom/.test(HTML));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const long = 'word '.repeat(400);
+    const audio = c.sanitizeMessage({ id: 'ax169a', type: 'audio', fromId: 'peer1', ts: c.Date.now(),
+      data: 'data:audio/webm;base64,AAAA', transcript: long });
+    const text = c.sanitizeMessage({ id: 'ax169t', type: 'text', fromId: 'peer1', ts: c.Date.now(), text: 'hi', transcript: 'nope' });
+    const once = c.sanitizeMessage({ id: 'ax169o', type: 'audio', fromId: 'peer1', ts: c.Date.now(),
+      data: 'data:audio/webm;base64,AAAA', viewOnce: true, transcript: 'secret' });
+    check('ax169 transcript sanitizer: audio/file-offer only, 1000 cap, view-once stripped',
+      !!audio && audio.transcript.length <= 1000 &&
+      !!text && !text.transcript && !!once && !once.transcript);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const m = { id: 'ax170m', type: 'audio', v: 1, fromId: 'peer1', name: 'PeerOne', ts: c.Date.now(),
+      data: 'data:audio/webm;base64,AAAA', duration: 3, transcript: 'hello transcript world' };
+    const b = show(c, m);
+    const hiddenFirst = !!b && !b.textContent.includes('hello transcript world') &&
+      b.textContent.includes('Show transcript');
+    const tog = b && b.querySelector('[data-transcript-toggle="ax170m"]');
+    if (tog) tog.click();
+    const b2 = bubble(c, 'ax170m');
+    check('ax170 transcript under player, hidden by default, Show/Hide toggle works',
+      hiddenFirst && !!b2 && b2.textContent.includes('hello transcript world') &&
+      b2.textContent.includes('Hide transcript'));
+  }
+  {
+    const a = app3d(); const c = a.ctx; asAdmin(c);
+    c.setGroupSafety({ keywords: ['banana'] });
+    const m = { id: 'ax171m', type: 'audio', v: 1, fromId: 'peer1', name: 'PeerOne', ts: c.Date.now(),
+      data: 'data:audio/webm;base64,AAAA', duration: 3, transcript: 'a banana split' };
+    check('ax171 transcript searchable and keyword-filtered; previews do not leak it',
+      c.searchTextOf(m).includes('banana') &&
+      c.keywordHiddenFor(c.currentGroupId, m) === true &&
+      !c.chatPreviewText(m).includes('banana'));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.renderSettings();
+    const btn = c.$('voiceTranscriptBtn');
+    const note = c.$('voiceTranscriptNote') ? c.$('voiceTranscriptNote').textContent : '';
+    check('ax172 transcript opt-in default off, exact speech-service note, unsupported cannot enable',
+      !!btn && btn.getAttribute('aria-checked') === 'false' &&
+      note.includes('Your browser may send the audio to its speech service to make the text.') &&
+      c.setVoiceTranscript(true) === false && a.ls('gc_voice_transcript_v1') === '0');
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const sent = [];
+    c.sendMessage = (m) => { sent.push(m); return m; };
+    class FakeRec {
+      constructor() { FakeRec.instance = this; this.lang = ''; }
+      start() { this.started = true; }
+      stop() { if (this.onend) this.onend(); }
+      abort() { if (this.onend) this.onend(); }
+    }
+    c.SpeechRecognition = FakeRec;
+    c.window.SpeechRecognition = FakeRec;
+    const enabled = c.setVoiceTranscript(true);
+    class FakeMR {
+      constructor(stream) { FakeMR.instance = this; this.mimeType = 'audio/webm'; }
+      start() { this.started = true; }
+      stop() {
+        if (this.ondataavailable) this.ondataavailable({ data: new c.Blob(['voice'], { type: 'audio/webm' }) });
+        if (this.onstop) this.onstop();
+      }
+    }
+    c.MediaRecorder = FakeMR;
+    await c.toggleMic();
+    const rec = FakeRec.instance;
+    const langOk = !!rec && rec.lang === 'en-IN' && rec.continuous === true;
+    if (rec && rec.onresult) {
+      rec.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'namaste duniya' } }] });
+    }
+    await c.toggleMic();
+    await new Promise((r) => setTimeout(r, 50));
+    check('ax173 recording runs recognition alongside (en-IN) and attaches final transcript',
+      enabled && langOk && sent.length === 1 && sent[0].type === 'audio' &&
+      sent[0].transcript === 'namaste duniya');
+    c.setVoiceTranscript(false);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const en = Object.keys(c.STRINGS.en), hi = Object.keys(c.STRINGS.hi);
+    const parity = en.length === hi.length && en.every((k) => typeof c.STRINGS.hi[k] === 'string' && c.STRINGS.hi[k].length > 0);
+    c.setLanguage('hi');
+    const hindi = /[\u0900-\u097F]/.test(c.L('approveNewMembers') + c.L('waitingApprovalText') + c.L('voiceTranscript') + c.L('showTranscript'));
+    c.setLanguage('en');
+    check('ax174 round 3e Hindi parity: approval + transcript strings translated',
+      parity && hindi);
+  }
   }
 
 

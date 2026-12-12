@@ -4174,6 +4174,82 @@ async function main() {
       groupHead && chatHead && direct);
   }
 
+
+  {
+    /* ax226 (live polish): Create ID & join into a NON-approval
+       group flashed 'Group' + approval wording while meta was
+       still unknown. The landing name/logo seed the registry, and
+       the checking state is neutral everywhere. */
+    const gid = 'gc-joinnow133';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid });
+    const c = a.ctx;
+    c.applyInvitePreviewMeta(gid, { name: 'Cricket Fans', logo: 'data:image/png;base64,iVBORw0KGgo=', memberCount: 7 });
+    c.$('inviteJoinBtn').click();
+    c.$('inviteIdName').value = 'Newby';
+    c.$('inviteIdForm').dispatch('submit', { preventDefault() {} });
+    await new Promise((r) => setTimeout(r, 20));
+    const entry = c.groupEntry(gid) || {};
+    const checking = c.safetyApprovalState(gid, c.myId) === 'checking';
+    const neutral = c.$('joinWaitingText').textContent === 'Checking this group…'
+      && c.$('joinWaitingNote').textContent === ''
+      && c.$('memberCount').textContent === 'Checking this group…'
+      && c.safetySendBlock(gid, { type: 'text', text: 'hi' }) === 'Checking this group…'
+      && c.joinWaitingLabel(gid) === 'Checking this group…';
+    const seeded = entry.name === 'Cricket Fans' && entry.logo.startsWith('data:image/')
+      && c.$('groupName').textContent === 'Cricket Fans'
+      && c.$('joinWaitingName').textContent === 'Cricket Fans';
+    c.renderHomeList();
+    const homeNeutral = !c.$('homeList').textContent.includes('Waiting for approval');
+    /* Meta arrives, approval OFF: waiting clears, no approval text. */
+    c.handleBackgroundEvent(gid, 'meta', { name: 'Cricket Fans', ts: c.Date.now() }, null);
+    const cleared = !c.isJoinWaiting(gid)
+      && c.$('app').getAttribute('data-join-waiting') === '0';
+    check('ax226 non-approval join: landing name/logo seeded, checking state neutral (no approval wording), clears on meta',
+      checking && neutral && seeded && homeNeutral && cleared);
+  }
+  {
+    /* ax227: approval wording appears only once meta confirms
+       approveJoin and this device is unapproved — not during the
+       preceding checking state. */
+    const gid = 'gc-joinnow134';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid,
+      seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c = a.ctx; const now = c.Date.now();
+    c.applyInvitePreviewMeta(gid, { name: 'Guarded', memberCount: 9,
+      safety: { approveJoin: true, approveSince: now - 1000 } });
+    c.$('inviteJoinBtn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    const checkingNeutral = c.safetyApprovalState(gid, c.myId) === 'checking'
+      && c.$('joinWaitingNote').textContent === ''
+      && c.$('memberCount').textContent === 'Checking this group…'
+      && c.$('groupName').textContent === 'Guarded';
+    const base = { name: 'Guarded', logo: '', ts: now, nameTs: now, logoTs: now,
+      admins: [{ id: 'admin1', name: 'Admin' }], adminsTs: now, adminsBy: 'admin1' };
+    c.applyMeta({ ...base, safety: { approveJoin: true, approveSince: now - 1000, approved: [], declined: [] },
+      safetyTs: now + 1000, safetyBy: 'admin1', ...proof('admin1', gid, { adminsTs: now, safetyTs: now + 1000 }) });
+    const approvalWording = c.safetyApprovalState(gid, c.myId) === 'waiting'
+      && c.$('joinWaitingText').textContent === 'Waiting for an admin to approve you'
+      && c.$('joinWaitingNote').textContent === 'You can read and send messages once an admin approves you.'
+      && c.$('memberCount').textContent === 'Waiting for approval';
+    check('ax227 approval wording only after meta confirms approveJoin; checking before it stays neutral',
+      checkingNeutral && approvalWording);
+  }
+  {
+    /* ax228: fresh-join history keys. Undecryptable history asks
+       the sender by name (queueRetry -> requestKeys, re-asked on
+       retry, stubs re-asked on activation/reload); a bundle seen
+       before in another room still gets this room's current key
+       + archive served; keyreq debounce is per-distribution so a
+       burst asking for several history dists is not answered
+       only once. */
+    check('ax228 history key sharing: keyreq on undecryptable + re-ask, wasSeen bundle served archive, per-dist debounce',
+      /function queueRetry[\s\S]{0,600}requestKeys\(env\.from, env\.dist\)/.test(HTML)
+      && /function retryPending[\s\S]{0,900}requestKeys\(rec\.env\.from, rec\.env\.dist\)/.test(HTML)
+      && /function activateRoomAfterJoin[\s\S]{0,1600}retryStoredUndecryptable/.test(HTML)
+      && /!curRk\(\)\.known\[b\.nostrPub\] \|\| curRk\(\)\.distSent\[b\.nostrPub\]!==curRk\(\)\.distId/.test(HTML)
+      && HTML.includes("var debounceKey=room+':'+data.from+':'+(typeof data.dist==='string'?data.dist:'')"));
+  }
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
   process.exit(fail ? 1 : 0);

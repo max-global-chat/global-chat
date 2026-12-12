@@ -1216,15 +1216,20 @@ async function main() {
     const a = safetyApp(); const c = a.ctx; const now = c.Date.now(); const gid = 'gc-expired123';
     let refused = false, noEntry = false, modal = false, existingOk = false;
     if (hasSafety(c)) {
-      refused = c.joinGroupByInvite('https://global-chat.is-a.dev/#g=' + gid + '&exp=' + (now - 1000)) === false;
+      refused = c.joinGroupByInvite('https://global-chat.is-a.dev/#g=' + gid + '&exp=' + (now - 1000)) === true
+        && c.inviteLanding && c.inviteLanding.state === 'expired' && c.currentGroupId !== gid;
       noEntry = !c.groupEntry(gid);
-      const bg = c.document.getElementById('expiredInviteBg');
-      modal = !!bg && bg.textContent.includes('This invite link has expired');
+      const bg = c.$('inviteLandingBg');
+      modal = !!bg && bg.classList.contains('open')
+        && c.$('inviteLandingNote').textContent.includes('new link')
+        && c.$('inviteJoinBtn').style.display === 'none'
+        && c.$('inviteCreateOwnBtn').style.display !== 'none';
+      if (typeof c.closeInviteLanding === 'function') c.closeInviteLanding(true);
       c.ensureGroup(gid);
       existingOk = c.joinGroupByInvite('https://global-chat.is-a.dev/#g=' + gid + '&exp=' + (now - 1000)) === true
         && c.inviteExpiredFor({ id: c.REMOVED_GROUP_ID, exp: now - 1000 }) === true; /* phase 1: removed group is never prior use */
     }
-    check('ax53 expired invite does not join or create an entry, shows plain expired state, existing member never locked out',
+    check('ax53 expired invite does not join or create an entry, shows expired landing + create-own, existing member never locked out',
       hasSafety(c) && refused && noEntry && modal && existingOk);
   }
   {
@@ -2772,10 +2777,17 @@ async function main() {
       gc_last_place_v1: JSON.stringify({ v: 'chat', r: 'max-global-chat-v1', p: '' }),
     } });
     const c = a.ctx;
-    const deep = c.currentView === 'chat' && c.currentGroupId === 'gc-aaaaaaaaaa' && c.location.hash === '#g=gc-aaaaaaaaaa';
-    c.history.back();
-    check('ax143 a deep link wins over the saved place; Back from it goes Home',
-      deep && c.currentView === 'home' && c.location.hash === '');
+    /* Join Now (12 Dec): a deep link to a group this device has
+       NOT joined wins over the saved place with the landing, not
+       the chat; Not now goes Home and clears the invite hash. */
+    const deep = c.currentView === 'home' && c.currentGroupId === ''
+      && c.$('inviteLandingBg').classList.contains('open')
+      && c.inviteLanding && c.inviteLanding.id === 'gc-aaaaaaaaaa'
+      && c.location.hash === '#g=gc-aaaaaaaaaa' && !c.groupEntry('gc-aaaaaaaaaa');
+    c.$('inviteNotNowBtn').click();
+    check('ax143 a deep link wins over the saved place with the Join Now landing; Not now goes Home',
+      deep && c.currentView === 'home' && c.location.hash === ''
+      && !c.$('inviteLandingBg').classList.contains('open'));
     const a2 = loadApp({ withHistory: true, withWindowEvents: true, seedLocalStorage: { gc_display_name: 'FirstUser' } });
     check('ax144 first-ever load (no saved place, no hash) lands on Home',
       a2.ctx.currentView === 'home' && a2.ctx.location.hash === '');
@@ -3952,6 +3964,214 @@ async function main() {
       && (c.$('homeList').innerHTML || '').includes('Home Made Group');
     check('ax215 create group from Home (no room bound): sheet, add-people, lands in front, sends, listed on Home by name',
       fromHome && sheetOpen && stepShown && landed && sent && inList);
+  }
+
+  {
+    /* ax216: invite arrival for a non-member shows the Join Now
+       landing and fetches NO history/keys/presence — the only
+       transport subscription for the preview group is its meta
+       channel, and no registry/message store is created. */
+    const gid = 'gc-joinnow123';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid,
+      seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c = a.ctx;
+    const topics = c.desiredMqttTopics();
+    const filters = c.nostrFilters().filter((f) => (f['#g'] || []).includes(gid));
+    check('ax216 invite landing: non-member sees landing (not chat), meta-only subscription, no history/entry/store before Join',
+      c.$('inviteLandingBg').classList.contains('open')
+      && c.currentView === 'home' && c.currentGroupId === ''
+      && !c.groupEntry(gid) && !a.ls('gc_msgs_v1:' + gid)
+      && c.inviteLanding && (c.inviteLanding||{}).state === 'loading'
+      && c.$('inviteJoinBtn').style.display === 'none'
+      && c.$('inviteLandingNote').textContent === 'Loading group…'
+      && topics.includes(gid + '/meta')
+      && !topics.some((t) => t.startsWith(gid + '/') && t !== gid + '/meta')
+      && filters.length === 1 && JSON.stringify(filters[0]['#c']) === '["meta"]');
+  }
+  {
+    /* ax217: public meta fills the landing (name/count/logo,
+       Join Now); an established identity skips the ID step and
+       lands in the group in front. */
+    const gid = 'gc-joinnow124';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid,
+      seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c = a.ctx;
+    (typeof c.applyInvitePreviewMeta==='function'?c.applyInvitePreviewMeta:function(){})(gid, { name: 'Cricket Fans', logo: 'data:image/png;base64,iVBORw0KGgo=', memberCount: 42 });
+    const ready = (c.inviteLanding||{}).state === 'ready'
+      && c.$('inviteLandingName').textContent === 'Cricket Fans'
+      && c.$('inviteLandingMembers').textContent.includes('42')
+      && c.$('inviteJoinBtn').style.display !== 'none'
+      && c.$('inviteJoinBtn').textContent === 'Join Now'
+      && c.$('inviteLandingNote').textContent === "You're invited to join this group."
+      && c.$('inviteNotNowBtn').textContent === 'Not now';
+    c.$('inviteJoinBtn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    check('ax217 meta fills landing; existing identity Join Now skips ID step, lands in group in front',
+      ready && !!c.groupEntry(gid) && c.currentGroupId === gid && c.currentView === 'chat'
+      && !c.$('inviteLandingBg').classList.contains('open')
+      && c.$('inviteIdStep').style.display === 'none' && !c.inviteLanding);
+  }
+  {
+    /* ax218: brand-new device creates its ID on the landing
+       (suggested name, code shown, flag), joins once, and the
+       first-send username prompt never double-prompts. */
+    const gid = 'gc-joinnow125';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid });
+    const c = a.ctx;
+    const brandNew = !c.hasAdoptedName();
+    (typeof c.applyInvitePreviewMeta==='function'?c.applyInvitePreviewMeta:function(){})(gid, { name: 'New Here', memberCount: 3 });
+    c.$('inviteJoinBtn').click();
+    const idStep = c.$('inviteIdStep').style.display !== 'none'
+      && c.$('inviteLandingMain').style.display === 'none'
+      && c.$('inviteIdName').value.length >= 1 && c.$('inviteIdName').value.length <= 5
+      && c.$('inviteIdCodeLine').textContent.includes(c.UserCode.code())
+      && c.$('inviteIdJoinBtn').textContent === 'Create ID & join'
+      && !c.groupEntry(gid);
+    c.$('inviteIdName').value = 'Newby';
+    c.$('inviteIdForm').dispatch('submit', { preventDefault() {} });
+    await new Promise((r) => setTimeout(r, 20));
+    const joined = c.myName === 'Newby' && c.hasAdoptedName() && !!c.groupEntry(gid)
+      && c.currentGroupId === gid && c.currentView === 'chat'
+      && !c.$('inviteLandingBg').classList.contains('open');
+    /* The group's retained meta arrives over the now-full
+       subscription and clears the join check, as live. */
+    c.handleBackgroundEvent(gid, 'meta', { name: 'New Here', ts: c.Date.now() }, null);
+    c.$('msgInput').value = 'first message, no second prompt';
+    c.sendText();
+    await new Promise((r) => setTimeout(r, 50));
+    check('ax218 brand-new Join Now: create-ID step (name/code/flag), joins once, no first-send double prompt',
+      brandNew && idStep && joined
+      && !c.$('setupSheetBg').classList.contains('open')
+      && c.messages.some((m) => m.text === 'first message, no second prompt' && !m.sendFailed));
+  }
+  {
+    /* ax219: already a member — deep link opens the group
+       directly, no landing. */
+    const gid = 'gc-joinnow126';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid,
+      seedLocalStorage: { gc_display_name: 'MemberUser',
+        gc_groups_v1: JSON.stringify([{ id: gid, name: 'Mine Already', logo: '', joinedAt: 1 }]) } });
+    const c = a.ctx;
+    check('ax219 member deep link opens group directly, no Join Now landing',
+      c.currentGroupId === gid && c.currentView === 'chat'
+      && !c.$('inviteLandingBg').classList.contains('open') && !c.inviteLanding);
+  }
+  {
+    /* ax220: approval group — button reads Request to join, and
+       only after tapping does the existing waiting flow start. */
+    const gid = 'gc-joinnow127';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid,
+      seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c = a.ctx;
+    (typeof c.applyInvitePreviewMeta==='function'?c.applyInvitePreviewMeta:function(){})(gid, { name: 'Guarded', memberCount: 9,
+      safety: { approveJoin: true, approveSince: c.Date.now() - 1000 } });
+    const labelled = c.$('inviteJoinBtn').textContent === 'Request to join'
+      && c.$('inviteLandingNote').textContent.includes('admin approves')
+      && !c.groupEntry(gid);
+    c.$('inviteJoinBtn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    check('ax220 approval group: Request to join label, waiting flow only after tap',
+      labelled && !!c.groupEntry(gid) && c.currentGroupId === gid
+      && (c.waitingJoin === gid || (typeof c.isJoinWaiting === 'function' && c.isJoinWaiting(gid))));
+  }
+  {
+    /* ax221: expired / full / removed states on the landing. */
+    const a1 = loadApp({ withHistory: true, withWindowEvents: true,
+      locationHash: '#g=gc-joinnow128&exp=1700000000000', /* past vs the harness app clock */ seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c1 = a1.ctx;
+    const expired = c1.inviteLanding && c1.inviteLanding.state === 'expired'
+      && c1.$('inviteJoinBtn').style.display === 'none'
+      && c1.$('inviteCreateOwnBtn').style.display !== 'none' && !c1.groupEntry('gc-joinnow128');
+    c1.$('inviteCreateOwnBtn').click();
+    const createOwn = c1.$('newChatModalBg').classList.contains('open')
+      && c1.$('ncTitle').textContent === 'New group'
+      && !c1.$('inviteLandingBg').classList.contains('open');
+    const gid2 = 'gc-joinnow129';
+    const a2 = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid2,
+      seedLocalStorage: { gc_display_name: 'ExistUser',
+        ['gc_meta_v1:' + gid2]: JSON.stringify({ name: 'Packed', logo: '', memberCount: 5000 }) } });
+    const c2 = a2.ctx;
+    const full = c2.inviteLanding && c2.inviteLanding.state === 'full'
+      && c2.$('inviteLandingName').textContent === 'Packed'
+      && c2.$('inviteLandingNote').textContent.includes('5,000')
+      && c2.$('inviteJoinBtn').style.display === 'none'
+      && c2.$('inviteCreateOwnBtn').style.display !== 'none' && !c2.groupEntry(gid2);
+    const a3 = loadApp({ withHistory: true, withWindowEvents: true,
+      locationHash: '#g=max-global-chat-v1', seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c3 = a3.ctx;
+    const removed = c3.$('removedGroupBg').classList.contains('open')
+      && !c3.$('inviteLandingBg').classList.contains('open') && !c3.inviteLanding;
+    check('ax221 expired/full landing states with create-own; removed group keeps removed screen, no Join',
+      expired && createOwn && full && removed);
+  }
+  {
+    /* ax222: no meta ever arrives -> no-group state with
+       Try again + create-own, Join hidden. */
+    const gid = 'gc-joinnow130';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid,
+      seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c = a.ctx;
+    a.tick(16000);   /* past INVITE_META_TIMEOUT_MS on the fake clock */
+    check('ax222 nonexistent group: meta timeout shows no-group state, Try again + create-own, no Join',
+      c.inviteLanding && (c.inviteLanding||{}).state === 'notfound'
+      && c.$('inviteLandingName').textContent === 'No group found'
+      && c.$('inviteRetryBtn').style.display !== 'none'
+      && c.$('inviteCreateOwnBtn').style.display !== 'none'
+      && c.$('inviteJoinBtn').style.display === 'none' && !c.groupEntry(gid));
+  }
+  {
+    /* ax223: pasting a group link in a join box shows the same
+       landing (sheet closes, no entry until Join). */
+    const gid = 'gc-joinnow131';
+    const a = loadApp({ withHistory: true, withWindowEvents: true,
+      seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c = a.ctx;
+    c.openNewChat('chat');
+    c.$('ncJoinLink').value = 'https://global-chat.is-a.dev/#g=' + gid;
+    c.$('ncJoinBtn').click();
+    check('ax223 join-box link entry shows the Join Now landing, no entry before Join',
+      c.$('inviteLandingBg').classList.contains('open')
+      && !c.$('newChatModalBg').classList.contains('open')
+      && c.inviteLanding && c.inviteLanding.id === gid && !c.groupEntry(gid)
+      && c.currentGroupId === '');
+  }
+  {
+    /* ax224: Hindi parity for the landing strings + live render. */
+    const gid = 'gc-joinnow132';
+    const a = loadApp({ withHistory: true, withWindowEvents: true, locationHash: '#g=' + gid,
+      seedLocalStorage: { gc_display_name: 'ExistUser' } });
+    const c = a.ctx;
+    (typeof c.applyInvitePreviewMeta==='function'?c.applyInvitePreviewMeta:function(){})(gid, { name: 'Hindi Test', memberCount: 2 });
+    c.setLanguage('hi');
+    const hi = c.$('inviteJoinBtn').textContent === 'अभी जुड़ें'
+      && c.$('inviteNotNowBtn').textContent === 'अभी नहीं'
+      && c.$('inviteLandingNote').textContent.includes('न्योता');
+    const keys = ['joinNow','requestToJoin','notNow','invitedToJoin','inviteLoading','inviteApprovalNote',
+      'inviteExpiredTitle','inviteExpiredNote','inviteFullNote','inviteNotFoundTitle','inviteNotFoundNote',
+      'createYourId','createIdAndJoin','createIdAndRequest','yourIdCode','pickUsernameFirst','usernameTakenNote','backBtn'];
+    const parity = keys.every((k) => HTML.includes(k + ':') && (HTML.split(k + ':').length - 1) >= 2);
+    c.setLanguage('en');
+    check('ax224 Hindi parity: landing renders Hindi, every new string exists in both tables',
+      hi && parity && c.$('inviteJoinBtn').textContent === 'Join Now');
+  }
+  {
+    /* ax225 (live polish): the shared sheet heading reflects the
+       entry point — New group vs New chat. */
+    const a = loadApp({ withHistory: true, withWindowEvents: true,
+      seedLocalStorage: { gc_display_name: 'HeadUser' } });
+    const c = a.ctx;
+    c.$('homeFab').click(); c.$('homeFabNewGroupBtn').click();
+    const groupHead = c.$('newChatModalBg').classList.contains('open')
+      && c.$('ncTitle').textContent === 'New group';
+    c.closeNewChat();
+    c.$('homeFab').click(); c.$('homeFabNewChatBtn').click();
+    const chatHead = c.$('newChatModalBg').classList.contains('open')
+      && c.$('ncTitle').textContent === 'New chat';
+    c.closeNewChat();
+    c.openNewChat('group');
+    const direct = c.$('ncTitle').textContent === 'New group';
+    check('ax225 sheet heading reflects entry point (New group / New chat)',
+      groupHead && chatHead && direct);
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

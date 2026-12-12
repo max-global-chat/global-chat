@@ -3441,6 +3441,38 @@ async function main() {
       && openedNormal === true && c.currentView === 'chat'
       && c.navLastRoute.v === 'chat' && c.navLastRoute.r === 'gc-aaaaaaaaaa');
   }
+  {
+    /* ax192 (live 12 Dec): link preview card never appeared. Root
+       cause: live transports.json was 42 h old, mergeTransportList
+       rejected it as stale, serverApiBase stayed '' and sendText
+       skipped the unfurl entirely. The api base is deploy-time
+       config and must survive list staleness. Drive the real path:
+       stale transports -> sendText -> stubbed global fetch (real
+       BBC unfurl JSON) -> card in the rendered bubble. */
+    const a = app3d(); const c = a.ctx;
+    const BBC = { ok: true, title: 'BBC News - Breaking news, video and the latest top stories from the U.S. and around the world', description: 'Visit BBC News for the latest news, breaking news, video, audio and analysis.', image: 'https://spry-lightseagreen-eel-67.hostingersite.com/thumbs/4afcfbfca00ea0042270afc5853651cd.jpg' };
+    const stale = { version: 1, checkedAt: c.Date.now() - 42 * 3600 * 1000, relays: [{ url: 'wss://nos.lol', status: 'healthy' }], brokers: [{ name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt' }], api: 'https://spry-lightseagreen-eel-67.hostingersite.com/api' };
+    const applied = c.applyTransportList(stale);
+    const apiOnAfterStale = c.serverApiOn();
+    let unfurlCalls = 0;
+    c.fetch = async (url, opts) => {
+      if (String(url).endsWith('/unfurl')) { unfurlCalls++; return { ok: true, status: 200, json: async () => BBC }; }
+      return { ok: true, status: 200, json: async () => ({ ok: false, error: 'not_found' }) };
+    };
+    c.$('msgInput').value = 'https://www.bbc.com/news';
+    c.sendText();
+    await new Promise((r) => setTimeout(r, 300));
+    c.renderAll();
+    const html = c.$('messages').innerHTML;
+    const last = c.messages[c.messages.length - 1];
+    /* Kill-switch: .invalid api clears base + remembered copy. */
+    c.applyTransportList({ ...stale, api: 'https://api.invalid/api' });
+    check('ax192 stale transports.json still enables server API; sendText unfurls and card renders; .invalid kill-switch clears',
+      applied === false && apiOnAfterStale === true
+      && unfurlCalls === 1 && !!last && !!last.linkPreview && last.linkPreview.title.startsWith('BBC News')
+      && html.includes('link-preview') && html.includes('BBC News')
+      && c.serverApiOn() === false);
+  }
   }
 
 

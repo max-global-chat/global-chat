@@ -146,8 +146,8 @@ async function main() {
   await B.flush();
   check('rb3 HTTPS answers + wss fails everywhere → "This network is blocking chat connections"',
     b.$('connText').textContent === 'Offline — messages will send when you reconnect');
-  check('rb4 the blocking detail still shows the relay count and names the network as the problem',
-    (b.$('connDetail').textContent || '').indexOf('0 of 7') !== -1 && (b.$('connDetail').textContent || '').indexOf('blocks their connections') !== -1);
+  check('rb4 the blocking tooltip stays plain (offline wording, no relay count or transport jargon)',
+    (b.$('groupSub').title || '') === 'Offline — messages will send when you reconnect');
   b.refreshStatus(); b.refreshStatus(); b.refreshStatus();
   check('rb5 repeated refreshStatus does not re-fire the probe (throttled)',
     bProbes().length === 1);
@@ -244,8 +244,8 @@ async function main() {
   e.refreshStatus();
   check('re4 while flaky the header still counts 6 of 7 relays',
     e.$('connText').textContent === 'Connected');
-  check('re5 while flaky the detail names the relay as dropping, not just "the other relay"',
-    (e.$('connDetail').textContent || '').indexOf('relay.damus.io') !== -1 && (e.$('connDetail').textContent || '').indexOf('keeps dropping') !== -1);
+  check('re5 while flaky the relay is tracked internally but the tooltip stays plain (no relay name shown)',
+    flaky(e).indexOf('relay.damus.io') !== -1 && (e.$('groupSub').title || '') === 'Connected — messages go to everyone');
   epool.connected[damus] = true; E.tick(30000);   /* health check re-subscribes damus */
   epool.eose(damus);   /* damus recovers and delivers */
   await E.flush();

@@ -3215,8 +3215,8 @@ async function main() {
   const tag = (re) => re.test(HTML);
   check('pwa-h1 manifest link present, root path',
     tag(/<link rel="manifest" href="\/manifest\.webmanifest">/));
-  check('pwa-h2 theme-color is the app green #075E54',
-    tag(/<meta name="theme-color" content="#075e54"/i));
+  check('pwa-h2 theme-color is the X indigo #4338CA (not WhatsApp green)',
+    tag(/<meta name="theme-color" content="#4338ca"/i));
   check('pwa-h3 favicon + apple-touch-icon links present, root paths',
     tag(/<link rel="icon" type="image\/png" sizes="32x32" href="\/icons\/favicon-32\.png">/) &&
     tag(/<link rel="apple-touch-icon" sizes="180x180" href="\/icons\/apple-touch-icon-180\.png">/));
@@ -3249,7 +3249,7 @@ async function main() {
     manifest.description === 'Group chats and direct messages. No account, no phone number.' &&
     manifest.id === '/' && manifest.start_url === '/?source=pwa' && manifest.scope === '/' &&
     manifest.display === 'standalone' && manifest.orientation === 'portrait' &&
-    manifest.background_color === '#ffffff' && manifest.theme_color === '#075E54');
+    manifest.background_color === '#eae8f4' && manifest.theme_color === '#4338CA');
   const iconEntry = (sizes, purpose) => manifest.icons.find((i) => i.sizes === sizes && i.purpose === purpose);
   check('pwa-m2 manifest icons: 192 any, 512 any, 512 maskable',
     !!iconEntry('192x192', 'any') && !!iconEntry('512x512', 'any') && !!iconEntry('512x512', 'maskable'));

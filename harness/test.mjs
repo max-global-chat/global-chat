@@ -677,7 +677,7 @@ async function main() {
   check('t1 dark theme sets data-theme + Night vision shows On in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'dark' && ctx.$('hdrMenuNightState').textContent === 'On' && ctx.$('hdrMenuNight').classList.contains('active'));
   ctx.applyTheme('light');
   check('t2 light theme sets Night vision Off in the header menu', ctx.document.documentElement.getAttribute('data-theme') === 'light' && ctx.$('hdrMenuNightState').textContent === 'Off' && !ctx.$('hdrMenuNight').classList.contains('active'));
-  check('t2b the website has its own fixed logo (her photo) in the home header and in About — a static <img>, not a user profile picture', /<img id="homeLogo" src="\/icons\/icon-192\.png"/.test(HTML) && /<img class="about-logo" src="\/icons\/icon-192\.png"/.test(HTML));
+  check('t2b app icon stays fixed (About/empty-state/favicon) but home header shows the user profile chip, no app logo', !HTML.includes('id="homeLogo"') && HTML.includes('id="homeProfileBtn"') && /<img class="about-logo" src="\/icons\/icon-192\.png"/.test(HTML) && /rel="icon"[^>]*favicon-32/.test(HTML));
   check('t2c a first-run welcome card explains the site to a brand-new visitor and can be dismissed once, forever', HTML.includes('id="homeWelcomeTitle"') && HTML.includes('Welcome to X Group') && !HTML.includes('homeWelcomeOpenX') && HTML.includes('id="homeWelcomeCreate"') && HTML.includes('id="homeWelcomeNewChat"') /* phase 1: no Open group X */ && /gc_welcome_dismissed/.test(HTML) && /homeWelcomeClose/.test(HTML));
   check('t2d an undecryptable message offers Try again only while recent; an old one (keys long gone) shows just the note, no dead button', (() => { const now = ctx.Date.now(); const recent = show(ctx, { type: 'text', v: 1, id: 'enc-recent', fromId: 'peer1', name: 'PeerOne', ts: now, text: '', _undecryptable: true }); const old = show(ctx, { type: 'text', v: 1, id: 'enc-old', fromId: 'peer1', name: 'PeerOne', ts: now - 48*60*60*1000, text: '', _undecryptable: true }); return recent && !!recent.querySelector('[data-retry-enc]') && old && !old.querySelector('[data-retry-enc]') && old.textContent.includes('Locked message — sent before this device had the key'); })());
   check('t2e the desktop page backdrop is a theme-aware gradient (not a flat black/grey around the app column)', /body\s*\{[^}]*background:linear-gradient\(180deg,\s*var\(--page-bg\)\s*0%,\s*var\(--wa-bg\)\s*100%\)/.test(HTML));
@@ -4248,6 +4248,85 @@ async function main() {
       && /function activateRoomAfterJoin[\s\S]{0,1600}retryStoredUndecryptable/.test(HTML)
       && /!curRk\(\)\.known\[b\.nostrPub\] \|\| curRk\(\)\.distSent\[b\.nostrPub\]!==curRk\(\)\.distId/.test(HTML)
       && HTML.includes("var debounceKey=room+':'+data.from+':'+(typeof data.dist==='string'?data.dist:'')"));
+  }
+
+  {
+    /* ax229 (12 Dec 2026): home header right side is the user's own
+       logo/avatar + name + ID; the app logo is gone from the header
+       (icon stays favicon/About/empty-state). Tap opens profile. */
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'HeaderUser' } });
+    const c = a.ctx;
+    c.renderHomeHeader();
+    const chip = c.$('homeProfileBtn');
+    const shown = !!chip && c.$('homeProfileName').textContent === 'HeaderUser'
+      && c.$('homeProfileCode').textContent.includes(c.UserCode.code())
+      && c.$('homeProfileAvatar').innerHTML.includes('avatar')
+      && c.$('homeTitle').textContent === 'X Group'
+      && !HTML.includes('id="homeLogo"');
+    chip.click();
+    const opened = c.$('myNameModalBg').classList.contains('open')
+      && c.$('myProfileTitle').textContent === 'Your profile'
+      && c.$('myPhotoBtn').textContent === 'Change photo'
+      && !!c.$('myCodeCopyBtn');
+    check('ax229 home header profile chip: avatar+name+code, no homeLogo, tap opens profile sheet', shown && opened);
+  }
+  {
+    /* ax230: uploading (setMyPhoto pipeline) updates header at once
+       and persists; removing falls back to initials. */
+    const photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'PhotoUser', gc_photo_v1: photo } });
+    const c = a.ctx;
+    c.renderHomeHeader();
+    const seeded = c.$('homeProfileAvatar').innerHTML.includes('avatar-img')
+      && c.$('homeProfileAvatar').innerHTML.includes(photo.slice(0, 40));
+    const photo2 = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==';
+    const set = c.setMyPhoto(photo2) === true
+      && a.ls('gc_photo_v1') === photo2
+      && c.$('homeProfileAvatar').innerHTML.includes('avatar-img');
+    c.clearMyPhoto();
+    const removed = !a.ls('gc_photo_v1')
+      && c.$('homeProfileAvatar').innerHTML.includes('class="avatar"')
+      && !c.$('homeProfileAvatar').innerHTML.includes('avatar-img');
+    /* reload persistence: a fresh app seeded from stored photo */
+    const b = loadApp({ seedLocalStorage: { gc_display_name: 'PhotoUser', gc_photo_v1: photo2 } });
+    b.ctx.renderHomeHeader();
+    const persisted = b.ctx.$('homeProfileAvatar').innerHTML.includes('avatar-img');
+    check('ax230 photo upload updates header + persists across reload; remove falls back to initials', seeded && set && removed && persisted);
+  }
+  {
+    /* ax231: distinct identity — indigo/amber tokens, squircle
+       avatars, asymmetric bubbles, squircle FAB/send, card rows;
+       no WhatsApp green as the app accent; app icon untouched. */
+    const design = HTML.includes('--wa-green:#4338ca')
+      && HTML.includes('--header-bg:linear-gradient')
+      && /\.avatar\{[^}]*border-radius:32%/.test(HTML)
+      && HTML.includes('.msg.out .bubble{background:var(--wa-bubble-out); border-bottom-right-radius:6px;}')
+      && HTML.includes('.msg.in .bubble{background:var(--wa-bubble-in); border-bottom-left-radius:6px;}')
+      && /#homeFab\{[^}]*border-radius:19px/.test(HTML)
+      && /\.chat-row\{[^}]*border-radius:16px/.test(HTML)
+      && !HTML.includes('--wa-green:#075e54')
+      && !HTML.includes("accGreen:'WhatsApp green'");
+    const iconKept = /rel="icon"[^>]*favicon-32\.png/.test(HTML)
+      && /rel="apple-touch-icon"[^>]*apple-touch-icon-180\.png/.test(HTML)
+      && /<img class="about-logo" src="\/icons\/icon-192\.png"/.test(HTML)
+      && HTML.includes('<div id="homeEmptyState"') && HTML.includes('/icons/icon-192.png');
+    check('ax231 distinct indigo identity (squircle/bubbles/FAB/cards), app icon unchanged', design && iconKept);
+  }
+  {
+    /* ax232: Hindi parity for the new profile strings + chip/sheet
+       render in Hindi. */
+    const a = loadApp({ seedLocalStorage: { gc_display_name: 'HindiUser' } });
+    const c = a.ctx;
+    const keys = ['yourProfile','changePhoto','removePhoto','copyId','idCopied','editYourProfile','displayName','yourCode'];
+    const parity = keys.every((k) => typeof c.STRINGS.en[k] === 'string' && typeof c.STRINGS.hi[k] === 'string' && c.STRINGS.hi[k] !== c.STRINGS.en[k]);
+    c.setLanguage('hi');
+    c.renderHomeHeader();
+    c.$('homeProfileBtn').click();
+    const hindi = c.$('myProfileTitle').textContent === c.STRINGS.hi.yourProfile
+      && c.$('myPhotoBtn').textContent === c.STRINGS.hi.changePhoto
+      && c.$('homeProfileBtn').getAttribute('aria-label') === c.STRINGS.hi.editYourProfile;
+    c.setLanguage('en');
+    check('ax232 Hindi parity + profile chip/sheet render in Hindi', parity && hindi);
   }
 
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);

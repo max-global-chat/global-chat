@@ -792,6 +792,215 @@ async function main() {
   check('ax26 muted home row shows sized visible mute icon with aria-label', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.setRoomMuted(c.DEFAULT_GROUP_ID,true); c.renderHomeList(); const html=c.$('homeList').innerHTML; return html.includes('class="chat-mute"')&&html.includes('aria-label="Muted"')&&/\.chat-row \.chat-mute svg\{width:16px; height:16px/.test(HTML); })());
   check('ax27 header tooltip + About plain language, no broker/relay jargon, consistent status', (()=>{ const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx; c.setConn(true,'Live via iotbhai','Live via iotbhai — messages now go to everyone'); const tip1=c.$('groupSub').title; c.renderSettings(); const about1=c.$('settingsAboutInfo').textContent; c.setConn(false,'Reconnecting','Couldn’t reach EMQX (connection closed) — trying HiveMQ (HiveMQ 2/4)…'); const tip2=c.$('groupSub').title; c.renderSettings(); const about2=c.$('settingsAboutInfo').textContent; const jargon=/iotbhai|EMQX|HiveMQ|Mosquitto|Nostr|relays|MQTT|Blossom/i; return c.$('connText').textContent==='Reconnecting…'&&tip1==='Connected — messages go to everyone'&&tip2==='Reconnecting…'&&about1.includes('Connection: Connected.')&&about2.includes('Connection: Reconnecting….')&&!jargon.test(tip1+tip2+about1+about2)&&HTML.includes('no account needed, no ads')&&HTML.includes('Groups hold up to 5,000 members.'); })());
 
+  /* ---- ax28+: catch-up card, schedule/remind, home organisation ---- */
+  {
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    const now=c.Date.now(), since=now-3600000;
+    const msgs=[
+      {id:'cu0',type:'text',fromId:'peer1',name:'Peer',ts:since-1000,text:'old pinned'},
+      {id:'cu1',type:'text',fromId:'peer1',name:'Peer',ts:since+1000,text:'hi @TestUser look'},
+      {id:'cu2',type:'image',fromId:'peer1',name:'Peer',ts:since+2000,text:''},
+      {id:'cu3',type:'poll',fromId:'peer1',name:'Peer',ts:since+3000,question:'Lunch?',options:['a','b'],endAt:now+3600000},
+      {id:'cu4',type:'text',fromId:'peer1',name:'Peer',ts:since+4000,text:'four'},
+      {id:'cu5',type:'text',fromId:'peer1',name:'Peer',ts:since+5000,text:'five'},
+      {id:'cu6',type:'text',fromId:c.myId,name:'TestUser',ts:since+6000,text:'mine @TestUser'},
+    ];
+    const card=c.computeCatchup(c.currentGroupId, msgs, since, {cu0:{byId:'peer1',ts:since+500}});
+    const labels=card?card.lines.map((l)=>l.label).join('|'):'';
+    const small=c.computeCatchup(c.currentGroupId, msgs.slice(4,6), since, {});
+    const mentionOnly=c.computeCatchup(c.currentGroupId, [msgs[1]], since, {});
+    const firstVisit=c.computeCatchup(c.currentGroupId, msgs, 0, {});
+    check('ax28 catch-up counts total/mention/media/poll-ending/pin, threshold + first-visit + own excluded',
+      !!card&&card.total===5&&card.mentions===1&&card.media===1&&card.pollsEnding===1&&card.newPins===1
+      &&labels.includes('5 new messages')&&labels.includes('1 mention of you')
+      &&labels.includes('poll ending soon')&&labels.includes('1 new pin')
+      &&small===null&&!!mentionOnly&&mentionOnly.total===1&&firstVisit===null);
+  }
+  {
+    const now0=1793000000000;
+    const seedMsgs=Array.from({length:6},(_,i)=>({id:'cb'+i,type:'text',v:1,fromId:'peer1',name:'Peer',ts:now0-1000+i,text:'m'+i}));
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser',
+      gc_lastread_v1:JSON.stringify({'max-global-chat-v1':now0-3600000}),
+      gc_msgs_v1:JSON.stringify(seedMsgs)}});
+    const c=a.ctx;
+    c.messages.length=0; seedMsgs.forEach((m)=>c.messages.push({...m}));
+    const card=c.captureCatchup(c.currentGroupId);
+    c.renderAll();
+    const shown=!!c.$('messages').querySelector('.catchup-card');
+    c.dismissCatchup();
+    const gone=!c.$('messages').querySelector('.catchup-card');
+    c.markRoomRead(c.currentGroupId);
+    const again=c.captureCatchup(c.currentGroupId);
+    check('ax29 catch-up card shows on open, dismiss hides it, same batch never reappears',
+      !!card&&card.total===6&&shown&&gone&&again===null);
+  }
+  check('ax30 mentionsMe word boundaries (@name, @all; not longer name/email/own/deleted)', (()=>{
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    const m=(text,over={})=>({id:'mm',type:'text',fromId:'peer1',text,...over});
+    return c.mentionsMe(m('hi @TestUser'))&&c.mentionsMe(m('@all meeting'))
+      &&!c.mentionsMe(m('hi @TestUserX'))&&!c.mentionsMe(m('mail a@TestUser'))
+      &&!c.mentionsMe(m('@TestUser',{fromId:c.myId}))&&!c.mentionsMe(m('@TestUser',{deleted:true}))
+      &&!c.mentionsMe(m('no mention here'));
+  })());
+  {
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    const item=c.scheduleMessage('later hello', c.Date.now()+3600000, c.currentGroupId);
+    const persisted=(a.ls('gc_scheduled_v1')||'').includes('later hello');
+    c.renderSchedBar();
+    const bar=c.$('schedBar').innerHTML;
+    const past=c.scheduleMessage('too late', c.Date.now()-1000, c.currentGroupId);
+    const cancelled=c.cancelScheduled(item.id);
+    check('ax31 schedule persists locally, shows in per-chat list with cancel, past time refused',
+      !!item&&persisted&&bar.includes('later hello')&&bar.includes('Cancel')&&past===null
+      &&cancelled&&c.scheduledForRoom(c.currentGroupId).length===0);
+  }
+  {
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    c.scheduleMessage('due now please', c.Date.now()+1000, c.currentGroupId);
+    a.tick(21000); await a.flush();
+    const sent=c.messages.some((m)=>m.type==='text'&&m.text==='due now please'&&m.fromId===c.myId);
+    check('ax32 scheduled message sends itself when due via the normal send path',
+      sent&&c.scheduledMsgs.length===0);
+  }
+  {
+    const a=loadApp({seedLocalStorage:{}}); const c=a.ctx;
+    c.$('msgInput').value='first ever message';
+    c.confirmSchedule(c.Date.now()+3600000);
+    const gated=c.scheduledMsgs.length===0&&c.$('setupSheetBg').classList.contains('open');
+    c.cancelSetupSheet();
+    check('ax33 scheduling as a brand-new member runs the username gate first, nothing scheduled on cancel',
+      gated&&c.scheduledMsgs.length===0);
+  }
+  {
+    const gid='gc-aaaaaaaaaa';
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser',
+      gc_groups_v1:JSON.stringify([{id:'max-global-chat-v1',name:'X',logo:'',joinedAt:1},{id:gid,name:'Other',logo:'',joinedAt:2}])}});
+    const c=a.ctx;
+    c.scheduleMessage('for other room', c.Date.now()+1000, gid);
+    c.currentView='home';
+    a.tick(21000); await a.flush();
+    const stored=JSON.parse(a.ls('gc_msgs_v1:'+gid)||'[]');
+    check('ax34 due scheduled message for another room sends from Home and binds back',
+      stored.some((m)=>m.text==='for other room')&&c.currentGroupId==='max-global-chat-v1'&&c.scheduledMsgs.length===0);
+  }
+  {
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    const m={id:'rm1',type:'text',fromId:'peer1',name:'Peer',ts:c.Date.now(),text:'remember this'};
+    const r=c.addReminder(m, c.Date.now()+1000);
+    const persisted=(a.ls('gc_reminders_v1')||'').includes('remember this');
+    a.tick(2000); await a.flush();
+    const toast=c.$('toast').textContent;
+    const r2=c.addReminder(m, c.Date.now()+3600000);
+    const lenBeforeCancel=c.reminders.length;
+    const cancelled=c.cancelReminder(r2.id);
+    check('ax35 reminder persists, fires with toast + View jump, cancellable',
+      !!r&&persisted&&toast.includes('Reminder')&&toast.includes('remember this')
+      &&lenBeforeCancel===1&&cancelled&&c.reminders.length===0);
+  }
+  check('ax36 whenDueAt: 1 hour / tonight 20:00 future / tomorrow 09:00', (()=>{
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser'}}); const c=a.ctx;
+    const now=c.Date.now();
+    const tonight=new c.Date(c.whenDueAt('tonight',now));
+    const tomorrow=new c.Date(c.whenDueAt('tomorrow',now));
+    return c.whenDueAt('1h',now)===now+3600000
+      &&tonight.getHours()===20&&tonight.getTime()>now
+      &&tomorrow.getHours()===9&&tomorrow.getTime()>now;
+  })());
+  {
+    const g1='gc-aaaaaaaaaa', g2='gc-bbbbbbbbbb', g3='gc-cccccccccc';
+    const now0=1793000000000;
+    const msg=(id,ts,text)=>JSON.stringify([{id,type:'text',v:1,fromId:'peer1',name:'Peer',ts,text}]);
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser',
+      gc_groups_v1:JSON.stringify([
+        {id:'max-global-chat-v1',name:'X',logo:'',joinedAt:1},
+        {id:g1,name:'Alpha',logo:'',joinedAt:2},
+        {id:g2,name:'Beta',logo:'',joinedAt:3},
+        {id:g3,name:'Gamma',logo:'',joinedAt:4}]),
+      ['gc_msgs_v1:'+g1]:msg('a1',now0-300000,'alpha msg'),
+      ['gc_msgs_v1:'+g2]:msg('b1',now0-200000,'beta msg'),
+      ['gc_msgs_v1:'+g3]:msg('c1',now0-100000,'gamma msg'),
+      gc_lastread_v1:JSON.stringify({[g1]:now0,[g2]:now0,[g3]:now0-3600000}),
+    }});
+    const c=a.ctx;
+    let chats=c.homeChats().filter((x)=>x.kind==='group');
+    const orderBefore=chats.map((x)=>x.name).join(',');
+    c.homeOrgSet('pinned', g1, true);
+    chats=c.homeChats();
+    const pinnedFirst=chats[0].id===g1;
+    c.homeOrgSet('archived', g2, true);
+    c.renderHomeList();
+    let html=c.$('homeList').innerHTML;
+    const archEntry=html.includes('Archived')&&!html.includes('>Beta<');
+    c.homeShowArchived=true; c.renderHomeList();
+    html=c.$('homeList').innerHTML;
+    const archList=html.includes('Beta')&&html.includes('data-archived-back');
+    c.homeShowArchived=false;
+    c.homeOrgSet('markedUnread', g1, true);
+    c.renderHomeList();
+    html=c.$('homeList').innerHTML;
+    const marked=html.includes('marked-unread')&&html.includes('chat-unread-dot');
+    c.noteChatOpened(g1);
+    const cleared=!c.isChatMarkedUnread(g1);
+    const persisted=(a.ls('gc_home_org_v1')||'').includes(g1);
+    check('ax37 home pin first / archive entry+list / mark-unread dot, all persisted locally',
+      orderBefore.startsWith('Gamma')&&pinnedFirst&&archEntry&&archList&&marked&&cleared&&persisted);
+  }
+  {
+    const g1='gc-aaaaaaaaaa', g2='gc-bbbbbbbbbb';
+    const dmRoom='dm-'+'a'.repeat(24)+'-'+'b'.repeat(24);
+    const now0=1793000000000;
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser',
+      gc_groups_v1:JSON.stringify([
+        {id:'max-global-chat-v1',name:'X',logo:'',joinedAt:1},
+        {id:g1,name:'MentionGrp',logo:'',joinedAt:2},
+        {id:g2,name:'ReadGrp',logo:'',joinedAt:3}]),
+      gc_dms_v1:JSON.stringify([{roomId:dmRoom,peerPub:'c'.repeat(64),name:'DmPeer',logo:'',code:'',country:'',joinedAt:4}]),
+      ['gc_msgs_v1:'+g1]:JSON.stringify([{id:'f1',type:'text',v:1,fromId:'peer1',name:'Peer',ts:now0-1000,text:'hey @TestUser'}]),
+      ['gc_msgs_v1:'+g2]:JSON.stringify([{id:'f2',type:'text',v:1,fromId:'peer1',name:'Peer',ts:now0-2000,text:'old'}]),
+      gc_lastread_v1:JSON.stringify({[g1]:now0-3600000,[g2]:now0}),
+    }});
+    const c=a.ctx;
+    c.homeFilter='mentions'; c.renderHomeList();
+    let html=c.$('homeList').innerHTML;
+    const mentionsOk=html.includes('MentionGrp')&&!html.includes('ReadGrp')&&!html.includes('DmPeer');
+    c.homeFilter='unread'; c.renderHomeList();
+    html=c.$('homeList').innerHTML;
+    const unreadOk=html.includes('MentionGrp')&&!html.includes('ReadGrp');
+    c.homeFilter='groups'; c.renderHomeList();
+    html=c.$('homeList').innerHTML;
+    const groupsOk=html.includes('MentionGrp')&&html.includes('ReadGrp')&&!html.includes('DmPeer');
+    c.homeFilter='all';
+    c.$('homeSearchInput').value='readgrp'; c.renderHomeList();
+    html=c.$('homeList').innerHTML;
+    const searchOk=html.includes('ReadGrp')&&!html.includes('MentionGrp');
+    c.$('homeSearchInput').value='';
+    check('ax38 home filters All/Unread/Groups/Mentions combine with search',
+      mentionsOk&&unreadOk&&groupsOk&&searchOk);
+  }
+  {
+    const gOld='gc-aaaaaaaaaa';
+    const now0=1793000000000;
+    const a=loadApp({seedLocalStorage:{gc_display_name:'TestUser',
+      gc_groups_v1:JSON.stringify([
+        {id:'max-global-chat-v1',name:'X',logo:'',joinedAt:1},
+        {id:gOld,name:'OldGrp',logo:'',joinedAt:2}]),
+      ['gc_msgs_v1:'+gOld]:JSON.stringify([{id:'o1',type:'text',v:1,fromId:'peer1',name:'Peer',ts:now0-86400000,text:'yesterday'}]),
+    }});
+    const c=a.ctx;
+    const freshId=c.createGroup('FreshGrp');
+    const chats=c.homeChats();
+    check('ax39 newly created group appears at the TOP of Home, not the bottom',
+      chats.length>=2&&chats[0].name==='FreshGrp');
+  }
+  check('ax40 new controls present + honest copy + dark-mode surfaces',
+    HTML.includes('id="homeFilters"')&&HTML.includes('data-home-filter="mentions"')
+    &&HTML.includes('id="homeRowMenu"')&&HTML.includes('Pin to top')&&HTML.includes('Mark as unread')
+    &&HTML.includes('id="schedBtn"')&&HTML.includes('long-press to schedule')
+    &&HTML.includes('id="schedModalBg"')&&HTML.includes('Sends when the app is next open.')
+    &&HTML.includes('id="remindModalBg"')&&HTML.includes('id="msgMenuRemind"')
+    &&/\.catchup-card\{[^}]*var\(--surface-2\)/.test(HTML)
+    &&/\.home-filter\.active\{/.test(HTML));
+
   console.log(`\n${pass} passed, ${fail} failed (of ${pass + fail})`);
   if (failures.length) { console.log('Failures:'); failures.forEach((f) => console.log(' - ' + f)); }
   process.exit(fail ? 1 : 0);

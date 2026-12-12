@@ -17,7 +17,7 @@
  * defaults (name "X", the site's og-image.jpg).
  *
  * The shared link for a group is this page:
- *   https://<api-site>/go.php?g=<roomId>
+ *   https://<api-site>/go.php?g=<roomId>[&exp=<expiry-ms>]
  * The app builds it in inviteLinkFor (see index.html). Tapping it
  * lands in the app at https://<app-domain>/#g=<roomId>.
  *
@@ -60,7 +60,9 @@ try {
        redirect. The preview is a best-effort enhancement. */
 }
 
-$appLink = XG_APP_DOMAIN . '/#g=' . rawurlencode($room);
+$exp = isset($_GET['exp']) ? (string)$_GET['exp'] : '';
+$exp = preg_match('/^[0-9]{10,16}$/', $exp) ? $exp : '';
+$appLink = XG_APP_DOMAIN . '/#g=' . rawurlencode($room) . ($exp !== '' ? '&exp=' . $exp : '');
 $escName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
 $escLogo = htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8');
 $escApp = htmlspecialchars($appLink, ENT_QUOTES, 'UTF-8');

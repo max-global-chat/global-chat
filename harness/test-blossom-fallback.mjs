@@ -198,7 +198,7 @@ async function main() {
   check('bf0d the hardcoded broker list is unchanged (4, EMQX first, iotbhai last)',
     tag(/var BROKERS = \[\s*\{\s*name:'EMQX',\s*url:'wss:\/\/broker\.emqx\.io:8084\/mqtt'\},\s*\{name:'HiveMQ',\s*url:'wss:\/\/broker\.hivemq\.com:8884\/mqtt'\},\s*\{name:'Mosquitto',\s*url:'wss:\/\/test\.mosquitto\.org:8081\/mqtt'\},\s*\{name:'iotbhai',\s*url:'wss:\/\/mqtt\.iotbhai\.io'\}\s*\];/));
   check('bf0e dlvRunAttempt gains a Blossom leg and only parks when no transport at all is available',
-    tag(/if\(!mqttOk && !nostrOk && !blossomOk\)\{/) &&
+    tag(/if\(!mqttOk && !nostrOk && !blossomOk( && !serverOk)?\)\{/) &&
     tag(/if\(blossomOk && isNostrEligible\(m\)\) legs\.push\(blossomPublishMessage\(m\)\);/));
   check('bf0f publishEnvelope grows a Blossom leg gated to the messages channel only',
     tag(/if\(chan==='messages' && blossomFallbackArmed\(\)\)\{/) &&
@@ -208,7 +208,7 @@ async function main() {
     (HTML.split('blossomPublishMessage(').length - 1) === 2);
   check('bf0h handleNostrEvent takes a source and skips the Nostr-liveness latch for blossom events',
     tag(/function handleNostrEvent\(ev, via\)\{/) &&
-    tag(/if\(via!=='blossom' && !nostrLive\)\{ nostrLive=true; refreshStatus\(\); flushOutbox\(\); \}/));
+    tag(/if\(via!=='blossom'( && via!=='server')? && !nostrLive\)\{ nostrLive=true; refreshStatus\(\); flushOutbox\(\); \}/));
   check('bf0i the header has a Blossom fallback state',
     tag(/Live via Blossom \(slow\)/));
   check('bf0j the fallback constants are set (15 s base poll, 60 s cap, 8 s fetch timeout, 64 KB event cap, 50 blobs/round, 6 h lookback)',
@@ -367,14 +367,14 @@ async function main() {
   eoseAll(epool);
   await E.app.flush();
   check('bf5a setup: live via Nostr with all seven connected',
-    E.ctx.nostrLive === true && E.ctx.$('connText').textContent === 'Live via Nostr');
+    E.ctx.nostrLive === true && E.ctx.$('connText').textContent === 'Connected');
   dropAll(epool);
   await E.app.flush();
   E.ctx.brokerCycle = 1;
   E.ctx.currentView = 'chat';
   E.ctx.refreshStatus();
   check('bf5b armed but unproven: the header still says no connection, not Blossom',
-    E.ctx.$('connText').textContent === 'No chat connection · 0 of 7 relays' &&
+    E.ctx.$('connText').textContent === 'Offline — messages will send when you reconnect' &&
     E.ctx.blossomFallbackLive === false);
   await drainUntil(E, () => listCalls(E).length > 0);
   const eList1 = listCalls(E)[0];
@@ -385,7 +385,7 @@ async function main() {
   await drainUntil(E, () => E.ctx.blossomFallbackLive === true);
   check('bf5d a 200 list (even empty) proves the fallback: header becomes Live via Blossom (slow)',
     E.ctx.blossomFallbackLive === true &&
-    E.ctx.$('connText').textContent === 'Live via Blossom (slow) · 0 of 7 relays' &&
+    E.ctx.$('connText').textContent === 'Connected' &&
     (E.ctx.$('connDetail').textContent || '').indexOf('HTTPS') !== -1);
   // Empty round backs off: no new poll at 15 s, one at 30 s.
   E.app.tick(15000); await E.app.flush();
@@ -452,7 +452,7 @@ async function main() {
   E.ctx.refreshStatus();
   check('bf5o on wss recovery the fallback flag clears and the header leaves Blossom',
     E.ctx.blossomFallbackLive === false && (E.ctx.$('connText').textContent || '').indexOf('Blossom') === -1 &&
-    (E.ctx.$('connText').textContent || '').indexOf('Live via') === 0);
+    E.ctx.$('connText').textContent === 'Connected');
   E.app.tick(120000); await E.app.flush();
   check('bf5p after recovery no further mailbox polls happen',
     listCalls(E).length === listsBefore);

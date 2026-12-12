@@ -1684,7 +1684,7 @@ async function main() {
   check('ad10b a fresh meta from a non-admin cannot rewrite the admin list',
     adctx.admins.length === 1 && adctx.admins[0].id === adctx.myId);
   // ...but a newer list from a current admin is applied
-  adctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: adNow + 120000, disappear: 0, admins: [{ id: adctx.myId, name: 'Myself-1' }, { id: 'peer2', name: 'PeerTwo' }], adminsTs: adNow + 120000, adminsBy: adctx.myId }, adNow + 120000);
+  adctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: adNow + 120000, disappear: 0, admins: [{ id: adctx.myId, name: 'Myself-1' }, { id: 'peer2', name: 'PeerTwo' }], adminsTs: adNow + 120000, adminsBy: adctx.myId, _actorEv: { pubkey: '00'.repeat(32), sig: '00'.repeat(64), content: JSON.stringify({ type: 'meta-actor', room: adctx.currentGroupId, deviceId: adctx.myId, adminsTs: adNow + 120000 }) } }, adNow + 120000);
   check('ad10c a newer list from a current admin is applied',
     adctx.admins.length === 2 && adctx.isAdminById('peer2') === true);
   // ...and a non-admin cannot wipe a live timer with a fresh meta either
@@ -3055,7 +3055,7 @@ async function main() {
   const liveApp = loadApp({ withHistory: true, withSessionStorage: true, withWindowEvents: true, withDocumentEvents: true });
   const lctx = liveApp.ctx;
   lctx.addMessage({ type: 'text', v: 1, id: 'ex-live-pre', fromId: 'peer1', name: 'PeerOne', ts: nowEx - 3600000, text: 'before the live reset' });
-  lctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: nowEx, resetAt: nowEx, resetTs: nowEx }, nowEx);
+  lctx.applyMeta({ v: 1, name: 'X Group', logo: '', ts: nowEx, resetAt: nowEx, resetTs: nowEx, resetBy: lctx.myId, _actorEv: { pubkey: '00'.repeat(32), sig: '00'.repeat(64), content: JSON.stringify({ type: 'meta-actor', room: lctx.currentGroupId, deviceId: lctx.myId, resetTs: nowEx }) } }, nowEx);
   check('ex5 a reset arriving in the group meta wipes pre-reset messages live and posts the notice',
     !lctx.messages.find((m) => m.id === 'ex-live-pre') &&
     lctx.messages.some((m) => m.type === 'notice' && m.text.indexOf('Chat history was cleared') === 0));

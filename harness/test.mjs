@@ -928,7 +928,7 @@ async function main() {
     const orderBefore=chats.map((x)=>x.name).join(',');
     c.homeOrgSet('pinned', g1, true);
     chats=c.homeChats();
-    const pinnedFirst=chats[0].id===g1;
+    const pinnedFirst=chats[0].kind==='saved'&&chats[1].id===g1; /* round 4a: Saved Messages sits above pinned */
     c.homeOrgSet('archived', g2, true);
     c.renderHomeList();
     let html=c.$('homeList').innerHTML;
@@ -992,7 +992,7 @@ async function main() {
     const freshId=c.createGroup('FreshGrp');
     const chats=c.homeChats();
     check('ax39 newly created group appears at the TOP of Home, not the bottom',
-      chats.length>=2&&chats[0].name==='FreshGrp');
+      chats.length>=2&&chats[0].kind==='saved'&&chats[1].name==='FreshGrp'); /* round 4a: below Saved Messages */
   }
   check('ax40 new controls present + honest copy + dark-mode surfaces',
     HTML.includes('id="homeFilters"')&&HTML.includes('data-home-filter="mentions"')
@@ -2384,7 +2384,7 @@ async function main() {
         && ids('before:' + tomorrow).length === 6
         && ids('after:' + yesterday).length === 6
         && ids('after:' + tomorrow).length === 0
-        && ids('milk from:Sita').join() === 's6,s2';
+        && ids('milk from:Sita').slice().sort().join() === 's2,s6'; /* round 4a: plain words rank by relevance, not newest */
     }
     check('ax116 stored-message search: from/has/before/after/in combine with plain words, newest first', ok);
   }
@@ -3178,6 +3178,247 @@ async function main() {
     c.setLanguage('en');
     check('ax174 round 3e Hindi parity: approval + transcript strings translated',
       parity && hindi);
+  }
+  // ---- enhancement round 4a (ax175+): PWA pack, MiniSearch,
+  // gated on-device AI, Saved Messages, waveform + user stickers,
+  // link-preview client ----
+  {
+    const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+    const st = manifest.share_target || {};
+    check('ax175 manifest share_target POST multipart (text/url/photo) + install/icons unchanged',
+      st.action === '/share-target' && st.method === 'POST' && st.enctype === 'multipart/form-data'
+      && st.params && st.params.text === 'text' && st.params.url === 'url'
+      && Array.isArray(st.params.files) && st.params.files[0].accept.includes('image/*')
+      && manifest.icons.length === 3 && manifest.id === '/' && manifest.start_url === '/?source=pwa'
+      && manifest.name === 'X Group');
+  }
+  check('ax176 SW: share-target stash+303, background-sync nudge, cache v10, share cache preserved on activate',
+    SW_SRC.includes("x-group-v10") && SW_SRC.includes("'/share-target'")
+    && SW_SRC.includes('gc-share-v1') && SW_SRC.includes('__gc_share__')
+    && SW_SRC.includes("Response.redirect('/?share=1', 303)")
+    && SW_SRC.includes("addEventListener('sync'") && SW_SRC.includes("'gc-outbox'")
+    && SW_SRC.includes('gc-outbox-sync') && SW_SRC.includes('k !== SHARE_CACHE'));
+  {
+    const a = app3d(); const c = a.ctx;
+    let ok = typeof c.deliverShared === 'function' && typeof c.openSharePicker === 'function';
+    if (ok) {
+      ok = c.deliverShared(c.SAVED_ROOM_ID, { text: 'shared hello https://example.com', file: null }) === true
+        && c.$('msgInput').value.includes('shared hello')
+        && c.messages.length === 0; /* draft only — nothing sent */
+      c.$('msgInput').value = '';
+    }
+    check('ax177 shared text lands as a composer draft in the picked chat, never auto-sent', ok);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    let syncTag = '', wakeReq = 0, wakeRel = 0;
+    c.navigator.serviceWorker = { ready: Promise.resolve({ sync: { register: (t) => { syncTag = t; return Promise.resolve(); } } }), addEventListener: () => {} };
+    c.navigator.wakeLock = { request: () => { wakeReq++; return Promise.resolve({ addEventListener: () => {}, release: () => { wakeRel++; } }); } };
+    c.registerOutboxSync();
+    c.wakeLockAcquire();
+    await new Promise((r) => setTimeout(r, 20));
+    c.wakeLockRelease();
+    await new Promise((r) => setTimeout(r, 20));
+    check('ax178 background-sync registration + wake lock acquire/release (feature-detected)',
+      syncTag === 'gc-outbox' && wakeReq === 1 && wakeRel === 1
+      && HTML.includes('wakeLockAcquire()') && HTML.includes('registerOutboxSync()'));
+  }
+  {
+    const now = 1793000000000;
+    const fam = 'gc-familygrp1';
+    const msgs = [
+      { id: 'm1', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now, text: 'team meeting tomorrow at ten' },
+      { id: 'm2', type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now + 1000, text: 'meeting notes deleted', deleted: true },
+      { id: 'm3', type: 'image', v: 1, fromId: 'peer2', name: 'Sita', ts: now + 2000, data: 'data:image/png;base64,AAAA', text: 'meeting photo', viewOnce: true },
+      { id: 'm4', type: 'text', v: 1, fromId: 'peer2', name: 'Sita', ts: now + 3000, text: 'lunch plans' },
+    ];
+    const a = r5App({ seedLocalStorage: { gc_groups_v1: [{ id: fam, name: 'Family Group', logo: '', joinedAt: 0 }], ['gc_msgs_v1:' + fam]: msgs } });
+    const c = a.ctx;
+    const ids = (q) => c.searchStoredMessages(c.parseHomeSearch(q), c.homeChats()).map((r) => r.msgId);
+    check('ax179 MiniSearch vendored (MIT) + typo-tolerant ranked search, exclusions unchanged, operators still filter',
+      typeof c.MiniSearch === 'function' && HTML.includes('MiniSearch 7.2.0 (MIT')
+      && ids('meetng').includes('m1') && !ids('meetng').includes('m2') && !ids('meetng').includes('m3')
+      && ids('meetng from:Sita').length === 0 && ids('lunch').join() === 'm4');
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.renderSettings();
+    const row = c.$('aiSettingsRow');
+    check('ax180 on-device AI absent where unavailable: toggle hidden, default off, no catch-up/smart UI',
+      c.aiAvailable() === false && c.aiEnabled() === false
+      && !!row && row.style.display === 'none'
+      && c.$('smartReplyBar').style.display !== 'flex');
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    c.Summarizer = { availability: async () => 'available',
+      create: async () => ({ summarize: async (t) => 'Summary of: ' + t.split('\n').length + ' lines', destroy: () => {} }) };
+    c.LanguageModel = { availability: async () => 'available',
+      create: async () => ({ prompt: async (p) => p.includes('Rewrite') ? 'Clearer draft.' : 'Sounds good\nSee you then\nThanks!', destroy: () => {} }) };
+    c.setAiEnabled(true);
+    const now = c.Date.now();
+    c.messages = [1, 2, 3, 4].map((i) => ({ id: 'ai' + i, type: 'text', v: 1, fromId: 'peer1', name: 'Ram', ts: now - 4000 + i * 1000, text: 'update number ' + i }));
+    c.catchupCard = { roomId: c.currentGroupId, since: now - 10000, lines: [{ label: '4 new messages', msgId: 'ai1' }] };
+    const card = c.catchupCardEl();
+    const cardHtml = card ? card.innerHTML : '';
+    if (card) c.$('messages').appendChild(card);
+    const sumOk = await c.aiSummarizeUnread();
+    const box = c.$('aiSummaryBox');
+    c.$('msgInput').value = '';
+    c.renderSmartReplies(true);
+    await new Promise((r) => setTimeout(r, 30));
+    const chips = c.$('smartReplyBar').innerHTML;
+    c.$('msgInput').value = 'draft text here';
+    const rwOk = await c.aiRewriteDraft();
+    const rwBg = c.$('aiRewriteBg');
+    check('ax181 AI on (stubbed Chrome APIs): catch-me-up summary, 3 smart chips (fill-only), clarity rewrite modal',
+      c.aiEnabled() === true && cardHtml.includes('data-ai-catchup')
+      && sumOk === true && !!box && box.innerHTML.includes('Summary of: 4 lines')
+      && chips.includes('Sounds good') && chips.includes('data-smart-reply')
+      && c.messages.length === 4
+      && rwOk === true && !!rwBg && rwBg.innerHTML.includes('Clearer draft.'));
+    c.setAiEnabled(false);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const chats = c.homeChats();
+    const first = chats[0];
+    const groupsBefore = (a.ls('gc_groups_v1') || '');
+    const switched = c.switchGroup(c.SAVED_ROOM_ID);
+    const sent = await c.sendMessage({ type: 'text', text: 'note to self' });
+    const stored = JSON.parse(a.ls('gc_msgs_v1:' + c.SAVED_ROOM_ID) || '[]');
+    const after = c.homeChats()[0];
+    check('ax182 Saved Messages: pinned first, never unread, local-only send (no outbox/registry), auto-kept',
+      first.kind === 'saved' && first.unread === 0 && first.mentionUnread === 0
+      && switched === true && sent === true
+      && stored.length === 1 && stored[0].text === 'note to self'
+      && c.outbox.length === 0 && (a.ls('gc_groups_v1') || '') === groupsBefore
+      && !!c.kept[stored[0].id] && after.unread === 0);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const peaks = c.peaksFromChannelData(new Float32Array(4000).map((_, i) => Math.sin(i / 50)), 40);
+    const clean = c.cleanPeaks([0, 50, 999, -5, 'x', 10, 20, 30, 40]);
+    const san = c.sanitizeMessage({ id: 'w1', type: 'audio', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), data: 'data:audio/webm;base64,AAAA', peaks });
+    const sanBad = c.sanitizeMessage({ id: 'w2', type: 'text', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), text: 'hi', peaks });
+    const player = c.voicePlayerHtml({ id: 'w1', duration: 10, peaks }, 'data:audio/webm;base64,AAAA');
+    const flat = c.voicePlayerHtml({ id: 'w3', duration: 10 }, 'data:audio/webm;base64,AAAA');
+    check('ax183 voice waveform: 40 peaks computed, sanitizer-bounded (voice only), bars + progress fill, old notes flat',
+      peaks.length === 40 && peaks.every((p) => p >= 4 && p <= 100)
+      && clean[2] === 100 && clean[3] === 0
+      && san.peaks.length === 40 && !sanBad.peaks
+      && player.includes('voice-wave') && player.includes('voice-wave-fill')
+      && (player.match(/voice-bar/g) || []).length >= 40
+      && flat.includes('voice-wave'));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const data = 'data:image/jpeg;base64,' + 'A'.repeat(2000);
+    const list = [{ id: 'u_test1', data, ts: 1 }];
+    const savedOk = c.saveUserStickers(list);
+    const loaded = c.loadUserStickers();
+    const san = c.sanitizeMessage({ id: 'st1', type: 'sticker', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), stickerId: 'user:u_test1', data });
+    const sanBad = c.sanitizeMessage({ id: 'st2', type: 'sticker', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), stickerId: 'user:x', data: 'data:text/html;base64,PHNjcmlwdD4=' });
+    c.renderUserStickers();
+    const grid = c.$('userStickerGrid');
+    c.deleteUserSticker('u_test1');
+    check('ax184 user stickers: per-device store (cap 30), picker grid, E2EE payload data sanitized, delete works',
+      savedOk && loaded.length === 1 && c.USER_STICKERS_MAX === 30
+      && san.data === data && !sanBad.data
+      && !!grid && grid.innerHTML.includes('data-sticker-make')
+      && c.loadUserStickers().length === 0
+      && HTML.includes("stickerId:'user:'"));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const p = c.cleanLinkPreview({ url: 'https://example.com/a', title: 'T'.repeat(300), description: 'Desc', image: 'https://example.com/i.jpg' });
+    const bad = c.cleanLinkPreview({ url: 'javascript:alert(1)', title: 'x' });
+    const m = { id: 'lp1', type: 'text', text: 'see https://example.com/a', linkPreview: p };
+    const card = c.linkPreviewHtml(m);
+    c.setDataSaver(true);
+    const cardDs = c.linkPreviewHtml(m);
+    c.setDataSaver(false);
+    const san = c.sanitizeMessage({ id: 'lp2', type: 'text', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), text: 'x', linkPreview: p });
+    const sanImg = c.sanitizeMessage({ id: 'lp3', type: 'image', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), data: 'data:image/png;base64,AAAA', linkPreview: p });
+    check('ax185 link preview: default on, bounded clean, card renders, data-saver defers image, text-only in sanitizer',
+      c.linkPreviewsEnabled() === true && p.title.length === 200 && bad === null
+      && card.includes('link-preview') && card.includes('example.com') && card.includes('link-preview-img')
+      && !cardDs.includes('link-preview-img')
+      && !!san.linkPreview && !sanImg.linkPreview);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    let calls = 0;
+    c.serverApiOn = () => true;
+    c.serverFetch = async (path, opts) => {
+      calls++;
+      const body = JSON.parse(opts.body);
+      return { ok: true, json: async () => ({ ok: true, title: 'Example Title', description: 'About example', image: 'https://example.com/i.jpg', url: body.url }) };
+    };
+    const p = await c.fetchLinkPreview('https://example.com/page');
+    c.serverFetch = async () => ({ ok: true, json: async () => ({ ok: false }) });
+    const pFail = await c.fetchLinkPreview('https://example.com/nope');
+    check('ax186 unfurl contract: POST /unfurl {url} -> preview; {ok:false} -> silent null (plain link)',
+      calls === 1 && !!p && p.title === 'Example Title' && p.url === 'https://example.com/page'
+      && pFail === null && HTML.includes("serverFetch('/unfurl'"));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    let ok = true;
+    try {
+      const text = JSON.stringify({ hello: 'world '.repeat(200) });
+      const dl = c.downloadBackupFile(text, 'x-group-backup-test.json');
+      ok = typeof dl.then === 'function';
+      await dl;
+    } catch (e) { ok = false; }
+    check('ax187 backup export uses Compression Streams (.json.gz) with plain fallback; import reads .gz',
+      ok && HTML.includes('CompressionStream') && HTML.includes('DecompressionStream')
+      && HTML.includes('.json.gz'));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const en = Object.keys(c.STRINGS.en), hi = Object.keys(c.STRINGS.hi);
+    const parity = en.length === hi.length && en.every((k) => typeof c.STRINGS.hi[k] === 'string' && c.STRINGS.hi[k].length > 0);
+    c.setLanguage('hi');
+    const hindi = /[\u0900-\u097F]/.test(c.L('savedMessages') + c.L('linkPreviews') + c.L('onDeviceAi') + c.L('catchMeUp') + c.L('makeSticker'));
+    c.setLanguage('en');
+    check('ax188 round 4a Hindi parity: saved/AI/preview/sticker strings translated', parity && hindi);
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const vo = c.sanitizeMessage({ id: 'p1', type: 'audio', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), data: 'data:audio/webm;base64,AAAA', viewOnce: true, peaks: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const del = c.sanitizeMessage({ id: 'p2', type: 'text', v: 1, fromId: 'p', name: 'P', ts: c.Date.now(), text: '', deleted: true, linkPreview: { url: 'https://example.com', title: 'T' } });
+    check('ax189 protections: peaks/preview stripped for view-once + deleted; saved room never in group registry',
+      !vo.peaks && !del.linkPreview
+      && !(a.ls('gc_groups_v1') || '').includes(c.SAVED_ROOM_ID)
+      && HTML.includes('isSavedRoom(id)'));
+  }
+  {
+    const a = app3d(); const c = a.ctx;
+    const { webcrypto } = await import('node:crypto');
+    c.crypto = webcrypto;
+    if (typeof c.TextEncoder !== 'function') c.TextEncoder = TextEncoder;
+    let signed = null;
+    c.nostrSk = new Uint8Array(32).fill(7);
+    c.NostrTools = Object.assign({}, c.NostrTools, {
+      finalizeEvent: (ev, sk) => { signed = { ev, sk }; return Object.assign({}, ev, { pubkey: 'ab'.repeat(32), id: 'cd'.repeat(32), sig: 'ef'.repeat(64) }); },
+    });
+    const logo = 'data:image/png;base64,AAAA';
+    const proof = await c.buildGroupMetaProof('gc-aaaaaaaaaa', 'Family', logo);
+    const content = proof ? JSON.parse(proof.content) : {};
+    const expectHash = Buffer.from(await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(logo))).toString('hex');
+    let posted = null;
+    c.serverApiOn = () => true;
+    c.serverFetch = async (path, opts) => { posted = { path, body: JSON.parse(opts.body) }; return { ok: true, json: async () => ({ ok: true }) }; };
+    c.groupName = '  Family  '; c.groupLogo = logo;
+    c.serverPublishGroupMeta();
+    await new Promise((r) => setTimeout(r, 30));
+    check('ax190 group-meta publish carries signed proof (kind 1, g/c tags, trimmed name, logoHash of exact logo)',
+      !!proof && proof.kind === 1 && JSON.stringify(proof.tags) === JSON.stringify([['g', 'gc-aaaaaaaaaa'], ['c', 'groupmeta']])
+      && content.type === 'group-meta' && content.room === 'gc-aaaaaaaaaa' && content.name === 'Family'
+      && content.logoHash === expectHash && Math.abs(proof.created_at - Math.floor(c.Date.now() / 1000)) < 60
+      && !!posted && posted.path === '/groups/meta' && posted.body.name === 'Family'
+      && posted.body.logo === logo && !!posted.body.proof && posted.body.proof.kind === 1);
   }
   }
 

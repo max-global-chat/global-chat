@@ -14,33 +14,26 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-<title>X Group — One Room, Everyone Welcome</title>
-<meta name="description" content="X Group — a WhatsApp-like group chat. No login — open the link and start chatting. Live for everyone.">
-<!-- Share preview (Open Graph / Twitter). NOTE: crawlers (WhatsApp,
-     Telegram, etc.) read these STATIC tags only — they do not run the
-     page's live sync, so a shared link's preview always shows this
-     default image/name until a new version is published (and already-sent
-     messages keep their old card; a fresh share needs a cache refresh or
-     a new ?v= URL). The image is the group picture, full-bleed
-     1200x630, with no text or logo in it — the preview card shows
-     only the group image, the group name (og:title) and the link.
-     The descriptions are deliberately EMPTY: any description text
-     would add a fourth line to the card. There is no Join Now
-     screen in the app any more — opening the link drops the user
-     straight into the live chat. -->
+<title>X Group</title>
+<meta name="description" content="Group chats and direct messages. No account, no phone number.">
+<!-- Share preview (Open Graph / Twitter). Crawlers read these
+     STATIC tags only. The root link previews as the app itself:
+     og-image.jpg, the name "X Group" and the one-line description.
+     A group's own invite link previews with that group's picture
+     and name via the per-group preview page (see previewLinkFor). -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="X">
-<meta property="og:title" content="X">
-<meta property="og:description" content="">
+<meta property="og:site_name" content="X Group">
+<meta property="og:title" content="X Group">
+<meta property="og:description" content="Group chats and direct messages. No account, no phone number.">
 <meta property="og:url" content="https://global-chat.is-a.dev/">
 <meta property="og:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:alt" content="X">
+<meta property="og:image:alt" content="X Group">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="X">
-<meta name="twitter:description" content="">
+<meta name="twitter:title" content="X Group">
+<meta name="twitter:description" content="Group chats and direct messages. No account, no phone number.">
 <meta name="twitter:image" content="https://global-chat.is-a.dev/og-image.jpg">
 <style>
   :root{
@@ -305,15 +298,23 @@
   }
   #homeSearchInput:focus{border-color:var(--wa-green-light);}
   #homeSearchHint{padding:5px 14px 0; color:var(--text-dim); font-size:12px; line-height:1.35; display:none;}
-  /* One-line welcome for a brand-new visitor (only while they have
-     just the default group and have not dismissed it) — a single
-     line, no essay. Dismissed once, it never comes back. */
+  /* One-line welcome for a brand-new visitor (until they have a
+     chat of their own or dismiss it) — a single line, no essay.
+     Dismissed once, it never comes back. */
   .home-welcome{display:flex; flex-direction:column; gap:6px; margin:8px 12px 0; padding:14px; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; font-size:14px; line-height:1.4; color:var(--wa-text); position:relative;}
   .home-welcome-title{font-size:16px; font-weight:700; padding-right:36px;}
   .home-welcome p{margin:0;}
   .home-welcome .hint-x{position:absolute; top:6px; right:6px;}
   .home-welcome-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;}
   .home-welcome-actions .btn{flex:1 1 130px;}
+  .home-empty-state{display:flex; flex-direction:column; align-items:center; gap:10px; margin:18px 16px 6px; padding:22px 16px; text-align:center; background:var(--surface-2); border:1px solid var(--border); border-radius:16px; color:var(--wa-text);}
+  .home-empty-state img{width:72px; height:72px; border-radius:18px;}
+  .home-empty-title{font-size:22px; font-weight:700;}
+  .home-empty-line{margin:0; color:var(--text-dim); font-size:14px;}
+  .home-empty-actions{display:flex; flex-wrap:wrap; gap:10px; justify-content:center; width:100%;}
+  .home-empty-actions .btn{flex:1 1 140px; padding:14px 16px; font-size:16px; font-weight:700;}
+  .removed-group-actions{display:flex; flex-direction:column; gap:8px; margin-top:14px;}
+  .removed-group-actions .btn{min-height:48px; width:100%;}
   #homeList{flex:1 1 auto; overflow-y:auto; padding:4px 0 112px;}
   .chat-row{
     display:flex; align-items:center; gap:12px; width:100%; min-height:64px;
@@ -1312,11 +1313,11 @@
   <header>
     <button class="hdr-btn icon-btn" id="chatBackBtn" title="All chats" aria-label="Back to all chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
     <button id="groupLogoBtn" title="Group info" aria-label="Group info">
-      <span id="groupLogo">X</span>
+      <span id="groupLogo">G</span>
       <img id="groupLogoImg" alt="Group logo">
     </button>
     <button id="groupInfo" title="Group info" aria-label="Group info">
-      <div id="groupName">X Group</div>
+      <div id="groupName">Group</div>
       <div id="groupSub"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span> · <span id="memberCount">1 online</span><span id="connDetail" style="display:none"></span><span id="disappearBadge" style="display:none" title="Disappearing messages are on"></span></div>
       <div id="groupStatus" style="display:none" title="Group status"></div>
       <div id="groupDesc" style="display:none" title="Group description"></div>
@@ -1373,7 +1374,7 @@
   <div id="joinWaitingPanel" role="status" aria-live="polite">
     <div class="join-waiting-card">
       <img class="logo-preview" id="joinWaitingLogoImg" style="display:none" alt="Group logo">
-      <div class="logo-fallback" id="joinWaitingLogoFallback">X</div>
+      <div class="logo-fallback" id="joinWaitingLogoFallback">G</div>
       <h3 id="joinWaitingName">Group</h3>
       <p class="join-waiting-text" id="joinWaitingText">Waiting for an admin to approve you</p>
       <p class="join-waiting-note" id="joinWaitingNote"></p>
@@ -1460,9 +1461,9 @@
       <h2>Group info</h2>
       <div class="center">
         <img class="logo-preview" id="infoLogoImg" style="display:none" alt="Group logo">
-        <div class="logo-fallback" id="infoLogoFallback">X</div>
+        <div class="logo-fallback" id="infoLogoFallback">G</div>
       </div>
-      <div class="meta-name-display" id="infoNameText">X</div>
+      <div class="meta-name-display" id="infoNameText">Group</div>
       <div class="row" style="margin-top:12px;">
         <button class="btn ghost" id="metaEditBtn" type="button">Edit name &amp; logo</button>
         <button class="btn ghost" id="metaMembersBtn" type="button">Members</button>
@@ -1524,7 +1525,7 @@
       </div>
       <label>Add people</label>
       <div id="addPeopleSection"></div>
-      <p class="small">Only people this device has already seen. Anyone with the invite link can join directly.</p>
+      <p class="small">Admins can add people by ID. Anyone can share the invite link.</p>
       <label for="disappearSelect">Disappearing messages</label>
       <select id="disappearSelect">
         <option value="0">Off</option>
@@ -1590,7 +1591,7 @@
       <h2>Edit group</h2>
       <div class="center">
         <img class="logo-preview" id="logoPreviewImg" style="display:none" alt="Group logo preview">
-        <div class="logo-fallback" id="logoPreviewFallback">X</div>
+        <div class="logo-fallback" id="logoPreviewFallback">G</div>
       </div>
       <div class="row" style="margin-top:4px;">
         <button class="btn ghost" id="logoChangeBtn">Change logo</button>
@@ -1684,6 +1685,19 @@
     </div>
   </div>
 
+  <!-- ===== Removed group (the old default group is gone) ===== -->
+  <div class="modal-bg" id="removedGroupBg">
+    <div class="modal">
+      <h2 id="removedGroupTitle">This group was removed.</h2>
+      <p id="removedGroupNote">Create your own group, or start a chat with someone you know.</p>
+      <div class="removed-group-actions">
+        <button class="btn primary" id="removedCreateBtn" type="button">Create a group</button>
+        <button class="btn ghost" id="removedNewChatBtn" type="button">New chat</button>
+        <button class="btn ghost" id="removedHomeBtn" type="button">Go to my chats</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== Invite / Share ===== -->
   <div class="modal-bg" id="inviteModalBg">
     <div class="modal">
@@ -1700,7 +1714,7 @@
       <div class="invite-link" id="inviteLink"></div>
       <div id="inviteQrWrap">
         <canvas id="inviteQrCanvas" width="232" height="232" aria-label="QR code for the invite link"></canvas>
-        <p class="small" id="inviteQrCaption" style="text-align:center;">Scan to join X</p>
+        <p class="small" id="inviteQrCaption" style="text-align:center;">Scan to join</p>
       </div>
       <input type="text" id="shareFallbackInput" readonly style="display:none; width:100%; margin-top:8px;" aria-label="Invite link — long-press to copy">
       <div class="row">
@@ -1727,6 +1741,25 @@
     </div>
   </div>
 
+
+  <!-- ===== Add people step (right after creating a group) =====
+       Optional: pick known people or find someone by ID. Selected
+       people get a DM invite message with the group link and tap
+       to join — nobody is added without choosing to. Skip goes
+       straight to the new group. -->
+  <div class="modal-bg" id="addPeopleModalBg">
+    <div class="modal">
+      <h2>Add people</h2>
+      <p class="small" id="cgAddNote" style="margin-top:0;">They'll get an invite message. They tap the link to join — nobody is added without choosing to.</p>
+      <div id="cgFindById"></div>
+      <p class="small" id="cgSelectedNote" style="display:none"></p>
+      <label>People you know</label>
+      <div id="cgKnownList"></div>
+      <div class="row">
+        <button class="btn ghost" id="addPeopleSkipBtn" type="button">Skip</button>
+        <button class="btn primary" id="addPeopleDoneBtn" type="button">Done</button>
+      </div>
+
   <!-- ===== First-chat identity setup (9 Dec 2026): a member with no
        username yet picks one when they first try to send. The form
        is a real <form> with username autocomplete. Submitting never
@@ -1750,8 +1783,9 @@
 
   <!-- ===== New chat (from the home page) =====
        Create a group (prominent — anyone can start one), join a group
-       by invite link, or start a 1-to-1 chat with someone this device
-       has already seen. No global directory, no contact access. -->
+       by invite link, find someone by their 4-char ID code (the
+       opt-out directory), or start a 1-to-1 chat with someone this
+       device has already seen. No contact access. -->
   <div class="modal-bg" id="newChatModalBg">
     <div class="modal">
       <h2>New chat</h2>
@@ -1767,13 +1801,17 @@
       <div class="row">
         <button class="btn ghost" id="ncJoinBtn" type="button">Join group</button>
       </div>
+      <div id="ncFindById"></div>
       <label>Start a 1-to-1 chat</label>
-      <p class="small" style="margin-top:0;">Only people this device has already seen in a group — there is no global directory and no contact access.</p>
+      <p class="small" style="margin-top:0;">People this device has already seen in a group.</p>
       <input type="text" id="ncDmSearch" placeholder="Search by name or code" autocomplete="off">
       <div id="ncDmList"></div>
       <div class="row">
         <button class="btn ghost" id="newChatCloseBtn" type="button">Close</button>
       </div>
+    </div>
+  </div>
+
     </div>
   </div>
 
@@ -2135,7 +2173,8 @@
       <button type="button" class="home-filter" data-home-filter="groups" role="tab" aria-selected="false">Groups</button>
       <button type="button" class="home-filter" data-home-filter="mentions" role="tab" aria-selected="false">Mentions</button>
     </div>
-    <div id="homeWelcome" class="home-welcome" style="display:none"><button class="hint-x" id="homeWelcomeClose" type="button" aria-label="Dismiss">×</button><div class="home-welcome-title" id="homeWelcomeTitle">Welcome to X Group</div><p id="homeWelcomeLine">Free group chat in your browser. No account, no phone number, no install.</p><p id="homeWelcomeIdentity"></p><div class="home-welcome-actions"><button class="btn primary" id="homeWelcomeOpenX" type="button">Open group X</button><button class="btn ghost" id="homeWelcomeCreate" type="button">Create a group</button></div></div>
+    <div id="homeWelcome" class="home-welcome" style="display:none"><button class="hint-x" id="homeWelcomeClose" type="button" aria-label="Dismiss">×</button><div class="home-welcome-title" id="homeWelcomeTitle">Welcome to X Group</div><p id="homeWelcomeLine">Group chats and direct messages in your browser. No account, no phone number, no install.</p><p id="homeWelcomeIdentity"></p><div class="home-welcome-actions"><button class="btn primary" id="homeWelcomeCreate" type="button">Create a group</button><button class="btn ghost" id="homeWelcomeNewChat" type="button">New chat</button></div></div>
+    <div id="homeEmptyState" class="home-empty-state" style="display:none"><img src="/icons/icon-192.png" alt="X Group"><div class="home-empty-title" id="homeEmptyTitle">Your chats</div><div class="home-empty-actions"><button class="btn primary" id="homeEmptyNewChat" type="button">New chat</button><button class="btn ghost" id="homeEmptyNewGroup" type="button">New group</button></div><p class="home-empty-line" id="homeEmptyLine">No account. No phone number. Just start.</p></div>
     <p class="small" id="homeEmptyNote" style="display:none">No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.</p>
     <div id="homeList" role="list" aria-label="Chats"></div>
     <div id="homeRowMenu" role="menu" aria-label="Chat options">
@@ -2283,6 +2322,11 @@
           <button class="btn ghost" id="settingsSafetyBtn" type="button">Safety numbers</button>
         </div>
         <p class="small">Safety numbers live in a 1-to-1 chat's info.</p>
+        <div class="settings-row">
+          <span class="settings-row-text">Let people find me by my ID</span>
+          <button id="settingsDirectoryBtn" class="btn ghost switch-btn settings-toggle-btn" type="button" aria-pressed="true" role="switch" aria-checked="true">On</button>
+        </div>
+        <p class="small" id="settingsDirectoryNote">Your name, ID code and country are listed so people can find you by your ID. Turn this off to remove your listing.</p>
       </div>
       <div class="settings-sec">
         <div class="settings-label">Your identity — move to another device</div>
@@ -2334,7 +2378,7 @@
         <div class="settings-label">About</div>
         <img class="about-logo" src="/icons/icon-192.png" alt="X Group">
         <p class="small" id="settingsAboutInfo"></p>
-        <p class="small">Free group chat on the web: no account needed, no ads.</p>
+        <p class="small">Free group chats and direct messages on the web: no account needed, no ads.</p>
         <p class="small">Groups hold up to 5,000 members.</p>
       </div>
     </div>
@@ -2378,9 +2422,10 @@ var MiniSearch=(function(){var module={exports:{}};var exports=module.exports;
 ;return module.exports.default||module.exports;})();
 
 /* =====================================================================
-   X Group — one room, no login, live for everyone.
+   X Group — your own groups and 1-to-1 chats, no login. There is
+   no default/main group: a visitor sees only their own chats.
    FIXED CONFIG (not editable from the UI — by design):
-   - TWO live transports, same room (max-global-chat-v1), same message
+   - TWO live transports per room, same message
      JSON. (1) Public MQTT-over-WebSocket brokers carry text, small
      media, group name/logo, presence and WebRTC signalling. (2) Nostr
      relays on standard port 443 (wss) carry small text messages,
@@ -2636,6 +2681,10 @@ function applyApiBaseOnly(data){
       try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
       try{ if(typeof probePreviewServer==='function') probePreviewServer(); }catch(e){}
     }
+    /* Directory listing (find by ID): the api base just became
+       known — publish/refresh my listing if it is due. Deduped
+       inside, so firing on every apply is free. */
+    try{ if(typeof maybeDirectorySync==='function') maybeDirectorySync(); }catch(e){}
     return true;
   }catch(e){ return false; }
 }
@@ -2830,7 +2879,7 @@ var BLOSSOM_MAILBOX_SINCE_HOURS=6;         /* first poll for a room looks back 6
 var LS_BLOSSOM_SEEN='gc_blossom_seen_v1';  /* {roomTag: unix seconds} — last mailbox blob processed per room, persisted so a reload does not re-pull history */
 var HOSTED_THUMB_LS_MAX = 18000;           /* keep the hosted-video thumbnail small enough to survive the 20 KB localStorage cap */
 var BROKER_URL   = BROKERS[0].url;   /* first broker tried; kept for reference */
-var TOPIC_BASE   = 'max-global-chat-v1';
+var TOPIC_BASE   = '';   /* no room is bound at boot: there is no default group (see REMOVED_GROUP_ID below); bindRoom() sets this when a real room is opened */
 var T_MSG        = TOPIC_BASE + '/messages';
 var T_META       = TOPIC_BASE + '/meta';
 var T_PRESENCE   = TOPIC_BASE + '/presence';
@@ -2901,41 +2950,52 @@ var EV_DESC_MAX  = 500;    /* event description cap (WhatsApp allows 2,048 — 5
 var RSVP_CHOICES = ['going','maybe','notgoing'];   /* WhatsApp: Going / Maybe / Not going */
 var EDIT_WINDOW_MS   = 15*60*1000;        /* WhatsApp: a text message can be edited for 15 minutes */
 var DELETE_WINDOW_MS = 2*24*60*60*1000;   /* WhatsApp: delete-for-everyone works for ~2 days */
-/* ---------------- Multi-group (2 Dec 2026) ----------------
-   The app is now MANY groups, not one room. Each group is its own
-   room: its own MQTT topic namespace, its own Nostr tag, its own
-   meta (name/logo), its own message history, its own pins/stars.
-   The original room — group "X", topic max-global-chat-v1 — stays
-   as the DEFAULT group and keeps working exactly as before: its
-   storage keys are UNCHANGED (gc_msgs_v1, gc_meta_v1, ...), so its
-   history, E2EE, notifications and settings survive the upgrade
-   untouched. Other groups suffix their keys (gc_msgs_v1:<id>, ...).
+/* ---------------- Multi-group; no default group ----------------
+   The app is MANY groups plus 1-to-1 DMs, and nothing else: there
+   is NO default/main group. A visitor sees only their own chats,
+   creates their own groups (the creator is admin), or starts a DM.
+   Each group is its own room: its own MQTT topic namespace, its
+   own Nostr tag, its own meta (name/logo), history, pins/stars,
+   with storage keys suffixed by room id (gc_msgs_v1:<id>, ...).
+
+   History: the original single room ("X", max-global-chat-v1) used
+   UN-suffixed storage keys (gc_msgs_v1, gc_meta_v1, ...). That
+   group is REMOVED. Its id is kept here only so old links can be
+   recognised (the removed-group screen) and its local data can be
+   deleted by the one-time migration below — it is not a joinable
+   group, is never seeded into the registry, and is never
+   subscribed to, polled, pushed to or preview-probed. roomKeyFor
+   still maps it to the historic un-suffixed keys so the migration
+   (and only the migration) can find and delete that data; every
+   other room's keys are exactly as before.
 
    How switching works: the whole app is written around room-scoped
    globals (TOPIC_BASE, T_*, LS_*, groupName, messages, peers, ...).
    switchGroup() rebinds them all to the new room, resets the
    in-memory room state, reloads that room's persisted state, and
-   re-subscribes both transports. The boot path is unchanged — the
-   app boots into the default room with the existing code, and only
-   then, if an invite link (#g=<id>) or the last-used group points
-   elsewhere, switches before anything renders or connects (see
-   bootSwitch, called at the top of the boot section). Nothing here
-   runs during script evaluation, so the default-room boot is
-   byte-identical.
+   re-subscribes both transports. At boot NO room is bound
+   (currentGroupId === '', TOPIC_BASE === '') and the root opens
+   Home; a deep link (#g=<real group> / #d=<pubkey>) or a saved
+   last place in a real room opens that room (see bootSwitch).
+   Background subscriptions still cover every group/DM this device
+   belongs to, so Home stays live without a room being open.
 
-   Discovery is by invite link only: there is no central directory
-   (there is no server to hold one). A group id is random and
-   unguessable, and the link carries it: <site>#g=<id>. */
-var DEFAULT_GROUP_ID = 'max-global-chat-v1';
+   Discovery is by invite link only: there is no central directory.
+   A group id is random and unguessable, and the link carries it:
+   <site>#g=<id>. */
+var REMOVED_GROUP_ID = 'max-global-chat-v1';   /* the removed former default group: recognised, never joined */
 var LS_GROUPS = 'gc_groups_v1';          /* [{id, name, logo, joinedAt}] — groups this device is in */
 var LS_CURRENT_GROUP = 'gc_current_group_v1';
+var LS_REMOVED_GROUP_MIGRATION = 'gc_removed_default_group_v1';
+function isRemovedGroupId(id){ return id===REMOVED_GROUP_ID; }
 function validGroupId(id){
-  /* A real group id is the built-in room or 'gc-' + exactly the 10
-     lowercase base-36 characters newGroupId() produces. Anything else
-     is rejected — the Join box used to accept any hyphenated string
+  /* A real group id is 'gc-' + exactly the 10 lowercase base-36
+     characters newGroupId() produces. Anything else is rejected —
+     the Join box used to accept any hyphenated string
      ("not-a-real-link") and open an empty phantom group named
-     "Group"; a malformed id must never create a room. */
-  return typeof id==='string' && (id===DEFAULT_GROUP_ID || /^gc-[a-z0-9]{10}$/.test(id));
+     "Group"; a malformed id must never create a room. The removed
+     former default group is NOT a valid group id any more. */
+  return typeof id==='string' && /^gc-[a-z0-9]{10}$/.test(id);
 }
 /* A room id is either a group id or a 1-to-1 DM id (dm- + two
    24-hex truncations of the two sorted device pubkeys). Room-generic
@@ -2945,7 +3005,107 @@ function isDM(id){ return typeof id==='string' && id.indexOf('dm-')===0; }
 function isDMFormat(id){ return typeof id==='string' && /^dm-[0-9a-f]{24}-[0-9a-f]{24}$/.test(id); }
 function validRoomId(id){ return validGroupId(id) || isDMFormat(id); }
 function newGroupId(){ return 'gc-' + uid().slice(0,10); }
-function defaultGroupEntry(){ return {id:DEFAULT_GROUP_ID, name:'X', logo:'', joinedAt:0}; }
+/* Room-scoped storage key. The removed group keeps its historic
+   un-suffixed keys (so the migration can delete them); every real
+   room suffixes, exactly as before; no room bound ('') suffixes
+   with an empty id, a scratch key no real room ever reads. */
+function roomKeyFor(base, id){ return id===REMOVED_GROUP_ID ? base : base+':'+id; }
+function roomKey(base){ return roomKeyFor(base, currentGroupId); }
+/* One-time migration (flag: LS_REMOVED_GROUP_MIGRATION): the former
+   default group is deleted from this device — dropped from the
+   groups registry, home organisation (pin/archive/marked-unread/
+   last-opened), drafts, last place, unread/mention marks, mute,
+   members-seen, scheduled messages/reminders, outbox and pending
+   uploads; its local message store, meta and every other room key
+   (the historic un-suffixed keys) are removed, and its on-device
+   media refs are deleted at boot (mediaStoreDeleteRoom — the media
+   store is not initialised this early in script evaluation).
+   Identity, other groups, DMs and Saved Messages are untouched.
+   Runs before the registry and the room loaders read anything, so
+   no loader ever sees the removed group's data. Idempotent: the
+   flag records that it ran, and a later trace (an old build
+   re-adding the group) is cleaned the same way. Returns true when
+   this call cleaned something (or ran for the first time). */
+var removedGroupMigrationRan=false;
+function migrateRemovedDefaultGroup(){
+  var cleaned=false;
+  try{
+    var firstRun=false;
+    try{ firstRun=localStorage.getItem(LS_REMOVED_GROUP_MIGRATION)!=='1'; }catch(e){}
+    function readJson(key, fallback){
+      try{ var v=JSON.parse(localStorage.getItem(key)||'null'); return (v===null||v===undefined)?fallback:v; }catch(e){ return fallback; }
+    }
+    function writeJson(key, v){ try{ localStorage.setItem(key, JSON.stringify(v)); }catch(e){} }
+    /* Registry: drop the removed group, keep every real group. */
+    var reg=readJson(LS_GROUPS, null);
+    if(Array.isArray(reg) && reg.some(function(g){ return g && g.id===REMOVED_GROUP_ID; })){
+      writeJson(LS_GROUPS, reg.filter(function(g){ return !(g && g.id===REMOVED_GROUP_ID); }));
+      cleaned=true;
+    }
+    /* Current room / last place pointing at it: forget both, so the
+       root opens Home instead of restoring a deleted room. */
+    try{ if(localStorage.getItem(LS_CURRENT_GROUP)===REMOVED_GROUP_ID){ localStorage.removeItem(LS_CURRENT_GROUP); cleaned=true; } }catch(e){}
+    var place=readJson('gc_last_place_v1', null);
+    if(place && place.r===REMOVED_GROUP_ID){ try{ localStorage.removeItem('gc_last_place_v1'); }catch(e){} cleaned=true; }
+    /* Per-room maps: delete the removed room's entry only. */
+    ['gc_lastread_v1','gc_muted_v1','gc_members_seen_v1','gc_welcome_dismissed_v1',
+     'gc_server_seen_v1','gc_blossom_seen_v1','gc_join_requests_v1',
+     'gc_member_first_seen_v1','gc_keyword_revealed_v1'].forEach(function(key){
+      var map=readJson(key, null);
+      if(map && typeof map==='object' && !Array.isArray(map) && REMOVED_GROUP_ID in map){
+        delete map[REMOVED_GROUP_ID]; writeJson(key, map); cleaned=true;
+      }
+    });
+    var org=readJson('gc_home_org_v1', null);
+    if(org && typeof org==='object'){
+      var orgChanged=false;
+      ['pinned','archived','markedUnread','lastOpened'].forEach(function(k){
+        if(Array.isArray(org[k]) && org[k].indexOf(REMOVED_GROUP_ID)>=0){ org[k]=org[k].filter(function(x){ return x!==REMOVED_GROUP_ID; }); orgChanged=true; }
+        else if(org[k] && typeof org[k]==='object' && REMOVED_GROUP_ID in org[k]){ delete org[k][REMOVED_GROUP_ID]; orgChanged=true; }
+      });
+      if(orgChanged){ writeJson('gc_home_org_v1', org); cleaned=true; }
+    }
+    /* Timed/queued work for the removed room must never fire. */
+    [['gc_scheduled_v1','roomId'],['gc_reminders_v1','roomId'],
+     ['gc_outbox_v1','_room'],['gc_pending_uploads','room']].forEach(function(pair){
+      var list=readJson(pair[0], null);
+      if(Array.isArray(list) && list.some(function(x){ return x && x[pair[1]]===REMOVED_GROUP_ID; })){
+        writeJson(pair[0], list.filter(function(x){ return !(x && x[pair[1]]===REMOVED_GROUP_ID); }));
+        cleaned=true;
+      }
+    });
+    /* The room's own stored data: message store, meta, draft and
+       every other room-scoped key, under the historic un-suffixed
+       names (roomKeyFor maps the removed id to exactly those). */
+    ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1',
+     'gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1',
+     'gc_checklists_v1','gc_pending_checklists_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1',
+     'gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1',
+     'gc_reactions_v1','gc_invited_v1','gc_joinnoted_v1','gc_draft_v1','gc_failed_side_v1','gc_scroll_v1'
+    ].forEach(function(base){
+      try{
+        if(localStorage.getItem(roomKeyFor(base, REMOVED_GROUP_ID))!==null){
+          localStorage.removeItem(roomKeyFor(base, REMOVED_GROUP_ID)); cleaned=true;
+        }
+      }catch(e){}
+    });
+    if(firstRun || cleaned){
+      try{ localStorage.setItem(LS_REMOVED_GROUP_MIGRATION, '1'); }catch(e){}
+      removedGroupMigrationRan=true;
+      /* Media refs: after script evaluation the media store exists
+         and this deletes them directly; during evaluation the boot
+         section does it (removedGroupMigrationRan). */
+      try{
+        if(typeof mediaStoreDeleteRoom==='function' && typeof _mediaQueue!=='undefined' && _mediaQueue){
+          mediaStoreDeleteRoom(REMOVED_GROUP_ID);
+        }
+      }catch(e){}
+      return true;
+    }
+  }catch(e){}
+  return cleaned;
+}
+try{ migrateRemovedDefaultGroup(); }catch(e){}
 function readGroups(){
   try{
     var arr=JSON.parse(localStorage.getItem(LS_GROUPS)||'null');
@@ -2954,23 +3114,18 @@ function readGroups(){
       arr.forEach(function(g){
         if(g && validGroupId(g.id) && !seen[g.id]){ seen[g.id]=true; var _ge={id:g.id, name:(typeof g.name==='string'&&g.name.trim())?g.name.trim().slice(0,40):'Group', logo:(typeof g.logo==='string')?g.logo:'', joinedAt:(typeof g.joinedAt==='number')?g.joinedAt:0}; if(g.createdByMe===true) _ge.createdByMe=true; if(g.joinCheck===true) _ge.joinCheck=true; out.push(_ge); }
       });
-      if(!seen[DEFAULT_GROUP_ID]) out.unshift(defaultGroupEntry());
       return out;
     }
   }catch(e){}
-  return [defaultGroupEntry()];
+  return [];
 }
 var groups = readGroups();
 function saveGroups(){
   try{ localStorage.setItem(LS_GROUPS, JSON.stringify(groups.slice(0,100))); }catch(e){}
   try{ syncPushRoomsToSW(); }catch(e){}
 }
-var currentGroupId = DEFAULT_GROUP_ID;
-var boundRoomId=null;   /* the room bindRoom()/resetRoomState()/loadRoomState() actually ran for (round 4, 3 Dec 2026): boot restores currentGroupId from storage WITHOUT binding it, so a same-room switch must not no-op until the room is really bound — see switchRoom */
-try{
-  var _cg=localStorage.getItem(LS_CURRENT_GROUP);
-  if(validGroupId(_cg) && groups.some(function(g){ return g.id===_cg; })) currentGroupId=_cg;
-}catch(e){}
+var currentGroupId = '';   /* no room open until a real group/DM is opened (deep link, last place, or a tap on Home) */
+var boundRoomId=null;   /* the room bindRoom()/resetRoomState()/loadRoomState() actually ran for: a same-room switch must not no-op until the room is really bound — see switchRoom */
 function groupEntry(id){
   for(var i=0;i<groups.length;i++){ if(groups[i].id===id) return groups[i]; }
   return null;
@@ -2993,10 +3148,6 @@ function touchGroupEntry(id, patch){
   if(patch && typeof patch.logo==='string' && patch.logo!==e.logo){ e.logo=patch.logo; changed=true; }
   if(changed) saveGroups();
 }
-/* Room-scoped storage key: the default room keeps its historic
-   un-suffixed keys (backward compatible); other rooms suffix. */
-function roomKey(base){ return currentGroupId===DEFAULT_GROUP_ID ? base : base+':'+currentGroupId; }
-function roomKeyFor(base, id){ return id===DEFAULT_GROUP_ID ? base : base+':'+id; }
 
 /* ---------------- Hindi language (improvement round 3c) ----------------
    A small string table for the app's own words. User content, group
@@ -3011,7 +3162,7 @@ language:'Language',languageNote:'Only on this device',chats:'Chats',chatOne:'{n
 searchPlaceholder:'Search chats, names and codes',searchHint:'Try from:"Ram" has:photo',
 filterAll:'All',filterUnread:'Unread',filterGroups:'Groups',filterMentions:'Mentions',archived:'Archived',
 archivedCountOne:'{n} chat',archivedCountMany:'{n} chats',backArchived:'‹ Archived',newGroup:'New group',newChat:'New chat',
-settings:'Settings',onlyDevice:'Only on this device',homeWelcome:'Free group chat — no account, no phone number. Open a group link to join, or tap ＋ to start your own.',
+settings:'Settings',onlyDevice:'Only on this device',homeWelcome:'Group chats and direct messages — no account, no phone number. Create a group, start a chat, or open an invite link.',
 noChatsYet:'No chats yet — create a group of your own, or start a 1-to-1 chat with someone you know.',noArchived:'No archived chats.',
 noUnread:'No unread chats.',noGroupsYet:'No groups yet.',noMentions:'No mentions yet.',noSearchMatch:'No chats or people match “{q}”.',
 searchInvalid:'Check the search words — try has:photo or before:2026-12-01.',people:'People',messagesSection:'Messages',
@@ -3071,7 +3222,7 @@ editNameLogo:'Edit name & logo',members:'Members',membersButton:'Members ({live}
 setStatus:'Set status',clear:'Clear',groupDescription:'Group description',setDescription:'Set description',welcomeMessage:'Welcome message',
 setWelcome:'Set welcome',groupAdmins:'Group admins',groupSafety:'Group safety',slowMode:'Slow mode',onlyAdminsSend:'Only admins can send',
 newMembersTextOnly:'New members: text only for 24 hours',hiddenWords:'Hidden words',saveHiddenWords:'Save hidden words',addPeople:'Add people',
-addPeopleNote:'Only people this device has already seen. Anyone with the invite link can join directly.',disappearingMessages:'Disappearing messages',
+addPeopleNote:'Admins can add people by ID. Anyone can share the invite link.',disappearingMessages:'Disappearing messages',
 saveTimer:'Save timer',e2ee:'End-to-end encryption',e2eeLock:'End-to-end encrypted',notificationsDevice:'Notifications — only on this device',
 getNotified:'Get notified when someone writes in the group',muteChatDevice:'Mute this chat — only on this device',
 mutedNote:'Muted chats stay quiet, except your alert words in Settings',unmuted:'Unmuted',changeMyDisplayName:'Change my display name',
@@ -3108,7 +3259,7 @@ checklistNeedTitle:'Add a title for the checklist.',checklistNeedItem:'Add at le
 removeItem:'Remove item {n}',messageNotLoaded:'That message is not loaded on this device any more.',
 scheduleTitle:'Schedule message',scheduleNote:'Sends when the app is next open.',tonight:'Tonight',tomorrowMorning:'Tomorrow morning',schedule:'Schedule',
 remindNote:'Reminds you when the app is next open.',cancelReminder:'Cancel reminder',todayAt:'today {time}',tomorrowAt:'tomorrow {time}',
-deleteMessageTitle:'Delete message?',deleteForEveryone:'Delete for everyone',deleteForMe:'Delete for me',nothingHere:'Nothing here yet.',e2eeStopped:'Encryption stopped working — please reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.',e2eeStartingRoom:'Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.',e2eeStartingAuto:'Encryption is starting… it switches on automatically for the whole room once it is ready.',e2eeReadyAuto:'Encryption is ready on this device. It switches on automatically for the whole room.',event:'Event',file:'File',poll:'Poll',message:'Message',view:'View',finishEditing:'Finish editing first.',joinGroupText:'Join the {name} group on X Group',locationUnavailableToast:'Location is not available on this device.',locationAllowedToast:'Location allowed — you can share it from the attach menu.',locationDeniedToast:'Location was not allowed — you can still chat without it.',messageTooLong:'Message is too long — shorten it to {n} characters.',notifUnsupportedFull:'Notifications are not supported in this browser.',notifBlockedFull:'Notifications are blocked for this site — turn them on in your browser’s site settings to get them.',notifNotYetFull:'Notifications are not turned on yet — turn them on here.',pickFutureTime:'Pick a time in the future.',reminder:'Reminder',reminderBody:'Reminder: {body}',reminderCancelled:'Reminder cancelled.',reminderSet:'Reminder set for {when}.',scheduledCancelled:'Scheduled message cancelled.',scheduledFor:'Scheduled for {when} — sends when the app is next open.',stickerLabel:'Sticker: {name}',tapHiddenFirst:'Tap the hidden message to view it first.',thisGroup:'this group',thisPerson:'this person',tooManyReminders:'Too many reminders — cancel one first.',tooManyScheduled:'Too many scheduled messages — cancel one first.',typeFirstSchedule:'Type a message first, then schedule it.',aboutFree:'Free group chat on the web: no account needed, no ads.',aboutCap:'Groups hold up to 5,000 members.',
+deleteMessageTitle:'Delete message?',deleteForEveryone:'Delete for everyone',deleteForMe:'Delete for me',nothingHere:'Nothing here yet.',e2eeStopped:'Encryption stopped working — please reload the app to restart it. Messages stay encrypted; nothing was sent as plaintext.',e2eeStartingRoom:'Encryption is starting… your messages will be encrypted once it is ready. Nothing is sent as plaintext while the room is encrypted.',e2eeStartingAuto:'Encryption is starting… it switches on automatically for the whole room once it is ready.',e2eeReadyAuto:'Encryption is ready on this device. It switches on automatically for the whole room.',event:'Event',file:'File',poll:'Poll',message:'Message',view:'View',finishEditing:'Finish editing first.',joinGroupText:'Join the {name} group on X Group',locationUnavailableToast:'Location is not available on this device.',locationAllowedToast:'Location allowed — you can share it from the attach menu.',locationDeniedToast:'Location was not allowed — you can still chat without it.',messageTooLong:'Message is too long — shorten it to {n} characters.',notifUnsupportedFull:'Notifications are not supported in this browser.',notifBlockedFull:'Notifications are blocked for this site — turn them on in your browser’s site settings to get them.',notifNotYetFull:'Notifications are not turned on yet — turn them on here.',pickFutureTime:'Pick a time in the future.',reminder:'Reminder',reminderBody:'Reminder: {body}',reminderCancelled:'Reminder cancelled.',reminderSet:'Reminder set for {when}.',scheduledCancelled:'Scheduled message cancelled.',scheduledFor:'Scheduled for {when} — sends when the app is next open.',stickerLabel:'Sticker: {name}',tapHiddenFirst:'Tap the hidden message to view it first.',thisGroup:'this group',thisPerson:'this person',tooManyReminders:'Too many reminders — cancel one first.',tooManyScheduled:'Too many scheduled messages — cancel one first.',typeFirstSchedule:'Type a message first, then schedule it.',aboutFree:'Free group chats and direct messages on the web: no account needed, no ads.',aboutCap:'Groups hold up to 5,000 members.',
 thread:'Thread',threadRepliesOne:'{n} reply',threadRepliesMany:'{n} replies',inThread:'in thread',
 threadTitle:'Thread',threadPlaceholder:'Reply in thread',threadSend:'Send thread reply',threadBack:'Back to chat',
 threadEmpty:'No replies yet — start the thread below.',threadOriginalDeleted:'Original message deleted',
@@ -3127,9 +3278,9 @@ couldNotSignIn:'Could not sign in — try again.',creatingAccount:'Creating your
 accountCreated:'Account created — signed in as {name}.',usernameTaken:'That username is already taken.',
 badUsername:'Usernames are 3–32 letters, digits, . _ or -.',badPassword:'Passwords need at least 4 characters.',
 couldNotCreateAccount:'Could not create the account — try again.',signedOut:'Signed out.',serverSignedInLine:'Signed in as {name} — your server account works on any device.',serverNotSignedInLine:'Not signed in. A server account is optional: it links this device to a username so you can sign in on another device.',editedLabel:'Edited',notEncrypted:'not encrypted',unverified:'unverified',couldNotSend:'Could not send',msgMenuHint:'Tap the arrow on a message for reply, react and more.',
-welcomeTitle:'Welcome to X Group',welcomeLine:'Free group chat in your browser. No account, no phone number, no install.',
+welcomeTitle:'Welcome to X Group',welcomeLine:'Group chats and direct messages in your browser. No account, no phone number, no install.',
 welcomeIdentity:'You’re {name} · {code} — created automatically, no account or phone number.',
-openGroupX:'Open group X',createAGroup:'Create a group',welcomeIdentityNoCode:'You’re {name} — created automatically, no account or phone number.',dmSeenNote:'Only people this device has already seen in a group — there is no global directory and no contact access.',
+createAGroup:'Create a group',yourChats:'Your chats',emptyChatsLine:'No account. No phone number. Just start.',groupRemoved:'This group was removed.',groupRemovedNote:'Create your own group, or start a chat with someone you know.',goToMyChats:'Go to my chats',welcomeIdentityNoCode:'You’re {name} — created automatically, no account or phone number.',dmSeenNote:'People this device has already seen in a group.',
 lockedMessage:'Locked message — sent before this device had the key. It may unlock when the sender is online.',
 tryAgain:'Try again',clearSearch:'Clear search',pinnedSection:'Pinned',membersCount:'{n} members',
 scanToJoin:'Scan to join {name}',scanToChat:'Scan to chat with me',sending:'Sending…',
@@ -3171,7 +3322,8 @@ deleteChat:'Delete chat',myGroups:'My groups',
 myGroupsNote:'Every group is its own room, with its own messages. Tap a group to open it. Share a group’s invite link and anyone can join — no login.',
 joinInviteLink:'Join with an invite link',waitingGroupInfo:'Waiting for group info…',
 noGroupFound:'No group found after 30 seconds — this invite may be for a group that does not exist.',
-removeThisGroup:'Remove this group',savedMessages:'Saved messages',savedMessagesNote:'Only on this device. Notes and forwarded messages stay here.',shareToChat:'Share to chat',onDeviceAi:'On-device AI',onDeviceAiNote:'Runs on this device only. Summaries are English only and need Chrome.',catchMeUp:'Catch me up',aiSummaryNote:'Made on this device. Nothing was sent anywhere.',aiWorking:'Working on this device…',aiUnavailable:'On-device AI is not available here.',makeClearer:'Make clearer',useThis:'Use this',linkPreviews:'Link previews',linkPreviewsNote:'When you send a link, a title and picture are added for everyone.',makeSticker:'Make a sticker from a photo',stickerLimit:'You have 30 stickers — delete one first.',stickerSaved:'Sticker saved.',deleteSticker:'Delete sticker',emoji:'Emoji'
+removeThisGroup:'Remove this group',savedMessages:'Saved messages',savedMessagesNote:'Only on this device. Notes and forwarded messages stay here.',shareToChat:'Share to chat',onDeviceAi:'On-device AI',onDeviceAiNote:'Runs on this device only. Summaries are English only and need Chrome.',catchMeUp:'Catch me up',aiSummaryNote:'Made on this device. Nothing was sent anywhere.',aiWorking:'Working on this device…',aiUnavailable:'On-device AI is not available here.',makeClearer:'Make clearer',useThis:'Use this',linkPreviews:'Link previews',linkPreviewsNote:'When you send a link, a title and picture are added for everyone.',makeSticker:'Make a sticker from a photo',stickerLimit:'You have 30 stickers — delete one first.',stickerSaved:'Sticker saved.',deleteSticker:'Delete sticker',emoji:'Emoji',
+findById:'Find by ID',find:'Find',enterIdCode:'Enter their 4-character ID code.',idCodePlaceholder:'ID code, e.g. AB12',noOneFoundId:'No one found with that ID.',thatsYourId:"That's your ID.",couldNotLookUpId:'Could not look that up — try again.',searching:'Searching…',addPerson:'Add',addedPerson:'Added',directoryFindable:'Let people find me by my ID',directoryNote:'Your name, ID code and country are listed so people can find you by your ID. Turn this off to remove your listing.',addPeopleInviteNote:"They'll get an invite message. They tap the link to join — nobody is added without choosing to.",skip:'Skip',knownPeople:'People you know',noKnownPeople:'No one known yet — find someone by ID above.',selectedCount:'{n} selected'
 
 },
 hi:{
@@ -3179,7 +3331,7 @@ language:'भाषा',languageNote:'सिर्फ़ इस डिवाइ�
 searchPlaceholder:'चैट, नाम और कोड खोजें',searchHint:'ऐसे खोजें: from:"Ram" has:photo',
 filterAll:'सभी',filterUnread:'बिना पढ़े',filterGroups:'ग्रुप',filterMentions:'मेंशन',archived:'आर्काइव',
 archivedCountOne:'{n} चैट',archivedCountMany:'{n} चैट',backArchived:'‹ आर्काइव',newGroup:'नया ग्रुप',newChat:'नई चैट',
-settings:'सेटिंग',onlyDevice:'सिर्फ़ इस डिवाइस पर',homeWelcome:'मुफ़्त ग्रुप चैट — कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं। ग्रुप लिंक खोलकर जुड़ें, या ＋ दबाकर अपना ग्रुप बनाएँ।',
+settings:'सेटिंग',onlyDevice:'सिर्फ़ इस डिवाइस पर',homeWelcome:'ग्रुप चैट और डायरेक्ट मैसेज — कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं। ग्रुप बनाएँ, चैट शुरू करें, या इनवाइट लिंक खोलें।',
 noChatsYet:'अभी कोई चैट नहीं है — अपना ग्रुप बनाएँ, या किसी जान-पहचान वाले से 1-to-1 चैट शुरू करें।',noArchived:'कोई आर्काइव चैट नहीं है।',
 noUnread:'कोई बिना पढ़ी चैट नहीं है।',noGroupsYet:'अभी कोई ग्रुप नहीं है।',noMentions:'अभी कोई मेंशन नहीं है।',noSearchMatch:'“{q}” से कोई चैट या व्यक्ति नहीं मिला।',
 searchInvalid:'खोज के शब्द जाँचें — has:photo या before:2026-12-01 जैसा लिखें।',people:'लोग',messagesSection:'मैसेज',
@@ -3239,7 +3391,7 @@ editNameLogo:'नाम और लोगो बदलें',members:'सदस�
 setStatus:'स्टेटस लगाएँ',clear:'साफ़ करें',groupDescription:'ग्रुप जानकारी',setDescription:'जानकारी लगाएँ',welcomeMessage:'स्वागत मैसेज',
 setWelcome:'स्वागत मैसेज लगाएँ',groupAdmins:'ग्रुप एडमिन',groupSafety:'ग्रुप सुरक्षा',slowMode:'स्लो मोड',onlyAdminsSend:'सिर्फ़ एडमिन भेज सकते हैं',
 newMembersTextOnly:'नए सदस्य: 24 घंटे सिर्फ़ टेक्स्ट',hiddenWords:'छिपे शब्द',saveHiddenWords:'छिपे शब्द सेव करें',addPeople:'लोग जोड़ें',
-addPeopleNote:'सिर्फ़ वे लोग जिन्हें यह डिवाइस पहले देख चुका है। इनवाइट लिंक वाला कोई भी सीधे जुड़ सकता है।',disappearingMessages:'गायब होने वाले मैसेज',
+addPeopleNote:'एडमिन ID से लोग जोड़ सकते हैं। इनवाइट लिंक कोई भी शेयर कर सकता है।',disappearingMessages:'गायब होने वाले मैसेज',
 saveTimer:'टाइमर सेव करें',e2ee:'एंड-टू-एंड एन्क्रिप्शन',e2eeLock:'एंड-टू-एंड एन्क्रिप्टेड',notificationsDevice:'नोटिफ़िकेशन — सिर्फ़ इस डिवाइस पर',
 getNotified:'ग्रुप में कोई लिखे तो नोटिफ़िकेशन पाएँ',muteChatDevice:'यह चैट म्यूट करें — सिर्फ़ इस डिवाइस पर',
 mutedNote:'म्यूट चैट शांत रहती है, सेटिंग के अलर्ट शब्दों को छोड़कर',unmuted:'म्यूट नहीं है',changeMyDisplayName:'मेरा दिखने वाला नाम बदलें',
@@ -3276,7 +3428,7 @@ checklistNeedTitle:'चेकलिस्ट का शीर्षक लिख
 removeItem:'आइटम {n} हटाएँ',messageNotLoaded:'वह मैसेज अब इस डिवाइस पर लोड नहीं है।',
 scheduleTitle:'मैसेज बाद में भेजें',scheduleNote:'ऐप अगली बार खुलने पर भेजा जाएगा।',tonight:'आज रात',tomorrowMorning:'कल सुबह',schedule:'बाद में भेजें',
 remindNote:'ऐप अगली बार खुलने पर याद दिलाएगा।',cancelReminder:'रिमाइंडर रद्द करें',todayAt:'आज {time}',tomorrowAt:'कल {time}',
-deleteMessageTitle:'मैसेज मिटाएँ?',deleteForEveryone:'सबके लिए मिटाएँ',deleteForMe:'मेरे लिए मिटाएँ',nothingHere:'अभी यहाँ कुछ नहीं है।',e2eeStopped:'एन्क्रिप्शन काम करना बंद कर गया — ऐप फिर से लोड करें। मैसेज एन्क्रिप्ट ही रहेंगे; कुछ भी खुला नहीं भेजा गया।',e2eeStartingRoom:'एन्क्रिप्शन शुरू हो रहा है… तैयार होते ही आपके मैसेज एन्क्रिप्ट होंगे।',e2eeStartingAuto:'एन्क्रिप्शन शुरू हो रहा है… यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',e2eeReadyAuto:'इस डिवाइस पर एन्क्रिप्शन तैयार है। यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',event:'इवेंट',file:'फ़ाइल',poll:'पोल',message:'मैसेज',view:'देखें',finishEditing:'पहले बदलाव पूरा करें।',joinGroupText:'X Group पर {name} ग्रुप से जुड़ें',locationUnavailableToast:'इस डिवाइस पर लोकेशन उपलब्ध नहीं है।',locationAllowedToast:'लोकेशन की इजाज़त मिल गई — अटैच मेन्यू से साझा कर सकते हैं।',locationDeniedToast:'लोकेशन की इजाज़त नहीं मिली — बिना इसके भी चैट कर सकते हैं।',messageTooLong:'मैसेज बहुत लंबा है — {n} अक्षरों तक छोटा करें।',notifUnsupportedFull:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',notifBlockedFull:'इस साइट के नोटिफ़िकेशन बंद हैं — ब्राउज़र की साइट सेटिंग से चालू करें।',notifNotYetFull:'नोटिफ़िकेशन अभी चालू नहीं हैं — यहाँ से चालू करें।',pickFutureTime:'आगे का समय चुनें।',reminder:'रिमाइंडर',reminderBody:'रिमाइंडर: {body}',reminderCancelled:'रिमाइंडर रद्द हो गया।',reminderSet:'{when} के लिए रिमाइंडर लग गया।',scheduledCancelled:'बाद वाला मैसेज रद्द हो गया।',scheduledFor:'{when} के लिए तय हो गया — ऐप अगली बार खुलने पर भेजा जाएगा।',stickerLabel:'स्टिकर: {name}',tapHiddenFirst:'पहले छिपे मैसेज को दबाकर देखें।',thisGroup:'यह ग्रुप',thisPerson:'यह व्यक्ति',tooManyReminders:'बहुत ज़्यादा रिमाइंडर हैं — पहले एक रद्द करें।',tooManyScheduled:'बहुत ज़्यादा बाद वाले मैसेज हैं — पहले एक रद्द करें।',typeFirstSchedule:'पहले मैसेज लिखें, फिर बाद के लिए तय करें।',aboutFree:'वेब पर मुफ़्त ग्रुप चैट: कोई अकाउंट नहीं, कोई विज्ञापन नहीं।',aboutCap:'ग्रुप में 5,000 तक सदस्य हो सकते हैं।',
+deleteMessageTitle:'मैसेज मिटाएँ?',deleteForEveryone:'सबके लिए मिटाएँ',deleteForMe:'मेरे लिए मिटाएँ',nothingHere:'अभी यहाँ कुछ नहीं है।',e2eeStopped:'एन्क्रिप्शन काम करना बंद कर गया — ऐप फिर से लोड करें। मैसेज एन्क्रिप्ट ही रहेंगे; कुछ भी खुला नहीं भेजा गया।',e2eeStartingRoom:'एन्क्रिप्शन शुरू हो रहा है… तैयार होते ही आपके मैसेज एन्क्रिप्ट होंगे।',e2eeStartingAuto:'एन्क्रिप्शन शुरू हो रहा है… यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',e2eeReadyAuto:'इस डिवाइस पर एन्क्रिप्शन तैयार है। यह पूरे ग्रुप के लिए अपने आप चालू हो जाएगा।',event:'इवेंट',file:'फ़ाइल',poll:'पोल',message:'मैसेज',view:'देखें',finishEditing:'पहले बदलाव पूरा करें।',joinGroupText:'X Group पर {name} ग्रुप से जुड़ें',locationUnavailableToast:'इस डिवाइस पर लोकेशन उपलब्ध नहीं है।',locationAllowedToast:'लोकेशन की इजाज़त मिल गई — अटैच मेन्यू से साझा कर सकते हैं।',locationDeniedToast:'लोकेशन की इजाज़त नहीं मिली — बिना इसके भी चैट कर सकते हैं।',messageTooLong:'मैसेज बहुत लंबा है — {n} अक्षरों तक छोटा करें।',notifUnsupportedFull:'इस ब्राउज़र में नोटिफ़िकेशन नहीं चलते।',notifBlockedFull:'इस साइट के नोटिफ़िकेशन बंद हैं — ब्राउज़र की साइट सेटिंग से चालू करें।',notifNotYetFull:'नोटिफ़िकेशन अभी चालू नहीं हैं — यहाँ से चालू करें।',pickFutureTime:'आगे का समय चुनें।',reminder:'रिमाइंडर',reminderBody:'रिमाइंडर: {body}',reminderCancelled:'रिमाइंडर रद्द हो गया।',reminderSet:'{when} के लिए रिमाइंडर लग गया।',scheduledCancelled:'बाद वाला मैसेज रद्द हो गया।',scheduledFor:'{when} के लिए तय हो गया — ऐप अगली बार खुलने पर भेजा जाएगा।',stickerLabel:'स्टिकर: {name}',tapHiddenFirst:'पहले छिपे मैसेज को दबाकर देखें।',thisGroup:'यह ग्रुप',thisPerson:'यह व्यक्ति',tooManyReminders:'बहुत ज़्यादा रिमाइंडर हैं — पहले एक रद्द करें।',tooManyScheduled:'बहुत ज़्यादा बाद वाले मैसेज हैं — पहले एक रद्द करें।',typeFirstSchedule:'पहले मैसेज लिखें, फिर बाद के लिए तय करें।',aboutFree:'वेब पर मुफ़्त ग्रुप चैट और डायरेक्ट मैसेज: कोई अकाउंट नहीं, कोई विज्ञापन नहीं।',aboutCap:'ग्रुप में 5,000 तक सदस्य हो सकते हैं।',
 thread:'थ्रेड',threadRepliesOne:'{n} जवाब',threadRepliesMany:'{n} जवाब',inThread:'थ्रेड में',
 threadTitle:'थ्रेड',threadPlaceholder:'थ्रेड में जवाब लिखें',threadSend:'थ्रेड जवाब भेजें',threadBack:'चैट पर वापस',
 threadEmpty:'अभी कोई जवाब नहीं है — नीचे थ्रेड शुरू करें।',threadOriginalDeleted:'असली मैसेज मिटा दिया गया',
@@ -3295,9 +3447,9 @@ couldNotSignIn:'साइन इन नहीं हो सका — फिर 
 accountCreated:'अकाउंट बन गया — {name} के रूप में साइन इन है।',usernameTaken:'यह यूज़रनेम पहले से लिया हुआ है।',
 badUsername:'यूज़रनेम 3–32 अक्षर, अंक, . _ या - का होता है।',badPassword:'पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।',
 couldNotCreateAccount:'अकाउंट नहीं बन सका — फिर कोशिश करें।',signedOut:'साइन आउट हो गया।',serverSignedInLine:'{name} के रूप में साइन इन है — आपका सर्वर अकाउंट किसी भी डिवाइस पर चलता है।',serverNotSignedInLine:'साइन इन नहीं है। सर्वर अकाउंट वैकल्पिक है: यह इस डिवाइस को यूज़रनेम से जोड़ता है ताकि आप दूसरे डिवाइस पर साइन इन कर सकें।',editedLabel:'बदला गया',notEncrypted:'एन्क्रिप्ट नहीं है',unverified:'जाँचा नहीं गया',couldNotSend:'भेजा नहीं जा सका',msgMenuHint:'जवाब, रिएक्शन और बाकी विकल्पों के लिए मैसेज पर तीर दबाएँ।',
-welcomeTitle:'X Group में आपका स्वागत है',welcomeLine:'ब्राउज़र में मुफ़्त ग्रुप चैट। कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं, इंस्टॉल नहीं।',
+welcomeTitle:'X Group में आपका स्वागत है',welcomeLine:'ब्राउज़र में ग्रुप चैट और डायरेक्ट मैसेज। कोई अकाउंट नहीं, कोई फ़ोन नंबर नहीं, इंस्टॉल नहीं।',
 welcomeIdentity:'आप {name} · {code} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',
-openGroupX:'ग्रुप X खोलें',createAGroup:'ग्रुप बनाएँ',welcomeIdentityNoCode:'आप {name} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',dmSeenNote:'सिर्फ़ वे लोग जिन्हें यह डिवाइस किसी ग्रुप में पहले देख चुका है — कोई ग्लोबल डायरेक्टरी नहीं, कॉन्टैक्ट एक्सेस नहीं।',
+createAGroup:'ग्रुप बनाएँ',yourChats:'आपकी चैट',emptyChatsLine:'कोई अकाउंट नहीं। कोई फ़ोन नंबर नहीं। बस शुरू करें।',groupRemoved:'यह ग्रुप हटा दिया गया है।',groupRemovedNote:'अपना ग्रुप बनाएँ, या किसी जान-पहचान वाले से चैट शुरू करें।',goToMyChats:'मेरी चैट पर जाएँ',welcomeIdentityNoCode:'आप {name} हैं — अपने आप बना है, कोई अकाउंट या फ़ोन नंबर नहीं।',dmSeenNote:'वे लोग जिन्हें यह डिवाइस किसी ग्रुप में पहले देख चुका है।',
 lockedMessage:'लॉक मैसेज — यह उस समय भेजा गया था जब इस डिवाइस के पास चाबी नहीं थी। भेजने वाला ऑनलाइन आए तो खुल सकता है।',
 tryAgain:'फिर कोशिश करें',clearSearch:'खोज साफ़ करें',pinnedSection:'पिन किए',membersCount:'{n} सदस्य',
 scanToJoin:'{name} से जुड़ने के लिए स्कैन करें',scanToChat:'मुझसे चैट करने के लिए स्कैन करें',sending:'भेजा जा रहा है…',
@@ -3339,7 +3491,8 @@ deleteChat:'चैट मिटाएँ',myGroups:'मेरे ग्रुप
 myGroupsNote:'हर ग्रुप अपना अलग कमरा है, अपने मैसेज के साथ। ग्रुप खोलने के लिए दबाएँ। ग्रुप का इनवाइट लिंक शेयर करें, कोई भी जुड़ सकता है — लॉगिन नहीं चाहिए।',
 joinInviteLink:'इनवाइट लिंक से जुड़ें',waitingGroupInfo:'ग्रुप जानकारी का इंतज़ार…',
 noGroupFound:'30 सेकंड बाद भी ग्रुप नहीं मिला — यह इनवाइट किसी ऐसे ग्रुप का हो सकता है जो है ही नहीं।',
-removeThisGroup:'यह ग्रुप हटाएँ',savedMessages:'सेव किए संदेश',savedMessagesNote:'सिर्फ़ इस डिवाइस पर। नोट्स और फ़ॉरवर्ड किए संदेश यहीं रहते हैं।',shareToChat:'चैट में शेयर करें',onDeviceAi:'डिवाइस पर AI',onDeviceAiNote:'सिर्फ़ इस डिवाइस पर चलता है। सारांश सिर्फ़ अंग्रेज़ी में, Chrome चाहिए।',catchMeUp:'सारांश बताओ',aiSummaryNote:'इस डिवाइस पर बना। कुछ भी कहीं नहीं भेजा गया।',aiWorking:'इस डिवाइस पर काम हो रहा है…',aiUnavailable:'यहाँ डिवाइस पर AI उपलब्ध नहीं है।',makeClearer:'स्पष्ट करो',useThis:'यह इस्तेमाल करो',linkPreviews:'लिंक प्रीव्यू',linkPreviewsNote:'लिंक भेजने पर शीर्षक और तस्वीर सबके लिए जुड़ जाती है।',makeSticker:'फ़ोटो से स्टिकर बनाओ',stickerLimit:'30 स्टिकर हो गए — पहले एक हटाओ।',stickerSaved:'स्टिकर सेव हो गया।',deleteSticker:'स्टिकर हटाओ',emoji:'इमोजी'
+removeThisGroup:'यह ग्रुप हटाएँ',savedMessages:'सेव किए संदेश',savedMessagesNote:'सिर्फ़ इस डिवाइस पर। नोट्स और फ़ॉरवर्ड किए संदेश यहीं रहते हैं।',shareToChat:'चैट में शेयर करें',onDeviceAi:'डिवाइस पर AI',onDeviceAiNote:'सिर्फ़ इस डिवाइस पर चलता है। सारांश सिर्फ़ अंग्रेज़ी में, Chrome चाहिए।',catchMeUp:'सारांश बताओ',aiSummaryNote:'इस डिवाइस पर बना। कुछ भी कहीं नहीं भेजा गया।',aiWorking:'इस डिवाइस पर काम हो रहा है…',aiUnavailable:'यहाँ डिवाइस पर AI उपलब्ध नहीं है।',makeClearer:'स्पष्ट करो',useThis:'यह इस्तेमाल करो',linkPreviews:'लिंक प्रीव्यू',linkPreviewsNote:'लिंक भेजने पर शीर्षक और तस्वीर सबके लिए जुड़ जाती है।',makeSticker:'फ़ोटो से स्टिकर बनाओ',stickerLimit:'30 स्टिकर हो गए — पहले एक हटाओ।',stickerSaved:'स्टिकर सेव हो गया।',deleteSticker:'स्टिकर हटाओ',emoji:'इमोजी',
+findById:'ID से खोजें',find:'खोजें',enterIdCode:'उनका 4 अक्षरों का ID कोड लिखें।',idCodePlaceholder:'ID कोड, जैसे AB12',noOneFoundId:'इस ID से कोई नहीं मिला।',thatsYourId:'यह आपकी ID है।',couldNotLookUpId:'खोज नहीं हो सकी — फिर कोशिश करें।',searching:'खोजा जा रहा है…',addPerson:'जोड़ें',addedPerson:'जोड़ा गया',directoryFindable:'लोग मुझे मेरी ID से खोज सकें',directoryNote:'आपका नाम, ID कोड और देश सूची में रहता है ताकि लोग आपको आपकी ID से खोज सकें। सूची हटाने के लिए इसे बंद करें।',addPeopleInviteNote:'उन्हें इनवाइट मैसेज मिलेगा। जुड़ने के लिए वे लिंक दबाएँगे — कोई भी बिना चुने नहीं जुड़ता।',skip:'छोड़ें',knownPeople:'आपके जान-पहचान के लोग',noKnownPeople:'अभी कोई जान-पहचान वाला नहीं है — ऊपर ID से किसी को खोजें।',selectedCount:'{n} चुने गए'
 
 }};
 function cleanLang(v){ return v==='hi' ? 'hi' : (v==='en' ? 'en' : ''); }
@@ -3428,8 +3581,8 @@ function applyStaticI18n(){
     metaCancelBtn:'cancel',metaSaveBtn:'saveNameLogo',alertWordsSaveBtn:'saveAlertWords',settingsSafetyBtn:'safetyNumbers',
     settingsServerSigninBtn:'signIn',settingsServerCreateBtn:'createAccount',settingsServerToggleBtn:'serverAccountShort',settingsServerOutBtn:'signOut',
     voiceTranscriptNote:'voiceTranscriptNote',settingsIdentityExportBtn:'exportIdentity',settingsIdentityCopyBtn:'copyIdentity',settingsIdentityPickBtn:'chooseIdentityFile',settingsIdentityImportBtn:'importIdentity',
-    themeCloseBtn:'done',copyLinkBtn:'copyInviteLink',shareBtn:'shareDots',inviteCloseBtn:'close',newChatCloseBtn:'close',ncCreateGroupBtn:'createAGroup',ncJoinBtn:'joinGroupBtn',dmDeleteBtn:'deleteChat',dmInfoCloseBtn:'close',dmBlockBtn:'block',groupsCloseBtn:'close',createGroupBtn:'createAGroup',joinGroupBtn:'joinGroupBtn',pollCancelBtn:'cancel',pollCreateBtn:'createPoll',pollAddOptionBtn:'addOption',settingsBackupExportBtn:'exportChatFile',settingsBackupCopyBtn:'copyBackup',settingsBackupPickBtn:'chooseBackupFile',settingsBackupImportBtn:'importChatBackup',homeWelcomeOpenX:'openGroupX',homeWelcomeCreate:'createAGroup',homeWelcomeTitle:'welcomeTitle',homeWelcomeLine:'welcomeLine',schedCancelBtn:'cancel',remindCloseBtn:'cancel',checklistModalTitle:'createChecklist',checklistTitleLabel:'checklistTitle',
-    checklistItemsLabel:'checklistItems',checklistAddItemBtn:'addItemPlus',checklistCancelBtn:'cancel',checklistCreateBtn:'createChecklist'
+    themeCloseBtn:'done',copyLinkBtn:'copyInviteLink',shareBtn:'shareDots',inviteCloseBtn:'close',newChatCloseBtn:'close',ncCreateGroupBtn:'createAGroup',ncJoinBtn:'joinGroupBtn',dmDeleteBtn:'deleteChat',dmInfoCloseBtn:'close',dmBlockBtn:'block',groupsCloseBtn:'close',createGroupBtn:'createAGroup',joinGroupBtn:'joinGroupBtn',pollCancelBtn:'cancel',pollCreateBtn:'createPoll',pollAddOptionBtn:'addOption',settingsBackupExportBtn:'exportChatFile',settingsBackupCopyBtn:'copyBackup',settingsBackupPickBtn:'chooseBackupFile',settingsBackupImportBtn:'importChatBackup',homeWelcomeCreate:'createAGroup',homeWelcomeNewChat:'newChat',homeEmptyTitle:'yourChats',homeEmptyLine:'emptyChatsLine',homeEmptyNewChat:'newChat',homeEmptyNewGroup:'newGroup',removedGroupTitle:'groupRemoved',removedGroupNote:'groupRemovedNote',removedCreateBtn:'createAGroup',removedNewChatBtn:'newChat',removedHomeBtn:'goToMyChats',homeWelcomeTitle:'welcomeTitle',homeWelcomeLine:'welcomeLine',schedCancelBtn:'cancel',remindCloseBtn:'cancel',checklistModalTitle:'createChecklist',checklistTitleLabel:'checklistTitle',
+    checklistItemsLabel:'checklistItems',checklistAddItemBtn:'addItemPlus',checklistCancelBtn:'cancel',checklistCreateBtn:'createChecklist',addPeopleSkipBtn:'skip',addPeopleDoneBtn:'done'
   };
   Object.keys(byId).forEach(function(id){ var el=$(id); if(el) setElLabel(el,L(byId[id])); });
   var shareLbl=document.querySelector ? document.querySelector('.lbl-share') : null;
@@ -3487,7 +3640,7 @@ function applyStaticI18n(){
     'Tap to change your photo, name or country.':'profileTap','Only on this device':'onlyDevice','Group info':'groupInfo','Members':'members',
     'Group status':'groupStatus','Group description':'groupDescription','Welcome message':'welcomeMessage','Group admins':'groupAdmins',
     'Group safety':'groupSafety','Slow mode':'slowMode','Only admins can send':'onlyAdminsSend','New members: text only for 24 hours':'newMembersTextOnly','Anonymous questions':'anonQuestions','Anonymous to members. Not hidden from the network.':'anonNote','Approve new members':'approveNewMembers',"New members can't read messages until approved. They can still see the group name and picture.":'approveJoinNote','Waiting to join':'waitingToJoin',
-    'Hidden words':'hiddenWords','Add people':'addPeople','Only people this device has already seen. Anyone with the invite link can join directly.':'addPeopleNote',
+    'Hidden words':'hiddenWords','Add people':'addPeople','Admins can add people by ID. Anyone can share the invite link.':'addPeopleNote','Let people find me by my ID':'directoryFindable',
     'Disappearing messages':'disappearingMessages','End-to-end encryption':'e2ee','Notifications — only on this device':'notificationsDevice',
     'Get notified when someone writes in the group':'getNotified','Mute this chat — only on this device':'muteChatDevice',
     'Muted chats stay quiet, except your alert words in Settings':'mutedNote','Edit group':'editGroup','Group name':'groupName',
@@ -3495,7 +3648,7 @@ function applyStaticI18n(){
     'Tomorrow morning':'tomorrowMorning','Schedule':'schedule','Remind me':'remindMe','Reminds you when the app is next open.':'remindNote',
     'Cancel reminder':'cancelReminder','Delete message?':'deleteMessageTitle','Delete for everyone':'deleteForEveryone','Delete for me':'deleteForMe',
     'Nothing here yet.':'nothingHere','Pinned messages':'pinnedMessages','Editing':'editing','From':'from','To':'to',
-    'Free group chat on the web: no account needed, no ads.':'aboutFree','Groups hold up to 5,000 members.':'aboutCap',
+    'Free group chats and direct messages on the web: no account needed, no ads.':'aboutFree','Groups hold up to 5,000 members.':'aboutCap',
     'Cancel':'cancel','Done':'done','Close':'close','Block':'block','Chat theme':'chatTheme',
     'Wallpaper and bubble colour, WhatsApp-style. The group wallpaper is shared — everyone in the room sees it. Your own wallpaper and bubble colour are personal, only on this device.':'themeNote',
     'Group wallpaper — everyone sees this':'groupWallpaper','Any member can change the group wallpaper, like the group name and logo.':'groupWallpaperNote',
@@ -3503,7 +3656,7 @@ function applyStaticI18n(){
     'Invite people':'invitePeople','Share text you can paste anywhere:':'shareTextLabel',
     'New chat':'newChat','New group':'newGroup','Anyone can create a group — no setup, no permission needed. You become its first admin.':'anyoneCreateGroup',
     'Join a group':'joinGroup','Start a 1-to-1 chat':'startDm',
-    'Only people this device has already seen in a group — there is no global directory and no contact access.':'dmSeenNote',
+    'People this device has already seen in a group.':'dmSeenNote','Find by ID':'findById','People you know':'knownPeople',
     'End-to-end encryption':'e2ee','Disappearing messages':'disappearingMessages',
     'Messages in this 1-to-1 chat are encrypted on your device before they are sent, and only the two of you can read them. Names stay untrusted, so a display name alone never proves who someone is — check the safety number.':'dmE2eeNote',
     'While a timer is on, every new message disappears after that time. It never deletes messages sent before the change.':'disappearDmNote',
@@ -3522,7 +3675,7 @@ function applyStaticI18n(){
     'Messages disappear 30 days after they are sent.':'msgsDisappear30','No chat open.':'noChatOpen'
   };
   try{
-    var labelled=document.querySelectorAll ? document.querySelectorAll('.settings-label,.settings-label2,.settings-row-text,#metaModalBg label,#metaModalBg h2,#settingsView .settings-sub,#settingsView .small,#settingsView label.small,#metaModalBg .small,#schedModalBg h2,#schedModalBg .small,#schedModalBg button,#remindModalBg h2,#remindModalBg .small,#remindModalBg button,#delModalBg h2,#delModalBg button,#savedModalBg h2,#savedModalBg .small,#savedModalBg button,.reply-bar-name,#themeModalBg h2,#themeModalBg p,#themeModalBg label,#themeModalBg button,#inviteModalBg h2,#inviteModalBg p,#inviteModalBg label,#inviteModalBg button,#newChatModalBg h2,#newChatModalBg p,#newChatModalBg label,#newChatModalBg button,#dmInfoModalBg label,#dmInfoModalBg p.small,#dmInfoModalBg button,#pollModalBg h2,#pollModalBg label,#pollModalBg button,#groupsModalBg h2,#groupsModalBg p,#groupsModalBg label,#groupsModalBg button') : [];
+    var labelled=document.querySelectorAll ? document.querySelectorAll('.settings-label,.settings-label2,.settings-row-text,#metaModalBg label,#metaModalBg h2,#settingsView .settings-sub,#settingsView .small,#settingsView label.small,#metaModalBg .small,#schedModalBg h2,#schedModalBg .small,#schedModalBg button,#remindModalBg h2,#remindModalBg .small,#remindModalBg button,#delModalBg h2,#delModalBg button,#savedModalBg h2,#savedModalBg .small,#savedModalBg button,.reply-bar-name,#themeModalBg h2,#themeModalBg p,#themeModalBg label,#themeModalBg button,#inviteModalBg h2,#inviteModalBg p,#inviteModalBg label,#inviteModalBg button,#newChatModalBg h2,#newChatModalBg p,#newChatModalBg label,#newChatModalBg button,#dmInfoModalBg label,#dmInfoModalBg p.small,#dmInfoModalBg button,#pollModalBg h2,#pollModalBg label,#pollModalBg button,#groupsModalBg h2,#groupsModalBg p,#groupsModalBg label,#groupsModalBg button,#addPeopleModalBg h2,#addPeopleModalBg label') : [];
     for(var li=0;li<labelled.length;li++){
       var el2=labelled[li], key2=el2.getAttribute && el2.getAttribute('data-i18n-key');
       if(!key2){
@@ -3581,6 +3734,8 @@ function rerenderForLanguage(){
     if(typeof renderSafetySection==='function') renderSafetySection();
     if(typeof renderJoinWaiting==='function') renderJoinWaiting();
     if(typeof renderAddPeople==='function') renderAddPeople();
+    if(typeof renderAddPeopleStep==='function' && typeof addPeopleStepGroupId!=='undefined' && addPeopleStepGroupId) renderAddPeopleStep();
+    if(typeof renderFindById==='function' && $('newChatModalBg') && $('newChatModalBg').classList.contains('open')) renderFindById('nc','dm');
     if(typeof renderE2EESection==='function') renderE2EESection();
     if(typeof renderNotifSection==='function') renderNotifSection();
     if(typeof renderMemberList==='function') renderMemberList();
@@ -3835,15 +3990,15 @@ function bindRoom(id){
    pending sync queues (those carry a _room tag and flush when the
    user returns to their room — see flushOutbox). */
 function resetRoomState(entry){
-  groupName=(entry && entry.name) ? entry.name : 'X Group';
+  groupName=(entry && entry.name) ? entry.name : 'Group';
   groupLogo=(entry && entry.logo) ? entry.logo : '';
   e2eeOn=false; lastE2eeTs=0; lastMetaTs=0; lastDisappearTs=0; lastNameTs=0; lastLogoTs=0; disappearMs=0;
   groupMemberCount=0; lastMemberCountTs=0;
   admins=[]; lastAdminsTs=0; lastAdminsBy=''; lastDisappearBy=''; groupSafety=defaultGroupSafety(); lastSafetyTs=0; lastSafetyBy=''; if(safetyCountdownTimer){ clearInterval(safetyCountdownTimer); safetyCountdownTimer=null; }
   groupStatus=null; lastStatusTs=0; groupDescription=null; lastDescTs=0; groupWelcome=null; lastWelcomeTs=0; lastWelcomeBy=''; sharedWallpaper='default'; lastWallpaperTs=0;
   /* Fresh start (9 Dec 2026): the wipe cutoff applies to EVERY room,
-     not just the default group — the 1 Dec scoping (DEFAULT_GROUP_ID
-     only) left DMs and other groups unwiped. A saved meta with a NEWER
+     not just one room — the 1 Dec scoping (the former default
+     group only) left DMs and other groups unwiped. A saved meta with a NEWER
      cutoff still wins (see loadSavedMeta); an older saved cutoff never
      lowers this (a saved 1 Dec cutoff must not un-wipe the fresh start). */
   roomResetAt=Math.min(ROOM_RESET_AT,Date.now());
@@ -3966,6 +4121,11 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
   if(kind==='group') resetRoomState(isSavedRoom(id)?{name:L('savedMessages')}:groupEntry(id));
   else resetRoomState(dmResetEntry(opts.peerPub));
   loadRoomState();
+  /* Phase 1: boot lands on Home with no room bound, so the wipe
+     sweep + one-time reset notice run when the first real room is
+     opened (its meta establishes the cutoff), not at boot. */
+  try{ if(typeof purgeAllStoredHistory==='function') purgeAllStoredHistory(); }catch(e){}
+  try{ if(typeof showResetNotice==='function') showResetNotice(); }catch(e){}
   var waitingJoin=(kind==='group' && typeof isJoinWaiting==='function' && isJoinWaiting(id));
   if(kind==='group'){
     try{ joinWaitingState[id]=waitingJoin; }catch(e){}
@@ -4062,6 +4222,22 @@ function switchRoom(id, opts){ try{settingsFromHome=false;}catch(e){}
 /* Group switch — the public shape boot, the groups dialog,
    create/join/leave and the tests call. */
 function switchGroup(id, opts){ return switchRoom(id, opts||{}); }
+/* Leave the open room without opening another (leaving/deleting the
+   chat that is open): no room is bound, topics/storage keys point
+   at the no-room scratch namespace, transports drop the old room's
+   topics, and the caller navigates Home. There is no fallback room
+   to switch into. */
+function unbindRoom(){
+  var oldTopics=(typeof MQTT_TOPICS!=='undefined') ? MQTT_TOPICS.slice() : [];
+  try{ leaveRoomTransports(oldTopics); }catch(e){}
+  currentGroupId='';
+  boundRoomId=null;
+  bindRoom('');
+  resetRoomState(null);
+  try{ refreshBackgroundSubscriptions(); }catch(e){}
+  try{ if(typeof serverPollSync==='function') serverPollSync(); }catch(e){}
+  try{ if(typeof blossomPollSync==='function') blossomPollSync(); }catch(e){}
+}
 
 /* ==================================================================
    Background (multi-room) subscription — the DM fix, 2 Dec 2026.
@@ -4133,12 +4309,18 @@ function myInboxTrunc(){
 function dmInboxTopic(){ var t=myInboxTrunc(); return t ? ('dm-inbox/'+t+'/hello') : null; }
 function dmInboxTag(){ var t=myInboxTrunc(); return t ? ('dm-inbox-'+t) : null; }
 /* The full MQTT topic set the client should be subscribed to:
-   the current room's 17 topics, the background rooms' channels,
-   and my DM inbox topic. */
+   the open room's topics (only when a real room is bound — at boot
+   and on Home after leaving a chat, none is), the background
+   rooms' channels, and my DM inbox topic. The removed former
+   default group is never subscribed to, in any namespace. */
 function desiredMqttTopics(){
   var out=[], seen={};
   function add(t){ if(t && !seen[t]){ seen[t]=true; out.push(t); } }
-  try{ (typeof MQTT_TOPICS!=='undefined' && MQTT_TOPICS || []).forEach(add); }catch(e){}
+  try{
+    if(typeof TOPIC_BASE!=='undefined' && validRoomId(TOPIC_BASE) && !(typeof isSavedRoom==='function' && isSavedRoom(TOPIC_BASE))){
+      (typeof MQTT_TOPICS!=='undefined' && MQTT_TOPICS || []).forEach(add);
+    }
+  }catch(e){}
   try{
     backgroundRoomIds().forEach(function(id){
       if(id===currentGroupId) return;
@@ -4147,15 +4329,6 @@ function desiredMqttTopics(){
   }catch(e){}
   var inbox=dmInboxTopic();
   if(inbox) add(inbox);
-  /* First-contact DM push (3 Dec 2026): a DM sender must learn the
-     peer's subscription, and the peer's subscription only ever
-     lives in the namespace of the room they have open — for a
-     closed phone, the default group. The default room's pushsub
-     topics are therefore subscribed in EVERY room (retained, so a
-     late subscriber learns every device at once); see
-     Push.ingressGlobalSub for the store they land in. */
-  add(DEFAULT_GROUP_ID+'/pushsub');
-  add(DEFAULT_GROUP_ID+'/pushsub/#');
   return out;
 }
 function nostrFilterSig(){
@@ -4457,6 +4630,7 @@ function ensureBackgroundDM(roomId, data, ev){
    current-room UI state and is skipped — it backfills on open. */
 function handleBackgroundEvent(roomId, chan, data, ev){
   if(!roomId || !chan || !data) return;
+  if(isRemovedGroupId(roomId) || !validRoomId(roomId)) return;   /* the removed group is never filed, merged or answered */
   /* Waiting for approval in a background room: only meta (which
      can approve me) and join requests flow; nothing is stored. */
   if(chan!=='meta' && chan!=='joinreq' && typeof isJoinWaiting==='function' && isJoinWaiting(roomId)) return;
@@ -4487,18 +4661,11 @@ function handleBackgroundEvent(roomId, chan, data, ev){
     if(typeof Profiles!=='undefined' && Profiles.ingress){ try{ Profiles.ingress(data, ev?'nostr':'mqtt'); }catch(e){} }
   }else if(chan==='meta'){
     mergeSavedMeta(roomId, data);
-  }else if(chan==='pushsub'){
-    /* First-contact DM push (3 Dec 2026): a subscription for the
-       default room, arriving while another room is open (MQTT
-       foreign-namespace branch / Nostr background routing). It
-       lands in the global store (see Push.ingressGlobalSub), never
-       in the open room's store — a subscription made under the
-       default room's key must not be mistaken for one made under
-       this room's key. Pushsub events for any other background
-       room are dropped: background rooms are not subscribed to
-       pushsub at all, so one arriving here is foreign. */
-    if(roomId===DEFAULT_GROUP_ID && typeof Push!=='undefined' && Push.ingressGlobalSub){ try{ Push.ingressGlobalSub(data); }catch(e){} }
   }
+  /* 'pushsub' for a background room is dropped: background rooms
+     are not subscribed to pushsub, and there is no shared/global
+     push namespace any more — a subscription is learned in the
+     room it belongs to, when that room is open. */
 }
 /* Announce a new DM to the peer's inbox. Without this, a first-time
    DM can never arrive: the peer is not subscribed to our DM room
@@ -4806,32 +4973,39 @@ function parseInviteLink(raw){
   if(!raw) return null;
   var s=String(raw).trim();
   var m=s.match(/[#?&]g=([A-Za-z0-9_-]+)/);
-  var id=null;
-  if(m) id=validGroupId(m[1])?m[1]:null;
-  else id=validGroupId(s)?s:null;
+  var cand=m?m[1]:s;
+  /* The removed former default group is recognised (so its old
+     links land on the removed-group screen) but never joinable:
+     validGroupId rejects it, and callers check inv.removed. */
+  if(isRemovedGroupId(cand)) return {id:cand, exp:0, removed:true};
+  var id=validGroupId(cand)?cand:null;
   if(!id) return null;
   var em=s.match(/[#?&]exp=([0-9]{10,16})(?=$|[&#\s])/);
   var exp=em?parseInt(em[1],10):0;
   if(!(exp>0) || !isFinite(exp)) exp=0;
   return {id:id, exp:exp};
 }
-function hasPriorGroupUse(id){
-  var e=groupEntry(id);
-  if(!e) return false;
-  if(id!==DEFAULT_GROUP_ID) return true;
-  /* X is in every registry from first boot, so its entry alone does
-     not prove membership. Prior use = a real joinedAt, a read mark,
-     stored messages, or saved group meta. The plain homepage still
-     opens X either way; only this expired link is refused. */
-  if(typeof e.joinedAt==='number' && e.joinedAt>0) return true;
-  try{ if(lastReadMap()[id]) return true; }catch(err){}
+/* The removed-group screen: an old link to the former default
+   group lands here. It never joins, subscribes or creates a
+   registry entry — the only ways out are creating a group,
+   starting a chat, or going to my chats. */
+function showRemovedGroup(){
   try{
-    var arr=JSON.parse(localStorage.getItem(roomKeyFor('gc_msgs_v1',id))||'[]');
-    if(Array.isArray(arr) && arr.length) return true;
-    var sm=JSON.parse(localStorage.getItem(roomKeyFor('gc_meta_v1',id))||'null');
-    if(sm && sm.ts) return true;
-  }catch(err){}
-  return false;
+    var t=$('removedGroupTitle'); if(t) t.textContent=L('groupRemoved');
+    var n=$('removedGroupNote'); if(n) n.textContent=L('groupRemovedNote');
+    var c=$('removedCreateBtn'); if(c) c.textContent=L('createAGroup');
+    var nc=$('removedNewChatBtn'); if(nc) nc.textContent=L('newChat');
+    var h=$('removedHomeBtn'); if(h) h.textContent=L('goToMyChats');
+    var bg=$('removedGroupBg'); if(bg) bg.classList.add('open');
+  }catch(e){}
+}
+function closeRemovedGroup(){
+  try{ var bg=$('removedGroupBg'); if(bg) bg.classList.remove('open'); }catch(e){}
+}
+function hasPriorGroupUse(id){
+  /* A registry entry means this device already joined: existing
+     members are never locked out by an expired/full link. */
+  return !!groupEntry(id);
 }
 function inviteExpiredFor(inv){
   return !!(inv && inv.id && inv.exp && inv.exp<=Date.now() && !hasPriorGroupUse(inv.id));
@@ -4851,6 +5025,7 @@ function showExpiredInvite(){
 function joinGroupByInvite(raw){
   var inv=parseInviteLink(raw);
   if(!inv) return false;
+  if(inv.removed){ showRemovedGroup(); return false; }
   if(inviteExpiredFor(inv)){ showExpiredInvite(); return false; }
   return joinGroupById(inv.id);
 }
@@ -4877,7 +5052,8 @@ function joinGroupById(id){
 /* Extract a group id from a pasted invite link (…#g=<id>) or a bare
    id. Returns null for anything that cannot be a real group id —
    the Join box must never open a phantom group for a malformed
-   string (see validGroupId). */
+   string (see validGroupId). The removed group's id is returned
+   as-is so callers can show the removed message instead. */
 function extractGroupId(raw){
   if(!raw) return null;
   var s=String(raw).trim();
@@ -4888,11 +5064,11 @@ function extractGroupId(raw){
   return inv ? inv.id : null;
 }
 /* Leave a group: forget it locally and delete its stored history.
-   The default room "X" cannot be left — it is the public home room
-   the app always opens into. Leaving removes the group from THIS
-   device only: the relays keep their copies of its history (public
-   relays cannot be made to forget), and anyone with the invite link
-   can still rejoin. */
+   Every group can be left; leaving the open group falls back to
+   Home (no room bound), never to another group. Leaving removes
+   the group from THIS device only: the relays keep their copies
+   of its history (public relays cannot be made to forget), and
+   anyone with the invite link can still rejoin. */
 function confirmAction(title, body, label, fn){
   var old=$('confirmSheetBg'); if(old&&old.parentNode)old.parentNode.removeChild(old);
   var bg=document.createElement('div'); bg.id='confirmSheetBg'; bg.className='modal-bg open';
@@ -4908,18 +5084,19 @@ function confirmLeaveGroup(id, after){
   confirmAction(L('leaveGroupTitle',{name:g?g.name:L('thisGroup')}),L('leaveGroupBody'),L('leaveGroup'),function(){ if(leaveGroup(id)&&after)after(); });
 }
 function leaveGroup(id){
-  if(!validGroupId(id) || id===DEFAULT_GROUP_ID) return false;
+  if(!validGroupId(id)) return false;
   var wasCurrent=(id===currentGroupId);
   groups=groups.filter(function(g){ return g.id!==id; });
-  if(!groups.length) groups=[defaultGroupEntry()];
   saveGroups();
   deleteRoomStorage(id);
-  if(wasCurrent) switchGroup(DEFAULT_GROUP_ID);
+  try{ if(localStorage.getItem(LS_CURRENT_GROUP)===id) localStorage.removeItem(LS_CURRENT_GROUP); }catch(e){}
+  if(wasCurrent) unbindRoom();   /* fall back Home: the caller navigates there */
+  else { try{ refreshBackgroundSubscriptions(); }catch(e){} }
   return true;
 }
 function deleteRoomStorage(id){
-  if(!validRoomId(id) || id===DEFAULT_GROUP_ID) return;
-  ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_checklists_v1','gc_pending_checklists_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1','gc_invited_v1','gc_joinnoted_v1'].forEach(function(base){
+  if(!validRoomId(id) && !isRemovedGroupId(id)) return;
+  ['gc_msgs_v1','gc_meta_v1','gc_deleted_me_v1','gc_pending_edits_v1','gc_pending_deletes_v1','gc_poll_votes_v1','gc_pending_votes_v1','gc_event_rsvps_v1','gc_pending_rsvps_v1','gc_checklists_v1','gc_pending_checklists_v1','gc_pins_v1','gc_pending_pins_v1','gc_pin_clock_v1','gc_starred_v1','gc_kept_v1','gc_viewonce_v1','gc_vapid_v1','gc_pushsubs_v1','gc_pushsub_last_v1','gc_reactions_v1','gc_invited_v1','gc_joinnoted_v1','gc_draft_v1','gc_failed_side_v1','gc_scroll_v1'].forEach(function(base){
     try{ localStorage.removeItem(roomKeyFor(base, id)); }catch(e){}
   });
   /* Leaving a chat also drops its scheduled messages, reminders and
@@ -4951,7 +5128,7 @@ function groupMetaSeen(id){
   }catch(e){ return false; }
 }
 function phantomGroupState(id, now){
-  if(!id || id===DEFAULT_GROUP_ID) return 'known';
+  if(!validGroupId(id)) return 'known';   /* DMs, Saved and the removed group are never phantom groups */
   if(groupMetaSeen(id)) return 'known';
   var e=groupEntry(id);
   if(!e) return 'known';
@@ -4980,39 +5157,30 @@ function renderPhantomBanner(){
 }
 $('phantomRemoveBtn').addEventListener('click', function(){
   var id=currentGroupId;
-  if(id!==DEFAULT_GROUP_ID) confirmLeaveGroup(id,function(){navReplace({v:'home'});});
+  if(validGroupId(id)) confirmLeaveGroup(id,function(){navReplace({v:'home'});});
 });
-/* Invite link for a group. The default room shares as the plain
-   site URL (today's behaviour); other groups carry #g=<id>. */
+/* Invite link for a group: every real group gets its own distinct
+   link carrying ONLY the room id — never the sharer's pubkey, code
+   or name — and a new visitor gets a fresh identity on their own
+   device. Per-group share preview: the link is the preview page
+   (go.php on the API site) when a server is configured and ready —
+   it serves og tags for THAT group (its own image and name, from
+   the server's group_meta) and redirects into the app; the app
+   site's own og tags are static, so a plain app link would preview
+   as the app itself. With no server configured, the plain app link
+   is used. No group (or the removed group) shares as the plain
+   site root — there is no default group to invite anyone to. */
 function inviteLinkFor(id, expiresAt){
-  /* Every group gets a visibly distinct link, including the default
-     group X: its link used to be the bare homepage, so it looked
-     identical to the site link (and Settings > Invite friends always
-     shares X) — a new group's link was the only one with #g=. Now
-     X's link is base + '#g=max-global-chat-v1', so no two groups
-     share a link. The link carries ONLY the room id — never the
-     sharer's pubkey, code or name — and a new visitor gets a fresh
-     identity on their own device.
-     Per-group share preview: for a non-default group, the link is
-     the preview page (go.php on the API site) when a server is
-     configured — it serves og tags for THAT group (its own image
-     and name, from the server's group_meta) and redirects into the
-     app. The app site's own og tags are static (GitHub Pages), so
-     a plain app link for a new group would preview as X. Group X
-     keeps the plain app link: its preview is already correct via
-     the static og tags. With no server configured, every group
-     falls back to the plain app link. */
   var base='';
   try{ base=location.origin + location.pathname; }catch(e){ base='https://x-group.is-a.dev/'; }
-  if(!id) return base;
+  if(!id || isRemovedGroupId(id)) return base;
   if(isDM(id)){ var pub=''; try{pub=myNostrPub();}catch(e){} return pub?dmLinkFor(pub):base; }
+  if(!validGroupId(id)) return base;
   var exp=(expiresAt===undefined)?inviteExpiresAt():(typeof expiresAt==='number'&&isFinite(expiresAt)&&expiresAt>0?Math.floor(expiresAt):0);
-  if(id!==DEFAULT_GROUP_ID){
-    try{
-      var pv=(typeof previewLinkFor==='function') ? previewLinkFor(id,exp) : '';
-      if(pv) return pv;
-    }catch(e){}
-  }
+  try{
+    var pv=(typeof previewLinkFor==='function') ? previewLinkFor(id,exp) : '';
+    if(pv) return pv;
+  }catch(e){}
   return base + '#g=' + encodeURIComponent(id) + (exp?'&exp='+exp:'');
 }
 function inviteFromHash(){
@@ -5059,25 +5227,32 @@ function groupLastMessage(id){
     return {text:text.slice(0,80), name:String(m.name||'Someone'), ts:(typeof m.ts==='number')?m.ts:0, _undecryptable:!!m._undecryptable, deleted:!!m.deleted, type:m.type||'', fileName:m.fileName||'', question:m.question||''};
   }catch(e){ return null; }
 }
-/* Boot: an invite link wins over the last-used group, and either
-   switches the room before the first render or connect. Called at
+/* Boot room choice. The root opens Home with NO room bound; only
+   a deep link switches a room before the first render/connect:
+   #g=<real group> joins/opens it, #d=<pubkey> opens that DM, and
+   #g=<removed group> shows the removed-group screen without
+   joining anything. A saved last place in a real room is restored
+   by the boot navigation below; a last place in the removed group
+   was deleted by the migration, so it lands on Home. Called at
    the top of the boot section. */
+var bootRemovedGroup=false;
 function bootSwitch(){
-  var target=currentGroupId;
   var hashInvite=inviteFromHash();
+  if(hashInvite && hashInvite.removed){ bootRemovedGroup=true; return; }
   var hashId=hashInvite?hashInvite.id:null;
   if(hashId){
     if(inviteExpiredFor(hashInvite)){
       setTimeout(function(){ try{ showExpiredInvite(); }catch(e){} },0);
     }else if(!hasPriorGroupUse(hashId) && groupIsFull(hashId)){
-      /* A full group via deep link: refuse before creating the entry
-         — the app opens into the current room instead. */
+      /* A full group via deep link: refuse before creating the
+         entry — the app opens Home instead. */
       try{ showToast('This group is full — it has 5,000 members.'); }catch(e){}
     }else{
       var hashPrior=hasPriorGroupUse(hashId);
       ensureGroup(hashId);
       if(!hashPrior){ var he=groupEntry(hashId); if(he && !he.joinCheck){ he.joinCheck=true; saveGroups(); } }
-      target=hashId;
+      switchGroup(hashId, {boot:true});
+      return;
     }
   }
   /* A personal chat link (#d=<pubkey>) opens straight into that
@@ -5085,13 +5260,8 @@ function bootSwitch(){
      invite or server round-trip is needed. */
   var dmPub=dmPubFromHash();
   if(dmPub){ switchDM(dmPub); return; }
-  /* Round 4: always enter the target room, even when it is already
-     the restored current room — a restored room has currentGroupId
-     set but was never bound (no bindRoom, no reset/load), so
-     skipping the switch here leaves the topics and storage keys
-     pointing at X. switchRoom no-ops when the room is already
-     bound, so the default-room boot costs one cheap re-bind. */
-  if(target) switchGroup(target, {boot:true});
+  /* No deep link: stay unbound on Home. Background subscriptions
+     cover my groups/DMs; opening one binds it then. */
 }
 
 /* ---------------- Multi-group UI: member directory, groups screen ----------------
@@ -5220,7 +5390,7 @@ function renderGroupsList(){
       '<span class="group-main"><span class="group-name">'+esc(g.name)+'</span>'+
       '<span class="group-last">'+(phNote?esc(phNote):(last?esc(last.name+': '+last.text):'No messages yet'))+'</span></span>'+
       (g.id===currentGroupId?'<span class="member-you">Open</span>':'')+
-      (g.id!==DEFAULT_GROUP_ID?'<button class="btn ghost" data-leave="'+esc(g.id)+'" type="button">Leave</button>':'')+
+      '<button class="btn ghost" data-leave="'+esc(g.id)+'" type="button">Leave</button>'+
       '</div>';
   });
   list.innerHTML=html;
@@ -5241,10 +5411,11 @@ $('createGroupBtn').addEventListener('click', function(){
   if(!name){ $('newGroupName').focus(); showToast('Give the group a name first.'); return; }
   var id=createGroup(name, '');
   $('newGroupName').value='';
-  /* One replace: the groups entry becomes the new chat — a
+  /* One replace: the groups entry becomes the new chat with its
+     add-people step on top (Skip/Done lands in the group) — a
      close-then-open here would push while a back is still in
      flight and the late popstate would clobber the new room. */
-  if(id) navReplace({v:'chat', r:id});
+  if(id) navReplace({v:'chat', r:id, o:'addpeople'});
   showToast('Group “'+name+'” created — share its invite link to bring people in.');
 });
 $('joinGroupBtn').addEventListener('click', function(){
@@ -5252,6 +5423,10 @@ $('joinGroupBtn').addEventListener('click', function(){
   var note=$('groupsNote');
   var inv=parseInviteLink(raw);
   var id=inv?inv.id:null;
+  if(inv && inv.removed){
+    if(note){ note.style.display='block'; note.textContent=L('groupRemoved'); }
+    return;
+  }
   if(inv && inviteExpiredFor(inv)){
     if(note){ note.style.display='block'; note.textContent='This invite link has expired'; }
     return;
@@ -5523,7 +5698,7 @@ var dms=readDMs();
    unbounded. The current room is always first. */
 function myRoomIds(){
   var out=[], seen={};
-  function add(id){ if(typeof id==='string' && id && !seen[id] && out.length<100){ seen[id]=true; out.push(id); } }
+  function add(id){ if(validRoomId(id) && !seen[id] && out.length<100){ seen[id]=true; out.push(id); } }   /* '' (no room open) and the removed group are never rooms this device belongs to */
   add(currentGroupId);
   try{ groups.forEach(function(g){ if(g && g.id) add(g.id); }); }catch(e){}
   try{ dms.forEach(function(d){ if(d && d.roomId) add(d.roomId); }); }catch(e){}
@@ -5700,7 +5875,7 @@ function leaveDM(peerPub){
   try{ delete helloLegsSent[peerPub]; delete helloLegsInFlight[peerPub]; }catch(e){}
   saveDMs();
   deleteRoomStorage(e.roomId);
-  if(wasCurrent){ switchGroup(DEFAULT_GROUP_ID); navReplace({v:'home'}); }   /* one replace: the DM info entry becomes home, no stale chat entry below it */
+  if(wasCurrent){ unbindRoom(); navReplace({v:'home'}); }   /* fall back Home (no room bound); one replace: the DM info entry becomes home, no stale chat entry below it */
   return true;
 }
 
@@ -6002,6 +6177,13 @@ function navRender(route){
      left, a DM it deleted) must never resurrect it: repair the
      entry by replacing it with home. (switchRoom would re-create a
      left group via ensureGroup, so the check must come first.) */
+  if(route.v==='chat' && isRemovedGroupId(route.r)){
+    /* A stale history entry for the removed group: repair it to
+       Home and show the removed-group screen, never the chat. */
+    navReplace({v:'home'});
+    try{ showRemovedGroup(); }catch(e){}
+    return;
+  }
   if(route.v==='chat' && !navRoomKnown(route.r)){
     navReplace({v:'home'});
     return;
@@ -6057,6 +6239,7 @@ function navRender(route){
     if(o==='myname') openMyName(); else closeMyName();
     if(o==='groups') openGroups(); else closeGroups();
     if(o==='newchat') openNewChat(); else closeNewChat();
+    if(o==='addpeople') openAddPeopleStep(route.r); else closeAddPeopleStep();
     if(o==='saved') openSavedList(route.t==='starred'?'starred':'pinned'); else closeSavedList();
     if(o==='poll') openPollModal(); else closePollModal();
     if(o==='checklist') openChecklistModal(); else closeChecklistModal();
@@ -6149,6 +6332,7 @@ if(window.addEventListener){
         return;
       }
       var inv=inviteFromHash();
+      if(inv && inv.removed){ showRemovedGroup(); return; }
       var gid=inv?inv.id:groupIdFromHash();
       if(gid && (gid!==currentGroupId || currentView!=='chat') && joinGroupByInvite(location.hash)) showChatView();
     }catch(e){}
@@ -6703,6 +6887,24 @@ function renderHomeList(){
     else if(homeFilter==='mentions') empty.textContent=L('noMentions');
     else empty.textContent=L('noChatsYet');
   }
+  /* Empty state: no chats besides Saved Messages — logo, "Your
+     chats", big New chat / New group buttons and the one line.
+     The Saved row stays in the list below it. */
+  try{
+    var es=$('homeEmptyState');
+    if(es){
+      var realChats=all.filter(function(c){ return c.kind!=='saved'; });
+      var showEmptyState=(!q && !homeShowArchived && homeFilter==='all' && realChats.length===0);
+      es.style.display=showEmptyState ? 'flex' : 'none';
+      if(showEmptyState){
+        var et=$('homeEmptyTitle'); if(et) et.textContent=L('yourChats');
+        var el=$('homeEmptyLine'); if(el) el.textContent=L('emptyChatsLine');
+        var enc=$('homeEmptyNewChat'); if(enc) enc.textContent=L('newChat');
+        var eng=$('homeEmptyNewGroup'); if(eng) eng.textContent=L('newGroup');
+        if(empty) empty.style.display='none';
+      }
+    }
+  }catch(e){}
   try{
     var hw=$('homeWelcome');
     if(hw){
@@ -6811,6 +7013,7 @@ function renderHomeHeader(){
 /* ---------- New-chat modal (from the home page) ---------- */
 function openNewChat(){
   if(!navRendering) navGo({v:'home', o:'newchat'});
+  renderFindById('nc','dm');
   renderNcDmList('');
   var s=$('ncDmSearch'); if(s) s.value='';
   var g=$('ncGroupName'); if(g) g.value='';
@@ -6843,12 +7046,236 @@ function renderNcDmList(q){
   el.innerHTML = rows || '<p class="small">No one seen yet — share your chat link instead, and they can message you.</p>';
 }
 
+
+/* ---------- Find by ID (shared component) ----------
+   One search box, three homes: the New chat sheet (Message), the
+   create-group add-people step (Add = select for an invite), and
+   Group info > Add people (Invite = send the invite DM now).
+   The lookup itself is directoryLookup(); this only renders the
+   result card (initials avatar, name, code, flag) or the plain
+   not-found / own-ID line. */
+var findByIdHandlers={};   /* prefix -> {mode:'dm'|'pick'|'invite', onPick, isPicked} */
+var findByIdResults={};    /* prefix -> person found last */
+function findByIdHtml(prefix){
+  return '<label for="'+prefix+'FindIdInput">'+esc(L('findById'))+'</label>'
+    +'<div class="row" style="align-items:center;">'
+    +'<input type="text" id="'+prefix+'FindIdInput" maxlength="4" placeholder="'+esc(L('idCodePlaceholder'))+'" autocomplete="off" autocapitalize="characters" style="flex:1 1 auto; text-transform:uppercase;">'
+    +'<button class="btn ghost" id="'+prefix+'FindIdBtn" type="button">'+esc(L('find'))+'</button></div>'
+    +'<div id="'+prefix+'FindIdResult"></div>';
+}
+function renderFindById(prefix, mode, onPick, isPicked){
+  var host=$(prefix==='nc'?'ncFindById':(prefix==='cg'?'cgFindById':'apFindById'));
+  if(!host) return;
+  findByIdHandlers[prefix]={mode:mode, onPick:onPick||null, isPicked:isPicked||null};
+  var prevInput=$(prefix+'FindIdInput');
+  var prevVal=prevInput?prevInput.value:'';
+  host.innerHTML=findByIdHtml(prefix);
+  var input=$(prefix+'FindIdInput'), btn=$(prefix+'FindIdBtn');
+  if(input && prevVal) input.value=prevVal;
+  if(btn) btn.addEventListener('click', function(){ runFindById(prefix); });
+  if(input) input.addEventListener('keydown', function(e){ if(e.key==='Enter') runFindById(prefix); });
+  if(findByIdResults[prefix]) renderFindByIdResult(prefix, {ok:true, person:findByIdResults[prefix]});
+}
+function renderFindByIdResult(prefix, res){
+  var el=$(prefix+'FindIdResult'); if(!el) return;
+  var h=findByIdHandlers[prefix]||{mode:'dm'};
+  if(!res || !res.ok){
+    var msg=!res?L('couldNotLookUpId')
+      : res.error==='own'?L('thatsYourId')
+      : res.error==='not_found'?L('noOneFoundId')
+      : res.error==='bad_code'?L('enterIdCode')
+      : L('couldNotLookUpId');
+    el.innerHTML='<p class="small">'+esc(msg)+'</p>';
+    return;
+  }
+  var person=res.person;
+  var picked=(h.mode==='pick' && h.isPicked) ? !!h.isPicked(person) : false;
+  var btnLabel=h.mode==='dm'?L('message'):h.mode==='invite'?L('invite'):(picked?L('addedPerson'):L('addPerson'));
+  el.innerHTML='<div class="member-row">'+avatarHtml(person.peerPub, person.name, '')
+    +'<span class="member-name">'+esc(person.name)+'</span>'
+    +(person.code?'<span class="member-code">'+esc(person.code)+'</span>':'')
+    +flagHtml(person.country)
+    +(person.country && COUNTRY_NAMES[person.country]?'<span class="member-code">'+esc(COUNTRY_NAMES[person.country])+'</span>':'')
+    +'<button class="btn primary" type="button" data-find-action="'+esc(prefix)+'">'+esc(btnLabel)+'</button></div>';
+  var btn=el.querySelector ? el.querySelector('[data-find-action]') : null;
+  if(btn) btn.addEventListener('click', function(){ findByIdAction(prefix); });
+}
+async function runFindById(prefix){
+  var input=$(prefix+'FindIdInput'), el=$(prefix+'FindIdResult');
+  var raw=input?input.value:'';
+  if(input) input.value=String(raw||'').trim().toUpperCase();
+  if(el) el.innerHTML='<p class="small">'+esc(L('searching'))+'</p>';
+  var res=null;
+  try{ res=await directoryLookup(raw); }catch(e){ res={ok:false, error:'failed'}; }
+  if(res && res.ok) findByIdResults[prefix]=res.person;
+  else delete findByIdResults[prefix];
+  renderFindByIdResult(prefix, res);
+  return res;
+}
+function findByIdAction(prefix){
+  var person=findByIdResults[prefix];
+  var h=findByIdHandlers[prefix]||{mode:'dm'};
+  if(!person) return false;
+  if(h.mode==='dm'){
+    seedDmProfile(person);
+    if(switchDM(person.peerPub)){ navReplace({v:'chat', r:currentGroupId, p:person.peerPub}); return true; }
+    return false;
+  }
+  if(h.onPick) return h.onPick(person);
+  return false;
+}
+/* People this device already knows, for the create-group picker:
+   DM peers first, then members seen in any group (profiles,
+   presence, persisted seen sets). Only someone with a known
+   pubkey can be invited by DM; the rest are listed with the
+   chat-link-unknown note, exactly like the New chat list. */
+function knownPeopleList(){
+  var out=[], byPub={}, byId={};
+  function add(person){
+    if(!person || !person.name) return;
+    if(person.peerId && person.peerId===myId) return;
+    try{ if(person.peerPub && person.peerPub===myNostrPub()) return; }catch(e){}
+    if(person.peerPub && byPub[person.peerPub]) return;
+    if(person.peerId && byId[person.peerId]) return;
+    if(person.peerPub) byPub[person.peerPub]=true;
+    if(person.peerId) byId[person.peerId]=true;
+    out.push(person);
+  }
+  try{
+    (typeof dms!=='undefined' && Array.isArray(dms)?dms:[]).forEach(function(e){
+      if(e && /^[0-9a-f]{64}$/.test(e.peerPub||''))
+        add({peerId:'', peerPub:e.peerPub, name:(e.name&&e.name!=='Someone')?e.name:'Someone', code:e.code||'', country:e.country||'', photo:e.logo||''});
+    });
+  }catch(e){}
+  var ids={};
+  try{ Object.keys((typeof Profiles!=='undefined' && Profiles._map)||{}).forEach(function(id){ ids[id]=true; }); }catch(e){}
+  try{ Object.keys(peers||{}).forEach(function(id){ ids[id]=true; }); }catch(e){}
+  try{
+    var cache=membersSeenCache();
+    Object.keys(cache).forEach(function(roomId){ (cache[roomId]||[]).forEach(function(id){ ids[id]=true; }); });
+  }catch(e){}
+  Object.keys(ids).forEach(function(id){
+    if(id===myId) return;
+    var mi=null; try{ mi=memberInfo(id); }catch(e){}
+    if(!mi) return;
+    var pub='';
+    try{ pub=(typeof E2EE!=='undefined' && E2EE.pubForId) ? (E2EE.pubForId(id)||'') : ''; }catch(e){}
+    add({peerId:id, peerPub:pub, name:(mi.name&&mi.name!=='Someone')?mi.name:'Someone', code:mi.code||'', country:mi.country||'', photo:mi.photo||''});
+  });
+  out.sort(function(a,b){ return (a.name<b.name)?-1:(a.name>b.name?1:0); });
+  return out;
+}
+/* ---------- Create-group add-people step ----------
+   After the name step the creator may pick people (known people
+   or found by ID) or Skip. Done sends each selected person a DM
+   invite message with the group link (inviteMembersToGroup) —
+   they tap to join; nobody is force-added, and the copy says so.
+   A never-seen peer's invite still queues through the normal DM
+   send path (outbox / pending-DM resend), like any first DM. */
+var addPeopleStepGroupId='';
+var addPeopleStepPicks={};   /* peerPub -> person (directory picks; known picks are read from the tick boxes) */
+function openAddPeopleStep(groupId){
+  if(!validGroupId(groupId)) return false;
+  addPeopleStepGroupId=groupId;
+  addPeopleStepPicks={};
+  delete findByIdResults.cg;
+  if(!navRendering) navGo({v:'chat', r:groupId, o:'addpeople'});
+  renderAddPeopleStep();
+  var bg=$('addPeopleModalBg'); if(bg) bg.classList.add('open');
+  return true;
+}
+function closeAddPeopleStep(){
+  if(navOverlay()==='addpeople' && !navRendering){ navBack(); return; }
+  var bg=$('addPeopleModalBg'); if(bg) bg.classList.remove('open');
+}
+function renderAddPeopleStep(){
+  var note=$('cgAddNote'); if(note) note.textContent=L('addPeopleInviteNote');
+  renderFindById('cg','pick',function(person){
+    if(addPeopleStepPicks[person.peerPub]) delete addPeopleStepPicks[person.peerPub];
+    else addPeopleStepPicks[person.peerPub]=person;
+    renderFindByIdResult('cg',{ok:true, person:person});
+    renderAddPeopleSelected();
+    return true;
+  },function(person){ return !!addPeopleStepPicks[person.peerPub]; });
+  var list=$('cgKnownList');
+  if(list){
+    var ticked={};
+    try{
+      var oldBoxes=list.querySelectorAll?list.querySelectorAll('input[data-cg-pick-pub]'):[];
+      for(var ti=0;ti<oldBoxes.length;ti++) if(oldBoxes[ti].checked) ticked[oldBoxes[ti].getAttribute('data-cg-pick-pub')]=true;
+    }catch(e){}
+    var people=knownPeopleList();
+    var rows='';
+    people.forEach(function(person){
+      var row='<div class="member-row">'+avatarHtml(person.peerId||person.peerPub, person.name, person.photo)
+        +'<span class="member-name">'+esc(person.name)+'</span>'
+        +(person.code?'<span class="member-code">'+esc(person.code)+'</span>':'')
+        +flagHtml(person.country);
+      if(person.peerPub){
+        row+='<label style="display:flex;align-items:center;gap:6px;margin-left:auto;"><input type="checkbox" data-cg-pick-pub="'+esc(person.peerPub)+'" data-cg-pick-id="'+esc(person.peerId||'')+'" data-cg-pick-name="'+esc(person.name)+'" data-cg-pick-code="'+esc(person.code||'')+'" data-cg-pick-country="'+esc(person.country||'')+'"> <span class="small" style="margin:0;">'+esc(L('invite'))+'</span></label></div>';
+      }else{
+        row+='<span class="member-code">('+esc(L('chatLinkUnknown'))+')</span></div>';
+      }
+      rows+=row;
+    });
+    list.innerHTML=rows || '<p class="small">'+esc(L('noKnownPeople'))+'</p>';
+    try{
+      var newBoxes=list.querySelectorAll?list.querySelectorAll('input[data-cg-pick-pub]'):[];
+      for(var ni=0;ni<newBoxes.length;ni++) if(ticked[newBoxes[ni].getAttribute('data-cg-pick-pub')]) newBoxes[ni].checked=true;
+    }catch(e){}
+  }
+  renderAddPeopleSelected();
+}
+function renderAddPeopleSelected(){
+  var el=$('cgSelectedNote'); if(!el) return;
+  var n=Object.keys(addPeopleStepPicks).length;
+  el.style.display=n?'block':'none';
+  el.textContent=n?L('selectedCount',{n:n}):'';
+}
+function addPeopleStepSelected(){
+  var picks=[], seen={};
+  Object.keys(addPeopleStepPicks).forEach(function(pub){
+    var person=addPeopleStepPicks[pub];
+    if(person && !seen[pub]){ seen[pub]=true; picks.push(person); }
+  });
+  var list=$('cgKnownList');
+  var boxes=(list && list.querySelectorAll) ? list.querySelectorAll('input[data-cg-pick-pub]') : [];
+  for(var i=0;i<boxes.length;i++){
+    if(!boxes[i].checked) continue;
+    var pub=boxes[i].getAttribute('data-cg-pick-pub');
+    if(!pub || seen[pub]) continue;
+    seen[pub]=true;
+    picks.push({peerId:boxes[i].getAttribute('data-cg-pick-id')||'', peerPub:pub,
+      name:boxes[i].getAttribute('data-cg-pick-name')||'', code:boxes[i].getAttribute('data-cg-pick-code')||'',
+      country:boxes[i].getAttribute('data-cg-pick-country')||''});
+  }
+  return picks;
+}
+async function finishAddPeopleStep(sendInvites){
+  var groupId=addPeopleStepGroupId;
+  var picks=sendInvites?addPeopleStepSelected():[];
+  addPeopleStepPicks={};
+  if(picks.length && validGroupId(groupId)){
+    picks.forEach(function(person){ seedDmProfile(person); });
+    try{ await inviteMembersToGroup(picks, groupId); }catch(e){}
+  }
+  if(validGroupId(groupId)) navReplace({v:'chat', r:groupId});
+  else closeAddPeopleStep();
+  return picks.length;
+}
+
 /* ---------- Add members (Group info) ----------
    "Adding" someone to a group means sending them the invite link
    as a 1-to-1 message: there is no server-side membership to add
-   them to, and no directory to look them up in — the picker only
-   ever lists people this device has already seen (see
-   seenMembers), and the invitee has to tap the link to join.
+   them to. The picker lists people this device has already seen
+   and can also find someone by ID code (the directory); the
+   invitee has to tap the link to join.
+   WHO may add (12 Dec 2026 decision): admins get the picker
+   (known people + find by ID, sending invite DMs); every member
+   can share the invite link. A non-admin sees the link only.
+   This is a product rule for honest clients, not enforcement —
+   anyone holding the link can pass it on, which is exactly what
+   sharing it means.
    Nobody can be added without them choosing to, and the UI says
    so in plain words next to the picker.
    The invited list is per group, on this device only (room-scoped
@@ -6968,9 +7395,17 @@ function maybeNoteJoin(peerId, groupId){
   try{ sendMessage({type:'notice', text:name+' joined the group'}); }catch(e){ return false; }
   return true;
 }
+function canAddPeoplePicker(){
+  /* Admin-only picker (see the section header): the admin list is
+     the open room's, so this only answers for the current group.
+     A group with no admins yet shows the link only until someone
+     becomes an admin. */
+  try{ return validGroupId(currentGroupId) && isAdmin(); }catch(e){ return false; }
+}
 function renderAddPeople(){
   var sec=$('addPeopleSection'); if(!sec) return;
-  if(isDM(currentGroupId)){ sec.innerHTML=''; return; }
+  if(isDM(currentGroupId) || !validGroupId(currentGroupId)){ sec.innerHTML=''; return; }
+  var picker=canAddPeoplePicker();
   var link=inviteLinkFor(currentGroupId);
   var invited=invitedList(currentGroupId);
   var invitedById={}, invitedByPub={};
@@ -6985,9 +7420,13 @@ function renderAddPeople(){
     +'<div class="invite-link">'+esc(link)+'</div>'
     +'<div class="row" style="margin-top:8px;"><button class="btn ghost" id="apCopyBtn" type="button">'+esc(L('copyInviteLink'))+'</button>'
     +'<button class="btn ghost" id="apShareBtn" type="button">'+esc(L('shareDots'))+'</button></div>'
-    +'<label style="margin-top:12px;">'+esc(L('addMembers'))+'</label>'
-    +'<div id="apMemberList"></div>'
-    +'<div class="row" style="margin-top:8px;"><button class="btn primary" id="apSendBtn" type="button" data-send-invites>'+esc(L('sendInvites'))+'</button></div>';
+    +(picker
+      ? '<p class="small">'+esc(L('addPeopleInviteNote'))+'</p>'
+        +'<div id="apFindById"></div>'
+        +'<label style="margin-top:12px;">'+esc(L('addMembers'))+'</label>'
+        +'<div id="apMemberList"></div>'
+        +'<div class="row" style="margin-top:8px;"><button class="btn primary" id="apSendBtn" type="button" data-send-invites>'+esc(L('sendInvites'))+'</button></div>'
+      : '');
   sec.innerHTML=html;
   var apExp=$('apExpirySelect');
   if(apExp) apExp.addEventListener('change', function(){ setInviteExpiryChoice(this.value); renderAddPeople(); refreshInviteUi(); });
@@ -7000,6 +7439,11 @@ function renderAddPeople(){
       if(navigator.share){ navigator.share({title:txt, text:txt, url:link}); }
       else if(typeof copyTextToClipboard==='function'){ copyTextToClipboard(link); showToast(L('inviteLinkCopied')); }
     }catch(e){}
+  });
+  if(picker) renderFindById('ap','invite',function(person){
+    seedDmProfile(person);
+    inviteMembersToGroup([person], currentGroupId);
+    return true;
   });
   var list=$('apMemberList');
   if(list){
@@ -7119,7 +7563,7 @@ function renderAddPeople(){
    instead (live: the first invite leaked into the group and never
    reached the DM). A publish that lands in the outbox for retry
    still counts as sent — it goes out, just later. */
-async function sendGroupInvite(peerId, peerPub, groupId, force){
+async function sendGroupInvite(peerId, peerPub, groupId, force, profile){
   groupId=groupId||currentGroupId;
   if(!validGroupId(groupId) || !/^[0-9a-f]{64}$/.test(peerPub||'')) return false;
   if(peerPub===myNostrPub()) return false;   /* cannot invite yourself */
@@ -7130,7 +7574,19 @@ async function sendGroupInvite(peerId, peerPub, groupId, force){
   /* Capture the name/code BEFORE the room switches: switchDM resets
      the peer map, so memberInfo could not resolve them afterwards. */
   var invName='', invCode='';
-  try{ var mi0=memberInfo(peerId); if(mi0){ if(mi0.name && mi0.name!=='Someone') invName=mi0.name; invCode=mi0.code||''; } }catch(e){}
+  /* A directory/known pick carries the person's name/code/country:
+     seed the DM entry with them (a never-seen peer has no hello or
+     profile yet) so the invite chat is named from the first moment
+     and the stored invite keeps them. The DM send itself is the
+     existing path — if the peer's keys are not known yet, the
+     message queues in the outbox / pending-DM resend like any
+     first DM, it is not dropped. */
+  if(profile && typeof profile==='object'){
+    if(profile.name && profile.name!=='Someone') invName=String(profile.name).slice(0,30);
+    if(profile.code) invCode=String(profile.code).slice(0,5);
+    try{ seedDmProfile({peerPub:peerPub, name:invName, code:invCode, country:profile.country||''}); }catch(e){}
+  }
+  try{ var mi0=memberInfo(peerId); if(mi0){ if(!invName && mi0.name && mi0.name!=='Someone') invName=mi0.name; if(!invCode) invCode=mi0.code||''; } }catch(e){}
   if(!invName || !invCode){
     /* A DM-only peer may have no device id on file, so memberInfo
        cannot resolve them — but the DM entry itself carries the
@@ -7169,12 +7625,16 @@ async function inviteMembersToGroup(picks, groupId){
   if(!validGroupId(groupId) || !Array.isArray(picks) || !picks.length) return 0;
   /* 5,000-member cap: no invites go out into a full group. */
   if(groupIsFull(groupId)){ showToast('This group is full — it has 5,000 members.'); return 0; }
+  /* Admin-only picker: a non-admin of the open group shares the
+     invite link instead (see renderAddPeople). The create-group
+     step passes this gate because the creator is first admin. */
+  if(groupId===currentGroupId && !canAddPeoplePicker()){ showToast(L('addPeopleNote')); return 0; }
   var sent=0, firstName='';
   for(var i=0;i<picks.length;i++){
     var p=picks[i];
     if(!p || !p.peerPub) continue;
     var ok=false;
-    try{ ok=await sendGroupInvite(p.peerId, p.peerPub, groupId, !!p.force); }catch(e){ ok=false; }
+    try{ ok=await sendGroupInvite(p.peerId, p.peerPub, groupId, !!p.force, p); }catch(e){ ok=false; }
     if(ok){
       sent++;
       if(!firstName){
@@ -7205,6 +7665,7 @@ async function inviteMemberToGroup(peerId, peerPub, groupId){
   groupId=groupId||currentGroupId;
   /* 5,000-member cap: no invite goes out into a full group. */
   if(groupIsFull(groupId)){ showToast('This group is full — it has 5,000 members.'); return false; }
+  if(groupId===currentGroupId && !canAddPeoplePicker()){ showToast(L('addPeopleNote')); return false; }
   var ok=false;
   try{ ok=await sendGroupInvite(peerId, peerPub, groupId, true); }catch(e){ ok=false; }
   if(!ok) return false;
@@ -7558,14 +8019,32 @@ if(typeof document!=='undefined' && document.addEventListener){
 }
 function dismissHomeWelcome(){ try{ localStorage.setItem('gc_welcome_dismissed','1'); }catch(e){} var hw=$('homeWelcome'); if(hw) hw.style.display='none'; }
 $('homeWelcomeClose').addEventListener('click', dismissHomeWelcome);
-$('homeWelcomeOpenX').addEventListener('click', function(){
-  dismissHomeWelcome();
-  if(switchGroup(DEFAULT_GROUP_ID)) showChatView();
-});
 $('homeWelcomeCreate').addEventListener('click', function(){
   dismissHomeWelcome();
   openNewChat();
   var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
+});
+$('homeWelcomeNewChat').addEventListener('click', function(){
+  dismissHomeWelcome();
+  openNewChat();
+});
+$('homeEmptyNewChat').addEventListener('click', function(){ openNewChat(); });
+$('homeEmptyNewGroup').addEventListener('click', function(){
+  openNewChat();
+  var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
+});
+$('removedCreateBtn').addEventListener('click', function(){
+  closeRemovedGroup();
+  openNewChat();
+  var g=$('ncGroupName'); if(g) try{ g.focus(); }catch(e){}
+});
+$('removedNewChatBtn').addEventListener('click', function(){
+  closeRemovedGroup();
+  openNewChat();
+});
+$('removedHomeBtn').addEventListener('click', function(){
+  closeRemovedGroup();
+  navReplace({v:'home'});
 });
 /* ---------- FAB menu (home): "New group" / "New chat" ----------
    The two big top buttons are gone — both actions live in this
@@ -7603,12 +8082,14 @@ if(typeof document!=='undefined' && document.addEventListener){
 }
 $('chatBackBtn').addEventListener('click', function(){ goHome(); });
 $('newChatCloseBtn').addEventListener('click', function(){ closeNewChat(); });
+$('addPeopleSkipBtn').addEventListener('click', function(){ finishAddPeopleStep(false); });
+$('addPeopleDoneBtn').addEventListener('click', function(){ finishAddPeopleStep(true); });
 $('ncCreateGroupBtn').addEventListener('click', function(){
   var g=$('ncGroupName');
   var name=g ? g.value.trim() : '';
   if(!name){ if(g)g.focus(); showToast('Give the group a name first.'); return; }
   var id=createGroup(name);
-  if(id) navReplace({v:'chat', r:id});   /* the new-chat entry becomes the new group */
+  if(id) navReplace({v:'chat', r:id, o:'addpeople'});   /* the new-chat entry becomes the new group + add-people step */
 });
 $('ncJoinBtn').addEventListener('click', function(){
   var j=$('ncJoinLink');
@@ -7616,6 +8097,10 @@ $('ncJoinBtn').addEventListener('click', function(){
   var note=$('ncJoinNote');
   var inv=parseInviteLink(raw);
   var id=inv?inv.id:null;
+  if(inv && inv.removed){
+    if(note){ note.style.display='block'; note.textContent=L('groupRemoved'); }
+    return;
+  }
   if(inv && inviteExpiredFor(inv)){
     if(note){ note.style.display='block'; note.textContent='This invite link has expired'; }
     return;
@@ -7709,9 +8194,9 @@ var deletedForMe={};
 var pendingEdits={};    /* targetId -> {kind:'edit', targetId, text, byId, byName, ts} */
 var pendingDeletes={};  /* targetId -> {kind:'delete', targetId, byId, byName, ts} */
 var pendingEditsOut=[], pendingDeletesOut=[];   /* edit/delete events made while offline */
-var LS_DELETED_ME='gc_deleted_me_v1';
-var LS_PENDING_EDITS='gc_pending_edits_v1';
-var LS_PENDING_DELETES='gc_pending_deletes_v1';
+var LS_DELETED_ME='gc_deleted_me_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
+var LS_PENDING_EDITS='gc_pending_edits_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
+var LS_PENDING_DELETES='gc_pending_deletes_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 /* Poll state (declared here, beside the edit/delete state, for the
    same reason: the boot history load below calls applyPendingVotes,
    so both the map and its loader must be initialised BEFORE the
@@ -7720,18 +8205,18 @@ var LS_PENDING_DELETES='gc_pending_deletes_v1';
    would swallow the whole saved history. pollVotes itself is defined
    in the polls section below; the maps are here.) */
 var pollVotes={};   /* pollId -> { byId -> {options:[idx...], name, ts} } */
-var LS_POLL_VOTES='gc_poll_votes_v1';
-var LS_FAILED_SIDE='gc_failed_side_v1';   /* B-16: undecryptable side events, per room */
+var LS_POLL_VOTES='gc_poll_votes_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
+var LS_FAILED_SIDE='gc_failed_side_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */   /* B-16: undecryptable side events, per room */
 var pendingVotes={};   /* pollId -> [vote / poll-end events that arrived before their poll] */
-var LS_PENDING_VOTES='gc_pending_votes_v1';
+var LS_PENDING_VOTES='gc_pending_votes_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var pendingVotesOut=[];   /* vote / poll-end events made while offline — sent when Live again */
 var POLL_VOTES_MAX_POLLS=100;   /* polls remembered in the pending-votes map */
 /* Checklist state (declared here for the same boot-order reason:
    the boot history load calls applyPendingChecklists). */
 var checklistState={};   /* checkId -> {added:{itemId:rec}, ticks:{itemId:tick}} */
-var LS_CHECKLISTS='gc_checklists_v1';
+var LS_CHECKLISTS='gc_checklists_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var pendingChecklists={};   /* checkId -> [tick/add events that arrived before their checklist] */
-var LS_PENDING_CHECKLISTS='gc_pending_checklists_v1';
+var LS_PENDING_CHECKLISTS='gc_pending_checklists_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var pendingChecklistsOut=[];   /* tick/add events made while offline — sent when Live again */
 /* ---- Stream 3: per-chat mute + local block (per device only) ----
    MUTE: mutedRooms is {roomId:true} in localStorage (LS_MUTED).
@@ -7846,9 +8331,9 @@ function unblockMember(key){
    history block runs. eventRsvps itself is defined in the events
    section below; the maps are here.) */
 var eventRsvps={};   /* eventId -> { byId -> {response, name, ts} } */
-var LS_EVENT_RSVPS='gc_event_rsvps_v1';
+var LS_EVENT_RSVPS='gc_event_rsvps_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var pendingRsvps={};   /* eventId -> [rsvp / event-cancel events that arrived before their event] */
-var LS_PENDING_RSVPS='gc_pending_rsvps_v1';
+var LS_PENDING_RSVPS='gc_pending_rsvps_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var pendingRsvpsOut=[];   /* RSVP / event-cancel events made while offline — sent when Live again */
 var EVENT_RSVPS_MAX_EVENTS=100;   /* events remembered in the pending-rsvps map */
 /* ---- Pin & star state (see the "Pin / star / search" section) ----
@@ -7863,8 +8348,8 @@ var EVENT_RSVPS_MAX_EVENTS=100;   /* events remembered in the pending-rsvps map 
 var pins={};
 var pendingPins={};   /* targetId -> {kind:'pin'|'unpin', targetId, byId, byName, ts} */
 var pendingPinsOut=[];   /* pin/unpin events made while offline */
-var LS_PINS='gc_pins_v1';
-var LS_PENDING_PINS='gc_pending_pins_v1';
+var LS_PINS='gc_pins_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
+var LS_PENDING_PINS='gc_pending_pins_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 /* pinLastTs: targetId -> ts of the newest pin/unpin event seen for
    that message. Nostr backfill can deliver an unpin before the pin
    it supersedes, and MQTT can deliver the same event twice — the
@@ -7872,9 +8357,9 @@ var LS_PENDING_PINS='gc_pending_pins_v1';
    equal timestamps and ignores strictly older events, so a stale
    pin can never re-pin a message that was already unpinned. */
 var pinLastTs={};
-var LS_PIN_CLOCK='gc_pin_clock_v1';
+var LS_PIN_CLOCK='gc_pin_clock_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var starred={};
-var LS_STARRED='gc_starred_v1';
+var LS_STARRED='gc_starred_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 function loadPins(){
   try{ var o=JSON.parse(localStorage.getItem(LS_PINS)||'{}'); if(o && typeof o==='object') pins=o; }catch(e){}
 }
@@ -7935,7 +8420,7 @@ function disappearLabel(ms){
   return L('off');
 }
 var kept={};
-var LS_KEPT='gc_kept_v1';
+var LS_KEPT='gc_kept_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 function loadKept(){
   try{ var o=JSON.parse(localStorage.getItem(LS_KEPT)||'{}'); if(o && typeof o==='object') kept=o; }catch(e){}
 }
@@ -7967,7 +8452,7 @@ function saveKept(){
    guarantee, and it is said as such in the README. */
 var VO_OPEN_WINDOW_MS=14*24*60*60*1000;   /* WhatsApp: a View Once must be opened within 14 days */
 var viewOnceViewed={};
-var LS_VIEWONCE='gc_viewonce_v1';
+var LS_VIEWONCE='gc_viewonce_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 function loadViewOnceViewed(){
   try{ var o=JSON.parse(localStorage.getItem(LS_VIEWONCE)||'{}'); if(o && typeof o==='object') viewOnceViewed=o; }catch(e){}
 }
@@ -8056,7 +8541,7 @@ var SEEN_IDS_MAX = 1000;  /* message ids remembered for de-dupe */
 var INLINE_IMAGE_MAX = 800 * 1024;   /* 800 KB after compression */
 var INLINE_FILE_MAX  = 200 * 1024;   /* 200 KB for other files  */
 var P2P_CHUNK    = 16 * 1024;        /* 16 KB WebRTC chunks     */
-var LS_MSGS = 'gc_msgs_v1', LS_NAME = 'gc_display_name', LS_UID = 'gc_uid', LS_META = 'gc_meta_v1', LS_THEME = 'gc_theme';
+var LS_MSGS = 'gc_msgs_v1:', LS_NAME = 'gc_display_name', LS_UID = 'gc_uid', LS_META = 'gc_meta_v1:', LS_THEME = 'gc_theme';   /* LS_MSGS/LS_META room-scoped: no room bound at boot (bindRoom rebinds) */
 var LS_PW_HASH = 'gc_pw_hash', LS_ID_LOCK = 'gc_id_lock';   /* legacy keys (9 Dec 2026): a password hash + lock flag stored by an older build. Left in storage, never read by any feature now. */
 
 /* ---------------- helpers ---------------- */
@@ -8600,6 +9085,7 @@ function resolveIdentity(){
            restored name/code replace the blank placeholders. */
         try{ if(typeof UserCode!=='undefined' && UserCode) UserCode.boot(); }catch(e){}
         try{ if(typeof detectCountry==='function') detectCountry(); }catch(e){}
+        try{ if(typeof maybeDirectorySync==='function') maybeDirectorySync(); }catch(e){}
         try{ if(typeof connectTransports==='function') connectTransports(); }catch(e){}
         try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
         try{ if(typeof renderAll==='function') renderAll(); }catch(e){}
@@ -8711,6 +9197,7 @@ function setMyName(raw, maxLen){
   try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
   try{ lastPushRoomsSig=''; syncPushRoomsToSW(); }catch(e){}
   sendPresence();
+  try{ if(typeof maybeDirectorySync==='function') maybeDirectorySync(); }catch(e){}   /* directory listing follows the name */
   return {name:finalName, wasTaken:wasTaken, wanted:wanted};
 }
 
@@ -9024,6 +9511,7 @@ var UserCode={
        provisional→real transition); the receiver merges it (a
        prov:false hello overwrites a stored provisional code, never
        a real one). */
+    try{ if(typeof maybeDirectorySync==='function') maybeDirectorySync(); }catch(e){}   /* real code arrived: list it */
     try{
       if(typeof dms!=='undefined' && Array.isArray(dms) && typeof publishDmHello==='function'){
         dms.slice().forEach(function(e){ if(e && e.peerPub){ try{ publishDmHello(e.peerPub); }catch(err){} } });
@@ -9188,6 +9676,7 @@ function setCountry(cc, source){
   try{ if(typeof mirrorIdbSet==='function') mirrorIdbSet('id:country', JSON.stringify({code:cc, source:countrySource, manual:countryManual})); }catch(e){}   /* one identity per device: the country mirrors too */
   try{ sendPresence(); }catch(e){}
   try{ if(typeof Profiles!=='undefined' && Profiles.publishMyProfile) Profiles.publishMyProfile(true); }catch(e){}
+  try{ if(typeof maybeDirectorySync==='function') maybeDirectorySync(); }catch(e){}   /* directory listing follows the country */
   return true;
 }
 function setMyCountry(cc){ return setCountry(cc, 'manual'); }
@@ -9231,6 +9720,229 @@ function clearMyPhoto(){
   try{ if(typeof mirrorIdbDel==='function') mirrorIdbDel('id:photo'); }catch(e){}   /* one identity per device: clearing the photo clears the mirror too */
   try{ if(typeof Profiles!=='undefined') Profiles.publishMyProfile(true); }catch(e){}
 }
+
+/* ---------------- User directory: find people by ID (12 Dec 2026) ----------------
+   The server directory (tools/server-api/README.md, /directory)
+   binds a member's 4-char code to their pubkey/name/country so
+   anyone who knows the code can start a 1-to-1 chat or send a
+   group invite. Listing is ON by default with a Settings opt-out
+   ("Let people find me by my ID"): while on, this device publishes
+   a signed proof (kind 1, tags [["c","directory"]], content
+   {type:"directory",code,pubkey,name}) with the device key — the
+   server verifies the signature and that the signer is the pubkey
+   being listed, so nobody can list, move or delete another
+   identity's row. Turning it off sends a signed DELETE and never
+   registers again until turned back on.
+   Honest limits: the listing is public by design — anyone who
+   knows (or guesses) a code can resolve it to a name, country and
+   pubkey, bounded by the server's lookup rate limit. Only the
+   name/code/country are listed, never messages or contacts.
+   Registration waits for a REAL code (a provisional code is not
+   unique and could collide with its owner's row) and a chosen
+   name; it re-runs on name/code/country change, deduped by a
+   remembered hash+time (same listing re-registered at most
+   daily). Every failure is silent and retried on the next boot
+   or profile change — chat never depends on the directory. */
+var LS_DIRECTORY_PREF='gc_directory_findable_v1';  /* '0' = opted out; anything else (incl. absent) = listed */
+var LS_DIRECTORY_STATE='gc_directory_state_v1';    /* {hash, at, registered, pendingDelete} — last listing this device published */
+var DIRECTORY_REREGISTER_MS=24*60*60*1000;         /* same listing: re-register at most daily */
+var DIRECTORY_ATTEMPT_MIN_MS=60*1000;              /* failed attempts retry at most once a minute in-session */
+var _directoryInFlight=null, _directoryLastAttempt=0, _directoryLastAttemptKey='';
+function directoryEnabled(){
+  try{ return localStorage.getItem(LS_DIRECTORY_PREF)!=='0'; }catch(e){ return true; }
+}
+function directoryState(){
+  try{
+    var o=JSON.parse(localStorage.getItem(LS_DIRECTORY_STATE)||'null');
+    if(o && typeof o==='object') return o;
+  }catch(e){}
+  return null;
+}
+function directorySaveState(st){
+  try{
+    if(st) localStorage.setItem(LS_DIRECTORY_STATE, JSON.stringify(st));
+    else localStorage.removeItem(LS_DIRECTORY_STATE);
+  }catch(e){}
+}
+/* The listing this device would publish right now, or null when the
+   profile is not ready (no real code yet, no name chosen, identity
+   unresolved, no server configured). */
+function directoryProfile(){
+  try{
+    if(typeof identityPending!=='undefined' && identityPending) return null;
+    if(typeof serverApiOn!=='function' || !serverApiOn()) return null;
+    var code=(typeof UserCode!=='undefined' && UserCode) ? String(UserCode.code()||'').toUpperCase() : '';
+    if(!/^[0-9A-Z]{4}$/.test(code)) return null;
+    if(UserCode.isProvisional()) return null;   /* not unique yet — wait for the counter */
+    var name=(typeof myName==='string') ? cleanCtl(myName,30).trim() : '';
+    if(!name) return null;
+    var pub=(typeof myNostrPub==='function') ? myNostrPub() : '';
+    if(!/^[0-9a-f]{64}$/.test(pub||'')) return null;
+    var country=cleanCountryCode(typeof myCountry==='string'?myCountry:'').toUpperCase();
+    return {code:code, pubkey:pub, name:name, country:country};
+  }catch(e){ return null; }
+}
+function directoryHash(prof){
+  return [prof.code, prof.pubkey, prof.name, prof.country].join('|');
+}
+/* Signed proof binding this write to the device key (the server's
+   directory contract). For DELETE the same shape is used — only
+   the signer matters there, the row deleted is the signer's own. */
+function buildDirectoryProof(code, pubkey, name){
+  try{
+    if(typeof NostrTools==='undefined' || !NostrTools.finalizeEvent) return null;
+    var sk=(typeof blossomSigningKey==='function') ? blossomSigningKey() : null;
+    if(!sk) return null;
+    var proof=NostrTools.finalizeEvent({
+      kind:1,
+      created_at:Math.floor(Date.now()/1000),
+      tags:[['c','directory']],
+      content:JSON.stringify({type:'directory', code:code, pubkey:pubkey, name:name})
+    }, sk);
+    if(!proof || proof.pubkey!==pubkey) return null;   /* signer must be the listed identity */
+    return proof;
+  }catch(e){ return null; }
+}
+async function directoryRegister(force){
+  if(!directoryEnabled()) return false;
+  var prof=directoryProfile();
+  if(!prof) return false;
+  var hash=directoryHash(prof);
+  var st=directoryState();
+  if(!force && st && st.registered && st.hash===hash && (Date.now()-(st.at||0))<DIRECTORY_REREGISTER_MS) return true;
+  var proof=buildDirectoryProof(prof.code, prof.pubkey, prof.name);
+  if(!proof) return false;
+  var body={code:prof.code, pubkey:prof.pubkey, name:prof.name, country:prof.country, proof:proof};
+  var resp=null;
+  try{ resp=await serverFetch('/directory', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}, 8000); }catch(e){ resp=null; }
+  if(!resp || !resp.ok) return false;   /* silent: retried next boot / profile change */
+  var j=null;
+  try{ j=await resp.json(); }catch(e){ j=null; }
+  if(!j || j.ok!==true) return false;
+  directorySaveState({hash:hash, at:Date.now(), registered:true});
+  return true;
+}
+async function directoryDelete(){
+  /* Signed DELETE of my own row (idempotent server-side). Works
+     even when the profile is not register-ready: the proof only
+     needs the code/name this device has, and only the signer
+     matters. A failure is remembered (pendingDelete) so the next
+     boot retries the removal while the switch stays off. */
+  var prof=directoryProfile();
+  var code=prof?prof.code:'', name=prof?prof.name:'', pub=prof?prof.pubkey:'';
+  if(!pub){ try{ pub=myNostrPub()||''; }catch(e){ pub=''; } }
+  if(!code){ try{ code=String(UserCode.code()||'').toUpperCase(); }catch(e){ code=''; } }
+  if(!name) name=(typeof myName==='string' && myName.trim()) ? cleanCtl(myName,30).trim() : 'Someone';
+  if(!/^[0-9A-Z]{4}$/.test(code) || !/^[0-9a-f]{64}$/.test(pub||'') || typeof serverApiOn!=='function' || !serverApiOn()){
+    directorySaveState({hash:'', at:Date.now(), registered:true, pendingDelete:true});
+    return false;
+  }
+  var proof=buildDirectoryProof(code, pub, name);
+  if(!proof){
+    directorySaveState({hash:'', at:Date.now(), registered:true, pendingDelete:true});
+    return false;
+  }
+  var resp=null;
+  try{ resp=await serverFetch('/directory', {method:'DELETE', headers:{'Content-Type':'application/json'}, body:JSON.stringify({proof:proof})}, 8000); }catch(e){ resp=null; }
+  if(!resp || !resp.ok){
+    directorySaveState({hash:'', at:Date.now(), registered:true, pendingDelete:true});
+    return false;
+  }
+  var j=null;
+  try{ j=await resp.json(); }catch(e){ j=null; }
+  if(!j || j.ok!==true){
+    directorySaveState({hash:'', at:Date.now(), registered:true, pendingDelete:true});
+    return false;
+  }
+  directorySaveState(null);
+  return true;
+}
+/* One entry point for every trigger (boot, transports arriving,
+   name/code/country change, the Settings switch): registers when
+   listed, retries a pending removal when opted out, deduped and
+   throttled so triggers can fire freely without spamming. */
+function maybeDirectorySync(force){
+  try{
+    if(_directoryInFlight) return _directoryInFlight;
+    var now=Date.now();
+    /* No-ops never consume the attempt throttle: a trigger that
+       fires before the profile/server is ready (early boot) must
+       not block the real registration moments later, and a current
+       listing inside its daily window needs no request at all. */
+    var attemptKey='';
+    if(directoryEnabled()){
+      var prof=directoryProfile();
+      if(!prof) return Promise.resolve(false);
+      attemptKey=directoryHash(prof);
+      var st=directoryState();
+      if(!force && st && st.registered && st.hash===attemptKey && (now-(st.at||0))<DIRECTORY_REREGISTER_MS) return Promise.resolve(true);
+    }else{
+      var stOff=directoryState();
+      if(!stOff || !(stOff.registered || stOff.pendingDelete)) return Promise.resolve(false);
+      attemptKey='delete';
+    }
+    /* Throttle only retries of the SAME listing: a name/code/
+       country change (new hash) registers at once, even seconds
+       after the boot registration. */
+    if(!force && attemptKey===_directoryLastAttemptKey && now-_directoryLastAttempt<DIRECTORY_ATTEMPT_MIN_MS) return Promise.resolve(false);
+    _directoryLastAttempt=now; _directoryLastAttemptKey=attemptKey;
+    var p=directoryEnabled() ? directoryRegister(!!force)
+      : ((directoryState() && (directoryState().registered || directoryState().pendingDelete)) ? directoryDelete() : Promise.resolve(false));
+    _directoryInFlight=Promise.resolve(p).then(function(v){ _directoryInFlight=null; return v; }, function(){ _directoryInFlight=null; return false; });
+    return _directoryInFlight;
+  }catch(e){ return Promise.resolve(false); }
+}
+function setDirectoryEnabled(on){
+  try{ localStorage.setItem(LS_DIRECTORY_PREF, on?'1':'0'); }catch(e){}
+  _directoryLastAttempt=0; _directoryLastAttemptKey='';   /* the switch itself always acts now */
+  if(on) return maybeDirectorySync(true);
+  return directoryDelete();
+}
+/* Resolve a typed code. Returns {ok:true, person} or
+   {ok:false, error:'bad_code'|'own'|'not_found'|'failed'} — the
+   UI words each one plainly. The code is uppercased here (the
+   server is exact-uppercase) and my own code never hits the wire. */
+async function directoryLookup(rawCode){
+  var code=String(rawCode||'').trim().toUpperCase().replace(/\s+/g,'');
+  if(!/^[0-9A-Z]{4}$/.test(code)) return {ok:false, error:'bad_code', code:code};
+  var mine='';
+  try{ mine=String(UserCode.code()||'').toUpperCase(); }catch(e){}
+  if(mine && code===mine) return {ok:false, error:'own', code:code};
+  if(typeof serverApiOn!=='function' || !serverApiOn()) return {ok:false, error:'failed', code:code};
+  var resp=null;
+  try{ resp=await serverFetch('/directory?code='+encodeURIComponent(code), {method:'GET'}, 8000); }catch(e){ resp=null; }
+  if(!resp) return {ok:false, error:'failed', code:code};
+  if(resp.status===404) return {ok:false, error:'not_found', code:code};
+  if(!resp.ok) return {ok:false, error:'failed', code:code};
+  var j=null;
+  try{ j=await resp.json(); }catch(e){ j=null; }
+  if(!j || j.ok!==true || !/^[0-9a-f]{64}$/.test(j.pubkey||'')) return {ok:false, error:'failed', code:code};
+  var person={
+    peerId:'', peerPub:j.pubkey,
+    name:(typeof j.name==='string' && j.name.trim()) ? cleanCtl(j.name,30).trim() : 'Someone',
+    code:(typeof j.code==='string' && /^[0-9A-Z]{4}$/.test(j.code)) ? j.code : code,
+    country:cleanCountryCode(typeof j.country==='string'?j.country:''),
+    photo:''
+  };
+  try{ person.peerId=(typeof E2EE!=='undefined' && E2EE.idForPub) ? (E2EE.idForPub(person.peerPub)||'') : ''; }catch(e){}
+  return {ok:true, person:person, code:code};
+}
+/* Seed a DM entry from a directory/known person so the chat header
+   and home row show their name/code/flag at once, before any hello
+   or profile arrives. The live profile still wins later
+   (refreshDmProfile). */
+function seedDmProfile(person){
+  if(!person || !/^[0-9a-f]{64}$/.test(person.peerPub||'')) return null;
+  var e=null;
+  try{ e=ensureDM(person.peerPub); }catch(err){ e=null; }
+  if(!e) return null;
+  if(person.name && person.name!=='Someone') e.name=person.name;
+  if(person.code) e.code=person.code;
+  if(person.country) e.country=cleanCountryCode(person.country);
+  try{ saveDMs(); }catch(err){}
+  return e;
+}
+
 /* Merged view of one member (me, a presence peer, a profile, a
    sender in history — in that priority order), for the member
    directory, mentions and search. Guarded with typeof checks:
@@ -9286,6 +9998,7 @@ var Profiles={
     return {v:1, id:myId, name:myName, code:UserCode.code(), prov:UserCode.isProvisional(), country:myCountry||'', photo:myPhoto||'', ts:Date.now()};
   },
   publishMyProfile:function(force){
+    if(!validRoomId(currentGroupId) || (typeof isSavedRoom==='function' && isSavedRoom(currentGroupId))) return false;
     if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
     var p=this.myProfile();
     var key=JSON.stringify([p.name, p.code, p.country, p.photo]);
@@ -9345,13 +10058,13 @@ var Profiles={
    wait: resolveIdentity() runs them once the identity is
    restored-or-minted. */
 if(_idbPresent && !UserCode._load()) identityPending=true;
-if(!identityPending){ UserCode.boot(); detectCountry(); }
+if(!identityPending){ UserCode.boot(); detectCountry(); try{ maybeDirectorySync(); }catch(e){} }
 try{
   var _idp=resolveIdentity();
 }catch(e){}
 
 /* ---------------- state ---------------- */
-var groupName = 'X Group', groupLogo = '';   /* logo = small data URL or '' */
+var groupName = 'Group', groupLogo = '';   /* logo = small data URL or '' */
 var e2eeOn = false;                  /* room flag: encrypted sending is on (see applyMeta — one-way, never flips back) */
 var lastE2eeTs = 0;                  /* timestamp of the last e2ee-flag change this client knows */
 var lastMetaTs = 0;                               /* newest group-meta timestamp applied */
@@ -9544,7 +10257,7 @@ function cleanStatus(s){
 }
 /* Factored out of the inline boot block below so a room switch can
    re-run it for the new room (see loadRoomState): same body, same
-   order, called once here at boot for the default room. */
+   order, called once here at boot (no room bound yet). */
 function loadSavedMeta(){
 try{
   var savedMeta = JSON.parse(localStorage.getItem(LS_META) || 'null');
@@ -10237,7 +10950,7 @@ function isNewMemberHeld(roomId,id,at,safety){
   var first=0;
   if(id===myId){
     first=myGroupJoinedAt(roomId);
-    if(!first) return false; /* X / pre-existing registry entry: never punish */
+    if(!first) return false; /* pre-existing registry entry: never punish */
   }else{
     first=memberFirstSeenAt(roomId,id);
     if(!first){
@@ -11377,7 +12090,7 @@ try{ if(window.history) window.history.scrollRestoration='manual'; }catch(e){}
 loadViewOnceViewed(); /* View Once messages I already opened — before history loads, so their media is stripped, not shown */
 /* Factored out of the inline boot block below so a room switch can
    re-run it for the new room (see loadRoomState): same body, same
-   order, called once here at boot for the default room. */
+   order, called once here at boot (no room bound yet). */
 function loadRoomHistory(){
 try{
   var saved = JSON.parse(localStorage.getItem(LS_MSGS) || '[]');
@@ -11434,9 +12147,8 @@ try{
     /* Round 3b: refill media stubs from the on-device media store
        (and prune this room's expired media). Async and guarded —
        bubbles render as stubs first, then heal in place. The room
-       is the bound room, or the default room at boot before binding
-       (LS_MSGS still points there then). */
-    var _mediaRoom=(typeof boundRoomId!=='undefined' && boundRoomId) ? boundRoomId : DEFAULT_GROUP_ID;
+       is the bound room, or '' at boot before any room is opened. */
+    var _mediaRoom=(typeof boundRoomId!=='undefined' && boundRoomId) ? boundRoomId : '';
     try{ mediaStoreRefresh(); mediaRefillRoom(_mediaRoom); }catch(e){}
   }
 }catch(e){ messages = []; }
@@ -11469,7 +12181,7 @@ return strippedForStorage(m);
        the IndexedDB media store instead (see mediaStorePut — deduped
        per session, View Once never stored), so a reload refills the
        stub instead of depending on re-delivery. */
-    var _mediaRoom=(typeof boundRoomId!=='undefined' && boundRoomId) ? boundRoomId : DEFAULT_GROUP_ID;
+    var _mediaRoom=(typeof boundRoomId!=='undefined' && boundRoomId) ? boundRoomId : '';
     messages.forEach(function(m){ try{ mediaStorePut(_mediaRoom, m); }catch(e){} });
   }catch(e){ storageFullBanner(); }
 }
@@ -11661,7 +12373,7 @@ function renderHeader(){
     var _glb=$('groupLogoBtn'); if(_glb){ _glb.title=_infoLbl; _glb.setAttribute('aria-label',_infoLbl); }
     var _gi=$('groupInfo'); if(_gi){ _gi.title=_infoLbl; _gi.setAttribute('aria-label',_infoLbl); }
   }catch(e){}
-  var initial = (groupName.trim().charAt(0) || 'X').toUpperCase();
+  var initial = (groupName.trim().charAt(0) || 'G').toUpperCase();
   $('groupLogo').textContent = initial;
   $('logoPreviewFallback').textContent = initial;
   if(groupLogo){
@@ -12379,7 +13091,7 @@ function renderWindow(){
   if(!messages.length){
     if(welcomeEl) box.appendChild(welcomeEl);
     var card=document.createElement('div'); card.className='empty-room-card';
-    var logoHtml=groupLogo?'<img class="logo-preview" src="'+esc(groupLogo)+'" alt="">':'<div class="logo-fallback">'+esc((groupName.trim().charAt(0)||'X').toUpperCase())+'</div>';
+    var logoHtml=groupLogo?'<img class="logo-preview" src="'+esc(groupLogo)+'" alt="">':'<div class="logo-fallback">'+esc((groupName.trim().charAt(0)||'G').toUpperCase())+'</div>';
     card.innerHTML=logoHtml+'<h3>'+esc(groupName)+'</h3><div class="empty-room-actions"><button type="button" class="btn primary" data-empty-share="1">'+esc(isDM(currentGroupId)?L('shareMyChatLink'):L('shareInvite'))+'</button><button type="button" class="btn ghost" data-empty-send="1">'+esc(L('sendFirstMessage'))+'</button></div>';
     card.addEventListener('click',function(e){ var t=e.target; if(t.getAttribute&&t.getAttribute('data-empty-share'))openInvite(); if(t.getAttribute&&t.getAttribute('data-empty-send')){var inp=$('msgInput'); if(inp)inp.focus();} });
     box.appendChild(card);
@@ -13834,11 +14546,13 @@ function failoverDelay(){
   return base + Math.floor(Math.random()*1000);
 }
 function publish(topic, obj, opts){
+  if(!topic || topic.charAt(0)==='/' || topic.indexOf(REMOVED_GROUP_ID+'/')===0) return false;   /* no room bound, or the removed group: never publish */
   if(!client || !client.connected) return false;
   try{ client.publish(topic, JSON.stringify(obj), opts||{}); return true; }
   catch(e){ return false; }
 }
 function publishRaw(topic, str, opts){
+  if(!topic || topic.charAt(0)==='/' || topic.indexOf(REMOVED_GROUP_ID+'/')===0) return false;
   /* A raw (non-JSON) publish — used to clear a retained topic with
      a zero-length payload, which JSON.stringify cannot express
      (clearing is how a dead push subscription is removed from the
@@ -13902,6 +14616,7 @@ function firstTrue(promises, timeoutMs){
    global publish()'s boolean is the confirmation, exactly as
    before — the live client always has publish(). */
 function publishConfirmed(topic, obj, opts){
+  if(!topic || topic.charAt(0)==='/' || topic.indexOf(REMOVED_GROUP_ID+'/')===0) return Promise.resolve(false);
   if(!client || !client.connected) return Promise.resolve(false);
   var payload;
   try{ payload=JSON.stringify(obj); }catch(e){ return Promise.resolve(false); }
@@ -14371,7 +15086,7 @@ function flushOutbox(){
 }
 
 /* ---------------- Nostr transport (port 443, second live path) -------- */
-/* Same room (tag g=max-global-chat-v1), same message JSON as MQTT.
+/* Same room (tag g=<room id>), same message JSON as MQTT.
    Channels are carried as a single-letter 'c' tag: messages / meta / signal
      (Nostr filters only accept single-letter tag names — '#chan'
      returns nothing from relays, '#c' works).
@@ -14754,6 +15469,7 @@ function handleNostrEvent(ev, via){
   (ev.tags||[]).forEach(function(t){ if(t && t[0]==='c' && t[1]) chan=t[1]; if(t && t[0]==='g' && t[1]) roomTag=t[1]; });
   var data=safeJson(ev.content||'');
   if(!data) return;
+  if(roomTag && isRemovedGroupId(roomTag)) return;   /* the removed group is never applied, filed or answered */
   /* Multi-room routing: an event tagged for a room other than the
      one open now is NEVER applied to the open room — a stale
      subscription used to let another room's meta rename the room
@@ -14889,10 +15605,13 @@ function handleNostrEvent(ev, via){
    channel), merged by message id in addMessage — so a relay that
    comes back fills the gaps instead of leaving them. */
 function nostrFilters(){
-  /* The current room keeps its own 18 filters (below), untouched —
+  /* The open room keeps its own 18 filters (below), untouched —
      its backfill must never be crowded out by another room's events.
-     Background-room and inbox filters are appended after the list. */
-  var filters=[
+     With no room bound (boot/Home) there are no current-room
+     filters at all; background-room and inbox filters still apply,
+     so Home stays live. The removed group is never filtered for. */
+  var filters=[];
+  if(validRoomId(TOPIC_BASE) && !(typeof isSavedRoom==='function' && isSavedRoom(TOPIC_BASE))) filters=[
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['messages'], limit:100},
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['meta'], limit:5},
     {kinds:[1], '#g':[TOPIC_BASE], '#c':['signal'], limit:20},
@@ -15012,12 +15731,6 @@ function nostrFilters(){
      to a DM room I have no entry for. */
   var inboxTag=dmInboxTag();
   if(inboxTag) filters.push({kinds:[1], '#g':[inboxTag], '#c':['dmhello'], limit:20});
-  /* First-contact DM push (3 Dec 2026): the default room's
-     pushsub events, so a DM sender learns the peer's subscription
-     even while the DM room is open. The current room already has
-     its own pushsub filter above, so this is only added for other
-     rooms — when the default room IS open, one filter is enough. */
-  if(TOPIC_BASE!==DEFAULT_GROUP_ID) filters.push({kinds:[1], '#g':[DEFAULT_GROUP_ID], '#c':['pushsub'], limit:50});
   return filters;
 }
 function onNostrRelayReady(url){
@@ -15177,6 +15890,7 @@ function buildNostrMessageEvent(chan, obj){
   return ev;
 }
 function nostrPublish(chan, obj){
+  if(!validRoomId(TOPIC_BASE)) return Promise.resolve(false);   /* no room bound (or the removed group): never publish */
   if(!nostrPool) return Promise.resolve(false);
   var ev=buildNostrMessageEvent(chan, obj);
   if(!ev) return Promise.resolve(false);
@@ -15677,7 +16391,7 @@ function blossomPollStop(){
 function blossomPollSync(){
   try{
     var openRoom=(typeof currentView!=='undefined' && currentView==='chat') &&
-      (typeof currentGroupId==='string' && !!currentGroupId) &&
+      validRoomId(currentGroupId) &&
       !(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId));
     if(openRoom && blossomFallbackWssDown()) blossomPollStart();
     else blossomPollStop();
@@ -15773,11 +16487,11 @@ function serverAuthHeaders(){
 }
 /* Per-group share preview (go.php on the API site): the site's own
    og tags are static (GitHub Pages), so every group link previewed
-   as group X. The preview page serves og tags per group from the
+   with the site's generic card. The preview page serves og tags per group from the
    server's group_meta table, then redirects into the app. The site
    root is the API base without its trailing /api. Returns '' when
    no server is configured — callers then fall back to the plain
-   app link (whose preview is X's, the old behaviour). */
+   app link (whose preview is the generic site card). */
 function serverSiteRoot(){
   try{
     if(!serverApiOn()) return '';
@@ -15788,7 +16502,7 @@ var previewServerReady=false;   /* true once the server's group-meta endpoints a
 function previewLinkFor(id, expiresAt){
   try{
     if(!previewServerReady) return '';
-    if(!id || id===DEFAULT_GROUP_ID || isDM(id)) return '';
+    if(!validGroupId(id)) return '';
     var root=serverSiteRoot();
     if(!root) return '';
     return root + '/go.php?g=' + encodeURIComponent(id) + ((typeof expiresAt==='number'&&expiresAt>0)?'&exp='+Math.floor(expiresAt):'');
@@ -15806,7 +16520,7 @@ function probePreviewServer(){
   try{
     if(previewProbeDone || previewServerReady || !serverApiOn()) return;
     previewProbeDone=true;
-    serverFetch('/groups/meta?room='+encodeURIComponent(DEFAULT_GROUP_ID), {method:'GET'}, 8000).then(function(r){
+    serverFetch('/groups/meta?room='+encodeURIComponent((groups[0]&&groups[0].id)||'gc-0000000000'), {method:'GET'}, 8000)   /* probe with a real group of mine, or a dummy id — never the removed group */.then(function(r){
       if(!r) return;
       return r.json().catch(function(){ return null; });
     }).then(function(d){
@@ -15822,7 +16536,7 @@ function probePreviewServer(){
 /* Publish this group's live name/logo to the server for the share
    preview (POST /groups/meta). Fire-and-forget: a failure (server
    down, no server configured) is silent — the group still works,
-   its preview just falls back to the X defaults. Called from
+   its preview just falls back to the generic site card. Called from
    publishMeta for groups (never DMs — a DM has no group name/logo
    to preview). */
 async function buildGroupMetaProof(room, name, logo){
@@ -15846,7 +16560,7 @@ async function buildGroupMetaProof(room, name, logo){
 }
 function serverPublishGroupMeta(){
   try{
-    if(isDM(currentGroupId) || isSavedRoom(currentGroupId)) return;
+    if(!validGroupId(currentGroupId) || isSavedRoom(currentGroupId)) return;
     if(!serverApiOn()) return;
     var room=currentGroupId;
     var name=String(groupName||'').trim().slice(0,40);
@@ -16068,7 +16782,7 @@ async function serverBackfill(room, force){
 async function serverPollTick(){
   var room=null;
   try{ room=(typeof currentGroupId==='string' && currentGroupId) ? currentGroupId : null; }catch(e){}
-  if(!room || !serverApiOn()) return 0;
+  if(!room || !validRoomId(room) || !serverApiOn()) return 0;
   if(typeof isJoinWaiting==='function' && isJoinWaiting(room)) return 0;
   var since=serverLastSeenUp(room);
   var url='/messages?room='+encodeURIComponent(room)+'&since='+since+'&limit='+SERVER_POLL_MAX_MSGS;
@@ -16147,7 +16861,7 @@ function serverPollStop(){
 function serverPollSync(){
   try{
     var openRoom=(typeof currentView!=='undefined' && currentView==='chat') &&
-      (typeof currentGroupId==='string' && !!currentGroupId) &&
+      validRoomId(currentGroupId) &&
       !(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId));
     if(openRoom && serverApiOn()) serverPollStart();
     else serverPollStop();
@@ -16213,6 +16927,7 @@ function serverRenderAccount(){
    surfaced. Called from Push.ensureSubscription's success path. */
 async function serverEnsurePushSub(){
   try{
+    if(!validRoomId(currentGroupId)) return null;
     if(!serverApiOn()) return null;
     if(typeof Notif==='undefined' || !Notif.enabled()) return null;
     if(!serverVapidPub){
@@ -16773,7 +17488,10 @@ var E2EE = (function(){
            current room's distribution when it has none. */
         try{ await loadRoomKeys(); }catch(e){}
         schedulePrevGrace();
-        await createDistribution(currentGroupId);
+        /* No default group: boot lands on Home with no room bound, so
+           there is no current room to create a distribution for —
+           entering a real room creates/reuses that room's own. */
+        if(typeof validRoomId==='function' && validRoomId(currentGroupId) && !(typeof isSavedRoom==='function' && isSavedRoom(currentGroupId))) await createDistribution(currentGroupId);
         booted=true;
         try{
           if(typeof renderDmInfo==='function'){
@@ -16854,6 +17572,13 @@ var E2EE = (function(){
   }
   function flipE2ee(){
     if(e2eeOn || !booted) return;
+    /* No default group: the boot timer can fire while sitting on
+       Home with no room bound — there is no group meta to flip
+       there (it polluted the no-room scratch meta and set e2eeOn
+       globally). Entering a real group re-schedules this via
+       onRoomSwitch. */
+    if(typeof validGroupId!=='function' || !validGroupId(currentGroupId)) return;
+    if(typeof isSavedRoom==='function' && isSavedRoom(currentGroupId)) return;
     if(waitingRoom(currentGroupId)) return;
     /* DMs are always encrypted — switchRoom sets e2eeOn directly, so
        there is no meta flag to flip here (and publishing a group meta
@@ -16918,7 +17643,22 @@ var E2EE = (function(){
       kyberPreKey: {id: kyberPrekey.id, pub: b64(kyberPrekey.public_key), sig: b64(kyberPrekey.signature)}
     };
   }
-  async function publishMyBundle(){ return publishMyBundleTo(TOPIC_BASE); }
+  async function publishMyBundle(){
+    /* No default group: with a real room open, the bundle goes to
+       that room (entry/boot/transport/timer, as before). On Home
+       (no room bound — TOPIC_BASE is '') it must go to every joined
+       background room instead: publishing to '' put a bundle tagged
+       g='' on the relays and left joined groups/DMs with no bundle
+       from this device until each was next opened. Bounded by
+       backgroundRoomIds() (DMs first, cap 31), the same set the
+       background subscriptions cover. */
+    if(typeof validRoomId==='function' && validRoomId(TOPIC_BASE) && !(typeof isSavedRoom==='function' && isSavedRoom(TOPIC_BASE))) return publishMyBundleTo(TOPIC_BASE);
+    var rooms=[];
+    try{ rooms=(typeof backgroundRoomIds==='function') ? backgroundRoomIds() : []; }catch(e){}
+    var ok=false;
+    for(var i=0;i<rooms.length;i++){ try{ if(await publishMyBundleTo(rooms[i])) ok=true; }catch(e){} }
+    return ok;
+  }
   /* Round 7: the bundle for a room that is not open (a keyreq
      answer — see ingressKeyReqBackground). The event is built with
      THAT room's tag and published on THAT room's topics, so the
@@ -16926,6 +17666,13 @@ var E2EE = (function(){
      — actually receives it. */
   async function publishMyBundleTo(roomId){
     if(!booted || !W || !nostrSk) return false;
+    /* Never publish a bundle for no room ('', Home), the removed
+       former default group, or the local-only Saved room. The
+       Nostr leg below calls nostrPublishEventToRelays directly, so
+       it bypasses nostrPublish()'s no-room guard — this is the
+       guard that keeps a g='' bundle off the relays. */
+    if(typeof validRoomId!=='function' || !validRoomId(roomId)) return false;
+    if(typeof isSavedRoom==='function' && isSavedRoom(roomId)) return false;
     if(waitingRoom(roomId)) return false;
     try{
       /* ONE signed event, published verbatim on both transports, so
@@ -17748,7 +18495,7 @@ var E2EE = (function(){
   /* Round 3 (3 Dec 2026): re-send my own DM messages that were
      sent while the peer's key bundle was unknown. The live failure
      (3 Dec 16:38–16:46): a fresh client receives a GROUP member's
-     bundle while sitting in group X, so ingressKeyBundle's isNew
+     bundle while sitting in a group, so ingressKeyBundle's isNew
      branch schedules a join rotation; the client then opens a DM
      and sends its first message under the pre-rotation key; the
      rotation fires ~5s later and (before B-8) DESTROYED that key
@@ -18281,6 +19028,7 @@ var E2EE = (function(){
    harness does this with an injected module). */
 
 function publishMeta(retained){
+  if(typeof isSavedRoom==='function' && isSavedRoom(currentGroupId)) return;   /* no room bound: publish()/nostrPublish() block the wire, local meta still saves */
   if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
   /* ts lets receivers ignore an older copy arriving late. MQTT keeps
      it retained (new joiners get it on subscribe); Nostr carries the
@@ -18327,6 +19075,7 @@ function republishMeta(){
      payload's own ts, and per-field clocks guard the name, logo,
      timer, admins, status, wallpaper and VAPID key separately). */
   if(lastMetaTs<=0) return false;
+  if(typeof isSavedRoom==='function' && isSavedRoom(currentGroupId)) return false;
   if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
   var meta;
   try{ refreshGroupMemberCount(); }catch(e){}
@@ -18344,6 +19093,7 @@ function republishMeta(){
   return true;
 }
 function sendPresence(){
+  if(typeof isSavedRoom==='function' && isSavedRoom(currentGroupId)) return;   /* no room bound: the heartbeat publish is blocked centrally */
   if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
   /* Record yourself locally first, so you count as 1 online even if
      this heartbeat cannot be published yet (offline / mid-failover). */
@@ -18585,32 +19335,15 @@ function publishEvent(topic, chan, obj, onFail){
      requires (its absence is the most likely reason push services
      rejected every POST); fan-out failures are counted in
      Push._debug and shown in Group info instead of swallowed.
-     FIRST-CONTACT DM (fixed 3 Dec 2026): a first DM to a closed
-     phone used to fail three independent ways, so no notification
-     ever arrived. (1) Sender side: subscriptions are per-room, and
-     the recipient's subscription only ever lives in the namespace
-     of the room they have open — for a closed phone that is the
-     default group, never the brand-new DM — so the sender's
-     pushSubs for the DM room were empty and fanout returned at
-     once. The sender now also learns the default room's
-     subscriptions (see Push.ingressGlobalSub: the default room's
-     retained per-device pushsub topics + a Nostr pushsub filter
-     are subscribed in every room) and, for a DM only, fans out to
-     the PEER's subscription among them — matched by the Nostr
-     pubkey the subscription carries (see Push.publishSub), signed
-     with the default room's VAPID key, never the DM's. A DM
-     preview is never POSTed to a stranger's endpoint: only the
-     peer's subscription is targeted, and the group fan-out is
-     unchanged (it never touches the global store). (2) Service
-     worker gate: the room list only holds rooms this device has
-     opened, so a first-contact DM was dropped. The page now posts
-     its Nostr pubkey with the room list, and the worker also
-     accepts a push whose `g` is a DM room id containing this
-     device's key (see sw.js isMyDmRoom) — the room id is derived
-     from the two sorted pubkeys, so the worker can check it
-     without knowing the peer in advance. Forgery is unchanged:
-     a forged push still needs the recipient's endpoint and the
-     shared VAPID key, and the worker only ever shows text.
+     FIRST-CONTACT DM: subscriptions are per-room, and there is no
+     shared/default room any more whose namespace a DM sender could
+     read a never-opened peer's subscription from (that global
+     pushsub store was removed with the default group). A first DM
+     to a closed phone therefore wakes it only via the server push
+     leg (when configured) or once the peer next opens the app;
+     known rooms keep the full per-room fan-out below. The service
+     worker gate still accepts a push whose `g` is a DM room id
+     containing this device's key (see sw.js isMyDmRoom).
      (3) DM key exchange: each side of a DM minted its own VAPID
      keypair and never shared it — a DM meta is only published on
      a timer change, and applyMeta never advances lastMetaTs for a
@@ -18623,9 +19356,9 @@ function publishEvent(topic, chan, obj, onFail){
      with notifications on at least once, and within the last 7
      days (older subscriptions are ignored); a device that has
      never granted notification permission cannot be woken at all;
-     and if their last-open room was some other group (not the
-     default group and not this DM), this DM's sender cannot see
-     their subscription until they open the app again. A
+     and a subscription is only learned in its own room, so a DM
+     sender cannot see a peer's subscription until the peer opens
+     that chat (or the server push leg covers it). A
      no-notification result on a FIRST DM to a never-opened chat
      is this gap, not a failure of the closed-app chain for known
      rooms — the two failure modes are distinct.
@@ -18640,9 +19373,9 @@ function publishEvent(topic, chan, obj, onFail){
      — "Share location" in the attach menu asks for geolocation only
      when tapped, and sends a location message (see shareLocation). */
 var LS_NOTIF='gc_notif_v1';        /* {enabled, dismissedAt} — per device */
-var LS_VAPID='gc_vapid_v1';        /* {pub, priv, ts} — the shared group VAPID keypair */
-var LS_PUSHSUBS='gc_pushsubs_v1';  /* {deviceId: {endpoint, p256dh, auth, vk, ts}} */
-var LS_LAST_SUB='gc_pushsub_last_v1';
+var LS_VAPID='gc_vapid_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */        /* {pub, priv, ts} — the shared group VAPID keypair */
+var LS_PUSHSUBS='gc_pushsubs_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */  /* {deviceId: {endpoint, p256dh, auth, vk, ts}} */
+var LS_LAST_SUB='gc_pushsub_last_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var NOTIF_TAG='gc-group';
 var PUSH_TTL=86400;                /* push time-to-live: 1 day */
 var PUSH_MAX_TARGETS=100;          /* fan-out cap per message (most recently seen first) */
@@ -18739,23 +19472,8 @@ function loadPushSubs(){
 }
 loadPushSubs();
 function savePushSubs(){ try{ localStorage.setItem(LS_PUSHSUBS, JSON.stringify(pushSubs)); }catch(e){} }
-/* First-contact DM push (3 Dec 2026): subscriptions for the DEFAULT
-   room, learned while another room is open — the room every device
-   shares, so the one namespace a DM sender can always read. The
-   store lives under the default room's key (roomKeyFor, never the
-   room-scoped LS_PUSHSUBS, which rebinds on every room switch), so
-   it survives room switches; each record also carries the
-   publisher's Nostr pubkey (`pub`, see Push.publishSub), which is
-   what lets a DM sender pick out the PEER's subscription among
-   all the devices in the default room. Records are validated and
-   capped exactly like the per-room store (see ingressSubInto). */
-var pushSubsGlobal={};   /* deviceId -> {endpoint, p256dh, auth, vk, pub, ts} — default-room subscriptions */
-function loadPushSubsGlobal(){
-  pushSubsGlobal={};
-  try{ var _pg=JSON.parse(localStorage.getItem(roomKeyFor('gc_pushsubs_v1', DEFAULT_GROUP_ID))||'null'); if(_pg && typeof _pg==='object') pushSubsGlobal=_pg; }catch(e){}
-}
-loadPushSubsGlobal();
-function savePushSubsGlobal(){ try{ localStorage.setItem(roomKeyFor('gc_pushsubs_v1', DEFAULT_GROUP_ID), JSON.stringify(pushSubsGlobal)); }catch(e){} }
+/* There is no global/default-room push store: subscriptions are
+   per-room only, learned in the room they belong to. */
 var pushSubNostrAt=0;   /* when my subscription was last published to Nostr (throttled — see Push.publishSub) */
 /* ---- Layer 1: local notifications ---- */
 var notifCount=0, notifLastFrom='', notifLastPreview='';
@@ -18945,12 +19663,10 @@ $('permLocBtn').addEventListener('click', function(){
   }, {timeout:10000, maximumAge:60000});
 });
 /* ---- Layer 2: Web Push (closed-app wake-ups, no server) ---- */
-/* Shared validation + insert for one learned push subscription,
-   used by both stores (the per-room store and the default-room
-   global store — see pushSubsGlobal). Returns true when the store
+/* Shared validation + insert for one learned push subscription
+   into the open room's store. Returns true when the store
    changed. The publisher's Nostr pubkey (`pub`) is kept when it is
-   a well-formed 64-hex key, else '' — it is what attributes a
-   subscription to a DM peer (see Push.fanout). */
+   a well-formed 64-hex key, else ''. */
 function ingressSubInto(store, data){
   if(!store || !data || data.id===myId) return false;
   if(typeof data.id!=='string' || !data.id) return false;
@@ -18974,6 +19690,7 @@ function ingressSubInto(store, data){
 var Push={
   vapidPub: function(){ return vapid.pub; },
   ensureVapid: async function(){
+    if(!validRoomId(currentGroupId) || (typeof isSavedRoom==='function' && isSavedRoom(currentGroupId))) return false;
     if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
     if(vapid.pub && vapid.priv){ Push.ensureVapidPublished(); return true; }
     if(typeof crypto==='undefined' || !crypto.subtle || !crypto.subtle.generateKey) return false;
@@ -19039,6 +19756,7 @@ var Push={
     return republishMeta();
   },
   publishSub: function(payload, opts){
+    if(!validRoomId(currentGroupId)) return false;
     if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return false;
     /* Publish my push subscription so senders can wake me. MQTT:
        the shared topic (for older clients) AND my retained
@@ -19075,6 +19793,7 @@ var Push={
   },
   ensureSubscription: async function(force){
     try{
+      if(!validRoomId(currentGroupId) || (typeof isSavedRoom==='function' && isSavedRoom(currentGroupId))) return null;
       if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return null;
       if(!Notif.enabled()) return null;
       if(!vapid.pub){ await Push.ensureVapid(); if(!vapid.pub) return null; }
@@ -19143,31 +19862,10 @@ var Push={
     }catch(e){ return null; }
   },
   ingressSub: function(data){
+    if(!validRoomId(currentGroupId)) return;
     if(typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)) return;
     if(data && data.id && !isDM(currentGroupId) && safetyForRoom(currentGroupId).approveJoin && !isApprovedInRoom(currentGroupId,data.id)) return;
     if(ingressSubInto(pushSubs, data)) savePushSubs();
-  },
-  ingressGlobalSub: function(data){
-    /* A default-room subscription learned while another room is
-       open (see handleBackgroundEvent 'pushsub'). When the default
-       room IS open this is the same store as ingressSub, so it
-       delegates rather than keeping two copies of one map. */
-    if(TOPIC_BASE===DEFAULT_GROUP_ID){ Push.ingressSub(data); return; }
-    if(ingressSubInto(pushSubsGlobal, data)) savePushSubsGlobal();
-  },
-  /* The default room's VAPID keypair, read fresh from storage —
-     the key a global subscription was made under, and the only key
-     a DM sender is guaranteed to share with the peer (both sides
-     boot into the default room). Returns null when this device has
-     never learned the default room's key. */
-  globalVapid: function(){
-    try{
-      var raw=localStorage.getItem(roomKeyFor('gc_vapid_v1', DEFAULT_GROUP_ID));
-      if(!raw) return null;
-      var o=JSON.parse(raw);
-      if(o && typeof o.pub==='string' && o.pub && typeof o.priv==='string' && o.priv) return {pub:o.pub, priv:o.priv, ts:(typeof o.ts==='number')?o.ts:0};
-    }catch(e){}
-    return null;
   },
   /* RFC 8291 aes128gcm: ECDH to the recipient's p256dh key, HKDF
      with the "WebPush: info" context, AES-128-GCM. Body = salt ||
@@ -19235,9 +19933,9 @@ var Push={
      message itself. */
   fanout: async function(m){
     try{
-      /* Targets carry the keypair that can sign for them: room
-         subscriptions sign with this room's VAPID key, global ones
-         with the default room's (see below). */
+      if(!validRoomId(TOPIC_BASE)) return;
+      /* Targets sign with this room's VAPID key — the only key a
+         subscription in this room's store was made under. */
       var list=[];
       function collect(store, keypair, storeName){
         if(!keypair || !keypair.pub || !keypair.priv) return;
@@ -19252,43 +19950,11 @@ var Push={
         }
       }
       if(vapid.pub && vapid.priv) collect(pushSubs, vapid, 'room');
-      /* First-contact DM (3 Dec 2026): the peer has never opened
-         this DM, so their subscription is not in this room's
-         store — it is in the default room's store, made under the
-         default room's VAPID key. Fan out to it too, but ONLY to
-         the peer: the global store holds every device in the
-         default room, and a DM preview must never be POSTed to a
-         stranger's push endpoint — the match is the Nostr pubkey
-         the subscription carries (see Push.publishSub), and the
-         peer is the DM entry for this room. Group fan-out never
-         reaches this branch, so groups are unchanged. */
-      if(isDM(TOPIC_BASE)){
-        var peerPub=null;
-        try{ var _de=dmEntryByRoom(TOPIC_BASE); if(_de) peerPub=_de.peerPub; }catch(err){}
-        var gk=null;
-        try{ gk=Push.globalVapid(); }catch(err){}
-        if(peerPub && gk && gk.pub && gk.priv){
-          var gids=Object.keys(pushSubsGlobal||{});
-          for(var k=0;k<gids.length;k++){
-            var gs=pushSubsGlobal[gids[k]];
-            if(!gs || !gs.endpoint) continue;
-            /* No muted check here on purpose: a global subscription's
-               muted flag belongs to the DEFAULT room, not this DM —
-               muting X must not silence a 1-to-1 chat. The DM's own
-               mute is enforced on the recipient's side (their local
-               Notif guard and their service worker). */
-            if(gs.pub!==peerPub) continue;   /* not the peer — a DM preview goes nowhere near this endpoint */
-            if(gs.vk && gs.vk!==gk.pub) continue;
-            list.push({s:gs, id:gids[k], pub:gk.pub, priv:gk.priv, store:'global'});
-          }
-        }
-      }
       if(!list.length) return;
       if(typeof fetch!=='function') return;
       var payload={g:TOPIC_BASE, t:groupName, from:(m?senderDisplayName(currentGroupId,m):'Someone'), fromId:(m && m.fromId)||'', preview:notifPreview(m)};
-      /* Most recently seen first, across both stores, capped at
-         100 targets per message; the same endpoint reached twice
-         (once per store) is POSTed to once. */
+      /* Most recently seen first, capped at 100 targets per
+         message; a duplicated endpoint is POSTed to once. */
       list.sort(function(a,b){ return (b.s.ts||0)-(a.s.ts||0); });
       var targets=[], seenEp={};
       for(var i=0;i<list.length && targets.length<PUSH_MAX_TARGETS;i++){
@@ -19313,17 +19979,14 @@ var Push={
           if(res && res.status>=200 && res.status<300){ Push._debug.fanoutOk++; Push._debug.lastStatus=res.status; }
           else { Push._debug.fanoutFail++; Push._debug.lastStatus=(res && res.status)||0; }
           if(res && (res.status===410 || res.status===404)){
-            if(t.store==='global'){ delete pushSubsGlobal[t.id]; savePushSubsGlobal(); }
-            else { delete pushSubs[t.id]; savePushSubs(); }
+            delete pushSubs[t.id]; savePushSubs();
             /* Clear the device's retained subscription too, or the
                broker resurrects it on every reconnect and the next
                fan-out POSTs to the dead endpoint again. Any member
                can clear a per-device topic (public brokers have no
                ACLs); the owner re-publishes every minute, so a
-               wrongful clear heals within a minute. A global
-               subscription's retained copy lives in the default
-               room's namespace, not this room's. */
-            try{ publishRaw((t.store==='global' ? DEFAULT_GROUP_ID : TOPIC_BASE)+'/pushsub/'+t.id, '', {retain:true, qos:0}); }catch(e){}
+               wrongful clear heals within a minute. */
+            try{ publishRaw(TOPIC_BASE+'/pushsub/'+t.id, '', {retain:true, qos:0}); }catch(e){}
           }
         }catch(e){ Push._debug.fanoutFail++; Push._debug.lastError=String((e && e.message)||e).slice(0,80); Push._debug.lastAt=Date.now(); }
       }
@@ -19340,7 +20003,6 @@ var Push={
   onRoomSwitch: function(){
     try{ loadVapid(); }catch(e){}
     try{ loadPushSubs(); }catch(e){}
-    try{ loadPushSubsGlobal(); }catch(e){}   /* the default-room store is room-independent, but re-read it: another window may have learned subscriptions since it was loaded */
     vapidPublishedTs=0;
     try{ Push.ensureVapid(); }catch(e){}
     if(typeof Notif!=='undefined' && Notif.enabled()){ try{ Push.ensureSubscription(true); }catch(e){} }
@@ -19636,7 +20298,9 @@ async function sendScheduledItem(item){
   else { try{ await sendMessage(msg, {noReply:true}); }catch(e){ _sr2=false; } }
   /* Bind back only if the user has not navigated meanwhile. */
   if(currentView==='home' && currentGroupId===item.roomId){
-    if(prevDm) switchDM(prevDm.peerPub); else switchGroup(prevId);
+    if(prevDm) switchDM(prevDm.peerPub);
+    else if(validRoomId(prevId)) switchGroup(prevId);
+    else unbindRoom();   /* was on Home with no room bound: bind back to none */
     renderHomeList();
   }
   return _sr2;
@@ -21361,18 +22025,8 @@ $('joinRequestList').addEventListener('click', function(e){
   else if(db){ declineJoinMember(db.getAttribute('data-join-decline')); renderSafetySection(); }
 });
 $('joinWaitingLeaveBtn').addEventListener('click', function(){
-  if(currentGroupId===DEFAULT_GROUP_ID){
-    /* X cannot be left, but a waiting invitee can abandon the
-       waiting screen: drop the join check and go home. If X
-       requires approval and they are not approved, reopening X
-       shows the waiting panel again. */
-    clearJoinCheck(currentGroupId);
-    try{ joinWaitingState[currentGroupId]=isJoinWaiting(currentGroupId); }catch(e){}
-    navReplace({v:'home'});
-    return;
-  }
   var id=currentGroupId;
-  confirmLeaveGroup(id,function(){ navReplace({v:'home'}); });
+  if(validGroupId(id)) confirmLeaveGroup(id,function(){ navReplace({v:'home'}); });
 });
 $('joinWaitingAgainBtn').addEventListener('click', function(){
   if(publishJoinRequest(currentGroupId,true)) showToast(L('joinRequestSent'));
@@ -21408,11 +22062,10 @@ $('muteToggleBtn').addEventListener('click', function(){
 });
 $('metaThemeBtn').addEventListener('click', function(){ openThemeModal(); });   /* pushes on top of Group info: Back returns to it */
 $('metaLeaveBtn').addEventListener('click', function(){
-  /* Leaving from Group info: the default room "X" cannot be left.
-     After leaving, the chat is gone — go back to the home list. */
-  if(currentGroupId===DEFAULT_GROUP_ID){ showToast('The X group cannot be left — it is the public home room.'); return; }
+  /* Leaving from Group info: every group can be left. After
+     leaving, the chat is gone — go back to the home list. */
   var id=currentGroupId;
-  confirmLeaveGroup(id,function(){navReplace({v:'home'});});
+  if(validGroupId(id) && !(typeof isSavedRoom==='function' && isSavedRoom(id))) confirmLeaveGroup(id,function(){navReplace({v:'home'});});
 });
 $('themeCloseBtn').addEventListener('click', closeThemeModal);
 /* ---------------- installable app (PWA) ----------------
@@ -21821,7 +22474,7 @@ $('myNameInput').addEventListener('keydown', function(e){ if(e.key==='Enter') sa
      device actually stored (gc_msgs_v1[:room]) — no invented numbers
    - About: build marker + two short lines (free stack, 5,000 cap)
      — no Help section: Settings carries no essays
-   - Invite friends: shares the main group's link (navigator.share
+   - Invite friends: shares the last-opened group's link (navigator.share
      with a clipboard fallback) — the preview shows only the group
      image, name and link
    Deliberately ABSENT: any group name/logo control (that stays in
@@ -21843,7 +22496,7 @@ function storageChatName(id, homeNames){
   }catch(e){}
   var g=groupEntry(id);
   if(g && g.name) return g.name;
-  return id===DEFAULT_GROUP_ID?'X':'Group';
+  return 'Group';
 }
 function settingsStorageInfo(){
   /* Real numbers only: stored messages + approximate bytes across
@@ -21856,8 +22509,7 @@ function settingsStorageInfo(){
   try{
     for(var ki=0;ki<localStorage.length;ki++){
       var kk=localStorage.key(ki);
-      if(kk==='gc_msgs_v1') addId(DEFAULT_GROUP_ID);
-      else if(kk && kk.indexOf('gc_msgs_v1:')===0) addId(kk.slice(11));
+      if(kk && kk.indexOf('gc_msgs_v1:')===0) addId(kk.slice(11));   /* the un-suffixed key was the removed group's store: never counted */
     }
   }catch(e){}
   try{ readGroups().forEach(function(g){ if(g) addId(g.id); }); }catch(e){}
@@ -21943,22 +22595,32 @@ function renderSettingsSwatches(){
   });
   row('settingsAccentSwatches', accentChoices, chatTheme.accent, setMyAccent, 'setAccent');
 }
-/* Settings → Invite friends shares the LAST-OPENED group's invite —
-   the group the user is in, or was last in before going Back to
-   Home — not always the main group X. It used to always share X's
-   link, so inviting friends after creating a new group shared X's
-   link, picture and name instead of the new group's (the audit-fix
-   round still forced X when Settings was opened from Home, which
-   is the only way users reach Settings — same bug). Falls back to
-   X only when no group has been opened or the last-opened chat is
-   a DM. The name comes from the registry, falling back to the
-   current room's name, then "X". */
+/* Settings invite shares the LAST-OPENED real group's invite —
+   the group open now, or the most recently opened group before
+   going Back to Home / opening a DM. There is no default group to
+   fall back to: with no group opened, it returns null and the
+   invite is hidden. The name comes from the registry, falling
+   back to the current room's name. */
 var settingsFromHome=false;
 function mainGroupInvite(){
-  var id=(typeof currentGroupId==='string' && currentGroupId && !isDM(currentGroupId)) ? currentGroupId : DEFAULT_GROUP_ID;
-  var gname='X';
+  var id='';
   try{
-    var gg=(typeof groups!=='undefined' && groups) ? groups.filter(function(g){ return g.id===id; })[0] : null;
+    if(validGroupId(currentGroupId) && !(typeof isSavedRoom==='function' && isSavedRoom(currentGroupId)) && groupEntry(currentGroupId)) id=currentGroupId;
+    if(!id && typeof homeOrg!=='undefined' && homeOrg && homeOrg.lastOpened){
+      var best=0;
+      Object.keys(homeOrg.lastOpened).forEach(function(k){
+        if(validGroupId(k) && groupEntry(k) && homeOrg.lastOpened[k]>best){ best=homeOrg.lastOpened[k]; id=k; }
+      });
+    }
+    if(!id){
+      var stored=''; try{ stored=localStorage.getItem(LS_CURRENT_GROUP)||''; }catch(e){}
+      if(validGroupId(stored) && groupEntry(stored)) id=stored;
+    }
+  }catch(e){}
+  if(!id) return null;
+  var gname='Group';
+  try{
+    var gg=groupEntry(id);
     if(gg && gg.name) gname=gg.name;
     else if(id===currentGroupId && typeof groupName==='string' && groupName.trim()) gname=groupName.trim().slice(0,40);
   }catch(e){}
@@ -22071,6 +22733,10 @@ function renderSettings(){
       bl.innerHTML=html;
     }
   }
+  var dirBtn=$('settingsDirectoryBtn');
+  if(dirBtn){ var dirOn=(typeof directoryEnabled==='function')?directoryEnabled():true; setSwitch(dirBtn,dirOn,onOffLabel(dirOn)); }
+  var dirNote=$('settingsDirectoryNote');
+  if(dirNote) dirNote.textContent=L('directoryNote');
   try{ renderIdentityCard(); }catch(e){}   /* first-chat setup: username + ID + password state + lock toggle */
 }
 function openSettings(){
@@ -22097,6 +22763,13 @@ $('settingsNotifBtn').addEventListener('click', function(){
   renderSettings();
 });
 $('settingsDarkBtn').addEventListener('click', function(){ toggleTheme(); renderSettings(); });
+$('settingsDirectoryBtn').addEventListener('click', function(){
+  /* Find-by-ID listing: ON publishes the signed directory row,
+     OFF deletes it and stops registering (see maybeDirectorySync).
+     Failures are silent and retried on the next boot. */
+  if(typeof setDirectoryEnabled==='function') setDirectoryEnabled(!directoryEnabled());
+  renderSettings();
+});
 $('alertWordsSaveBtn').addEventListener('click', function(){
   var words=cleanAlertWords($('alertWordsInput').value);
   setSmartAlerts({words:words});
@@ -22707,7 +23380,7 @@ function renderInviteQr(url){
 function inviteUrl(){ return inviteLinkFor(currentGroupId); }
 function refreshInviteUi(){
   var cap=$('inviteQrCaption');
-  if(cap) cap.textContent=isDM(currentGroupId) ? L('scanToChat') : L('scanToJoin',{name:(currentGroupId===DEFAULT_GROUP_ID && (!groupName || groupName==='X Group')) ? 'X' : (groupName||'X')});
+  if(cap) cap.textContent=isDM(currentGroupId) ? L('scanToChat') : L('scanToJoin',{name:(groupName||'Group')});
   var sel=$('inviteExpirySelect'); if(sel) sel.value=String(inviteExpiryChoice());
   var wrap=$('inviteExpiryWrap'); if(wrap) wrap.style.display=isDM(currentGroupId)?'none':'';
   var bg=$('inviteModalBg');
@@ -22715,10 +23388,11 @@ function refreshInviteUi(){
     var payload=shareChatPayload();
     $('inviteLink').textContent=payload.url;
     renderInviteQr(payload.url);
-    $('shareText').textContent=(isDM(currentGroupId)?'Chat with me on X Group':(groupName || 'X Group'))+'\n'+payload.url;
+    $('shareText').textContent=(isDM(currentGroupId)?'Chat with me on X Group':(groupName || 'Group'))+'\n'+payload.url;
   }
 }
 function openInvite(){
+  if(!validRoomId(currentGroupId) || (typeof isSavedRoom==='function' && isSavedRoom(currentGroupId))) return;
   if(!isDM(currentGroupId) && typeof isJoinWaiting==='function' && isJoinWaiting(currentGroupId)){ showToast(L('waitingApprovalText')); return; }
   if(!navRendering) navGo(navRouteFor('invite'));
   $('inviteModalBg').classList.add('open');
@@ -22753,7 +23427,7 @@ function shareChatPayload(){
   }
   /* Group: just the group name + the link — nothing else. The
      preview card shows the group image, the name and the link. */
-  var nm=groupName || 'X Group';
+  var nm=groupName || 'Group';
   return { title: nm, text: nm, url: inviteUrl() };
 }
 async function shareChatLink(){
@@ -22877,7 +23551,7 @@ function jumpToMessage(id){
 }
 /* ---- reactions: state, persistence, aggregation ---- */
 var reactions={};   /* msgId -> { byId -> {emoji, name, ts} } */
-var LS_REACTIONS='gc_reactions_v1';
+var LS_REACTIONS='gc_reactions_v1:';   /* room-scoped: no room bound at boot (bindRoom rebinds) */
 var RXN_QUICK=['👍','❤️','😂','😮','😢','🙏'];
 var RXN_MAX_PER_MSG=200;
 function loadReactions(){
@@ -25820,12 +26494,14 @@ function showResetNotice(){
      one, and the flag (keyed by the reset cutoff) means it is
      never posted twice, even across reloads. */
   if(!roomResetAt) return;
+  if(!validRoomId(currentGroupId)) return;   /* defer until a real room is open; do not burn the flag on Home */
   var shown=null;
   try{ shown=localStorage.getItem(LS_RESET_NOTICE); }catch(e){}
   if(shown===String(roomResetAt)) return;
   try{ localStorage.setItem(LS_RESET_NOTICE, String(roomResetAt)); }catch(e){}
   addMessage({type:'notice', id:'reset-notice-'+roomResetAt, fromId:myId, name:myName, ts:roomResetAt, text:'Chat history was cleared — messages now disappear after 30 days'});
 }
+var _purgedResetAt=0;
 function purgeAllStoredHistory(){
   /* Fresh start (9 Dec 2026): the wipe covers every room, so stored
      history for rooms the user never opens must go too — the home
@@ -25836,12 +26512,21 @@ function purgeAllStoredHistory(){
      means no wipe (harness neutral seed), so existing tests are
      unaffected. Only message arrays are touched — never meta,
      members, identity or settings. */
-  if(!roomResetAt) return;
+  if(!roomResetAt || _purgedResetAt===roomResetAt) return;
+  _purgedResetAt=roomResetAt;
+  /* Pre-cutoff unsent entries go too (boot lands on Home, so the
+     outbox load may run before any room meta sets the cutoff). */
+  try{
+    if(typeof outbox!=='undefined' && Array.isArray(outbox)){
+      var _ob=outbox.filter(function(o){ return o && !isPreReset(o); });
+      if(_ob.length!==outbox.length){ outbox=_ob; if(typeof saveOutbox==='function') saveOutbox(); }
+    }
+  }catch(e){}
   try{
     var keys=[];
     for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k) keys.push(k); }
     keys.forEach(function(key){
-      if(key!=='gc_msgs_v1' && key.indexOf('gc_msgs_v1:')!==0) return;
+      if(key.indexOf('gc_msgs_v1:')!==0 || key==='gc_msgs_v1:') return;   /* real rooms only: the un-suffixed key was the removed group's, ':' is the no-room scratch */
       var arr=null;
       try{ arr=JSON.parse(localStorage.getItem(key)||'[]'); }catch(e){ return; }
       if(!Array.isArray(arr)) return;
@@ -26679,7 +27364,7 @@ $('micBtn').addEventListener('click', toggleMic);
    visible). The two confirmation dialogs hold no history entry and
    close directly. */
 var NAV_MODAL_CLOSE={
-  metaModalBg: closeMeta, groupsModalBg: closeGroups, newChatModalBg: closeNewChat,
+  metaModalBg: closeMeta, groupsModalBg: closeGroups, newChatModalBg: closeNewChat, addPeopleModalBg: closeAddPeopleStep,
   dmInfoModalBg: closeDmInfo, themeModalBg: closeThemeModal, myNameModalBg: closeMyName,
   profileModalBg: closeProfileModal,
   inviteModalBg: closeInvite, savedModalBg: closeSavedList, pollModalBg: closePollModal,
@@ -26696,10 +27381,13 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
 });
 
 /* ---------------- boot ---------------- */
-/* Multi-group: an invite link (#g=<id>) or the last-used group
-   switches the room BEFORE the first render or connect — see
-   bootSwitch. For the default room this is a no-op. */
+/* No default group: the root opens Home with no room bound. Only a
+   deep link (#g=<real group> / #d=<pubkey>) switches a room before
+   the first render or connect; #g=<removed group> shows the
+   removed-group screen — see bootSwitch. */
 try{ bootSwitch(); }catch(e){}
+try{ if(typeof maybeDirectorySync==='function') maybeDirectorySync(); }catch(e){}   /* directory: register/refresh listing, or retry a pending removal */
+try{ if(typeof removedGroupMigrationRan!=='undefined' && removedGroupMigrationRan && typeof mediaStoreDeleteRoom==='function') mediaStoreDeleteRoom(REMOVED_GROUP_ID); }catch(e){}   /* migration: the removed group's on-device media refs go too */
 initTheme(); persistStorageOnce();     /* follows the device, unless the user picked a theme */
 try{ mediaStoreRefresh(); }catch(e){}   /* round 3b: warm the media index for the storage manager */
 loadChatTheme(); applyChatTheme();   /* personal wallpaper + bubble colour, or the shared group wallpaper */
@@ -26726,14 +27414,18 @@ renderMembers();
    instead of leaving the site. The hash is reflected from the room
    on screen (replaceState), so capture the deep link BEFORE the
    home anchor rewrite clears it. */
-var _bootDeep=!!(groupIdFromHash() || dmPubFromHash());
+var _bootHashId=groupIdFromHash();
+var _bootDeep=!!((_bootHashId && validGroupId(_bootHashId) && currentGroupId===_bootHashId) ||
+  (dmPubFromHash() && isDM(currentGroupId)));
 var _bootPlace=readLastPlace();
 navReplace({v:'home'});
-if(_bootDeep) showChatView();
+if(typeof bootRemovedGroup!=='undefined' && bootRemovedGroup) showRemovedGroup();
+else if(_bootDeep) showChatView();
 else{
-  /* Reload keeps your place: a plain load restores the last-open
-     room (deep links above win; first-ever load has no saved place
-     and lands on Home, as before). The home entry anchored above
+  /* Reload keeps your place in a REAL room: a plain load restores
+     the last-open group/DM (deep links above win; first-ever load,
+     a Home last place, or a removed-group last place — deleted by
+     the migration — lands on Home). The home entry anchored above
      means Back from the restored chat goes Home. */
   var _lp=_bootPlace;
   if(_lp && _lp.v==='chat' && navRoomKnown(_lp.r)){
